@@ -1,6 +1,6 @@
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
-import {Modal, View} from 'react-native';
+import {Modal, Text, View} from 'react-native';
 import {HomeFoodTypeMenu, foodTypePillLabel} from './HomeFoodTypeMenu';
 import {buildTopKitchenCards} from './HomePromoAndKitchens';
 import type {NearbyKitchen} from '../../chefDiscovery/api/nearbyChefDiscoveryApi';
@@ -37,58 +37,74 @@ describe('home food type menu', () => {
   const row = (label: string) =>
     tree.root.findAll(node => node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === label)[0];
 
-  it('labels the pill by the chosen diets', () => {
-    expect(foodTypePillLabel([])).toBe('All');
-    expect(foodTypePillLabel(['VEG'])).toBe('Veg');
-    expect(foodTypePillLabel(['NON_VEG'])).toBe('Non-veg');
-    expect(foodTypePillLabel(['VEG', 'EGG'])).toBe('Veg +1');
+  it('names the button by the chosen diets', () => {
+    expect(foodTypePillLabel([])).toBe('Include non-veg');
+    expect(foodTypePillLabel(['VEG'])).toBe('Only veg');
+    expect(foodTypePillLabel(['EGG'])).toBe('Only egg');
+    expect(foodTypePillLabel(['NON_VEG'])).toBe('Only non-veg');
+    expect(foodTypePillLabel(['VEG', 'EGG'])).toBe('Only veg +1');
   });
 
-  it('opens under the pill and applies one diet, then closes', () => {
+  it('offers Include non-veg, Only veg and Only egg, in that order, and no All', () => {
+    render([]);
+    open();
+    const labels = tree.root
+      .findAll(node => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function')
+      .map(node => node.props.accessibilityLabel);
+    expect(labels).toEqual(['Include non-veg', 'Only veg', 'Only egg']);
+  });
+
+  it('opens under the button and applies one diet, then closes', () => {
     const onChange = render([]);
     expect(tree.root.findByType(Modal).props.visible).toBe(false);
     open();
     expect(tree.root.findByType(Modal).props.visible).toBe(true);
-    expect(row('All food').props.accessibilityState).toEqual({checked: true});
-    act(() => row('Veg only').props.onPress());
+    expect(row('Include non-veg').props.accessibilityState).toEqual({checked: true});
+    act(() => row('Only veg').props.onPress());
     expect(onChange).toHaveBeenCalledWith(['VEG']);
     expect(tree.root.findByType(Modal).props.visible).toBe(false);
   });
 
-  it('shows only the symbol in the round header version', () => {
-    act(() => {
-      tree = renderer.create(<HomeFoodTypeMenu compact diets={['EGG']} onChange={jest.fn()} testID="header" />);
-    });
-    expect(tree.root.findAll(node => node.props.children === 'Egg')).toHaveLength(0);
-    const button = tree.root.findAll(node => node.props.testID === 'header' && node.props.accessibilityRole === 'button')[0];
-    expect(button?.props.accessibilityLabel).toBe('Food type, Egg');
+  it('is a round button with only the food symbol: no words, no arrow', () => {
+    render(['EGG']);
+    const button = tree.root.findAll(node => node.props.testID === 'home-food-type-pill' && node.props.accessibilityRole === 'button')[0];
+    expect(button?.props.accessibilityLabel).toBe('Food type, Only egg');
+    expect(button.findAllByType(Text)).toHaveLength(0);
+    expect(button.findAll(node => node.props.name === 'chevron-down')).toHaveLength(0);
+    expect(button.findAll(node => node.props.accessibilityLabel === 'Contains egg').length).toBeGreaterThan(0);
   });
 
-  it('matches the red header, and turns solid white once a diet is chosen', () => {
+  it('shows the non-veg symbol while all food is included', () => {
+    render([]);
+    const button = tree.root.findAll(node => node.props.testID === 'home-food-type-pill' && node.props.accessibilityRole === 'button')[0];
+    expect(button.findAll(node => node.props.accessibilityLabel === 'Non-vegetarian').length).toBeGreaterThan(0);
+  });
+
+  it('takes the colour of the choice, the same wherever it sits', () => {
     const styleOf = (diets: ('VEG' | 'EGG' | 'NON_VEG')[]) => {
       act(() => {
-        tree = renderer.create(<HomeFoodTypeMenu compact appearance="onRed" diets={diets} onChange={jest.fn()} testID="h" />);
+        tree = renderer.create(<HomeFoodTypeMenu diets={diets} onChange={jest.fn()} testID="h" />);
       });
       const button = tree.root.findAll(node => node.props.testID === 'h' && typeof node.props.style === 'function')[0];
       const style = Object.assign({}, ...[button.props.style({pressed: false})].flat().filter(Boolean));
       act(() => tree.unmount());
       return style;
     };
-    expect(styleOf([]).backgroundColor).toBe('#E85D4C');
-    expect(styleOf(['VEG']).backgroundColor).toBe('#FFFFFF');
+    expect(styleOf([])).toMatchObject({width: 44, height: 44, backgroundColor: '#FDEAE8', borderColor: '#C72C21'});
+    expect(styleOf(['VEG'])).toMatchObject({backgroundColor: '#E8F7F1', borderColor: '#166B49'});
+    expect(styleOf(['EGG'])).toMatchObject({backgroundColor: '#FFF4DF', borderColor: '#D98C16'});
     tree = undefined as unknown as renderer.ReactTestRenderer;
   });
 
-  it('clears the diet with All food and checks nothing when Filter & sort set two', () => {
+  it('goes back to all food with Include non-veg and checks nothing when Filter & sort set two', () => {
     const onChange = render(['VEG', 'EGG']);
     open();
-    expect(['All food', 'Veg only', 'Egg', 'Non-veg'].map(label => row(label).props.accessibilityState.checked)).toEqual([
-      false,
+    expect(['Include non-veg', 'Only veg', 'Only egg'].map(label => row(label).props.accessibilityState.checked)).toEqual([
       false,
       false,
       false,
     ]);
-    act(() => row('All food').props.onPress());
+    act(() => row('Include non-veg').props.onPress());
     expect(onChange).toHaveBeenCalledWith([]);
   });
 });

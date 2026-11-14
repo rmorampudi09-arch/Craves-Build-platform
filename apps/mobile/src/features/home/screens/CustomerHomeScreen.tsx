@@ -977,7 +977,6 @@ export function CustomerHomeScreen() {
                 }),
               }}>
               <HomeFoodTypeMenu
-                appearance="card"
                 diets={appliedFilters.diets}
                 onChange={setDiets}
                 style={styles.foodTypeMenuPill}
@@ -1063,8 +1062,6 @@ export function CustomerHomeScreen() {
       collapsed={headerCollapsed}
       collapsedAccessory={
         <HomeFoodTypeMenu
-          compact
-          appearance={tone === 'light' ? 'default' : 'onRed'}
           diets={appliedFilters.diets}
           onChange={setDiets}
           testID={tone === 'light' ? 'home-food-type-header' : 'home-food-type-header-red'}
@@ -1374,6 +1371,7 @@ const styles = StyleSheet.create({
     borderColor: colors.flameRed,
   },
   foodTypeMenuPill: {
+    width: SEARCH_ROW_HEIGHT,
     height: SEARCH_ROW_HEIGHT,
   },
   filterButtonPressed: {

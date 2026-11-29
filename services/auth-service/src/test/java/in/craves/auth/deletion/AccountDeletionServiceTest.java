@@ -158,6 +158,21 @@ class AccountDeletionServiceTest {
     }
 
     @Test
+    void wholeAccountOfAChefWhoAlsoRidesWaitsForReviewAndForTheRiderToBeDeactivated() {
+        when(roles.findRoleCodesByIdentityId(identityId)).thenReturn(List.of("CHEF", "CUSTOMER", "RIDER"));
+
+        var result = service.request(user, Scope.ALL, Via.APP);
+
+        assertThat(result.view().status()).isEqualTo("PENDING_REVIEW");
+        assertThat(result.view().dueAt()).isNull();
+        verify(deletions).insert(identityId, Scope.ALL, RequestStatus.PENDING_REVIEW, Via.APP, NOW, null);
+        // The same guard staff approval and the worker's due-date check use.
+        assertThat(service.riderStillActive(identityId, Scope.ALL)).extracting(AccountErasureClient.Blocker::code).containsExactly("RIDER_ACCOUNT_ACTIVE");
+        // Only the chef side: the rider account is not part of it, so it is not held back.
+        assertThat(service.riderStillActive(identityId, Scope.CHEF)).isEmpty();
+    }
+
+    @Test
     void onlyAWholeAccountThatStillHoldsRiderIsOpen() {
         when(roles.findRoleCodesByIdentityId(identityId)).thenReturn(List.of("CUSTOMER", "RIDER"));
         assertThat(service.riderStillActive(identityId, Scope.ALL)).extracting(AccountErasureClient.Blocker::code).containsExactly("RIDER_ACCOUNT_ACTIVE");

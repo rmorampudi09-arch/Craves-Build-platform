@@ -18,6 +18,7 @@ import in.craves.auth.deletion.DeletionModel.Phase;
 import in.craves.auth.deletion.DeletionModel.RequestStatus;
 import in.craves.auth.deletion.DeletionModel.Scope;
 import in.craves.auth.deletion.DeletionModel.StepStatus;
+import in.craves.auth.repository.AuthIdentityRoleRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -68,12 +69,13 @@ public class AccountDeletionEngine {
     private final AuthAccountEraser eraser;
     private final AccountDeletionProperties properties;
     private final JwtProperties jwt;
+    private final AuthIdentityRoleRepository roles;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public AccountDeletionEngine(AccountDeletionRepository deletions, AccountErasureClient client, DeletionNotices notices,
                                  AccountLock lock, AuthAccountEraser eraser, AccountDeletionProperties properties, JwtProperties jwt,
-                                 PlatformTransactionManager transactions, Clock clock) {
+                                 AuthIdentityRoleRepository roles, PlatformTransactionManager transactions, Clock clock) {
         this.deletions = deletions;
         this.client = client;
         this.notices = notices;
@@ -81,6 +83,7 @@ public class AccountDeletionEngine {
         this.eraser = eraser;
         this.properties = properties;
         this.jwt = jwt;
+        this.roles = roles;
         this.tx = new TransactionTemplate(transactions);
         this.clock = clock;
     }
@@ -254,6 +257,9 @@ public class AccountDeletionEngine {
             // A refusal (BLOCKED) keeps its reasons; only a failed call, or a refusal giving none, counts as no answer.
             blockers.addAll(client.blockers(service, request.identityId(), request.scope()).asBlockers(service));
         }
+        // A rider restored after approval holds RIDER again: wait, erase nothing, end no session. Once locked the identity is
+        // SUSPENDED, and auth refuses to grant RIDER to it.
+        blockers.addAll(AccountDeletionService.riderStillActive(roles.findRoleCodesByIdentityId(request.identityId()), request.scope()));
         if (blockers.isEmpty()) lockAndScheduleErase(request);
         else waitOn(request, blockers);
     }

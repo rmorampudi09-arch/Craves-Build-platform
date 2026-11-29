@@ -204,12 +204,15 @@ public class AccountDeletionService {
 
     /**
      * A whole account that still holds RIDER is open: the fleet console's DEACTIVATE, after the rider's payouts are settled,
-     * takes the role away. No service erases fleet rider records; they stay with the fleet.
-     * shortcut: checked at approval only, not again on the due date; add it to AccountDeletionEngine.check if ops ever
-     * restores a rider whose deletion is already scheduled.
+     * takes the role away. No service erases fleet rider records; they stay with the fleet. Checked at approval and again
+     * by the worker on the due date ({@link AccountDeletionEngine}), so a rider restored in between is not erased.
      */
     public List<Blocker> riderStillActive(UUID identityId, Scope scope) {
-        return scope == Scope.ALL && roles.findRoleCodesByIdentityId(identityId).contains("RIDER")
+        return riderStillActive(roles.findRoleCodesByIdentityId(identityId), scope);
+    }
+
+    static List<Blocker> riderStillActive(List<String> held, Scope scope) {
+        return scope == Scope.ALL && held.contains("RIDER")
             ? List.of(new Blocker("integration", "RIDER_ACCOUNT_ACTIVE", "Settle the rider's payouts and deactivate the rider in the fleet console first"))
             : List.of();
     }

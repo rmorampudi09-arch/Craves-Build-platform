@@ -738,6 +738,8 @@ export const en = {
     rules: 'How you get orders',
     setup: 'Phone setup',
     help: 'Help',
+    privacy: 'Privacy notice',
+    deleteAccount: 'Delete my account',
     signOut: 'Sign out',
     signOutBlocked: "You have trip updates that haven't synced. Connect to the internet first.",
     // The home spot for heading home (Phase 5).

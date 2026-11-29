@@ -744,6 +744,8 @@ export const hi: RiderStrings = {
     rules: 'आपको ऑर्डर कैसे मिलते हैं',
     setup: 'फ़ोन सेटअप',
     help: 'मदद',
+    privacy: 'प्राइवेसी नोटिस',
+    deleteAccount: 'मेरा अकाउंट हटाएँ',
     signOut: 'साइन आउट',
     signOutBlocked: 'आपके कुछ ट्रिप अपडेट अभी सिंक नहीं हुए। पहले इंटरनेट से जुड़ें।',
     homeSpotTitle: 'घर की ओर जाने के लिए घर की जगह',

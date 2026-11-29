@@ -145,11 +145,27 @@ class AccountDeletionServiceTest {
     }
 
     @Test
-    void riderCannotAskForWholeAccount() {
+    void riderWholeAccountWaitsForReview() {
         when(roles.findRoleCodesByIdentityId(identityId)).thenReturn(List.of("CUSTOMER", "RIDER"));
 
-        assertRefused(() -> service.request(user, Scope.ALL, Via.APP), HttpStatus.CONFLICT, "ACCOUNT_DELETION_SCOPE_NOT_ALLOWED");
-        verify(deletions, never()).insert(any(), any(), any(), any(), any(), any());
+        var result = service.request(user, Scope.ALL, Via.WEB);
+
+        assertThat(result.view().status()).isEqualTo("PENDING_REVIEW");
+        assertThat(result.view().dueAt()).isNull();
+        verify(deletions).insert(identityId, Scope.ALL, RequestStatus.PENDING_REVIEW, Via.WEB, NOW, null);
+        queued.forEach(Runnable::run);
+        verify(notices).requested(any(), eq(true));
+    }
+
+    @Test
+    void onlyAWholeAccountThatStillHoldsRiderIsOpen() {
+        when(roles.findRoleCodesByIdentityId(identityId)).thenReturn(List.of("CUSTOMER", "RIDER"));
+        assertThat(service.riderStillActive(identityId, Scope.ALL)).extracting(AccountErasureClient.Blocker::code).containsExactly("RIDER_ACCOUNT_ACTIVE");
+        assertThat(service.riderStillActive(identityId, Scope.CUSTOMER)).isEmpty();
+        assertThat(service.riderStillActive(identityId, Scope.CHEF)).isEmpty();
+
+        when(roles.findRoleCodesByIdentityId(identityId)).thenReturn(List.of("CUSTOMER"));
+        assertThat(service.riderStillActive(identityId, Scope.ALL)).isEmpty();
     }
 
     @Test

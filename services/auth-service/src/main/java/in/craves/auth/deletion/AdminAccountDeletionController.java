@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -121,7 +122,8 @@ public class AdminAccountDeletionController {
         UUID correlationId = correlationId(correlationHeader);
         DeletionRequest request = deletions.find(id).orElseThrow(AccountDeletionService::noRequest);
         List<StepRow> steps = deletions.steps(id).stream().map(StepRow::of).toList();
-        List<Blocker> blockers = service.blockers(request.identityId(), request.scope());
+        List<Blocker> blockers = Stream.concat(service.blockers(request.identityId(), request.scope()).stream(),
+            service.riderStillActive(request.identityId(), request.scope()).stream()).toList();
         deletions.audit(request.identityId(), "ACCOUNT_DELETION_READ", admin.identityId(),
             "requestId=" + id + ";scope=" + request.scope() + ";status=" + request.status() + ";steps=" + steps.size()
                 + ";blockers=" + blockers.size(), correlationId);

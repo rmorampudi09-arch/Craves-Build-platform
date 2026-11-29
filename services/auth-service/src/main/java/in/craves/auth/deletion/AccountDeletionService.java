@@ -108,10 +108,11 @@ public class AccountDeletionService {
             boolean rider = held.contains("RIDER");
             // CUSTOMER alone fits only a person with another side to keep; for anyone else it would leave a login that
             // signing in turns back into a customer, so they ask for ALL.
-            if ((scope == Scope.CHEF && !chef) || (scope == Scope.ALL && rider) || (scope == Scope.CUSTOMER && !chef && !rider)) {
+            if ((scope == Scope.CHEF && !chef) || (scope == Scope.CUSTOMER && !chef && !rider)) {
                 throw AuthException.conflict("ACCOUNT_DELETION_SCOPE_NOT_ALLOWED", "This account cannot ask for that kind of deletion");
             }
-            boolean needsReview = scope == Scope.CHEF || (scope == Scope.ALL && chef);
+            // A rider's whole account waits for staff too: payouts are settled and the rider is deactivated first (approve).
+            boolean needsReview = scope == Scope.CHEF || (scope == Scope.ALL && (chef || rider));
             Instant now = clock.instant();
             DeletionRequest created = deletions.insert(identityId, scope,
                 needsReview ? RequestStatus.PENDING_REVIEW : RequestStatus.SCHEDULED, via, now,
@@ -148,14 +149,15 @@ public class AccountDeletionService {
     }
 
     /**
-     * Craves staff approve a chef request: the chef side must have nothing open (a service that does not answer counts as
-     * open), then the request is SCHEDULED for {@code waitDays} from now. The network calls come first, outside any
+     * Craves staff approve a chef or rider request: the chef side must have nothing open (a service that does not answer
+     * counts as open) and a rider must already be deactivated, then the request is SCHEDULED for {@code waitDays} from now. The network calls come first, outside any
      * transaction; the transaction then re-reads the request under its lock.
      */
     public DeletionRequest approve(CurrentUser admin, UUID requestId, String reason, UUID correlationId) {
         requireEnabled();
         DeletionRequest request = reviewable(admin, requestId, APPROVABLE);
-        List<Blocker> open = blockers(request.identityId(), Scope.CHEF);
+        List<Blocker> open = new ArrayList<>(blockers(request.identityId(), Scope.CHEF));
+        open.addAll(riderStillActive(request.identityId(), request.scope()));
         if (!open.isEmpty()) throw new OpenItemsException(open);
         DeletionRequest approved = tx.execute(ignored -> {
             DeletionRequest locked = lockedReviewable(request, APPROVABLE);
@@ -198,6 +200,21 @@ public class AccountDeletionService {
         List<Blocker> blockers = new ArrayList<>();
         for (int i = 0; i < services.size(); i++) blockers.addAll(answers.get(i).asBlockers(services.get(i)));
         return blockers;
+    }
+
+    /**
+     * A whole account that still holds RIDER is open: the fleet console's DEACTIVATE, after the rider's payouts are settled,
+     * takes the role away. No service erases fleet rider records; they stay with the fleet. Checked at approval and again
+     * by the worker on the due date ({@link AccountDeletionEngine}), so a rider restored in between is not erased.
+     */
+    public List<Blocker> riderStillActive(UUID identityId, Scope scope) {
+        return riderStillActive(roles.findRoleCodesByIdentityId(identityId), scope);
+    }
+
+    static List<Blocker> riderStillActive(List<String> held, Scope scope) {
+        return scope == Scope.ALL && held.contains("RIDER")
+            ? List.of(new Blocker("integration", "RIDER_ACCOUNT_ACTIVE", "Settle the rider's payouts and deactivate the rider in the fleet console first"))
+            : List.of();
     }
 
     /** The request, for a reviewer who is not its owner, while its status allows this review. */

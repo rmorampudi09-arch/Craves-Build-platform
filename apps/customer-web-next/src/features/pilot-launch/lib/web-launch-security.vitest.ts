@@ -6,6 +6,13 @@ describe("launchExemptPath", () => {
     expect(launchExemptPath("/account-deletion")).toBe(true);
   });
 
+  it("keeps the delivery-partner privacy notice open, and nothing else under it", () => {
+    for (const path of ["/delivery-partners/privacy", "/delivery-partners/privacy/en", "/delivery-partners/privacy/te", "/delivery-partners/privacy/hi"])
+      expect(launchExemptPath(path), path).toBe(true);
+    for (const path of ["/delivery-partners", "/delivery-partners/privacy/en/x", "/delivery-partners/privacy/fr", "/api/delivery-partners/privacy/en"])
+      expect(launchExemptPath(path), path).toBe(false);
+  });
+
   it("does not open anything under it, or the signed-in delete page", () => {
     for (const path of ["/account-deletion/x", "/account/delete", "/account"]) expect(launchExemptPath(path), path).toBe(false);
   });

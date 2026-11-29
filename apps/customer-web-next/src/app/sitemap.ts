@@ -22,6 +22,7 @@ const publicRoutes = [
   "/refunds-cancellations",
   "/security",
   "/account-deletion",
+  "/delivery-partners/privacy/en",
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

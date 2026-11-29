@@ -33,13 +33,23 @@ describe("delivery partner privacy notice", () => {
     const { container } = render(await page("en"));
     const text = container.textContent ?? "";
     expect(text).toContain("only while you are online");
+    // Saving a home spot reads the position once, also offline: the notice must not say offline location is never read.
+    expect(text).not.toContain("does not collect your location when you are offline");
+    expect(text).toContain("also while offline, the app reads your position once and sends it rounded to about a kilometre");
+    expect(text).toContain("the customer also sees your live position on the order tracking map");
+    // Word for word what the rider app says under Help (strings/en.ts, help.grievanceBody).
+    expect(text).toContain("Write to the grievance officer. They must reply within 30 days, and the Telangana welfare board portal is the step after that.");
+    expect(text).toContain("Craves will tell you in the app or by message.");
     expect(text).toContain("never asks for background location");
     for (const party of ["MSG91", "Firebase Cloud Messaging", "Google Maps", "Ola Maps", "Razorpay", "Microsoft Azure"]) expect(text, party).toContain(party);
     expect(text).toContain("your first name and the first letter of your last name, and your phone number");
     // Only the periods the fleet backend enforces today are stated as numbers; photo deletion is switched off, so it has none.
     expect(text).toContain("removed 15 minutes after the last position");
     expect(text).toContain("The path of each trip: 90 days.");
-    expect(text).not.toMatch(/30 days|8 years|TO CONFIRM/);
+    expect(text).not.toMatch(/8 years|TO CONFIRM/);
+    // "30 days" is the grievance officer's time to reply, nothing else: no photo or selfie period is promised.
+    expect(text.match(/30 days/g)).toEqual(["30 days"]);
+    expect(text).toContain("They must reply within 30 days");
   });
 
   it("sends the bare address and the languages not written yet to English, and anything else to not found", async () => {

@@ -21,7 +21,7 @@ export default function AccountDeletionPage() {
           <li>In the Craves app: customers go to Profile → Settings → Privacy &amp; security → Delete account. Chefs go to Profile → Login &amp; security → Delete my account.</li>
           <li>In the Craves Riders app: delivery partners go to Profile → Delete my account, which opens this page. The steps are under Delivery partners below.</li>
           <li>On the website: sign in at <Link className={linkClass} href="/account/delete">craves.in/account/delete</Link> with the phone number on your account.</li>
-          <li>If you can&apos;t sign in, email {support} from the email on your account, or send the phone number on the account, and Craves will help.</li>
+          <li>If you can&apos;t sign in, or the website says Craves is opening soon, email {support} from the email on your account, or send the phone number on the account, and Craves will help.</li>
         </PolicyList>
       </PolicySection>
 
@@ -50,8 +50,8 @@ export default function AccountDeletionPage() {
 
       <PolicySection title="Delivery partners (Craves Riders app)">
         <PolicyList>
-          <li>How to ask: sign in at <Link className={linkClass} href="/account/delete">craves.in/account/delete</Link> with the phone number on your delivery-partner account, choose My whole account and send the request. If the page can&apos;t take your request, email {support} with that phone number.</li>
-          <li>What happens: Craves reviews the request, settles your payouts and closes your delivery-partner account. Your account is deleted 30 days after approval. Until then you can change your mind with Keep my account on this website.</li>
+          <li>How to ask: sign in at <Link className={linkClass} href="/account/delete">craves.in/account/delete</Link> with the phone number on your delivery-partner account, choose My whole account and send the request. If the page can&apos;t take your request, or the website says Craves is opening soon, email {support} with that phone number and Craves handles the request by email.</li>
+          <li>What happens: Craves reviews the request, settles any pending payout and closes your delivery-partner account before deleting. Your account is deleted 30 days after approval. Until then you can change your mind with Keep my account on this website.</li>
           <li>What is deleted: your sign-in, and the customer details listed above if you also ordered food with the same phone number.</li>
           <li>What Craves keeps: your name, phone number, application, documents, selfies, payout account, trips, earnings and payout records stay in Craves&apos;s delivery-partner records for as long as needed for payouts, tax and legal records.</li>
           <li>If you only want to stop delivering and keep ordering food, you don&apos;t need to delete anything: choose Only my customer side to remove just the customer details, or write to {support} to close the delivery-partner account.</li>

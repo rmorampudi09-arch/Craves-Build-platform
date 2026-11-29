@@ -23,24 +23,46 @@ function Kept({ label, title, body }: { label: string; title: string; body: stri
   );
 }
 
+function HowItWorks({ steps }: { steps: readonly { title: string; body: string }[] }) {
+  return (
+    <section className={cardClass}>
+      <h2 className={labelClass}>{chef.howLabel}</h2>
+      <ol className="space-y-3">
+        {steps.map((step, index) => (
+          <li key={step.title} className="flex items-start gap-3">
+            <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F1F3F5] text-xs font-bold text-[#C4200F]">{index + 1}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold">{step.title}</span>
+              {step.body ? <span className="block text-sm leading-6 text-[#6B6B6B]">{step.body}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** A delivery partner's whole account: reviewed like a chef's, and the delivery-partner records stay. */
+function RiderSummary() {
+  const rider = deletionCopy.riderSummary;
+  return (
+    <>
+      <HowItWorks steps={[...rider.steps, { title: chef.lastStepAll, body: "" }]} />
+      <section className={cardClass}>
+        <h2 className={labelClass}>{customer.goesLabel}</h2>
+        <Bullets items={customer.goesAll} />
+      </section>
+      <Kept label={rider.keptLabel} title={rider.keptTitle} body={rider.keptBody} />
+      <Kept label={customer.keptLabel} title={customer.keptTitle} body={customer.keptBody} />
+    </>
+  );
+}
+
 function ChefSummary({ all, customerSideStays }: { all: boolean; customerSideStays: boolean }) {
   const steps = [...chef.steps, { title: all ? chef.lastStepAll : chef.lastStepSide, body: "" }];
   return (
     <>
-      <section className={cardClass}>
-        <h2 className={labelClass}>{chef.howLabel}</h2>
-        <ol className="space-y-3">
-          {steps.map((step, index) => (
-            <li key={step.title} className="flex items-start gap-3">
-              <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F1F3F5] text-xs font-bold text-[#C4200F]">{index + 1}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-base font-semibold">{step.title}</span>
-                {step.body ? <span className="block text-sm leading-6 text-[#6B6B6B]">{step.body}</span> : null}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <HowItWorks steps={steps} />
       <section className={cardClass}>
         <h2 className={labelClass}>{chef.goesLabel}</h2>
         <Bullets items={all ? [...chef.goes, ...customer.goesAll] : chef.goes} />
@@ -90,6 +112,7 @@ export function DeletionSummary({ kind, shortDate, longDate, chefSideStays, cust
   /** Chef side only: the person also has a customer side, which stays. */
   customerSideStays: boolean;
 }) {
+  if (kind === "riderAll") return <RiderSummary />;
   return kind === "chefSide" || kind === "chefAll" ? (
     <ChefSummary all={kind === "chefAll"} customerSideStays={customerSideStays} />
   ) : (

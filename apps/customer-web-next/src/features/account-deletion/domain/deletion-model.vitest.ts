@@ -18,10 +18,18 @@ describe("deletion model", () => {
     expect(entryStateFor(view({ status: "REJECTED", reviewNote: "Payout dispute open" })).kind).toBe("declined");
   });
 
-  it("scopePlanFor sends a customer-only account straight to ALL and a rider-holder to CUSTOMER", () => {
+  it("scopePlanFor sends a customer-only account straight to ALL and a rider-holder on the customer side to CUSTOMER", () => {
     expect(scopePlanFor(["CUSTOMER"], null)).toEqual({ kind: "direct", scope: "ALL" });
     expect(scopePlanFor(["CUSTOMER"], "customer")).toEqual({ kind: "direct", scope: "ALL" });
-    expect(scopePlanFor(["CUSTOMER", "RIDER"], null)).toEqual({ kind: "direct", scope: "CUSTOMER" });
+    expect(scopePlanFor(["CUSTOMER", "RIDER"], "customer")).toEqual({ kind: "direct", scope: "CUSTOMER" });
+  });
+
+  it("scopePlanFor lets a delivery partner choose the customer side or the whole account, in the rider's words", () => {
+    expect(scopePlanFor(["CUSTOMER", "RIDER"], null)).toEqual({ kind: "choose", rider: true, riderNote: false, options: [
+      { scope: "CUSTOMER", ...deletionCopy.riderChooser.customerSide }, { scope: "ALL", ...deletionCopy.riderChooser.whole }] });
+    // no customer side to keep: one choice, still never a default
+    expect(options(scopePlanFor(["RIDER"], null))).toEqual(["ALL"]);
+    expect(JSON.stringify(deletionCopy.riderChooser) + JSON.stringify(deletionCopy.riderSummary)).not.toMatch(/kitchen|chef/i);
   });
 
   it("scopePlanFor offers the side the person came from, then the whole account", () => {
@@ -45,7 +53,7 @@ describe("deletion model", () => {
       { scope: "CUSTOMER", ...deletionCopy.chooser.customerSide }, { scope: "CHEF", ...deletionCopy.chooser.chefSide }, { scope: "ALL", ...deletionCopy.chooser.whole }] });
   });
 
-  it("scopePlanFor never offers the whole account to a rider", () => {
+  it("scopePlanFor never offers the whole account to a rider who is also a chef", () => {
     expect(scopePlanFor(["CUSTOMER", "CHEF", "RIDER"], null)).toMatchObject({ kind: "choose", riderNote: true });
     expect(options(scopePlanFor(["CUSTOMER", "CHEF", "RIDER"], null))).toEqual(["CUSTOMER", "CHEF"]);
     expect(options(scopePlanFor(["CUSTOMER", "CHEF", "RIDER"], "chef"))).toEqual(["CHEF"]);
@@ -65,6 +73,9 @@ describe("deletion model", () => {
   it("summaryKindFor", () => {
     expect(summaryKindFor("ALL", ["CUSTOMER"])).toBe("customerAll");
     expect(summaryKindFor("ALL", ["CUSTOMER", "CHEF"])).toBe("chefAll");
+    expect(summaryKindFor("ALL", ["CUSTOMER", "RIDER"])).toBe("riderAll");
+    expect(summaryKindFor("ALL", ["CUSTOMER", "CHEF", "RIDER"])).toBe("chefAll");
+    expect(summaryKindFor("CUSTOMER", ["CUSTOMER", "RIDER"])).toBe("customerSide");
     expect(summaryKindFor("CUSTOMER", ["CUSTOMER", "CHEF"])).toBe("customerSide");
     expect(summaryKindFor("CHEF", ["CUSTOMER", "CHEF"])).toBe("chefSide");
     expect(summaryKindFor("SOMETHING_NEW" as DeletionScope, ["CUSTOMER"])).toBe("customerAll"); // an unknown scope reads as the whole account

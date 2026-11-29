@@ -58,6 +58,7 @@ const HIDDEN_PATH_PREFIXES = [
   "/products-pricing",
   "/account-deletion",
   "/account/delete",
+  "/delivery-partners",
   "/support",
   "/assistant",
 ];

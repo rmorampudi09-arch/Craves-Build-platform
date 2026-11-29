@@ -25,7 +25,7 @@ function formatted(iso: string | null, style: "short" | "long", shiftMs = 0): st
   return Number.isNaN(ms) ? "" : formatDeletionDate(new Date(ms + shiftMs).toISOString(), style);
 }
 
-function contentFor({ kind, view }: OpenState): Content {
+function contentFor({ kind, view }: OpenState, chefSide: boolean): Content {
   const { scope } = view;
   switch (kind) {
     case "inReview": {
@@ -33,7 +33,8 @@ function contentFor({ kind, view }: OpenState): Content {
       return {
         tag: copy.inReviewTag,
         title: copy.inReviewTitle,
-        body: copy.inReviewBody,
+        // Only a chef's or a delivery partner's request waits for review; without a chef side it is the delivery partner's.
+        body: chefSide ? copy.inReviewBody : deletionCopy.riderSummary.inReviewBody,
         steps: [...copy.inReviewSteps, last].map((title, index) => ({
           title,
           body: index === 0 ? formatted(view.requestedAt, "short") : (copy.inReviewStepBodies[index] ?? ""),
@@ -91,8 +92,8 @@ export function DeletionStateView({ state, roles, keeping, notice, onKeep, onAsk
   onAskAgain: () => void;
 }) {
   const { kind, view } = state;
-  const content = contentFor(state);
   const keepsKitchen = view.scope === "CHEF" || (view.scope === "ALL" && roles.includes("CHEF"));
+  const content = contentFor(state, keepsKitchen);
   const keepButton = (
     <button type="button" onClick={onKeep} disabled={keeping} aria-busy={keeping} className="craves-primary-action w-full">
       {deletionCopy.banner.keep}

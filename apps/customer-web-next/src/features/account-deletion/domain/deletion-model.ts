@@ -25,12 +25,26 @@ export function entryStateFor(latest: DeletionView | null): EntryState {
 }
 
 export type ScopeChoice = { scope: DeletionScope; title: string; subtitle: string };
-export type ScopePlan = { kind: "direct"; scope: DeletionScope } | { kind: "choose"; options: ScopeChoice[]; riderNote: boolean };
+export type ScopePlan =
+  | { kind: "direct"; scope: DeletionScope }
+  /** rider: the choice is a delivery partner's (no chef side), so the chooser speaks of delivering, not of a kitchen. */
+  | { kind: "choose"; options: ScopeChoice[]; riderNote: boolean; rider?: true };
 
 /** What to ask the person: only the sides the account has, narrowed to the one they are signed in on; all of them when the page cannot tell (the explainer's sign-in link). */
 export function scopePlanFor(roles: readonly string[], side: DeletionSide): ScopePlan {
   const isChef = roles.includes("CHEF");
   const isRider = roles.includes("RIDER");
+  // A delivery partner (no chef side) chooses: the customer side only, or the whole account, which Craves reviews.
+  // From the customer settings it stays the customer side, as before. The wider scope is never a default.
+  if (!isChef && isRider && side !== "customer") {
+    const { customerSide, whole } = deletionCopy.riderChooser;
+    return {
+      kind: "choose",
+      rider: true,
+      riderNote: false,
+      options: [...(roles.includes("CUSTOMER") ? [{ scope: "CUSTOMER" as const, ...customerSide }] : []), { scope: "ALL" as const, ...whole }],
+    };
+  }
   // No chef side: the customer account is the whole account, whatever side the page says.
   if (!isChef) return { kind: "direct", scope: isRider ? "CUSTOMER" : "ALL" };
   const { chefSide, customerSide, whole } = deletionCopy.chooser;
@@ -45,12 +59,13 @@ export function scopePlanFor(roles: readonly string[], side: DeletionSide): Scop
   return { kind: "choose", options, riderNote: isRider };
 }
 
-export type SummaryKind = "customerAll" | "customerSide" | "chefSide" | "chefAll";
+export type SummaryKind = "customerAll" | "customerSide" | "chefSide" | "chefAll" | "riderAll";
 
 export function summaryKindFor(scope: DeletionScope, roles: readonly string[]): SummaryKind {
   if (scope === "CHEF") return "chefSide";
   if (scope === "CUSTOMER") return "customerSide";
-  return roles.includes("CHEF") ? "chefAll" : "customerAll";
+  if (roles.includes("CHEF")) return "chefAll";
+  return roles.includes("RIDER") ? "riderAll" : "customerAll";
 }
 
 /** The code the server answers an order or meal plan with while a deletion request is open. */

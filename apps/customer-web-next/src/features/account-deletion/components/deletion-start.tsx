@@ -20,7 +20,7 @@ function sendErrorText(code: string | null): string {
 
 function summaryTitle(kind: SummaryKind): string {
   if (kind === "chefSide") return chefSummary.titleSide;
-  return kind === "chefAll" ? chefSummary.titleAll : customerSummary.title;
+  return kind === "chefAll" || kind === "riderAll" ? chefSummary.titleAll : customerSummary.title;
 }
 
 /** Nothing open: pick a side (when there is a choice), read what goes and what stays, confirm, send. */
@@ -74,7 +74,7 @@ export function DeletionStart({ side, roles, notice, onSent, onLookAgain, onSign
     return plan.kind === "choose" ? (
       <DeletionPage side={side} title={chooser.title} onSignOut={onSignOut}>
         {notice}
-        <ScopeChooser options={plan.options} riderNote={plan.riderNote} value={picked} onChange={setPicked} />
+        <ScopeChooser options={plan.options} riderNote={plan.riderNote} rider={plan.rider} value={picked} onChange={setPicked} />
         <button type="button" disabled={picked === null} onClick={() => setChosen(picked)} className="craves-primary-action w-full">
           {chooser.continue}
         </button>

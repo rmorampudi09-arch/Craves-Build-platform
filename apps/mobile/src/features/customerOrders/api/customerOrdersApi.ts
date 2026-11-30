@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {parseChefAcceptance} from '../../../shared/chefAcceptance/chefAcceptance';
 import {AppApiError} from '../../../core/http/apiError';
 import {httpClient} from '../../../core/http/httpClient';
 import {captureException} from '../../../core/observability/observability';
@@ -89,6 +90,10 @@ const orderSchema = z.object({
   prepTimeMinutes: z.number().int().min(1).max(1440).nullable(),
   deliveryAddress: addressSchema.nullable(),
   items: z.array(itemSchema).max(100),
+  chefAcceptance: z
+    .unknown()
+    .optional()
+    .transform(value => parseChefAcceptance(value, Date.now())),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

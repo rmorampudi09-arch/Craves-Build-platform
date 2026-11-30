@@ -22,6 +22,7 @@ const mockOrder: CustomerOrder = {
   prepTimeMinutes: 25,
   deliveryAddress: null,
   items: [],
+  chefAcceptance: null,
   createdAt: '2026-08-08T12:00:00Z',
   updatedAt: '2026-08-08T12:05:00Z',
 };

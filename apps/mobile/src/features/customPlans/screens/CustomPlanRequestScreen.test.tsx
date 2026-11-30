@@ -217,6 +217,31 @@ describe('CustomPlanRequestScreen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanBuilder');
   });
 
+  it('aClosedRequestShowsNoAnswerRows', () => {
+    given(
+      request({
+        status: 'CANCELLED',
+        closeReason: 'CUSTOMER_CANCELLED',
+        meals: [
+          meal({id: 'a', status: 'REJECTED'}),
+          meal({id: 'b', isoDayOfWeek: 2, status: 'SUGGESTED', suggestion: suggestion('DISH')}),
+        ],
+      }),
+    );
+    const t = texts(render());
+    // The only 'Needs your answer' left is the suggested meal's own badge, not a section.
+    expect(t.filter(x => x === 'Needs your answer')).toHaveLength(1);
+    expect(t).not.toContain('See');
+    expect(t).not.toContain('Other meals');
+    expect(t).toContain('All meals');
+    expect(t.filter(x => x === 'Veg Thali')).toHaveLength(2);
+  });
+
+  it('readyToPayWithoutADateReadsAllChefsAccepted', () => {
+    given(request({status: 'READY_TO_PAY', payBy: null}));
+    expect(texts(render())).toContain('All chefs accepted.');
+  });
+
   it('loadErrorShowsRetry', () => {
     given(undefined, {isError: true});
     const root = render();

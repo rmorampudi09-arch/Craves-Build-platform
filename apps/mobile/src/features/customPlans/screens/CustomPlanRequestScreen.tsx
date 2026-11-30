@@ -95,14 +95,17 @@ export function CustomPlanRequestScreen({navigation, route}: Props) {
   const open = OPEN.includes(request.status);
   const badge = requestStatusBadge(request);
   const meals = [...request.meals].sort(byDaySlot);
-  const toAnswer = meals.filter(needsCustomerAnswer);
-  const others = meals.filter(m => !needsCustomerAnswer(m));
+  // Only a waiting request takes answers; the server refuses them on any other.
+  const toAnswer = request.status === 'WAITING' ? meals.filter(needsCustomerAnswer) : [];
+  const others = meals.filter(m => !toAnswer.includes(m));
   const nowMs = Date.now();
   const sentLine =
     request.status === 'WAITING'
       ? `Sent ${formatDeadline(request.createdAt)}. You pay after all chefs accept.`
       : request.status === 'READY_TO_PAY'
-        ? `All chefs accepted. Pay by ${request.payBy ? formatDeadline(request.payBy) : ''}.`
+        ? request.payBy
+          ? `All chefs accepted. Pay by ${formatDeadline(request.payBy)}.`
+          : 'All chefs accepted.'
         : request.status === 'STARTED'
           ? 'Your plan has started.'
           : requestClosedText(request.closeReason);

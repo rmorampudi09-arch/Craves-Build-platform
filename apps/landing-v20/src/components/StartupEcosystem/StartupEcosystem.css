@@ -1,7 +1,7 @@
 /* Spans the full page width; only the heading block keeps a reading width. */
 .startup-ecosystem {
   --ecosystem-cell: clamp(240px, 32vw, 400px);
-  --ecosystem-rule: 48px;
+  --ecosystem-rule: 56px;
   margin: clamp(80px, 9vw, 124px) 0 0;
   padding: 0;
   text-align: center;
@@ -62,7 +62,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 30px;
+  gap: 22px;
   padding: 0 24px;
   white-space: nowrap;
 }
@@ -77,19 +77,23 @@
   background: var(--color-line);
 }
 
-.startup-ecosystem__name {
+/* Each logo's height is set inline in em, so this font-size scales them all together. */
+.startup-ecosystem__logo {
   display: flex;
   align-items: center;
-  min-height: var(--ecosystem-rule);
-  font-size: clamp(26px, 3.2vw, 38px);
-  line-height: 1.1;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  color: var(--color-ink);
+  justify-content: center;
+  height: var(--ecosystem-rule);
+  font-size: clamp(30px, 3.4vw, 40px);
+}
+
+.startup-ecosystem__logo img {
+  display: block;
+  width: auto;
+  max-width: 100%;
 }
 
 .startup-ecosystem__subtitle {
-  font-size: 16px;
+  font-size: 13px;
   line-height: 1.3;
   font-weight: 400;
   color: var(--color-body);
@@ -156,7 +160,7 @@
   }
 
   .startup-ecosystem__item {
-    gap: 22px;
+    gap: 18px;
   }
 
   .startup-ecosystem__tagline {
@@ -167,7 +171,7 @@
 @media (max-width: 640px) {
   .startup-ecosystem {
     --ecosystem-cell: 250px;
-    --ecosystem-rule: 38px;
+    --ecosystem-rule: 44px;
     margin-top: 52px;
   }
 
@@ -183,12 +187,16 @@
   }
 
   .startup-ecosystem__item {
-    gap: 14px;
+    gap: 12px;
     padding: 0 16px;
   }
 
+  .startup-ecosystem__logo {
+    font-size: 30px;
+  }
+
   .startup-ecosystem__subtitle {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .startup-ecosystem__tagline {

@@ -4,6 +4,8 @@ import type {CustomerMealPlanStackParamList} from '../../../app/navigation/types
 import {resolveReducedMotionAnimation} from '../../../design/motion';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
 import {CustomPlanBuilderScreen} from '../../customPlans/screens/CustomPlanBuilderScreen';
+import {CustomPlanPickChefScreen} from '../../customPlans/screens/CustomPlanPickChefScreen';
+import {CustomPlanPickDishScreen} from '../../customPlans/screens/CustomPlanPickDishScreen';
 import {CustomPlanDraftProvider} from '../../customPlans/state/CustomPlanDraftContext';
 import {MealPlanActivatedScreen} from '../screens/MealPlanActivatedScreen';
 import {MealPlanAddressScreen} from '../screens/MealPlanAddressScreen';
@@ -61,6 +63,8 @@ export function CustomerMealPlanNavigator() {
         <Stack.Screen name="MealPlanHistory" component={MealPlanHistoryScreen} />
         <Stack.Screen name="MealPlanHowItWorks" component={MealPlanHowItWorksScreen} />
         <Stack.Screen name="CustomPlanBuilder" component={CustomPlanBuilderScreen} />
+        <Stack.Screen name="CustomPlanPickChef" component={CustomPlanPickChefScreen} />
+        <Stack.Screen name="CustomPlanPickDish" component={CustomPlanPickDishScreen} />
       </Stack.Navigator>
       </CustomPlanDraftProvider>
     </MealPlanCheckoutProvider>

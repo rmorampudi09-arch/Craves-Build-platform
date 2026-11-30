@@ -53,11 +53,15 @@ const PAGE = "/api/orders/page?limit=20";
 const UNREAD = { "/api/notifications/in-app/unread-count": { unreadCount: 3 } };
 
 beforeEach(() => {
+  // Noon, so "10 minutes ago" is today whenever the suite runs (it failed in the minutes after midnight).
+  const noon = new Date(); noon.setHours(12, 0, 0, 0);
+  vi.useFakeTimers({ toFake: ["Date"], now: noon });
   mocks.session.mockResolvedValue({ id: "fixture-customer" });
   mocks.menu.mockResolvedValue([]);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();

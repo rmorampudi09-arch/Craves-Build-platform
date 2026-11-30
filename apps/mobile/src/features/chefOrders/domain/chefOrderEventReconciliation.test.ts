@@ -3,6 +3,7 @@ import {
   CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS,
   CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS,
   getChefOrderNearRealtimeIntervalMs,
+  hasTimedDecision,
   reconcileChefOperationalOrderSnapshots,
 } from './chefOrderEventReconciliation';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
@@ -71,6 +72,26 @@ describe('chefOrderEventReconciliation', () => {
     expect(getChefOrderNearRealtimeIntervalMs({...base, failureCount: 2})).toBe(20_000);
     expect(getChefOrderNearRealtimeIntervalMs({...base, isAppActive: false, failureCount: 0})).toBe(false);
     expect(getChefOrderNearRealtimeIntervalMs({...base, hasIdentity: false, failureCount: 0})).toBe(false);
+  });
+
+  it('hasTimedDecisionIsTrueOnlyForAWaitingOrderWithALastChance', () => {
+    const accept = (lastChanceAt: string | null) => ({
+      requestedAt: null,
+      expiresAt: '2026-12-01T10:05:30Z',
+      lastChanceAt,
+      rejectionCode: null,
+      clockOffsetMs: 0,
+    });
+    const waiting = (lastChanceAt: string | null) => ({
+      ...order('a', 'CHEF_ACCEPTANCE_PENDING', null),
+      chefAcceptance: accept(lastChanceAt),
+    });
+    expect(hasTimedDecision(undefined)).toBe(false);
+    expect(hasTimedDecision([waiting(null)])).toBe(false);
+    expect(hasTimedDecision([waiting('2026-12-01T10:05:00Z')])).toBe(true);
+    expect(
+      hasTimedDecision([{...waiting('2026-12-01T10:05:00Z'), status: 'PREPARING' as const}]),
+    ).toBe(false);
   });
 
   it('keepsThirtySecondsOtherwise', () => {

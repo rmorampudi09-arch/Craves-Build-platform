@@ -46,6 +46,7 @@ import {
 } from '../../chefOrders/domain/chefOrderTabs';
 import {
   getChefOrderNearRealtimeIntervalMs,
+  hasTimedDecision,
   reconcileChefOperationalOrderSnapshots,
 } from '../../chefOrders/domain/chefOrderEventReconciliation';
 
@@ -160,9 +161,7 @@ export function ChefOperationalProvider({children}: React.PropsWithChildren) {
         hasIdentity: identityId !== null,
         isAppActive: appState === 'active',
         failureCount: query.state.fetchFailureCount,
-        hasTimedDecision: (query.state.data ?? []).some(
-          o => o.status === 'CHEF_ACCEPTANCE_PENDING' && !!o.chefAcceptance?.lastChanceAt,
-        ),
+        hasTimedDecision: hasTimedDecision(query.state.data),
       }),
     refetchIntervalInBackground: false,
   });

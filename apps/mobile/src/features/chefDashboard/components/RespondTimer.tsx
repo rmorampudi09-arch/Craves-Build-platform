@@ -6,6 +6,7 @@ import {
   durationWords,
   formatCountdown,
   wholeSeconds,
+  type AcceptanceCountdown,
   type ChefAcceptance,
 } from '../../../shared/chefAcceptance/chefAcceptance';
 import {Badge} from '../../../shared/components/Badge';
@@ -20,9 +21,31 @@ function useNow(intervalMs: number): number {
   return now;
 }
 
+/**
+ * The phase of a chef accept countdown, re-read every second while it runs. No timer without `acceptance` or after the
+ * countdown ends, so a screen showing the phase never disagrees with the number beside it.
+ */
+export function useAcceptanceCountdown(acceptance: ChefAcceptance | undefined): AcceptanceCountdown | null {
+  const [now, setNow] = React.useState(() => Date.now());
+  const countdown = acceptanceCountdown(acceptance, now);
+  const running = countdown !== null && countdown.phase !== 'CHECKING';
+  React.useEffect(() => {
+    if (!running) {
+      return undefined;
+    }
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running, acceptance]);
+  return countdown;
+}
+
 /** The line under the buttons: what happens when nobody answers. Null when there is nothing to say. */
 export function acceptanceHint(acceptance: ChefAcceptance | undefined, nowMs: number): string | null {
-  const c = acceptanceCountdown(acceptance, nowMs);
+  return hintForCountdown(acceptanceCountdown(acceptance, nowMs));
+}
+
+export function hintForCountdown(c: AcceptanceCountdown | null): string | null {
   if (!c || c.phase === 'CHECKING') {
     return null;
   }
@@ -48,7 +71,7 @@ export function RespondTimer({
   acceptance?: ChefAcceptance;
 }) {
   const now = useNow(1000);
-  const countdown = acceptanceCountdown(acceptance, now);
+  const countdown = useAcceptanceCountdown(acceptance);
   if (countdown && countdown.phase !== 'CHECKING') {
     const last = countdown.phase === 'LAST_CHANCE';
     const tone = last

@@ -5,6 +5,11 @@ export const CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS = 5 * 60_000;
 export const CHEF_ORDER_DECISION_INTERVAL_MS = 5_000;
 const MAX_FAILURE_BACKOFF_EXPONENT = 4;
 
+/** True while a waiting order runs a last-chance phase: the chef needs a fresh answer every few seconds. */
+export function hasTimedDecision(orders: ChefOperationalOrder[] | undefined): boolean {
+  return (orders ?? []).some(o => o.status === 'CHEF_ACCEPTANCE_PENDING' && !!o.chefAcceptance?.lastChanceAt);
+}
+
 export interface ChefOrderNearRealtimeCadenceInput {
   hasIdentity: boolean;
   isAppActive: boolean;
@@ -17,7 +22,7 @@ export function getChefOrderNearRealtimeIntervalMs({
   hasIdentity,
   isAppActive,
   failureCount,
-  hasTimedDecision,
+  hasTimedDecision: timedDecision,
 }: ChefOrderNearRealtimeCadenceInput): number | false {
   if (!hasIdentity || !isAppActive) {
     return false;
@@ -32,7 +37,7 @@ export function getChefOrderNearRealtimeIntervalMs({
   );
 
   return Math.min(
-    (hasTimedDecision ? CHEF_ORDER_DECISION_INTERVAL_MS : CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS) * 2 ** backoffExponent,
+    (timedDecision ? CHEF_ORDER_DECISION_INTERVAL_MS : CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS) * 2 ** backoffExponent,
     CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS,
   );
 }

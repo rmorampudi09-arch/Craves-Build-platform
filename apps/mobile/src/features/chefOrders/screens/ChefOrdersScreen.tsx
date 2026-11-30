@@ -15,8 +15,7 @@ import {Icon} from '../../../shared/components/Icon';
 import {SkeletonBlock} from '../../../shared/components/Skeleton';
 import {useChefScheduledOrdersQueue} from '../../chefScheduledOrders/query/useChefScheduledOrdersQueue';
 import {acceptReadyMinutes} from '../../chefDashboard/domain/chefDashboardPresentation';
-import {acceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
-import {RespondTimer} from '../../chefDashboard/components/RespondTimer';
+import {RespondTimer, useAcceptanceCountdown} from '../../chefDashboard/components/RespondTimer';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
 import {
   ChefActionButton,
@@ -73,6 +72,12 @@ const timeOf = (iso: string | null | undefined) => {
 };
 
 /** One Orders screen. Its route says which of New, Preparing, Ready, Scheduled or Past is on; switching never opens a new page. */
+/** One card per waiting order, so each keeps its own clock for the red last-chance style. */
+function WaitingOrderCard({acceptance, ...props}: React.ComponentProps<typeof OrderCard> & {acceptance?: ChefOperationalOrder['chefAcceptance']}) {
+  const countdown = useAcceptanceCountdown(acceptance);
+  return <OrderCard {...props} urgent={countdown?.phase === 'LAST_CHANCE'} />;
+}
+
 export function ChefOrdersScreen() {
   const navigation = useNavigation<OrdersNavigation>();
   const route = useRoute();
@@ -152,7 +157,8 @@ export function ChefOrdersScreen() {
     const number = shortOrderNumber(order.id);
     const action = newActions.actionStateByOrder[order.id];
     return (
-      <OrderCard
+      <WaitingOrderCard
+        acceptance={order.chefAcceptance}
         actions={
           <>
             {order.chefAcceptanceExpiresAt ? (
@@ -187,7 +193,6 @@ export function ChefOrdersScreen() {
         }
         key={order.id}
         onPress={() => openOrder(order.id)}
-        urgent={acceptanceCountdown(order.chefAcceptance, Date.now())?.phase === 'LAST_CHANCE'}
         order={toOrderCardOrder(order)}
       />
     );

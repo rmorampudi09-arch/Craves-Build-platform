@@ -16,7 +16,7 @@ import {
 } from '../../../design/tokens';
 import {Icon, type IconName} from '../../../shared/components/Icon';
 import {SkeletonBlock} from '../../../shared/components/Skeleton';
-import {RespondTimer, acceptanceHint} from '../../chefDashboard/components/RespondTimer';
+import {RespondTimer, hintForCountdown, useAcceptanceCountdown} from '../../chefDashboard/components/RespondTimer';
 import {acceptReadyMinutes} from '../../chefDashboard/domain/chefDashboardPresentation';
 import {
   ChefActionButton,
@@ -180,6 +180,7 @@ export function ChefOrderDetailScreen({navigation, route}: Props) {
   const [pulling, setPulling] = React.useState(false);
 
   const order = detail.data?.order ?? null;
+  const countdown = useAcceptanceCountdown(order?.chefAcceptance);
   const status = order?.status;
 
   // Say what went wrong once, plainly, then clear it.
@@ -393,7 +394,7 @@ export function ChefOrderDetailScreen({navigation, route}: Props) {
         <Banner icon="clock" tone="error">
           <RespondTimer acceptance={order.chefAcceptance} createdAt={order.createdAt} expiresAt={order.chefAcceptanceExpiresAt} />
           <Text allowFontScaling={textDefaults.allowFontScaling} style={[styles.bannerDetail, {color: colors.flameRedAccessible}]}>
-            {acceptanceHint(order.chefAcceptance, Date.now()) ?? 'Accept or reject before the timer runs out.'}
+            {hintForCountdown(countdown) ?? 'Accept or reject before the timer runs out.'}
           </Text>
         </Banner>
       ) : null}

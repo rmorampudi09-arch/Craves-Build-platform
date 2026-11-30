@@ -42,8 +42,7 @@ import {useChefOperationalState} from '../../chefShell/state/ChefOperationalProv
 import {useChefBankStatus} from '../../chefBankOnboarding/state/useChefBankStatus';
 import {needsBankAccount} from '../../chefPayout/domain/chefPayoutPresentation';
 import {useChefReviewPreview} from '../../reviews/query/useChefReviewPreview';
-import {acceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
-import {RespondTimer, acceptanceHint} from '../components/RespondTimer';
+import {RespondTimer, hintForCountdown, useAcceptanceCountdown} from '../components/RespondTimer';
 import {useKitchenStatusControl} from '../components/useKitchenStatusControl';
 import {acceptReadyMinutes} from '../domain/chefDashboardPresentation';
 import {useChefDashboardModel} from '../state/useChefDashboardModel';
@@ -238,7 +237,8 @@ export function ChefDashboardScreen() {
 
   const pending = model.pendingOrders;
   const firstPending = pending[0];
-  const pendingHint = acceptanceHint(firstPending?.chefAcceptance, Date.now());
+  const pendingCountdown = useAcceptanceCountdown(firstPending?.chefAcceptance);
+  const pendingHint = hintForCountdown(pendingCountdown);
   const kitchenRows = model.kitchenOrders.slice(0, KITCHEN_ROWS);
   const menu = model.data.menu;
   const ordersFailed = model.sources.orders === 'error' && model.pendingOrders.length === 0 && model.kitchenOrders.length === 0;
@@ -492,7 +492,7 @@ export function ChefDashboardScreen() {
               </>
             }
             highlighted
-            urgent={acceptanceCountdown(firstPending.chefAcceptance, Date.now())?.phase === 'LAST_CHANCE'}
+            urgent={pendingCountdown?.phase === 'LAST_CHANCE'}
             onPress={() => navigation.navigate('ChefOrderDetail', {orderId: firstPending.id})}
             order={toOrderCardOrder(firstPending)}
           />

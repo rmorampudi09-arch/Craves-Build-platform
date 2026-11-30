@@ -249,6 +249,22 @@ describe('Order page: content', () => {
     expect(hasText('Accept or reject before the timer runs out.')).toBe(true);
   });
 
+  it('shows the ring hint in the last chance', async () => {
+    mockOrder = order('CHEF_ACCEPTANCE_PENDING', {
+      chefAcceptanceExpiresAt: new Date(NOW + 20_000).toISOString(),
+      chefAcceptance: {
+        requestedAt: new Date(NOW - 310_000).toISOString(),
+        expiresAt: new Date(NOW + 20_000).toISOString(),
+        lastChanceAt: new Date(NOW - 10_000).toISOString(),
+        rejectionCode: null,
+        clockOffsetMs: 0,
+      },
+    });
+    await mount();
+    expect(hasText('The phone rings and vibrates until you answer.')).toBe(true);
+    expect(hasText('Accept or reject before the timer runs out.')).toBe(false);
+  });
+
   it('shows the customer with a short name, call, message and the address', async () => {
     await mount();
     expect(hasText('Priya S.')).toBe(true);

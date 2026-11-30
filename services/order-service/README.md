@@ -193,6 +193,60 @@ service behind `POST /chef/orders/{orderId}/accept`, with the order's slowest di
 hours before the meal), so the chef answers them as before. If Catalog cannot be reached, or the accept itself fails
 (it is then rolled back), the order stays `CHEF_ACCEPTANCE_PENDING` and the chef is notified the usual way.
 
+### Chef accept window in seconds, with a last chance
+
+By default the chef's window to accept a paid order is `CRAVES_CHEF_ACCEPTANCE_TIMEOUT_MINUTES` (30) with reminders at 10
+and 20 minutes. Two settings switch to "N seconds, then a last-chance phase":
+
+| Variable | Default | Accepted values |
+| --- | --- | --- |
+| `CRAVES_CHEF_ACCEPTANCE_WINDOW_SECONDS` | `0` | `0`, or 60 to 3600 (1 to 59 is treated as 60, above 3600 as 3600, negative as 0) |
+| `CRAVES_CHEF_ACCEPTANCE_LAST_CHANCE_SECONDS` | `30` | 0 to 300 (negative as 0, above 300 as 300) |
+
+- `0` window = today's timing, unchanged: deadline from `timeout-minutes`, reminders at 10 and 20 minutes.
+- A positive window: phase 1 lasts `window-seconds`, the last chance lasts `last-chance-seconds`, and the deadline
+  (`chef_acceptance_expires_at`) is payment time + both. The start of the last chance is stored in
+  `chef_acceptance_last_chance_at` (migration `V46`). The chef gets one "last chance" notice when it begins; the minute
+  reminders are not sent on the new timing.
+- `last-chance-seconds = 0` with a positive window means no last-chance phase: the deadline is the window and
+  `chef_acceptance_last_chance_at` stays null.
+- An accept or reject that reaches the server before the deadline is honoured in either phase. The time-out path
+  (cancel, refund request, events) is unchanged.
+- Meal plan orders (`order_source = 'SUBSCRIPTION'`) are not affected: they keep their own deadline.
+- Push notifications are not sent by this change: a chef whose app is closed does not hear a new order.
+
+Switch-on values for production:
+
+```text
+CRAVES_CHEF_ACCEPTANCE_WINDOW_SECONDS=300
+CRAVES_CHEF_ACCEPTANCE_LAST_CHANCE_SECONDS=30
+CRAVES_CHEF_ACCEPTANCE_WORKER_FIXED_DELAY_MS=5000
+CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED=true
+```
+
+`CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED` must be on for any time-out to happen (default `false`).
+
+Order responses (customer and chef) carry a `chefAcceptance` object that both apps use for their timers. It is additive;
+`chefAcceptanceExpiresAt` stays on the chef view. Order waiting for the chef, with a last chance:
+
+```json
+"chefAcceptance": {"expiresAt": "2026-12-01T10:05:30Z", "lastChanceAt": "2026-12-01T10:05:00Z", "serverTime": "2026-12-01T10:00:28Z"}
+```
+
+Order waiting on the old timing (no `lastChanceAt` key):
+
+```json
+"chefAcceptance": {"expiresAt": "2026-12-01T10:30:00Z", "serverTime": "2026-12-01T10:00:28Z"}
+```
+
+Order the chef let run out (`"CHEF_DECLINED"` when the chef declined it):
+
+```json
+"chefAcceptance": {"rejectionCode": "CHEF_ACCEPTANCE_TIMEOUT"}
+```
+
+Any other status has no `chefAcceptance` key.
+
 ## V1 charge model
 
 Default seeded policy:

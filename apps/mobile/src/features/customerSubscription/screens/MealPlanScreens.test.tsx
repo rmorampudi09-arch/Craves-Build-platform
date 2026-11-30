@@ -9,6 +9,7 @@ import type {
   PublicSubscriptionPolicy,
 } from '../api/customerSubscriptionApi';
 import {formatMealPlanDate, occurrenceTimeLabel, todayIso, upcomingStartDates} from '../domain/mealPlanPresentation';
+import * as customPlanQueries from '../../customPlans/query/customPlanQueries';
 import * as queries from '../query/mealPlanQueries';
 import * as checkout from '../state/MealPlanCheckoutContext';
 import * as subscriptionCheckout from '../state/useSubscriptionCheckout';
@@ -41,6 +42,9 @@ jest.mock('../query/mealPlanQueries', () => ({
   useLatestSubscriptionPaymentQuery: jest.fn(() => ({data: undefined})),
   useSubscriptionOccurrencesQuery: jest.fn(),
   useSubscriptionActions: jest.fn(),
+}));
+jest.mock('../../customPlans/query/customPlanQueries', () => ({
+  useCustomPlansConfig: jest.fn(() => ({enabled: false, config: null})),
 }));
 jest.mock('../state/useSubscriptionCheckout', () => ({
   useSubscriptionCheckout: jest.fn(),
@@ -450,6 +454,25 @@ describe('MealPlansScreen', () => {
     )[0];
     act(() => explore.props.onPress());
     expect(cards(root)).toEqual([weekly.id, monthly.id]);
+  });
+
+  it('exploreShowsTheCardWhenTheFeatureIsOn', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    const root = renderList();
+    const t = texts(root);
+    expect(t).toContain('Make your own plan');
+    expect(t).toContain('New');
+    expect(t).toContain('Pick a chef and a dish for each day, Monday to Saturday. Chefs accept, then you pay.');
+    act(() => byLabel(root, 'Start making your own plan').props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanBuilder');
+  });
+
+  it('exploreHasNoCardWhenTheFeatureIsOff', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    const root = renderList();
+    expect(texts(root)).not.toContain('Make your own plan');
   });
 
   it('opens How meal plans work from the header and the Explore card', () => {

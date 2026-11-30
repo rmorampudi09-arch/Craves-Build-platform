@@ -147,6 +147,24 @@ export type CustomerMealPlanStackParamList = {
   MealPlanMeal: {subscriptionId: string; occurrenceId: string};
   MealPlanHistory: undefined;
   MealPlanHowItWorks: undefined;
+  CustomPlanBuilder: undefined;
+  CustomPlanPickChef: {
+    isoDayOfWeek: number;
+    replace?: {requestId: string; mealId: string; mealSlotCode: 'BREAKFAST' | 'LUNCH' | 'DINNER'};
+  };
+  CustomPlanPickDish: {
+    isoDayOfWeek: number;
+    mealSlotCode: 'BREAKFAST' | 'LUNCH' | 'DINNER';
+    chefIdentityId: string;
+    kitchenId: string;
+    kitchenName: string;
+    blockedMenuItemIds: string[];
+    replace?: {requestId: string; mealId: string};
+  };
+  CustomPlanReview: undefined;
+  CustomPlanRequest: {requestId: string};
+  CustomPlanMealAnswer: {requestId: string; mealId: string};
+  CustomPlanPay: {requestId: string};
 };
 
 export type CustomerTabParamList = {

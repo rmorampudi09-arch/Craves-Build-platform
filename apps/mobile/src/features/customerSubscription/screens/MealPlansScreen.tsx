@@ -35,6 +35,8 @@ import {
   type BillingUnit,
   type PlanScheduleSummary,
 } from '../../mealPlans/domain/mealPlanSchedule';
+import {MakeYourOwnPlanCard} from '../../customPlans/components/MakeYourOwnPlanCard';
+import {useCustomPlansConfig} from '../../customPlans/query/customPlanQueries';
 import type {
   CustomerSubscription,
   CustomerSubscriptionOccurrence,
@@ -329,6 +331,7 @@ export function MealPlansScreen({navigation}: Props) {
   const plansQuery = useNearbyMealPlansQuery();
   const hasLocation = useHasMealPlanLocation();
   const subscriptionsQuery = useMySubscriptionsQuery();
+  const customPlansOn = useCustomPlansConfig().enabled;
   const [chosenTab, setTab] = React.useState<Tab | null>(null);
   const [filter, setFilter] = React.useState<Filter>('all');
   const [searchText, setSearchText] = React.useState('');
@@ -432,6 +435,9 @@ export function MealPlansScreen({navigation}: Props) {
   const header = (
     <View style={styles.listHeader}>
       {notices}
+      {customPlansOn ? (
+        <MakeYourOwnPlanCard onStart={() => navigation.navigate('CustomPlanBuilder')} />
+      ) : null}
       <Pressable
         accessibilityLabel="How meal plans work. Pause, skip, cancel and chef timings"
         accessibilityRole="button"

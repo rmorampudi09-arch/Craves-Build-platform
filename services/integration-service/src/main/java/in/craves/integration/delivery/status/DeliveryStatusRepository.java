@@ -248,12 +248,17 @@ public class DeliveryStatusRepository {
      * job already has an active case.
      */
     public boolean openCourierEndedCase(UUID deliveryJobId, UUID orderId, String note) {
+        return openSystemCase(deliveryJobId, orderId, "PROVIDER_CANCELLED", note);
+    }
+
+    /** An ops case opened by the system for a delivery job, with one of the table's reasons. False when the job has an active case. */
+    public boolean openSystemCase(UUID deliveryJobId, UUID orderId, String reason, String note) {
         UUID caseId = UUID.randomUUID();
         if (jdbc.update("""
             INSERT INTO delivery_schema.delivery_exception_case (id, delivery_job_id, order_id, reason, status, opened_by)
-            VALUES (?, ?, ?, 'PROVIDER_CANCELLED', 'OPEN', ?)
+            VALUES (?, ?, ?, ?, 'OPEN', ?)
             ON CONFLICT (delivery_job_id) WHERE status NOT IN ('RESOLVED', 'DISMISSED') DO NOTHING
-            """, caseId, deliveryJobId, orderId, SYSTEM_ACTOR) != 1) {
+            """, caseId, deliveryJobId, orderId, reason, SYSTEM_ACTOR) != 1) {
             return false;
         }
         jdbc.update("INSERT INTO delivery_schema.delivery_exception_event (case_id, action, status, actor_id, note) "
@@ -313,6 +318,29 @@ public class DeliveryStatusRepository {
                 error_message = NULL
             WHERE id = ? AND processing_status = 'PROCESSING' AND received_at > now() - make_interval(mins => ?)
             """, retrySeconds, inboxId, maxAgeMinutes) == 1;
+    }
+
+    /**
+     * A claimed callback nobody could take now: due again after the delay, so that it leaves the head of the inbox, and
+     * the claim is not counted as an attempt. Only for the claim made as attempt attemptCount.
+     */
+    public void releaseWebhook(UUID inboxId, int attemptCount, int delaySeconds) {
+        jdbc.update("""
+            UPDATE delivery_schema.delivery_webhook_inbox
+            SET processing_status = 'FAILED', next_attempt_at = now() + make_interval(secs => ?),
+                attempt_count = GREATEST(0, attempt_count - 1),
+                processing_started_at = NULL, error_message = NULL
+            WHERE id = ? AND processing_status = 'PROCESSING' AND attempt_count = ?
+            """, delaySeconds, inboxId, attemptCount);
+    }
+
+    /** In a transaction: locks the inbox row if the claim made as attempt attemptCount still holds it. */
+    public boolean lockWebhookClaim(UUID inboxId, int attemptCount) {
+        return !jdbc.queryForList("""
+            SELECT 1 FROM delivery_schema.delivery_webhook_inbox
+            WHERE id = ? AND processing_status = 'PROCESSING' AND attempt_count = ?
+            FOR UPDATE
+            """, inboxId, attemptCount).isEmpty();
     }
 
     public void markWebhookDuplicate(UUID inboxId,

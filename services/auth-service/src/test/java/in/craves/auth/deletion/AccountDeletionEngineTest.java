@@ -89,6 +89,7 @@ class AccountDeletionEngineTest {
     final AuthAccountEraser eraser = mock(AuthAccountEraser.class);
     final AccountDeletionProperties properties = new AccountDeletionProperties();
     final JwtProperties jwt = new JwtProperties();
+    final in.craves.auth.repository.AuthIdentityRoleRepository roles = mock(in.craves.auth.repository.AuthIdentityRoleRepository.class);
     final FakeTransactions transactions = new FakeTransactions();
     final FakeClient client = new FakeClient();
     final List<UUID> claimed = new CopyOnWriteArrayList<>();
@@ -114,7 +115,7 @@ class AccountDeletionEngineTest {
     }
 
     AccountDeletionEngine engine() {
-        return new AccountDeletionEngine(deletions, client, notices, lock, eraser, properties, jwt, transactions, clock);
+        return new AccountDeletionEngine(deletions, client, notices, lock, eraser, properties, jwt, roles, transactions, clock);
     }
 
     @Test
@@ -212,6 +213,47 @@ class AccountDeletionEngineTest {
         assertEquals(8, client.calls.size());
         assertEquals(tomorrow, columns(request.id(), WAITING_ON_OPEN_ITEMS, ERASING).get("locked_at"));
         verify(lock).lock(waitingRequest);
+    }
+
+    @Test
+    void aRiderRestoredAfterApprovalIsNotErasedOnTheDueDate() {
+        DeletionRequest request = request(Scope.ALL, SCHEDULED, NOW.minusSeconds(60), NOW.minus(Duration.ofDays(30)));
+        given(request, allPrepared(request));
+        when(roles.findRoleCodesByIdentityId(request.identityId())).thenReturn(List.of("CUSTOMER", "RIDER"));
+
+        engine.runOnce(NOW);
+
+        Map<String, Object> waiting = columns(request.id(), SCHEDULED, WAITING_ON_OPEN_ITEMS);
+        assertEquals("[{\"service\":\"integration\",\"code\":\"RIDER_ACCOUNT_ACTIVE\","
+            + "\"detail\":\"Settle the rider's payouts and deactivate the rider in the fleet console first\"}]", waiting.get("blockers_json"));
+        assertEquals(NOW.plus(Duration.ofDays(1)), waiting.get("next_check_at"));
+        // Nothing is locked, so no session ends and no token goes stale; nothing is erased.
+        verifyNoInteractions(lock, eraser);
+        verify(deletions, never()).transition(eq(request.id()), any(), eq(ERASING), any());
+        verify(deletions, never()).insertSteps(any(), any(), any(), any());
+
+        // Fleet ops deactivate the rider again: the next daily check erases as usual.
+        Instant tomorrow = NOW.plus(Duration.ofDays(1));
+        DeletionRequest waitingRequest = with(request, WAITING_ON_OPEN_ITEMS, tomorrow);
+        given(waitingRequest, allPrepared(request));
+        when(roles.findRoleCodesByIdentityId(request.identityId())).thenReturn(List.of("CUSTOMER"));
+        clock.set(tomorrow);
+
+        engine.runOnce(tomorrow);
+
+        verify(lock).lock(waitingRequest);
+    }
+
+    @Test
+    void holdingRiderDoesNotHoldBackOneSideOfTheAccount() {
+        // The customer side of a rider, or the chef side of a chef who also rides: the rider account is not part of it.
+        DeletionRequest request = scheduled(NOW.minusSeconds(60), NOW.minus(Duration.ofDays(30)));
+        given(request, allPrepared(request));
+        when(roles.findRoleCodesByIdentityId(request.identityId())).thenReturn(List.of("CUSTOMER", "CHEF", "RIDER"));
+
+        engine.runOnce(NOW);
+
+        verify(lock).lock(request);
     }
 
     @Test

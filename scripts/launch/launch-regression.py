@@ -304,6 +304,9 @@ def explain(result):
     if roundtrip and roundtrip.get("status") != "GREEN":
         print(f"  roundtrip: {roundtrip.get('issue') or (roundtrip.get('report') or {}).get('status')} "
               f"(exit {(roundtrip.get('command') or {}).get('exitCode')})", flush=True)
+    # Web: the test rules' reasons (a duplicate Vitest file name, a skipped case) sit under "tests", not at the top.
+    for issue in ((result.get("tests") or {}).get("issues") or [])[:25]:
+        print(f"  - {issue}", flush=True)
     for issue in (result.get("issues") or [])[:25]:
         print(f"  - {issue}", flush=True)
 

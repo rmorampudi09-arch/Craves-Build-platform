@@ -17,6 +17,10 @@ function contentFor(kind: SummaryKind, shortDate: string, chefSideStays: boolean
       return { title: confirm.chefTitle, body: confirm.chefSideBody, info: confirm.chefInfo, button: confirm.chefButton };
     case "chefAll":
       return { title: confirm.chefTitle, body: confirm.chefAllBody, info: confirm.chefInfo, button: confirm.chefButton };
+    case "riderAll": {
+      const { confirmTitle, confirmBody, confirmInfo } = deletionCopy.riderSummary;
+      return { title: confirmTitle, body: confirmBody, info: confirmInfo, button: deletionCopy.chefSummary.button };
+    }
   }
 }
 

@@ -133,18 +133,33 @@ public class FleetDispatchJobs {
         this.intelligence = intelligence;
     }
 
+    /** Open fleet stages whose next look is overdue (CRAVES_FLEET_STAGE_SWEEPER; off: its sweep returns at once). */
+    private FleetStageSweeper stageSweeper;
+
+    @Autowired(required = false)
+    public void setStageSweeper(FleetStageSweeper stageSweeper) {
+        this.stageSweeper = stageSweeper;
+    }
+
     @Scheduled(scheduler = FleetConfiguration.FLEET_SCHEDULER, fixedDelayString = "${craves.fleet.dispatch-tick-ms:5000}")
     public void tick() {
-        expireOffers();
-        cancelledOrders();
-        watchdog();
-        courierStages();
-        forgetOffShiftPositions();
-        nudgeSilentShifts();
-        long now = System.currentTimeMillis();
-        if (now >= nextHomeSweepMs) {
-            nextHomeSweepMs = now + HOME_SWEEP_EVERY_MS;
-            forgetUnusedHomes(jdbc);
+        try {
+            expireOffers();
+            cancelledOrders();
+            watchdog();
+            courierStages();
+            forgetOffShiftPositions();
+            nudgeSilentShifts();
+            long now = System.currentTimeMillis();
+            if (now >= nextHomeSweepMs) {
+                nextHomeSweepMs = now + HOME_SWEEP_EVERY_MS;
+                forgetUnusedHomes(jdbc);
+            }
+        } finally {
+            // Last, so its Service Bus sends hold up nothing above; still run if a step above throws.
+            if (stageSweeper != null) {
+                stageSweeper.sweep();
+            }
         }
     }
 

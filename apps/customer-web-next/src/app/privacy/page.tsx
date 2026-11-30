@@ -57,6 +57,10 @@ export default function PrivacyPage() {
           <a className="font-semibold text-[#F62E18] underline" href="mailto:support@craves.in">support@craves.in</a>.
           Craves may need to retain certain transaction, refund, security, or audit records where required for legitimate operational, accounting, dispute, or legal purposes.
         </p>
+        <p>
+          Delivery partners who use the Craves Riders app have their own notice:{" "}
+          <Link className="font-semibold text-[#F62E18] underline" href="/delivery-partners/privacy/en">Delivery partner privacy notice</Link>.
+        </p>
       </PolicySection>
     </PublicPolicyPage>
   );

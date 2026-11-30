@@ -648,6 +648,16 @@ describe('Profile (20)', () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup');
   });
 
+  it('opens the privacy notice and the account deletion page in the browser', async () => {
+    await render(screen(), seed);
+    expect(allText()).toContain('Privacy notice');
+    expect(allText()).toContain('Delete my account');
+    await press('rider-open-privacy');
+    expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/delivery-partners/privacy/en');
+    await press('rider-open-delete-account');
+    expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/account-deletion');
+  });
+
   it('lets the rider choose the farthest pickup and drop, saved on tap, only when the server offers it', async () => {
     await render(screen(), seed);
     expect(allText()).not.toContain('Orders you hear of');

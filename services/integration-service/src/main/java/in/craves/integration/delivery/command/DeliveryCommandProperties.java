@@ -21,10 +21,16 @@ public class DeliveryCommandProperties {
     private String borzoRefusals = "verify";
     /** Cancel a cancelled order's courier whatever the fleet flag, confirmed by fetching it (CourierCancel); off keeps today's behaviour. */
     private boolean courierCancelEnabled = false;
+    /** Record what each courier charges for a booking, and open the courier-billing admin routes (CourierCharges); off keeps today's behaviour. */
+    private boolean courierChargeEnabled = false;
     /** Courier status rank guard (DeliveryStatusUpdateService): off (as today), shadow (logs what it would refuse) or enforce. */
     private String statusRankGuard = "off";
+    /** off | shadow | enforce: read a Pidge booking back before a final status from its callback is applied (README). */
+    private String webhookVerifyFetch = "off";
     /** Re-send due commands nobody is working on and cap the wait on couriers (DeliveryCommandSweeper); off keeps today's behaviour. */
     private boolean sweeperEnabled = false;
+    /** Courier capabilities (README, "Courier capabilities"): off keeps today's routing and handoff. */
+    private boolean courierCapabilitiesEnabled = false;
     /** How long a command must be due and untouched before the sweeper re-sends it. */
     private int sweeperMarginSeconds = 15;
     /** A command still without a courier this long after its promised ready time is ended and a person is told. */
@@ -133,6 +139,9 @@ public class DeliveryCommandProperties {
         if (!java.util.Set.of("off", "shadow", "enforce").contains(statusRankGuard)) {
             throw new IllegalStateException("Delivery statusRankGuard must be off, shadow or enforce");
         }
+        if (!java.util.Set.of("off", "shadow", "enforce").contains(webhookVerifyFetch)) {
+            throw new IllegalStateException("Delivery webhookVerifyFetch must be off, shadow or enforce");
+        }
         if (sweeperMarginSeconds < 5 || sweeperMarginSeconds > 3600) {
             throw new IllegalStateException("Delivery sweeperMarginSeconds must be between 5 and 3600");
         }
@@ -229,7 +238,11 @@ public class DeliveryCommandProperties {
     public void setBookingJournalEnabled(boolean bookingJournalEnabled) { this.bookingJournalEnabled = bookingJournalEnabled; }
     public boolean isCourierCancelEnabled() { return courierCancelEnabled; }
     public void setCourierCancelEnabled(boolean courierCancelEnabled) { this.courierCancelEnabled = courierCancelEnabled; }
+    public boolean isCourierChargeEnabled() { return courierChargeEnabled; }
+    public void setCourierChargeEnabled(boolean courierChargeEnabled) { this.courierChargeEnabled = courierChargeEnabled; }
     public boolean isSweeperEnabled() { return sweeperEnabled; }
+    public boolean isCourierCapabilitiesEnabled() { return courierCapabilitiesEnabled; }
+    public void setCourierCapabilitiesEnabled(boolean courierCapabilitiesEnabled) { this.courierCapabilitiesEnabled = courierCapabilitiesEnabled; }
     public void setSweeperEnabled(boolean sweeperEnabled) { this.sweeperEnabled = sweeperEnabled; }
     public int getSweeperMarginSeconds() { return sweeperMarginSeconds; }
     public void setSweeperMarginSeconds(int sweeperMarginSeconds) { this.sweeperMarginSeconds = sweeperMarginSeconds; }
@@ -239,6 +252,11 @@ public class DeliveryCommandProperties {
     /** Trimmed and lower-cased; unset or blank is off. */
     public void setStatusRankGuard(String statusRankGuard) {
         this.statusRankGuard = StringUtils.hasText(statusRankGuard) ? statusRankGuard.trim().toLowerCase(java.util.Locale.ROOT) : "off";
+    }
+    public String getWebhookVerifyFetch() { return webhookVerifyFetch; }
+    /** Trimmed and lower-cased; unset or blank is off. */
+    public void setWebhookVerifyFetch(String webhookVerifyFetch) {
+        this.webhookVerifyFetch = StringUtils.hasText(webhookVerifyFetch) ? webhookVerifyFetch.trim().toLowerCase(java.util.Locale.ROOT) : "off";
     }
     public boolean isWebhookFirstTrackingEnabled() { return webhookFirstTrackingEnabled; }
     public void setWebhookFirstTrackingEnabled(boolean webhookFirstTrackingEnabled) { this.webhookFirstTrackingEnabled = webhookFirstTrackingEnabled; }

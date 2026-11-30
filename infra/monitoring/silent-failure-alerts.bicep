@@ -44,11 +44,16 @@ var logAlerts = [
   { code: 'COURIER_STRAY_BOOKING_UNSETTLED', severity: 1, text: 'Booking journal: a courier holds a booking the order does not use, and Craves could neither cancel it nor make it the order\'s delivery (reason= says why). Settle it with the courier' }
   { code: 'COURIER_CANCEL_UNCONFIRMED', severity: 1, text: 'An order was cancelled (or ops cancelled its delivery) and the courier still shows the booking live, or has picked up (reason= says why). Cancel it with the courier' }
   { code: 'COURIER_ENDED_DELIVERY', severity: 1, text: 'Status rank guard (enforce): a courier cancelled or failed a booking Craves did not cancel, for an order that is not cancelled. An ops delivery exception case is open; book another courier or cancel the order' }
+  { code: 'COURIER_WEBHOOK_VERIFY_DISAGREED', severity: 2, text: 'Callback status read-back (enforce): a Pidge callback carried a final status that Pidge\'s API did not hold; the status from the API was used. Compare the order in Pidge\'s dashboard with the job' }
+  { code: 'COURIER_WEBHOOK_VERIFY_FAILED', severity: 2, text: 'Callback status read-back (enforce): a Pidge callback with a final status was dead-lettered because Pidge\'s API could not be read. Check Pidge\'s API and credentials; the tracking poll sets the job\'s status' }
   { code: 'COURIER_UNRESOLVED_BOOKING', severity: 1, text: 'Booking journal: a courier booking has been unresolved for over 10 minutes (answer lost and not found either way)' }
   { code: 'FLEET_DOUBLE_HOLD', severity: 1, text: 'A Craves rider holds an order that a courier booking (source=COURIER_JOB or STRAY_BOOKING) or a second rider (SECOND_RIDER) holds too. Call the rider and cancel the booking holderRef= names with holder=, or cancel the trip' }
+  { code: 'FLEET_SWEEPER_CAUGHT', severity: 2, text: 'Fleet stage sweeper: an order riders were deciding on had no dispatch look when one was due (mode=on: its delivery command was sent a message; mode=shadow: logged only). Many at once: check the delivery-command queue and its consumer. sent=false with commandStatus=COMPLETED, DEAD_LETTER or NONE: the order has an open rider stage no command will run; assign a rider or cancel it from the ops queue' }
   { code: 'COURIER_API_USAGE_HIGH', severity: 2, text: 'Courier API usage: a courier\'s calls today reached the alert share of its daily cap (provider=, calls=, cap=). Past the cap the courier refuses quotes and bookings' }
   { code: 'COURIER_API_RATE_LIMITED', severity: 2, text: 'Courier API usage: a courier answered HTTP 429 (provider=, count=); it is refusing calls' }
   { code: 'COURIER_REJECTED_RATE', severity: 2, text: 'Booking journal: a courier refused over 20% of at least 3 bookings in 15 minutes' }
+  { code: 'NO_CAPABLE_COURIER', severity: 1, text: 'Courier capabilities: no courier left in the chain can carry an order (a hot-food box after Borzo\'s window), so its command was ended (commandId=, chefSubOrderId=). Book a courier by hand or cancel the order' }
+  { code: 'COURIER_BREAKER_OPEN', severity: 2, text: 'Shared courier breaker: a courier failed 3 bookings or 5 quotes in a row over all replicas (provider=, failed=), so new orders skip it until a probe succeeds' }
   { code: 'PROVIDER_CIRCUIT_OPEN', severity: 2, text: 'Handbook 104: a delivery provider failed 5 quotes in a row, so its quotes are skipped for 30 seconds (integration ProviderGuard)' }
   { code: 'PAYOUT_STALLED', severity: 1, text: '#7 Chef payout RESERVED for more than 10 minutes' }
   { code: 'LEDGER_OUTBOX_BACKLOG', severity: 3, text: '#8 ledger_outbox rows unpublished for over an hour (no publisher exists yet)' }
@@ -65,6 +70,7 @@ var pagedCodes = [
   'COURIER_UNRESOLVED_BOOKING'
   'COURIER_ENDED_DELIVERY'
   'COURIER_REJECTED_RATE'
+  'NO_CAPABLE_COURIER'
   'FLEET_DOUBLE_HOLD'
 ]
 

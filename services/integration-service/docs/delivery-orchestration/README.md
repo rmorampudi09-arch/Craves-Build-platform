@@ -275,10 +275,16 @@ CRAVES_DELIVERY_TRACKING_QUIET_SEARCHING_SECONDS=120
 CRAVES_DELIVERY_TRACKING_QUIET_ASSIGNED_SECONDS=180
 CRAVES_DELIVERY_TRACKING_QUIET_PICKED_UP_SECONDS=300
 CRAVES_DELIVERY_TRACKING_SAFETY_POLL_SECONDS=900
+CRAVES_DELIVERY_WEBHOOK_VERIFY_FETCH=off
 CRAVES_DELIVERY_PROVIDER_API_USAGE_ENABLED=false
 CRAVES_DELIVERY_PROVIDER_API_USAGE_ALERT_PERCENT=70
 CRAVES_DELIVERY_BORZO_DAILY_API_CAP=5000
 CRAVES_DELIVERY_PIDGE_DAILY_API_CAP=0
+CRAVES_DELIVERY_COURIER_CAPABILITIES_ENABLED=false
+CRAVES_COURIER_BREAKER_ENABLED=false
+CRAVES_COURIER_BREAKER_BOOKING_FAILURES=3
+CRAVES_COURIER_BREAKER_QUOTE_FAILURES=5
+CRAVES_COURIER_BREAKER_HALF_OPEN_SECONDS=30
 ```
 
 Do not store `SERVICE_BUS_CONNECTION_STRING` in Azure for the managed-identity deployment.
@@ -705,6 +711,291 @@ SELECT * FROM delivery_schema.provider_api_usage ORDER BY day DESC, provider_id;
 ```
 
 Switch on: set the flag. Rollback: set it to `false`; the table keeps its rows and nothing reads them.
+
+## Courier webhook secret rotation
+
+`BORZO_CALLBACK_TOKEN_PREVIOUS` and `PIDGE_WEBHOOK_TOKEN_PREVIOUS` are optional and empty by default. When one is set,
+that courier's webhook check also accepts the previous value and writes
+`COURIER_WEBHOOK_PREVIOUS_SECRET_USED provider=<borzo|pidge>` (no values) for each callback that matched it. Steps are
+in `docs/SECRETS.md`. Empty: only the current value is accepted.
+
+Gateway body size and call rate for the two courier webhook routes: `infra/apim/courier-webhooks/` (applied by hand; steps in its README).
+
+## Callback status read-back
+
+`CRAVES_DELIVERY_WEBHOOK_VERIFY_FETCH` = `off` (default) | `shadow` | `enforce`. The value is trimmed and read in any
+case; empty is `off`; any other word stops start-up.
+
+Off, nothing below exists: `DeliveryWebhookProcessor` handles every callback in its own pass as before, runs no new
+statement, and the read-back bean and its thread are not created.
+
+Shadow and enforce apply to one kind of callback only: a Pidge callback whose status is DELIVERED, CANCELLED, FAILED or
+RETURNED, for a booking that is a delivery job. Borzo callbacks, other Pidge statuses and callbacks that match no job
+are handled as before. The processor hands such a callback to a thread of Pidge's own (`pidge-webhook-read-back`, one
+thread, a queue of 5), which reads the order from Pidge (`GET order/{id}`, given up after 8 seconds, no transaction
+open) and then processes the callback in the usual transaction. Other couriers' callbacks do not wait for it.
+
+| | Shadow | Enforce |
+|---|---|---|
+| Pidge holds the same status | Callback applied as before | Callback applied as before |
+| Pidge holds an earlier stage (its API has yet to show the callback's status) | Callback applied as before; `DELIVERY_WEBHOOK_VERIFY_FETCH mode=shadow result=BEHIND provider=pidge` | Handled as a read that failed (next row): Pidge is read again on the retry, and the callback is applied once Pidge shows its status |
+| Pidge holds another final status | Callback applied as before; `… result=DIFFERENT …` | The status Pidge holds goes through the status service instead (the rank guard and the other checks decide as usual), and the job's poll schedule is left as it is. The inbox row is `PROCESSED` with `processing_result` `VERIFY_FETCH_DISAGREED_<decision>`; alert `COURIER_WEBHOOK_VERIFY_DISAGREED` |
+| Pidge cannot be read, or gives no known status | Callback applied as before; `… result=FETCH_FAILED …` | Nothing is applied. The row is retried on the usual attempts and back-off with `error_message` `VERIFY_FETCH_FAILED …`; after the last attempt it is `DEAD_LETTER` and `COURIER_WEBHOOK_VERIFY_FAILED` is raised once |
+| The thread's queue is full | The row is due again 10 seconds later, so newer callbacks are claimed first, and the claim is not counted as an attempt; `DELIVERY_WEBHOOK_VERIFY_FETCH result=QUEUE_FULL provider=pidge` | The same |
+
+The shadow lines carry no ids, so they can be counted.
+
+Calls to Pidge added per Pidge delivery: off 0; shadow 1 for each final-status callback, normally 1 a delivery; enforce
+the same, plus 1 for each retry while Pidge cannot be read (at most `CRAVES_DELIVERY_MAX_WEBHOOK_ATTEMPTS`, 10, a
+callback). Borzo: 0 in every mode. The calls are counted with the rest in `CourierApiUsage` ("Courier API usage" above).
+
+| Alert | Raised | Do |
+|---|---|---|
+| `COURIER_WEBHOOK_VERIFY_DISAGREED provider= inboxId= jobId= readBack= result=` | Enforce, once per callback whose final status Pidge's API did not hold | Open the order in Pidge's dashboard and compare with the job. If the job is behind, the tracking poll brings it forward; if Pidge is wrong, raise it with Pidge |
+| `COURIER_WEBHOOK_VERIFY_FAILED provider= inboxId= attempts=` | Enforce, once when a callback is dead-lettered because Pidge could not be read | Check Pidge's API and credentials. The job's status then comes from the tracking poll; the row stays in the inbox |
+
+Neither alert pages a phone. If a pod stops while a callback is on the thread, the row's lease expires and a later pass
+claims it again, as for any callback.
+
+A row that waited for a read-back is written only while the claim it was read under still holds it; a row claimed
+again meanwhile is left to the later pass.
+
+Switch on: set `shadow` and count `result=BEHIND`, `result=DIFFERENT` and `result=FETCH_FAILED` for a few days. Then set
+`enforce`. Rollback: unset the flag; rows already
+on the thread finish, and nothing new is handed to it after the restart.
+
+## Shared courier breaker
+
+`CRAVES_COURIER_BREAKER_ENABLED` = `false` (default) | `true`. Off, the `CourierBreaker` bean does not exist and no
+statement runs. On, it is used only while `CRAVES_DELIVERY_BOOKING_JOURNAL_ENABLED` is on too: without the journal a
+courier's refusal of one order cannot be told from a failing courier.
+
+One row per courier in `delivery_schema.provider_breaker` (V195, V196) is the breaker for every replica. The row is written on
+a courier's first failure; a courier that has not failed has no row and costs one primary-key read per routing pass.
+
+| State | Row | A routing pass |
+|---|---|---|
+| Closed | none, or `opened_at IS NULL` | quotes and books the courier |
+| Open | `opened_at` set | does not call the courier; the quote audit says `Courier breaker is open` |
+| Half-open | open for `CRAVES_COURIER_BREAKER_HALF_OPEN_SECONDS` (30), and no probe claimed in that time | the one replica whose update sets `probe_at` calls the courier for its order; the others still skip it |
+
+- **Opens** after `CRAVES_COURIER_BREAKER_BOOKING_FAILURES` (3) failed bookings in a row, or
+  `CRAVES_COURIER_BREAKER_QUOTE_FAILURES` (5) failed quotes in a row, counted over all replicas with no time window.
+- **One order's failed quotes count once.** A waiting order is quoted again on every pass; the row remembers the order
+  counted last (`quote_failed_order`) and the same order failing again adds nothing, so it takes different orders to
+  open the breaker on quotes. Bookings are already limited per order by the journal.
+- **A failure** is no answer, a timeout, HTTP 5xx or 429, a booking whose answer was lost or unusable, or a quote slower
+  than `CRAVES_DELIVERY_QUOTE_TIMEOUT_SECONDS`. A courier's refusal of one order (any other 4xx, `is_successful: false`,
+  a failed validation) is not counted and changes nothing.
+- **A success** sets the count to zero. An answered quote, available or not, is a success for quotes only: it does not
+  close a breaker that failed bookings opened. A booking closes it.
+- **A failed probe** keeps the breaker open; the next probe is `HALF_OPEN_SECONDS` after that one was claimed. So is the
+  next probe after a booking that gave no verdict.
+- **A probe that was not used is given back.** A pass that took the probe, was quoted by the courier and then booked
+  another courier or nobody clears `probe_at`, so the next pass that can book takes the probe at once. It clears only
+  its own claim, never one another replica has taken since.
+- **While Borzo's breaker is open** in the timed policy, Borzo's window is closed for the order being routed and Pidge is
+  quoted at once. While Pidge's is open, or every courier's, the command waits as it does when nobody quotes, up to the
+  courier wait cap.
+- The fleet cost guard's courier quote is skipped while the breaker is open and never takes the probe: only a pass that
+  can book does.
+- A lost booking answer is counted and still goes to the reconciliation lookup; the breaker never books again.
+- Not covered: reconciliation lookups, tracking polls, cancels and the Borzo-to-Pidge handoff's own Pidge booking.
+
+If the row cannot be read the courier is called as if there were no breaker; a result that cannot be written is
+dropped with a warning. The breaker never fails a routing pass. A pass waits at most 1 second for the read, the wait
+for a database connection included: the read runs on up to 8 threads of its own (no second connection pool), and a
+pass that finds all 8 busy does not wait at all. Each statement is also limited to 2 seconds.
+
+| Alert | Raised | Do |
+|---|---|---|
+| `COURIER_BREAKER_OPEN provider= failed=bookings\|quotes halfOpenSeconds=` | Once, by the replica whose write opened the breaker | Check the courier's status and `COURIER_API_RATE_LIMITED` / `COURIER_ACCOUNT_REFUSED`. Orders go to the next courier meanwhile; the breaker closes itself on the first good probe (`Courier breaker closed provider=` at WARN) |
+
+```sql
+SELECT * FROM delivery_schema.provider_breaker;
+-- Close one by hand:
+UPDATE delivery_schema.provider_breaker SET booking_failures = 0, quote_failures = 0, opened_at = NULL, probe_at = NULL WHERE provider_id = 'borzo';
+```
+
+Switch on: the booking journal first, then set the flag. Rollback: set it to `false`; the table keeps its rows and
+nothing reads them. `CRAVES_PROVIDER_RESILIENCE_ENABLED` (`ProviderGuard`, per replica, quotes only) is separate and
+unchanged; both may be on.
+
+## Courier capabilities
+
+`CRAVES_DELIVERY_COURIER_CAPABILITIES_ENABLED` = `false` (default) | `true`. Off, nothing below happens: every courier is
+asked for every order and the Borzo-to-Pidge handoff runs as before. No migration; it needs no other flag.
+
+Each courier adapter declares what it offers (`DeliveryProviderAdapter.capabilities()`). Unknown counts as not offered.
+
+| Courier | `THERMOBOX` (hot-food box) | `PROVIDER_EVENT_TIME` (its own time on status events) |
+|---|---|---|
+| Borzo | yes: `is_thermobox_required` on the order, sent today | yes: `event_datetime` |
+| Pidge | no: its API has no such field and `PidgeApiClient` refuses such an order | yes: `updated_at` |
+
+An order needs `THERMOBOX` when its delivery request says `thermoboxRequired`. Nothing reads `PROVIDER_EVENT_TIME` yet.
+Thermobox needs no other code: Borzo is already sent the field, and Pidge is never asked.
+
+On:
+
+- **Routing.** A courier that lacks what the order needs is not quoted; the quote audit says
+  `Courier cannot carry this order: needs [THERMOBOX]`. The fleet cost guard's quote skips it too.
+- **No capable courier.** In the timed policy, once Borzo's window is over (or Borzo refused, or is switched off) and
+  Pidge cannot carry the order, the command ends at once instead of waiting on Pidge: `DEAD_LETTER` with
+  `last_error = NO_CAPABLE_COURIER`, and one alert. Without the timed policy the same happens when no active courier can
+  carry it. A later message for that command is acknowledged as done. While only Borzo's shared breaker keeps the order
+  from Borzo, the order waits out Borzo's window first.
+- **Borzo down for its whole window.** A hot-box order waits inside Borzo's 120 seconds (no quote, breaker open) and is
+  ended as `NO_CAPABLE_COURIER` on the first pass after them: Borzo's window is its only chance, and waiting longer
+  would only retry Pidge, which can never take it.
+- **Never while a booking of the order may exist.** An attempt whose answer is unknown sends the command to the
+  reconciliation lookup first, as for any order. While an attempt is an orphan suspect still being looked up (2 hours),
+  or a refused booking was later found at its courier (the stray-booking path adopts or cancels it), the command waits
+  instead of ending (the courier wait cap then ends a wait that goes on too long, and it too spares an orphan suspect
+  still being looked up). It is ended as `NO_CAPABLE_COURIER` only when its
+  attempts are none, refused outright or cancelled.
+- **No ops case row for it.** `delivery_exception_case` belongs to a delivery job and this order has none, so, like the
+  courier wait cap, the dead letter and the paged alert are what ops act on.
+- **Borzo kept (handoff).** When Borzo's 120 seconds pass without a courier and Pidge cannot carry the order, Borzo is
+  not cancelled: the handoff ends as `RETAINED_BORZO` and Borzo goes on searching. If it still has no courier when the
+  promised ready time is `CRAVES_DELIVERY_COURIER_WAIT_CAP_MINUTES` (20) old, one `delivery_exception_case`
+  (`RIDER_NOT_ASSIGNED`, opened by the system) is opened for the job and `DELIVERY_COURIER_WAIT_CAP ... was=RETAINED_BORZO`
+  is logged, once per job; a job ops already holds an active case for is left alone. Checked on the handoff worker's
+  tick; no new job.
+- **The handoff's Pidge phase ends.** Off, it retries for ever. On:
+  - while Pidge may hold a booking the handoff rests in `PIDGE_RECONCILIATION_PENDING` and each later try only looks the
+    booking up (Pidge is not asked to book again), up to 20 tries. That covers a lost answer and a booking that exists
+    while a later step fails: Pidge shows it as not ready yet, the job could not be switched, or its cancel is not
+    confirmed. `pidge_booking` (written before Pidge is called) decides; the phase is never ended as "not booked" then;
+  - when nothing was sent to Pidge (no quote, order check failing) the phase ends at its tenth try;
+  - tries are the Pidge phase's own: `pidge_phase_first_attempt` (V196) keeps the claim number of its first failed try;
+  - the end is `MANUAL_REVIEW`, `DELIVERY_HANDOFF_NO_COURIER`, and one `delivery_exception_case` (`RIDER_NOT_ASSIGNED`)
+    whose note says either that nothing was booked with Pidge or to check Pidge first because a booking may exist.
+    `DELIVERY_HANDOFF_STALLED` still fires at claim 7.
+
+| Alert | Raised | Do |
+|---|---|---|
+| `NO_CAPABLE_COURIER commandId= chefSubOrderId= orderId= reason=` | Once, when the command is ended. Pages | Book a courier by hand or cancel the order; the command will not run again |
+| `DELIVERY_COURIER_WAIT_CAP jobId= ... was=RETAINED_BORZO` | Once per job | Open the job's case: Borzo is still searching |
+
+```sql
+SELECT id, chef_sub_order_id, updated_at FROM delivery_schema.delivery_command
+WHERE status = 'DEAD_LETTER' AND last_error = 'NO_CAPABLE_COURIER' ORDER BY updated_at DESC;
+```
+
+Switch on: set the flag. Rollback: set it to `false`; ended commands stay ended, a handoff resting in
+`PIDGE_RECONCILIATION_PENDING` is picked up by the old loop (it claims that state already), and kept Borzo bookings stay.
+
+Not in this yet: an unanswered Borzo booking for a hot-box order is still given up as an orphan suspect after its
+lookups, as for any order; the command then waits while the suspect is looked up for 2 more hours.
+
+## Courier charges, invoice import and billing settings
+
+`CRAVES_DELIVERY_COURIER_CHARGE_ENABLED` (default `false`). Off, nothing below exists: no row is written, the admin
+routes are not registered and their path is denied. On, the service keeps a record of what each courier company
+(Borzo, Pidge) shows as its price for a booking, lets an admin import the courier's invoice to compare, and stores an
+admin's billing settings. **It is a record.** Nothing here pays a courier, refunds or charges anyone, posts to the
+ledger, changes what a customer pays, changes a booking or chooses a courier, and no courier is called for it.
+
+**What is recorded** (`delivery_schema.courier_charge`, V199, append-only: a correction is a new row):
+
+| Row | When | Amount |
+|---|---|---|
+| `BOOKING` | The booking becomes the order's delivery (a first booking, a looked-up or adopted one, and Pidge's booking in a Borzo-to-Pidge switch). | The price in the courier's answer: Borzo's `payment_amount` (the order total), Pidge's `fulfillment.delivery_charge`. Pidge's `bill_amount` is what the customer is billed and is not used. |
+| `CANCEL` | Craves cancelled the booking and the courier shows it cancelled (`CourierCancel`, the fleet's courier cancel, and Borzo's booking in a switch). | `0` when the canceller read, just before cancelling, that the courier had no rider assigned: cancelling then is free on Borzo and Pidge. Otherwise empty (unknown): after a rider is assigned a fee may apply (Borzo mentions about ₹40; Pidge's is not known) and the wallet statement says what it was. Never the price the courier's record shows after the cancel, which is likely the booking price repeated. It replaces the booking price. |
+| `ADJUSTMENT` | Nothing writes it yet. | A later signed change. |
+
+Amounts are whole paise in `BIGINT`, currency `INR` on every row. A courier's rupees become paise by rounding half a
+paisa up (`CourierCharges.paise`); an answer with no price is kept with an empty amount. Each booking has one `BOOKING`
+and at most one `CANCEL` row; writing either again changes nothing. What Craves expects to be billed for a booking is
+view `courier_booking_charge`: the `CANCEL` amount when there is one, otherwise the `BOOKING` amount, plus adjustments.
+
+**A charge can never stop a booking or a cancel.** The row is written from the answer the caller already holds, in a
+savepoint of the booking's transaction (`DeliveryStatusRepository.inSavepoint`). When it fails, the savepoint is
+rolled back, the booking commits as it would have, and one line says so:
+`CRAVES_ALERT alert=COURIER_CHARGE_NOT_RECORDED provider=... chefSubOrderId=... delivery=... kind=... error=...`.
+The alert thresholds are checked in a second savepoint after the row is written: when that check fails the row stays
+and the line is `CRAVES_ALERT alert=COURIER_CHARGE_THRESHOLD_NOT_CHECKED`.
+
+**Who knows whether a rider was assigned.** No courier is called for it; each canceller uses what it already read:
+
+| Canceller | `CANCEL` amount | Why |
+|---|---|---|
+| `CourierCancel` (order cancelled, or ops with `CRAVES_DELIVERY_COURIER_CANCEL_ENABLED` on) | `0` or empty | It reads the booking just before cancelling and applies `CourierCharges.beforeRider` to that read; empty for anything else, including a booking an earlier attempt already left cancelled. |
+| `FleetCourierCancel` (fleet tick, or ops with that flag off) | empty | It cancels without reading the courier first, and the delivery job's own status can lag the courier. |
+| `BorzoPidgeHandoffWorker` (Borzo's booking in a switch to Pidge) | `0` or empty | The same rule on Borzo as read just before the cancel: `DELAYED` is empty. A retry that finds Borzo already cancelled after Craves recorded its cancel intent (the answer was lost) writes an empty `CANCEL`, so the booking price is no longer expected. |
+
+`CourierCharges.beforeRider` is the one rule: `0` only when the read shows `PENDING` or `SEARCHING`, no rider anywhere in
+the answer (an id, name or phone in the courier read, Borzo's `order.courier` or Pidge's `fulfillment.rider`), and no
+Pidge fulfillment past searching (Pidge reads a top-level pending order, and a fulfillment cancelled when its rider
+dropped out, as `PENDING`). When in doubt it is empty, never `0`.
+
+A rider assigned in the seconds between Craves's read and its cancel is not seen: that cancel is recorded as `0`, and if
+the courier charged for it the wallet statement shows it as `AMOUNT_DIFFERS`. In the comparison a free cancel the
+statement lacks is not listed, one the statement charges is `AMOUNT_DIFFERS`, and an unknown one is
+`CRAVES_AMOUNT_UNKNOWN` (or `NOT_ON_INVOICE` with no Craves amount when the statement lacks it).
+
+**Not recorded yet:** the courier's final price at delivery (waiting or return fees), bookings a courier cancelled
+itself, and stray bookings that never became an order's delivery. An invoice line for any of these shows up in the
+comparison as a difference or as "not in Craves", which is the point of comparing.
+
+### Invoice import
+
+`POST /api/v1/admin/fleet/courier-billing/invoices` (payments or platform admin) with
+`{courier, invoiceRef, periodStart, periodEnd, csv}`. The CSV is the one generic format:
+
+```
+booking_reference,amount,tax,date
+3451201,61.50,11.07,2026-11-02
+3451377,49,,
+```
+
+- `booking_reference`: the courier's own id of the booking (Borzo's order id, Pidge's order id).
+- `amount`: rupees with at most two decimals, on the same basis as the courier's API price. `tax`: the same, or empty.
+  They are read as decimal text and never rounded; a third decimal, a minus sign, a thousands separator or a quote
+  refuses the file.
+- `date`: `YYYY-MM-DD` or empty.
+- At most 5,000 lines and 512,000 characters; a booking once per file; the period at most 92 days.
+
+A refused file stores nothing and the answer names the line. The same courier, reference and content again returns the
+stored import (`duplicate: true`) and stores nothing; the same reference with other content is `409` (import a
+corrected invoice under a new reference). Imports and lines are append-only, with the admin who imported them.
+
+The answer, and `GET .../invoices/{importId}` later, is the comparison (view `courier_invoice_check`), by courier and
+booking reference, to the paisa:
+
+| Outcome | Meaning |
+|---|---|
+| `MATCHED` | The invoice line equals what Craves expects. |
+| `AMOUNT_DIFFERS` | Both are known and differ; `differencePaise` is invoice minus Craves. |
+| `NOT_IN_CRAVES` | The invoice bills a booking Craves has no record of. |
+| `CRAVES_AMOUNT_UNKNOWN` | Craves recorded the booking without a price, or cancelled it without knowing whether a rider was assigned. |
+| `NOT_ON_INVOICE` | Craves recorded a booking in the invoice's period (India days) that the invoice lacks, unless Craves expects 0 for it. |
+
+No tolerance is applied, and nothing is disputed, paid or adjusted: a person reads the rows
+(`docs/runbooks/courier-invoice-check.md`). Pilot health has `courier_charges` and `courier_invoice_accuracy`.
+
+### Billing settings
+
+`GET .../courier-billing/settings`, `PUT .../courier-billing/settings/{courier}`. Every save is a new row of
+`courier_billing_setting` with the admin who made it; the newest is in force.
+
+| Setting | Values | Default | Read by |
+|---|---|---|---|
+| `billingMode` | `UNKNOWN`, `PREPAID_WALLET`, `POSTPAID_INVOICE` | `UNKNOWN` | Nothing. |
+| `taxNote` | Free text | empty | Nothing. |
+| `taxRateBps` | 0 to 10000, or empty | empty (not known) | Nothing. |
+| `disputedFeeBorneBy` | `UNDECIDED`, `CRAVES`, `CHEF`, `CUSTOMER` | `UNDECIDED` | Nothing. |
+| `perOrderAlertPaise` | A positive number of paise, or empty | empty (none) | `CourierCharges`: one `CRAVES_ALERT alert=COURIER_CHARGE_OVER_ORDER_THRESHOLD` line when a booking's price is over it. |
+| `perDayAlertPaise` | A positive number of paise, or empty | empty (none) | `CourierCharges`: one `CRAVES_ALERT alert=COURIER_SPEND_OVER_DAY_THRESHOLD` line per courier and India day, when the day's booking prices pass it. |
+
+**Nothing acts on these settings beyond those two alert lines.** The first four are kept so the answers to the open
+commercial questions have a place to live; no code reads them (`CourierChargeMoneyTest` checks that no other source
+names them). A threshold never blocks, delays or reroutes a booking: the line is written after the booking is made.
+The four alert codes are log lines; they reach a phone only once added to `infra/monitoring/silent-failure-alerts.bicep`.
+
+The routes are in `contracts/openapi/admin-fleet-v1.yaml` and `infra/apim/rider-fleet/routes.txt`; the gateway serves
+them once its rider-fleet operations are published again.
 
 ## Safe rollout
 

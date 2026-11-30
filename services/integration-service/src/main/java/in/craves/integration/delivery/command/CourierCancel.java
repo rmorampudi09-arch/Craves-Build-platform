@@ -1,6 +1,7 @@
 package in.craves.integration.delivery.command;
 
 import in.craves.integration.config.WorkerSchedulingConfiguration;
+import in.craves.integration.delivery.billing.CourierCharges;
 import in.craves.integration.delivery.provider.DeliveryProviderAdapter;
 import in.craves.integration.delivery.provider.DeliveryProviderAdapter.DeliveryStatus;
 import in.craves.integration.delivery.provider.DeliveryProviderAdapter.TrackingSnapshot;
@@ -49,6 +50,13 @@ public class CourierCancel {
     private final DeliveryStatusUpdateService statusUpdates;
     /** The fleet's push to ops, when the fleet is on (FleetCourierCancel sets it). */
     private volatile BiConsumer<Booking, String> opsPush = (booking, why) -> { };
+    private in.craves.integration.delivery.billing.CourierCharges charges;
+
+    /** Courier charge records (V199); written only while CRAVES_DELIVERY_COURIER_CHARGE_ENABLED is on. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCharges(in.craves.integration.delivery.billing.CourierCharges charges) {
+        this.charges = charges;
+    }
 
     public CourierCancel(JdbcTemplate jdbc, DeliveryCommandProperties properties, List<DeliveryProviderAdapter> adapters,
                          DeliveryStatusUpdateService statusUpdates) {
@@ -127,12 +135,15 @@ public class CourierCancel {
         TrackingSnapshot seen;
         String refusal = null;
         boolean past;
+        // What the courier showed just before this attempt's cancel: no rider then, and the cancel cost nothing.
+        boolean beforeRider;
         try {
             DeliveryProviderAdapter adapter = couriers.get(booking.provider());
             if (adapter == null) {
                 throw new IllegalStateException("no " + courier + " client in this service");
             }
             seen = adapter.track(booking.providerDeliveryId());
+            beforeRider = CourierCharges.beforeRider(seen);
             past = CourierStrayBookings.PAST_CANCELLING.contains(seen.delivery().status());
             if (!past && seen.delivery().status() != DeliveryStatus.CANCELLED) {
                 try {
@@ -158,6 +169,9 @@ public class CourierCancel {
             booking.providerDeliveryId());
         log.info("COURIER_CANCELLED provider={} delivery={} chefSubOrderId={} reason={}", booking.provider(), booking.providerDeliveryId(),
             booking.chefSubOrderId(), reason);
+        if (charges != null) {
+            charges.cancelled(booking.orderId(), booking.chefSubOrderId(), booking.jobId(), seen.delivery(), beforeRider);
+        }
         try {
             // The delivery job and order-service hear it now; the courier's callback or the tracking poll would bring it later.
             statusUpdates.processTracking(new TrackingWorkItem(booking.jobId(), booking.orderId(), booking.chefSubOrderId(),

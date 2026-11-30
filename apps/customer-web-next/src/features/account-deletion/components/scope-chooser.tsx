@@ -9,9 +9,11 @@ import type { DeletionScope } from "@/features/account-deletion/domain/deletion-
 const { chooser } = deletionCopy;
 
 /** One-of-N radio cards. Nothing is picked until the person picks: a wider scope must never be a default. */
-export function ScopeChooser({ options, riderNote, value, onChange }: {
+export function ScopeChooser({ options, riderNote, rider = false, value, onChange }: {
   options: ScopeChoice[];
   riderNote: boolean;
+  /** A delivery partner's choice: the words speak of delivering, not of a kitchen. */
+  rider?: boolean;
   value: DeletionScope | null;
   onChange: (scope: DeletionScope) => void;
 }) {
@@ -19,7 +21,7 @@ export function ScopeChooser({ options, riderNote, value, onChange }: {
   return (
     <fieldset className="space-y-4">
       <legend className="sr-only">{chooser.title}</legend>
-      <p className="text-sm leading-6 text-[#6B6B6B]">{chooser.body}</p>
+      <p className="text-sm leading-6 text-[#6B6B6B]">{rider ? deletionCopy.riderChooser.body : chooser.body}</p>
       <div className="space-y-2">
         {options.map((option) => (
           <label
@@ -44,7 +46,7 @@ export function ScopeChooser({ options, riderNote, value, onChange }: {
         ))}
       </div>
       {riderNote ? <p className="text-sm leading-6 text-[#6B6B6B]">{chooser.riderNote}</p> : null}
-      <DeletionNote tone="warning" text={chooser.info} />
+      <DeletionNote tone="warning" text={rider ? deletionCopy.riderChooser.info : chooser.info} />
     </fieldset>
   );
 }

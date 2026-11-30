@@ -49,6 +49,47 @@ PATCH /api/v1/subscriptions/{subscriptionId}/cancel
 PATCH /api/v1/admin/subscriptions/{subscriptionId}/status/{status}
 ```
 
+## Custom plan requests
+
+A customer builds a plan of their own: chosen dishes for chosen days and slots (Monday to Saturday; breakfast, lunch, dinner), one chef per meal, for 1, 2 or 4 weeks. Each chef accepts, suggests a swap or rejects their own meals; the customer answers swaps and the price is fixed when the request is sent. Release 1 stops at READY_TO_PAY; payment is release 2. Keep the switch off in production until release 2 and the app are out.
+
+Environment variables (default in brackets):
+
+```text
+CRAVES_SUBSCRIPTION_CUSTOM_PLANS_ENABLED=false           switch; off = every route below except plan-requests/config answers 404 CUSTOM_PLANS_DISABLED
+CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CHEF_ANSWER_HOURS=24
+CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CUSTOMER_ANSWER_HOURS=24
+CRAVES_SUBSCRIPTION_CUSTOM_PLANS_PAY_HOURS=24
+CRAVES_SUBSCRIPTION_CUSTOM_PLANS_SWEEP_ENABLED=false     deadline worker (CustomPlanDeadlineWorker)
+CRAVES_NOTIFICATION_INTERNAL_BASE_URL=                   notification-service base URL for notices (empty = no notices)
+CRAVES_NOTIFICATION_INTERNAL_KEY=                        internal access value for notification-service
+```
+
+Notices are sent on a small background queue (2 threads, 200 queued) with 2 s connect and 5 s read timeouts. If the queue is full a notice is dropped with a warning. Internal-auth callers (`CRAVES_INTERNAL_AUTH_*`) are unchanged.
+
+New routes (must be published on the production gateway):
+
+```text
+Customer
+GET   /api/v1/subscriptions/plan-requests/config
+GET   /api/v1/subscriptions/plan-requests/eligible-chefs
+POST  /api/v1/subscriptions/plan-requests
+GET   /api/v1/subscriptions/plan-requests/mine
+GET   /api/v1/subscriptions/plan-requests/{requestId}
+POST  /api/v1/subscriptions/plan-requests/{requestId}/meals/{mealId}/suggestion/answer
+POST  /api/v1/subscriptions/plan-requests/{requestId}/meals/{mealId}/replace
+POST  /api/v1/subscriptions/plan-requests/{requestId}/cancel
+
+Chef
+GET   /api/v1/chef/plan-requests
+GET   /api/v1/chef/plan-requests/{requestId}
+POST  /api/v1/chef/plan-requests/{requestId}/meals/{mealId}/accept
+GET   /api/v1/chef/plan-requests/{requestId}/meals/{mealId}/week
+POST  /api/v1/chef/plan-requests/{requestId}/meals/{mealId}/suggest
+POST  /api/v1/chef/plan-requests/{requestId}/swaps/{suggestionId}/answer
+POST  /api/v1/chef/plan-requests/{requestId}/meals/{mealId}/reject
+```
+
 ## Environment variables
 
 These are passed from Azure DevOps pipeline / Container App environment. Do not paste secret values into chat.

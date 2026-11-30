@@ -1,0 +1,206 @@
+package in.craves.subscription.custom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import in.craves.subscription.custom.CustomPlanModels.ChefPlanRequestResponse;
+import in.craves.subscription.custom.CustomPlanModels.KitchenRef;
+import in.craves.subscription.custom.CustomPlanModels.MealRow;
+import in.craves.subscription.custom.CustomPlanModels.MealStatus;
+import in.craves.subscription.custom.CustomPlanModels.RequestRow;
+import in.craves.subscription.custom.CustomPlanModels.RequestStatus;
+import in.craves.subscription.exception.ApiException;
+import in.craves.subscription.security.CurrentUser;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class CustomPlanChefServiceTest {
+    private static final Instant NOW = Instant.parse("2026-12-01T06:00:00Z");
+    private static final UUID CHEF_A = UUID.randomUUID();
+    private static final UUID CHEF_B = UUID.randomUUID();
+    private static final UUID REQUEST = UUID.randomUUID();
+    private static final CurrentUser A = new CurrentUser(CHEF_A, "uid-a", "+911", List.of("CHEF"));
+
+    private final CustomPlanProperties properties = new CustomPlanProperties();
+    private final CustomPlanRepository repository = mock(CustomPlanRepository.class);
+    private final CustomPlanEligibility eligibility = mock(CustomPlanEligibility.class);
+    private CustomPlanChefService service;
+
+    @BeforeEach
+    void setUp() {
+        properties.setEnabled(true);
+        CustomPlanRequestService requests = new CustomPlanRequestService(properties, repository, eligibility,
+            null, null, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new CustomPlanChefService(properties, repository, eligibility, requests, Clock.fixed(NOW, ZoneOffset.UTC));
+        when(repository.lockRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
+        when(repository.findRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
+        when(repository.openSuggestionForMeal(any())).thenReturn(Optional.empty());
+        when(eligibility.kitchenOf(CHEF_A)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "K", CHEF_A)));
+        when(eligibility.hasRoom(any(), any(), anyInt(), anyString(), anyInt())).thenReturn(true);
+        when(repository.moveMeal(any(), any(), any(), any())).thenReturn(true);
+    }
+
+    private static RequestRow request(RequestStatus status) {
+        return new RequestRow(REQUEST, UUID.randomUUID(), "Asha", "Indiranagar", UUID.randomUUID(), "WEEKLY", status,
+            null, "INR", null, NOW);
+    }
+
+    private static MealRow meal(UUID chef, int day, MealStatus status, boolean replacementUsed, String price) {
+        return new MealRow(UUID.randomUUID(), REQUEST, day, "LUNCH", chef, UUID.randomUUID(), "K", UUID.randomUUID(),
+            "Dish", 2, new BigDecimal(price), status, NOW.plusSeconds(3600), replacementUsed, false);
+    }
+
+    private void given(MealRow... meals) {
+        when(repository.liveMeals(REQUEST)).thenReturn(List.of(meals));
+        for (MealRow m : meals) {
+            when(repository.findMeal(REQUEST, m.id())).thenReturn(Optional.of(m));
+        }
+    }
+
+    private static void assertCode(Runnable call, int status, String code) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(ApiException.class, e -> {
+            assertThat(e.getStatus()).isEqualTo(status);
+            assertThat(e.getCode()).isEqualTo(code);
+        });
+    }
+
+    @Test
+    void chefSeesOnlyTheirOwnMeals() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine, meal(CHEF_B, 2, MealStatus.WAITING_CHEF, false, "50.00"));
+        ChefPlanRequestResponse r = service.get(REQUEST, A);
+        assertThat(r.meals()).extracting(m -> m.id()).containsExactly(mine.id());
+        assertThat(r.weeklyAmount()).isEqualByComparingTo("200.00");
+        assertThat(r.customerFirstName()).isEqualTo("Asha");
+    }
+
+    @Test
+    void aMealOfAnotherChefIsNotFound() {
+        MealRow theirs = meal(CHEF_B, 2, MealStatus.WAITING_CHEF, false, "50.00");
+        given(theirs);
+        assertCode(() -> service.accept(REQUEST, theirs.id(), A), 404, "PLAN_REQUEST_NOT_FOUND");
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+    }
+
+    @Test
+    void acceptMovesTheMealAndSettles() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        when(repository.liveMeals(REQUEST)).thenReturn(List.of(meal(CHEF_A, 1, MealStatus.ACCEPTED, false, "100.00")));
+        when(repository.findMeal(REQUEST, mine.id())).thenReturn(Optional.of(mine));
+        service.accept(REQUEST, mine.id(), A);
+        verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.ACCEPTED, null);
+        verify(repository).markReadyToPay(REQUEST, NOW.plusSeconds(24 * 3600));
+        verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("MEAL_ACCEPTED"), anyString());
+        verify(repository).recordEvent(eq(REQUEST), any(), any(), eq("SYSTEM"), eq("REQUEST_READY_TO_PAY"), anyString());
+    }
+
+    @Test
+    void acceptWithoutRoomIsRefused() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        when(eligibility.hasRoom(any(), any(), anyInt(), anyString(), anyInt())).thenReturn(false);
+        assertCode(() -> service.accept(REQUEST, mine.id(), A), 409, "CHEF_FULL");
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+    }
+
+    @Test
+    void answeringAnAnsweredMealIsRefused() {
+        MealRow done = meal(CHEF_A, 1, MealStatus.ACCEPTED, false, "100.00");
+        given(done);
+        assertCode(() -> service.accept(REQUEST, done.id(), A), 409, "MEAL_ALREADY_ANSWERED");
+        assertCode(() -> service.reject(REQUEST, done.id(), A), 409, "MEAL_ALREADY_ANSWERED");
+
+        MealRow raced = meal(CHEF_A, 2, MealStatus.WAITING_CHEF, false, "100.00");
+        given(raced);
+        when(repository.moveMeal(raced.id(), MealStatus.WAITING_CHEF, MealStatus.ACCEPTED, null)).thenReturn(false);
+        assertCode(() -> service.accept(REQUEST, raced.id(), A), 409, "MEAL_ALREADY_ANSWERED");
+        verify(repository, never()).markReadyToPay(any(), any());
+    }
+
+    @Test
+    void firstRejectWaitsForAReplacement() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        service.reject(REQUEST, mine.id(), A);
+        verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.REJECTED, NOW.plusSeconds(24 * 3600));
+        verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("MEAL_REJECTED"), anyString());
+        verify(repository, never()).closeRequest(any(), any(), any());
+    }
+
+    @Test
+    void rejectOfAReplacementMealEndsTheRequest() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, true, "100.00");
+        given(mine);
+        service.reject(REQUEST, mine.id(), A);
+        verify(repository).closeRequest(REQUEST, RequestStatus.REJECTED, "CHEF_REJECTED");
+        verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("REQUEST_REJECTED"), anyString());
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+    }
+
+    @Test
+    void actionsOnAClosedRequestAreRefused() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        when(repository.lockRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.CANCELLED)));
+        assertCode(() -> service.accept(REQUEST, mine.id(), A), 409, "REQUEST_CLOSED");
+        assertCode(() -> service.reject(REQUEST, mine.id(), A), 409, "REQUEST_CLOSED");
+    }
+
+    @Test
+    void bucketIsToAnswerWhileAMealWaits() {
+        given(meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00"));
+        ChefPlanRequestResponse waiting = service.get(REQUEST, A);
+        assertThat(waiting.bucket()).isEqualTo("TO_ANSWER");
+        assertThat(waiting.answerBy()).isEqualTo(NOW.plusSeconds(3600));
+
+        given(meal(CHEF_A, 1, MealStatus.ACCEPTED, false, "100.00"), meal(CHEF_B, 2, MealStatus.WAITING_CHEF, false, "50.00"));
+        assertThat(service.get(REQUEST, A).bucket()).isEqualTo("WAITING_OTHERS");
+
+        when(repository.findRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.REJECTED)));
+        assertThat(service.get(REQUEST, A).bucket()).isEqualTo("CLOSED");
+    }
+
+    @Test
+    void aChefWhoseMealWasReplacedStillSeesTheRequest() {
+        given(meal(CHEF_B, 2, MealStatus.WAITING_CHEF, false, "50.00"));
+        when(repository.requestIdsForChef(CHEF_A, 1000)).thenReturn(List.of(REQUEST));
+        ChefPlanRequestResponse r = service.get(REQUEST, A);
+        assertThat(r.meals()).isEmpty();
+        assertThat(r.bucket()).isEqualTo("WAITING_OTHERS");
+    }
+
+    @Test
+    void aChefWithNoMealInTheRequestGetsNotFound() {
+        given(meal(CHEF_B, 2, MealStatus.WAITING_CHEF, false, "50.00"));
+        assertCode(() -> service.get(REQUEST, A), 404, "PLAN_REQUEST_NOT_FOUND");
+    }
+
+    @Test
+    void customerNotAllowedOnChefRoutes() {
+        CurrentUser customer = new CurrentUser(UUID.randomUUID(), "uid", "+912", List.of("CUSTOMER"));
+        assertCode(() -> service.list(customer), 403, "ROLE_NOT_ALLOWED");
+        assertCode(() -> service.accept(REQUEST, UUID.randomUUID(), customer), 403, "ROLE_NOT_ALLOWED");
+    }
+
+    @Test
+    void settleDoesNothingForAnEmptyList() {
+        when(repository.liveMeals(REQUEST)).thenReturn(List.of());
+        service.settle(REQUEST);
+        verify(repository, never()).markReadyToPay(any(), any());
+    }
+}

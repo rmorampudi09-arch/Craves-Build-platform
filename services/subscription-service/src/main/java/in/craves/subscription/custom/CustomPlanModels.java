@@ -55,6 +55,14 @@ public final class CustomPlanModels {
                                       UUID deliveryAddressId, Instant payBy, BigDecimal weeklyPrice, BigDecimal totalPrice,
                                       String currency, Instant createdAt, List<MealResponse> meals) {}
 
+    public record SwapQuestionResponse(UUID suggestionId, UUID mealId, int fromIsoDayOfWeek, String fromMealSlotCode,
+                                       int toIsoDayOfWeek, String toMealSlotCode, Instant answerBy) {}
+
+    public record ChefPlanRequestResponse(UUID requestId, String bucket, String status, String customerFirstName,
+                                          String customerArea, String billingPeriod, int weeks, BigDecimal weeklyAmount,
+                                          BigDecimal totalAmount, Instant answerBy, List<MealResponse> meals,
+                                          List<SwapQuestionResponse> swapQuestions) {}
+
     public static int weeks(String billingPeriod) {
         return switch (billingPeriod) {
             case "WEEKLY" -> 1;

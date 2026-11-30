@@ -166,14 +166,18 @@ public class CustomPlanRequestService {
 
     PlanRequestResponse view(RequestRow row) {
         List<MealRow> live = repository.liveMeals(row.id());
-        List<MealResponse> meals = live.stream().map(m -> new MealResponse(m.id(), m.isoDayOfWeek(), m.mealSlotCode(),
-            m.chefIdentityId(), m.kitchenId(), m.kitchenName(), m.menuItemId(), m.itemName(), m.quantity(), m.unitPrice(),
-            m.status().name(), m.answerBy(), m.replacementUsed(),
-            repository.openSuggestionForMeal(m.id()).map(CustomPlanRequestService::suggestion).orElse(null))).toList();
+        List<MealResponse> meals = live.stream().map(this::mealResponse).toList();
         return new PlanRequestResponse(row.id(), row.status().name(), row.closeReason(), row.billingPeriod(),
             CustomPlanModels.weeks(row.billingPeriod()), row.deliveryAddressId(), row.payBy(),
             CustomPlanRules.weeklyPrice(live), CustomPlanRules.totalPrice(live, row.billingPeriod()), row.currency(),
             row.createdAt(), meals);
+    }
+
+    MealResponse mealResponse(MealRow m) {
+        return new MealResponse(m.id(), m.isoDayOfWeek(), m.mealSlotCode(),
+            m.chefIdentityId(), m.kitchenId(), m.kitchenName(), m.menuItemId(), m.itemName(), m.quantity(), m.unitPrice(),
+            m.status().name(), m.answerBy(), m.replacementUsed(),
+            repository.openSuggestionForMeal(m.id()).map(CustomPlanRequestService::suggestion).orElse(null));
     }
 
     private static SuggestionResponse suggestion(SuggestionRow s) {

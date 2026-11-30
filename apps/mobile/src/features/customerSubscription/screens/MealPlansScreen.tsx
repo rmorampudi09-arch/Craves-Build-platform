@@ -36,7 +36,8 @@ import {
   type PlanScheduleSummary,
 } from '../../mealPlans/domain/mealPlanSchedule';
 import {MakeYourOwnPlanCard} from '../../customPlans/components/MakeYourOwnPlanCard';
-import {useCustomPlansConfig} from '../../customPlans/query/customPlanQueries';
+import {PlanRequestCard} from '../../customPlans/components/PlanRequestCard';
+import {useCustomPlansConfig, useMyPlanRequestsQuery} from '../../customPlans/query/customPlanQueries';
 import type {
   CustomerSubscription,
   CustomerSubscriptionOccurrence,
@@ -332,6 +333,10 @@ export function MealPlansScreen({navigation}: Props) {
   const hasLocation = useHasMealPlanLocation();
   const subscriptionsQuery = useMySubscriptionsQuery();
   const customPlansOn = useCustomPlansConfig().enabled;
+  // A failed or loading request list never blocks the plans: no card then.
+  const openRequests = (useMyPlanRequestsQuery().data ?? []).filter(
+    request => request.status === 'WAITING' || request.status === 'READY_TO_PAY',
+  );
   const [chosenTab, setTab] = React.useState<Tab | null>(null);
   const [filter, setFilter] = React.useState<Filter>('all');
   const [searchText, setSearchText] = React.useState('');
@@ -365,7 +370,8 @@ export function MealPlansScreen({navigation}: Props) {
   // Until the customer picks a tab: My plans when a plan is running, else Explore.
   const tab =
     chosenTab ??
-    (subscriptions.some(subscription => subscription.status === 'ACTIVE' || subscription.status === 'PAUSED')
+    (openRequests.length > 0 ||
+    subscriptions.some(subscription => subscription.status === 'ACTIVE' || subscription.status === 'PAUSED')
       ? 'mine'
       : 'explore');
   const openMyPlan = (subscription: CustomerSubscription) =>
@@ -488,6 +494,13 @@ export function MealPlansScreen({navigation}: Props) {
   const mine = (
     <ScrollView contentContainerStyle={styles.mineContent} showsVerticalScrollIndicator={false}>
       {notices}
+      {openRequests.map(request => (
+        <PlanRequestCard
+          key={request.id}
+          request={request}
+          onView={() => navigation.navigate('CustomPlanRequest', {requestId: request.id})}
+        />
+      ))}
       {subscriptionsQuery.isLoading ? (
         <ListSkeleton count={2} />
       ) : subscriptionsQuery.isError ? (
@@ -497,7 +510,7 @@ export function MealPlansScreen({navigation}: Props) {
             subscriptionsQuery.refetch();
           }}
         />
-      ) : current.length === 0 ? (
+      ) : current.length === 0 && openRequests.length === 0 ? (
         <TerminalState
           illustration="mealPlans"
           title="No meal plans yet"

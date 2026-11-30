@@ -45,6 +45,7 @@ jest.mock('../query/mealPlanQueries', () => ({
 }));
 jest.mock('../../customPlans/query/customPlanQueries', () => ({
   useCustomPlansConfig: jest.fn(() => ({enabled: false, config: null})),
+  useMyPlanRequestsQuery: jest.fn(() => ({data: undefined, isError: false})),
 }));
 jest.mock('../state/useSubscriptionCheckout', () => ({
   useSubscriptionCheckout: jest.fn(),
@@ -466,6 +467,59 @@ describe('MealPlansScreen', () => {
     expect(t).toContain('Pick a chef and a dish for each day, Monday to Saturday. Chefs accept, then you pay.');
     act(() => byLabel(root, 'Start making your own plan').props.onPress());
     expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanBuilder');
+  });
+
+  it('anOpenRequestShowsOnMyPlansWithItsProgress', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    const m = (id: string, chef: string, status: string, answerBy: string | null = null) => ({
+      id,
+      chefIdentityId: chef,
+      status,
+      answerBy,
+      suggestion: null,
+    });
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({
+      data: [
+        {
+          id: 'req-1',
+          status: 'WAITING',
+          closeReason: null,
+          billingPeriod: 'WEEKLY',
+          payBy: null,
+          meals: [
+            m('a', 'c1', 'ACCEPTED'),
+            m('b', 'c1', 'REJECTED', '2026-12-02T06:00:00Z'),
+            m('c', 'c2', 'WAITING_CHEF'),
+          ],
+        },
+        {id: 'req-2', status: 'CANCELLED', closeReason: 'CUSTOMER_CANCELLED', billingPeriod: 'WEEKLY', payBy: null, meals: []},
+      ],
+      isError: false,
+    } as never);
+    const root = renderList();
+    // Open request is the default tab and replaces the empty state.
+    const t = texts(root);
+    expect(t).toContain('Your own plan');
+    expect(t).toContain('Waiting for chefs');
+    expect(t).toContain('1 week ' + String.fromCharCode(183) + ' 3 meals a week ' + String.fromCharCode(183) + ' 2 chefs');
+    expect(t).toContain('1 of 3 meals accepted');
+    expect(t).toContain('1 chef needs your answer');
+    expect(t.some(x => x.startsWith('Answer by '))).toBe(true);
+    expect(t).not.toContain('No meal plans yet');
+    expect(root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith('plan-request-card-'))
+      .map(n => n.props.testID).filter((id, i, a) => a.indexOf(id) === i)).toEqual(['plan-request-card-req-1']);
+    act(() => byLabel(root, 'View request').props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'req-1'});
+  });
+
+  it('noRequestCardWhenTheFeatureIsOff', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({data: undefined, isError: false} as never);
+    const root = renderList();
+    expect(texts(root)).not.toContain('Your own plan');
+    expect(texts(root)).not.toContain('View request');
   });
 
   it('exploreHasNoCardWhenTheFeatureIsOff', () => {

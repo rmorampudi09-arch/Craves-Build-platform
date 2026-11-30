@@ -71,6 +71,7 @@ function baseModel(overrides: Record<string, unknown> = {}) {
     data: {menu: {totalItems: 16, activeItems: 16, sellableItems: 12, activeItemsWithPublicImage: 10}},
     sources: {orders: 'success', earnings: 'success', menu: 'success', notifications: 'success', balance: 'success'},
     pendingOrders: [pendingOrder],
+    allOrders: [],
     kitchenOrders: [cookingOrder, readyOrder],
     menuItems: [menuItem('Chicken curry', 20), menuItem('Lemon rice', 10)],
     today: {earned: 1240, delivered: 8},

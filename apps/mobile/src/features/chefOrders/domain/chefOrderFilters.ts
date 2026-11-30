@@ -1,3 +1,4 @@
+import {isTimedOut} from '../../../shared/chefAcceptance/chefAcceptance';
 import type {ChefOrdersStackRouteName} from '../../../app/navigation/types';
 import type {ChefOperationalOrder, ChefOperationalOrderStatus} from '../../chefShell/api/chefOperationalApi';
 import type {StatusChipTone} from '../../chefShell/components/ui/StatusChip';
@@ -109,7 +110,13 @@ export function chefOrderStatusChip(status: ChefOperationalOrderStatus): {label:
 }
 
 /** The chip an order wears on screen: its status, or "Not picked up" for an order left in Ready for over a day. */
-export function chefOrderChip(order: OrderLike, now: Date = new Date()): {label: string; tone: StatusChipTone} {
+export function chefOrderChip(
+  order: OrderLike & Pick<ChefOperationalOrder, 'chefAcceptance'>,
+  now: Date = new Date(),
+): {label: string; tone: StatusChipTone} {
+  if (isTimedOut(order.chefAcceptance)) {
+    return {label: 'Missed', tone: 'cancelled'};
+  }
   return isNotPickedUp(order, now) ? {label: 'Not picked up', tone: 'cancelled'} : chefOrderStatusChip(order.status);
 }
 

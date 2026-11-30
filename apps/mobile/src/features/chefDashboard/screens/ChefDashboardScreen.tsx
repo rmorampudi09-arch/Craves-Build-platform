@@ -14,6 +14,8 @@ import {
   textDefaults,
   typography,
 } from '../../../design/tokens';
+import {MissedOrderNotice} from '../components/MissedOrderNotice';
+import {missedOrderDismissals} from '../state/missedOrderDismissals';
 import {Icon} from '../../../shared/components/Icon';
 import {useKitchenOpenState, type KitchenOpenState} from '../../chefProfile/state/useKitchenOpenState';
 import {RejectOrderSheet} from '../../chefOrders/components/RejectOrderSheet';
@@ -44,7 +46,7 @@ import {needsBankAccount} from '../../chefPayout/domain/chefPayoutPresentation';
 import {useChefReviewPreview} from '../../reviews/query/useChefReviewPreview';
 import {RespondTimer, hintForCountdown, useAcceptanceCountdown} from '../components/RespondTimer';
 import {useKitchenStatusControl} from '../components/useKitchenStatusControl';
-import {acceptReadyMinutes} from '../domain/chefDashboardPresentation';
+import {acceptReadyMinutes, latestMissedOrder} from '../domain/chefDashboardPresentation';
 import {useChefDashboardModel} from '../state/useChefDashboardModel';
 
 type HomeNavigation = CompositeNavigationProp<
@@ -178,6 +180,7 @@ export function ChefDashboardScreen() {
   const prepActions = useChefPreparingOrderActions();
   const {orderTabs} = useChefOperationalState();
 
+  const [dismissedMissed, setDismissedMissed] = React.useState<ReadonlySet<string>>(new Set());
   const [readyTarget, setReadyTarget] = React.useState<ChefOperationalOrder | null>(null);
   const [rejectTarget, setRejectTarget] = React.useState<ChefOperationalOrder | null>(null);
   // Orders being cooked now (accepted or preparing), by the same rule as the Preparing list; packed ones are not cooking.
@@ -235,6 +238,10 @@ export function ChefDashboardScreen() {
       });
   };
 
+  React.useEffect(() => {
+    missedOrderDismissals.load().then(setDismissedMissed);
+  }, []);
+  const missed = latestMissedOrder(model.allOrders, dismissedMissed);
   const pending = model.pendingOrders;
   const firstPending = pending[0];
   const pendingCountdown = useAcceptanceCountdown(firstPending?.chefAcceptance);
@@ -447,6 +454,17 @@ export function ChefDashboardScreen() {
           </Text>
           <ChefActionButton label="Try again" onPress={refresh} style={styles.fullWidth} tone="neutral" />
         </ChefCard>
+      ) : null}
+
+      {missed ? (
+        <MissedOrderNotice
+          onDismiss={() => {
+            setDismissedMissed(previous => new Set(previous).add(missed.id));
+            missedOrderDismissals.dismiss(missed.id).catch(() => undefined);
+          }}
+          onOpen={() => navigation.navigate('ChefOrderDetail', {orderId: missed.id})}
+          order={missed}
+        />
       ) : null}
 
       {firstPending ? (

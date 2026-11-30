@@ -5,6 +5,8 @@ import {resolveReducedMotionAnimation} from '../../../design/motion';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
 import {CustomPlanBuilderScreen} from '../../customPlans/screens/CustomPlanBuilderScreen';
 import {CustomPlanPickChefScreen} from '../../customPlans/screens/CustomPlanPickChefScreen';
+import {CustomPlanMealAnswerScreen} from '../../customPlans/screens/CustomPlanMealAnswerScreen';
+import {CustomPlanPayScreen} from '../../customPlans/screens/CustomPlanPayScreen';
 import {CustomPlanRequestScreen} from '../../customPlans/screens/CustomPlanRequestScreen';
 import {CustomPlanReviewScreen} from '../../customPlans/screens/CustomPlanReviewScreen';
 import {CustomPlanPickDishScreen} from '../../customPlans/screens/CustomPlanPickDishScreen';
@@ -69,6 +71,8 @@ export function CustomerMealPlanNavigator() {
         <Stack.Screen name="CustomPlanPickDish" component={CustomPlanPickDishScreen} />
         <Stack.Screen name="CustomPlanReview" component={CustomPlanReviewScreen} />
         <Stack.Screen name="CustomPlanRequest" component={CustomPlanRequestScreen} />
+        <Stack.Screen name="CustomPlanMealAnswer" component={CustomPlanMealAnswerScreen} />
+        <Stack.Screen name="CustomPlanPay" component={CustomPlanPayScreen} />
       </Stack.Navigator>
       </CustomPlanDraftProvider>
     </MealPlanCheckoutProvider>

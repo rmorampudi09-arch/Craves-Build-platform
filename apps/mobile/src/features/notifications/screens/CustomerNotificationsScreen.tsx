@@ -199,6 +199,15 @@ export function CustomerNotificationsScreen() {
           return;
         }
 
+        if (destination.route === 'CustomPlanRequest') {
+          // Home and Profile both mount the meal plan stack; open the request on top of its list.
+          navigation.navigate('CustomerSettingsSubscription', {
+            screen: 'CustomPlanRequest',
+            params: {requestId: destination.requestId},
+          });
+          return;
+        }
+
         let inboundDestination: InboundRouteDestination;
         if (destination.route === 'CustomerOrderTracking') {
           inboundDestination = {

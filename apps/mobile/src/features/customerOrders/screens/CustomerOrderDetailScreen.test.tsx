@@ -38,11 +38,18 @@ const mockTracking: CustomerOrderTracking = {
   deliveryCode: '4821',
   routePath: null,
 };
+const mockNavigate = jest.fn();
+const mockRefetch = jest.fn();
+const mockTrackingRefetch = jest.fn();
 let mockOrderNow: CustomerOrder;
 let mockTrackingNow: CustomerOrderTracking;
 
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({goBack: jest.fn(), navigate: jest.fn()}),
+  useNavigation: () => ({
+    goBack: jest.fn(),
+    navigate: jest.fn(),
+    getParent: () => ({navigate: mockNavigate}),
+  }),
   useRoute: () => ({params: {orderId: '11111111-1111-4111-8111-111111111111'}}),
   useIsFocused: () => true,
 }));
@@ -53,8 +60,8 @@ jest.mock('../components/CustomerOrderMenuItemImage', () => ({CustomerOrderMenuI
 jest.mock('../../customerShell/components/CustomerChefAvatar', () => ({CustomerChefAvatar: () => null}));
 jest.mock('../query/customerOrderCatalogQueries', () => ({useCustomerOrderKitchenPresentationQuery: () => ({data: undefined})}));
 jest.mock('../query/customerOrdersQueries', () => ({
-  useCustomerOrderDetailQuery: () => ({data: mockOrderNow, refetch: jest.fn()}),
-  useCustomerOrderTrackingQuery: () => ({data: mockTrackingNow, refetch: jest.fn()}),
+  useCustomerOrderDetailQuery: () => ({data: mockOrderNow, refetch: mockRefetch}),
+  useCustomerOrderTrackingQuery: () => ({data: mockTrackingNow, refetch: mockTrackingRefetch}),
 }));
 jest.mock('../../checkout/api/checkoutApi', () => ({checkoutApi: {}}));
 jest.mock('../../payment/domain/paymentHandoffCoordinator', () => ({paymentHandoffCoordinator: {}}));
@@ -62,6 +69,7 @@ jest.mock('../../payment/domain/persistedPaymentRecovery', () => ({}));
 jest.mock('../../payment/domain/paymentRecoveryCoordinator', () => ({paymentRecoveryCoordinator: {}}));
 jest.mock('../../payment/gateway/razorpayGateway', () => ({razorpayGateway: {}}));
 jest.mock('../../payment/storage/pendingPaymentAttemptStore', () => ({pendingPaymentAttemptStore: {}}));
+jest.mock('../../../shared/components/Button', () => ({Button: 'Button'}));
 jest.mock('../../../shared/sound/appSounds', () => ({appSounds: {orderStatusSeen: jest.fn()}}));
 
 describe('Customer order details, delivery code', () => {
@@ -91,5 +99,95 @@ describe('Customer order details, delivery code', () => {
     mockOrderNow = {...mockOrder, status: 'DELIVERED'};
     render();
     expect(texts().some(text => text.startsWith('Delivery code'))).toBe(false);
+  });
+
+  describe('chef accept countdown', () => {
+    const waiting = (acceptance: CustomerOrder['chefAcceptance']): CustomerOrder => ({
+      ...mockOrder,
+      status: 'CHEF_ACCEPTANCE_PENDING',
+      chefAcceptance: acceptance,
+    });
+    const times = (elapsedMs: number, lastChance: boolean) => {
+      const requested = Date.now() - elapsedMs;
+      return {
+        requestedAt: new Date(requested).toISOString(),
+        lastChanceAt: lastChance ? new Date(requested + 300_000).toISOString() : null,
+        expiresAt: new Date(requested + (lastChance ? 330_000 : 300_000)).toISOString(),
+        rejectionCode: null,
+        clockOffsetMs: 0,
+      };
+    };
+    const timedOut = (status: CustomerOrder['status'], note: string | null = null): CustomerOrder => ({
+      ...mockOrder,
+      status,
+      chefResponseNote: note,
+      chefAcceptance: {...times(400_000, false), rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT'},
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      mockRefetch.mockClear();
+      mockNavigate.mockClear();
+    });
+
+    it('aWaitingOrderShowsTheCountdownAndTheRefundPill', () => {
+      mockOrderNow = waiting(times(28_000, false));
+      render();
+      expect(texts().some(text => /^4:3\d$/.test(text))).toBe(true);
+      expect(texts()).toContain('left for the chef to accept');
+      expect(texts()).toContain('No answer in time? You get a full refund.');
+    });
+
+    it('aWaitingOrderWithoutTimesLooksLikeToday', () => {
+      mockOrderNow = waiting(null);
+      render();
+      expect(texts()).toContain('The chef will confirm your order shortly.');
+      expect(texts()).toContain('Live map opens once your order is picked up');
+      expect(texts().some(text => text.includes('left for the chef'))).toBe(false);
+    });
+
+    it('theLastChanceTurnsTheTitleToStillWaiting', () => {
+      mockOrderNow = waiting(times(310_000, true));
+      render();
+      expect(texts()).toContain('Still waiting');
+      expect(texts()).toContain('last chance for the chef');
+      expect(texts()).toContain('No answer: the order is cancelled and fully refunded.');
+    });
+
+    it('aTimedOutOrderShowsTheRefundBlockAndFindAnotherKitchen', () => {
+      mockOrderNow = timedOut('REFUND_PENDING', 'The chef did not respond in time.');
+      render();
+      expect(texts()).toContain('Order cancelled');
+      expect(texts()).toContain('No answer');
+      expect(texts()).toContain('Refund in progress');
+      expect(texts()).not.toContain('Note from the chef');
+      act(() => tree.root.findByType('Button' as never).props.onPress());
+      expect(mockNavigate).toHaveBeenCalledWith('Home');
+    });
+
+    it('aDeclinedOrderStillShowsTheChefNote', () => {
+      mockOrderNow = {
+        ...mockOrder,
+        status: 'CHEF_REJECTED',
+        chefResponseNote: 'Sorry, out of stock.',
+        chefAcceptance: {...times(60_000, false), rejectionCode: 'CHEF_DECLINED'},
+      };
+      render();
+      expect(texts()).toContain('Note from the chef');
+    });
+
+    it('pollsEveryFiveSecondsWhileTheCountdownRuns', () => {
+      jest.useFakeTimers();
+      mockOrderNow = waiting(times(28_000, false));
+      render();
+      act(() => {
+        jest.advanceTimersByTime(4_999);
+      });
+      expect(mockRefetch).not.toHaveBeenCalled();
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

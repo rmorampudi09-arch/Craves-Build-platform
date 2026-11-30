@@ -201,13 +201,13 @@ and 20 minutes. Two settings switch to "N seconds, then a last-chance phase":
 | Variable | Default | Accepted values |
 | --- | --- | --- |
 | `CRAVES_CHEF_ACCEPTANCE_WINDOW_SECONDS` | `0` | `0`, or 60 to 3600 (1 to 59 is treated as 60, above 3600 as 3600, negative as 0) |
-| `CRAVES_CHEF_ACCEPTANCE_LAST_CHANCE_SECONDS` | `30` | 0 to 300 (negative as 0, above 300 as 300) |
+| `CRAVES_CHEF_ACCEPTANCE_LAST_CHANCE_SECONDS` | `30` | `0`, or 10 to 300 (1 to 9 is treated as 10, above 300 as 300, negative as 0) |
 
 - `0` window = today's timing, unchanged: deadline from `timeout-minutes`, reminders at 10 and 20 minutes.
 - A positive window: phase 1 lasts `window-seconds`, the last chance lasts `last-chance-seconds`, and the deadline
   (`chef_acceptance_expires_at`) is payment time + both. The start of the last chance is stored in
-  `chef_acceptance_last_chance_at` (migration `V46`). The chef gets one "last chance" notice when it begins; the minute
-  reminders are not sent on the new timing.
+  `chef_acceptance_last_chance_at` (migration `V46`). The chef gets one "last chance" notice when it begins. Orders with a
+  last chance get no minute reminders; with `last-chance-seconds = 0` the minute reminders still apply.
 - `last-chance-seconds = 0` with a positive window means no last-chance phase: the deadline is the window and
   `chef_acceptance_last_chance_at` stays null.
 - An accept or reject that reaches the server before the deadline is honoured in either phase. The time-out path
@@ -222,30 +222,44 @@ CRAVES_CHEF_ACCEPTANCE_WINDOW_SECONDS=300
 CRAVES_CHEF_ACCEPTANCE_LAST_CHANCE_SECONDS=30
 CRAVES_CHEF_ACCEPTANCE_WORKER_FIXED_DELAY_MS=5000
 CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED=true
+CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED=true
+CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_FIXED_DELAY_MS=5000
 ```
 
-`CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED` must be on for any time-out to happen (default `false`).
+`CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED` must be on for any time-out to happen (default `false`). The worker is the only
+thing that times orders out and records the last-chance notice, so its delay matters: at the default
+`CRAVES_CHEF_ACCEPTANCE_WORKER_FIXED_DELAY_MS=30000` a cancel can be 30 seconds late and the last-chance notice can be
+skipped entirely, hence `5000`. The notice is sent by the notification outbox dispatcher
+(`CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED`, default `false`; `CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_FIXED_DELAY_MS`,
+default `30000`): set it to `5000` so the "Last 30 seconds" notice leaves in time. The service logs one WARN at start-up
+when the window is in seconds and the acceptance worker is off or slower than 5 seconds.
 
 Order responses (customer and chef) carry a `chefAcceptance` object that both apps use for their timers. It is additive;
 `chefAcceptanceExpiresAt` stays on the chef view. Order waiting for the chef, with a last chance:
 
 ```json
-"chefAcceptance": {"expiresAt": "2026-12-01T10:05:30Z", "lastChanceAt": "2026-12-01T10:05:00Z", "serverTime": "2026-12-01T10:00:28Z"}
+"chefAcceptance": {"requestedAt": "2026-12-01T10:00:00Z", "expiresAt": "2026-12-01T10:05:30Z", "lastChanceAt": "2026-12-01T10:05:00Z", "serverTime": "2026-12-01T10:00:28.123Z"}
 ```
 
-Order waiting on the old timing (no `lastChanceAt` key):
+Order waiting with no last-chance phase (old timing, or `last-chance-seconds = 0`; no `lastChanceAt` key):
 
 ```json
-"chefAcceptance": {"expiresAt": "2026-12-01T10:30:00Z", "serverTime": "2026-12-01T10:00:28Z"}
+"chefAcceptance": {"requestedAt": "2026-12-01T10:00:00Z", "expiresAt": "2026-12-01T10:30:00Z", "serverTime": "2026-12-01T10:00:28.123Z"}
 ```
 
-Order the chef let run out (`"CHEF_DECLINED"` when the chef declined it):
+Order closed after a time-out (`"CHEF_DECLINED"` when the chef declined it); the times stay, `serverTime` does not:
 
 ```json
-"chefAcceptance": {"rejectionCode": "CHEF_ACCEPTANCE_TIMEOUT"}
+"chefAcceptance": {"requestedAt": "2026-12-01T10:00:00Z", "expiresAt": "2026-12-01T10:05:30Z", "lastChanceAt": "2026-12-01T10:05:00Z", "rejectionCode": "CHEF_ACCEPTANCE_TIMEOUT"}
 ```
 
-Any other status has no `chefAcceptance` key.
+The rule: `CHEF_ACCEPTANCE_PENDING` with a deadline gives the times plus `serverTime` (milliseconds); any other status
+gives the times plus `rejectionCode` when the order has one (`CHEF_REJECTED`, and the `REFUND_PENDING`, `REFUNDED`,
+`REFUND_FAILED` that follow it); otherwise there is no `chefAcceptance` key. Absent values have no key.
+
+For the apps: read the nested names (`chefAcceptance.expiresAt`, not `chefAcceptanceExpiresAt`); skip the countdown for
+meal plan orders (`checkoutId` is null); compute the clock offset from `serverTime` once when the response arrives and
+count down from that offset.
 
 ## V1 charge model
 

@@ -86,7 +86,8 @@ public class ChefAcceptanceWindowProperties {
     }
 
     public int validatedLastChanceSeconds() {
-        return Math.min(300, Math.max(0, lastChanceSeconds));
+        // 1 to 9 becomes 10: the worker cannot record the notice inside a shorter last chance.
+        return lastChanceSeconds <= 0 ? 0 : Math.min(300, Math.max(10, lastChanceSeconds));
     }
 
     public long deadlineSeconds() {

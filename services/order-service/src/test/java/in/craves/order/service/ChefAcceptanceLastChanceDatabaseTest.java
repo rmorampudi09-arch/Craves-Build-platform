@@ -218,9 +218,9 @@ class ChefAcceptanceLastChanceDatabaseTest {
         times(recorded, "now() - interval '1 second'", "now() + interval '29 seconds'");
         jdbc.update("UPDATE order_schema.customer_order SET chef_acceptance_last_chance_recorded_at = now() WHERE id = ?", recorded);
 
-        var ids = work.findLastChanceCandidates(10).stream().map(c -> c.orderId()).toList();
+        var candidates = work.findLastChanceCandidates(10);
 
-        assertEquals(List.of(inLastChance), ids);
+        assertEquals(List.of(new ChefAcceptanceWorkRepository.LastChanceCandidate(inLastChance, chef)), candidates);
     }
 
     @Test
@@ -249,11 +249,103 @@ class ChefAcceptanceLastChanceDatabaseTest {
         jdbc.update("UPDATE order_schema.customer_order SET chef_acceptance_expires_at = ?, chef_acceptance_last_chance_at = ? WHERE id = ?",
             Timestamp.from(expires), Timestamp.from(lastChance), id);
 
+        Instant requested = jdbc.queryForObject("SELECT chef_acceptance_requested_at FROM order_schema.customer_order WHERE id = ?",
+            Timestamp.class, id).toInstant();
+
         var view = orders.getOrderForCustomer(customerActor, id).chefAcceptance();
 
+        assertEquals(requested, view.requestedAt());
         assertEquals(expires, view.expiresAt());
         assertEquals(lastChance, view.lastChanceAt());
         assertNotNull(view.serverTime());
+    }
+
+    @Test
+    void timedOutOrderKeepsItsReasonThroughTheRefund() {
+        UUID id = timedOutOnTheNewTiming();
+        Row row = row(id);
+
+        var closed = orders.getOrderForCustomer(customerActor, id).chefAcceptance();
+        assertEquals(ChefAcceptanceResolutionService.CHEF_ACCEPTANCE_TIMEOUT, closed.rejectionCode());
+        assertEquals(row.requestedAt(), closed.requestedAt());
+        assertEquals(row.lastChanceAt(), closed.lastChanceAt());
+        assertEquals(row.expiresAt(), closed.expiresAt());
+        assertNotNull(closed.requestedAt());
+        assertNotNull(closed.lastChanceAt());
+        assertNull(closed.serverTime());
+
+        jdbc.update("UPDATE order_schema.customer_order SET status = 'REFUND_PENDING' WHERE id = ?", id);
+
+        assertEquals(closed, orders.getOrderForCustomer(customerActor, id).chefAcceptance());
+    }
+
+    @Test
+    void historyListCarriesTheSameView() {
+        UUID id = timedOutOnTheNewTiming();
+        var history = new OrderHistoryService(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+
+        var listed = history.listCustomerOrders(customerActor, 10, null, null).orders().stream()
+            .filter(order -> order.id().equals(id)).findFirst().orElseThrow().chefAcceptance();
+
+        assertNotNull(listed);
+        assertEquals(orders.getOrderForCustomer(customerActor, id).chefAcceptance(), listed);
+    }
+
+    @Test
+    void timeOutNoteOnTheNewTimingDoesNotSayThirtyMinutes() {
+        UUID id = timedOutOnTheNewTiming();
+
+        assertEquals("Kitchen did not accept the order in time", orders.getOrderForCustomer(customerActor, id).chefResponseNote());
+    }
+
+    @Test
+    void timeOutNoteOnTheOldTimingIsUnchanged() {
+        UUID id = paidOrder(menu);
+        jdbc.update("UPDATE order_schema.customer_order SET chef_acceptance_requested_at = now() - interval '31 minutes', "
+            + "chef_acceptance_expires_at = now() - interval '1 minute' WHERE id = ?", id);
+
+        assertTrue(resolution.timeoutExpiredOrder(id));
+
+        assertEquals("Kitchen did not accept the order within 30 minutes",
+            orders.getOrderForCustomer(customerActor, id).chefResponseNote());
+    }
+
+    @Test
+    void lateAcceptOnTheNewTimingGetsANeutralMessage() {
+        properties.setWindowSeconds(300);
+        properties.setLastChanceSeconds(30);
+        UUID id = paidOrder(menu);
+        times(id, "now() - interval '40 seconds'", "now() - interval '10 seconds'");
+
+        OrderApiException late = assertThrows(OrderApiException.class,
+            () -> acceptance.accept(chefActor, id, new ChefAcceptRequest(20, null), null, "late-" + id));
+
+        assertEquals(HttpStatus.CONFLICT, late.status());
+        assertEquals("CHEF_ACCEPTANCE_EXPIRED", late.code());
+        assertEquals("The time to accept this order has passed.", late.getMessage());
+    }
+
+    private UUID timedOutOnTheNewTiming() {
+        properties.setWindowSeconds(300);
+        properties.setLastChanceSeconds(30);
+        UUID id = paidOrder(menu);
+        assertNotNull(row(id).lastChanceAt());
+        times(id, "now() - interval '40 seconds'", "now() - interval '10 seconds'");
+        assertTrue(resolution.timeoutExpiredOrder(id));
+        return id;
+    }
+
+    private record Row(Instant requestedAt, Instant lastChanceAt, Instant expiresAt) {
+    }
+
+    private Row row(UUID id) {
+        return jdbc.queryForObject("SELECT chef_acceptance_requested_at, chef_acceptance_last_chance_at, chef_acceptance_expires_at "
+                + "FROM order_schema.customer_order WHERE id = ?",
+            (rs, n) -> new Row(at(rs.getTimestamp(1)), at(rs.getTimestamp(2)), at(rs.getTimestamp(3))), id);
+    }
+
+    private static Instant at(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     private void times(UUID id, String lastChanceAt, String expiresAt) {

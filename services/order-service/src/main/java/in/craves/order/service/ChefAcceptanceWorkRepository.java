@@ -81,10 +81,10 @@ public class ChefAcceptanceWorkRepository {
         );
     }
 
-    public List<ReminderCandidate> findLastChanceCandidates(int batchSize) {
+    public List<LastChanceCandidate> findLastChanceCandidates(int batchSize) {
         return jdbcTemplate.query(
             """
-                SELECT id, kitchen_id
+                SELECT id, chef_identity_id
                 FROM order_schema.customer_order
                 WHERE status = 'CHEF_ACCEPTANCE_PENDING'
                   AND chef_acceptance_last_chance_at <= now()
@@ -93,9 +93,9 @@ public class ChefAcceptanceWorkRepository {
                 ORDER BY chef_acceptance_last_chance_at ASC, id ASC
                 LIMIT ?
                 """,
-            (resultSet, rowNumber) -> new ReminderCandidate(
+            (resultSet, rowNumber) -> new LastChanceCandidate(
                 resultSet.getObject("id", UUID.class),
-                resultSet.getObject("kitchen_id", UUID.class)
+                resultSet.getObject("chef_identity_id", UUID.class)
             ),
             batchSize
         );
@@ -118,5 +118,8 @@ public class ChefAcceptanceWorkRepository {
     }
 
     public record ReminderCandidate(UUID orderId, UUID kitchenId) {
+    }
+
+    public record LastChanceCandidate(UUID orderId, UUID chefIdentityId) {
     }
 }

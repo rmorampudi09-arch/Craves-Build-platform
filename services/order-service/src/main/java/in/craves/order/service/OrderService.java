@@ -771,13 +771,7 @@ public class OrderService {
             List.of(),
             instant(rs, "created_at"),
             instant(rs, "updated_at")
-        ).withChefAcceptance(ChefAcceptanceView.of(
-            OrderStatus.valueOf(rs.getString("status")),
-            instant(rs, "chef_acceptance_expires_at"),
-            instant(rs, "chef_acceptance_last_chance_at"),
-            rs.getString("chef_rejection_code"),
-            Instant.now()
-        ));
+        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs));
     }
 
     /** The chef's view: {@link #mapOrder} plus the fields only the owning chef may see. */

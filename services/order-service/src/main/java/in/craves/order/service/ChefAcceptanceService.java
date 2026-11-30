@@ -159,7 +159,10 @@ public class ChefAcceptanceService {
         if (!lockedState.databaseNow().isBefore(lockedState.acceptanceExpiresAt())) {
             throw OrderApiException.conflict(
                 "CHEF_ACCEPTANCE_EXPIRED",
-                "The 30-minute chef acceptance window has expired."
+                // Orders on the seconds timing (they have a last chance) must not say "30-minute".
+                lockedState.lastChanceAt() != null
+                    ? "The time to accept this order has passed."
+                    : "The 30-minute chef acceptance window has expired."
             );
         }
     }
@@ -168,6 +171,7 @@ public class ChefAcceptanceService {
         return jdbcTemplate.query(
             """
                 SELECT status, prep_time_minutes, chef_acceptance_expires_at,
+                       chef_acceptance_last_chance_at,
                        now() AS database_now
                 FROM order_schema.customer_order
                 WHERE id = ?
@@ -177,6 +181,7 @@ public class ChefAcceptanceService {
                 OrderStatus.valueOf(resultSet.getString("status")),
                 integerOrNull(resultSet, "prep_time_minutes"),
                 instant(resultSet, "chef_acceptance_expires_at"),
+                instant(resultSet, "chef_acceptance_last_chance_at"),
                 instant(resultSet, "database_now")
             ),
             orderId
@@ -292,6 +297,7 @@ public class ChefAcceptanceService {
         OrderStatus status,
         Integer prepTimeMinutes,
         Instant acceptanceExpiresAt,
+        Instant lastChanceAt,
         Instant databaseNow
     ) {
     }

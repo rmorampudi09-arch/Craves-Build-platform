@@ -53,7 +53,7 @@ So cancel-and-refund exists. What is new: shorter timing in seconds, the last-ch
 - At the deadline with no answer the order is cancelled as a time-out and the refund is requested, exactly as today's time-out does.
 - The cancel must land within about 5 seconds of the deadline. Until the app sees the new status, a countdown that reached 0:00 shows "Checking with the kitchen…", never a negative or frozen time.
 - Applies to orders paid through checkout. Meal plan orders are untouched.
-- The 10 and 20 minute reminders do not apply to an order on the new timing. Instead the chef gets one in-app notice when the last chance begins.
+- The 10 and 20 minute reminders do not apply to an order with a last chance. Instead the chef gets one in-app notice when the last chance begins. With `last-chance-seconds = 0` there is no last chance and the minute reminders still apply.
 
 ## 5. Approach
 
@@ -68,7 +68,7 @@ One sensible way: keep today's mechanism and extend it. A second, separate timer
   - `last-chance-seconds` from `CRAVES_CHEF_ACCEPTANCE_LAST_CHANCE_SECONDS`, default `30`. Used only when `window-seconds` is positive.
   - Production target: `window-seconds = 300`, `last-chance-seconds = 30`, and `worker-fixed-delay-ms = 5000` (the setting exists; today 30000).
 - When the new timing is on, `PaymentCallbackService` sets `chef_acceptance_expires_at = now + window + last chance` and stores when the last chance begins (new nullable column `chef_acceptance_last_chance_at`, new migration; check the next free order-service version before writing it).
-- The order API returns `chefAcceptanceLastChanceAt` next to `chefAcceptanceExpiresAt` (omitted when null), and the server's current time for the response (a `serverTime` field or the standard `Date` header; builder's call) so the apps can count down without trusting the phone clock.
+- The order API (customer and chef) returns a `chefAcceptance` object with `requestedAt`, `expiresAt`, `lastChanceAt`, `serverTime` and `rejectionCode`, each omitted when null. Status `CHEF_ACCEPTANCE_PENDING` with a deadline: the three times plus `serverTime` (the server's time, milliseconds) so the apps can count down without trusting the phone clock. Any other status with a rejection code (`CHEF_REJECTED` and the refund statuses after it): the three times plus `rejectionCode`. Otherwise no object. `chefAcceptanceExpiresAt` stays on the chef view.
 - The customer's order response must let the app tell a time-out from a chef's decline (expose the existing rejection code if it is not already there).
 - Worker: for an order with `chef_acceptance_last_chance_at`, skip the 10/20 minute reminders and record one in-app notice to the chef when the last chance begins: title `Last 30 seconds`, body `Accept order #<short number> now or it is cancelled.` (seconds taken from the setting). Recorded once per order, like today's reminders.
 - Time-out handling, refund and events are unchanged.
@@ -78,7 +78,7 @@ One sensible way: keep today's mechanism and extend it. A second, separate timer
 
 - Read `chefAcceptanceExpiresAt`, `chefAcceptanceLastChanceAt` and the server time.
 - Order details, status `CHEF_ACCEPTANCE_PENDING`:
-  - Before the last chance: title `Waiting for the chef`, text `The chef has 5 minutes to accept your order.` (minutes computed from the two times), timer row `4:32 left for the chef to accept` with a bar inside the steps card, pill `No answer in time? You get a full refund.`
+  - Before the last chance: title `Waiting for the chef`, text `The chef has 5 minutes to accept your order.` (computed from `requestedAt` and `lastChanceAt`), timer row `4:32 left for the chef to accept` with a bar inside the steps card, pill `No answer in time? You get a full refund.`
   - Last chance: title `Still waiting`, text `The chef gets a last 30 seconds to accept.`, red timer `0:24 last chance for the chef`, pill `No answer: the order is cancelled and fully refunded.`
   - At 0:00 until the status changes: `Checking with the kitchen…`
   - No `chefAcceptanceLastChanceAt` (old timing): one calm countdown to the deadline, no last-chance state.

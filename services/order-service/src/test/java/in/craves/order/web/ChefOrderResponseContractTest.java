@@ -82,7 +82,7 @@ class ChefOrderResponseContractTest {
         OrderResponse order = new OrderResponse(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Kitchen",
             OrderStatus.CHEF_ACCEPTANCE_PENDING, "INR", new BigDecimal("250.00"), BigDecimal.ZERO, BigDecimal.ZERO,
             BigDecimal.ZERO, new BigDecimal("250.00"), null, null, null, null, List.of(), T0, T0)
-            .withChefAcceptance(ApiDtos.ChefAcceptanceView.of(OrderStatus.CHEF_ACCEPTANCE_PENDING, expires,
+            .withChefAcceptance(ApiDtos.ChefAcceptanceView.of(OrderStatus.CHEF_ACCEPTANCE_PENDING, T0, expires,
                 T0.plusSeconds(300), null, T0.plusSeconds(28)))
             .withChefDetails(expires, "Less spicy", null, null)
             .forChef();

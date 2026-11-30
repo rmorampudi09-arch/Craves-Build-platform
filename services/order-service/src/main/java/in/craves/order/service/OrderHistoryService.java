@@ -174,13 +174,7 @@ public class OrderHistoryService {
             List.of(),
             instant(rs, "created_at"),
             instant(rs, "updated_at")
-        ).withChefAcceptance(ChefAcceptanceView.of(
-            OrderStatus.valueOf(rs.getString("status")),
-            instant(rs, "chef_acceptance_expires_at"),
-            instant(rs, "chef_acceptance_last_chance_at"),
-            rs.getString("chef_rejection_code"),
-            Instant.now()
-        ));
+        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs));
     }
 
     private static OrderResponse attachItems(OrderResponse order, List<OrderItemResponse> items) {

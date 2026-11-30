@@ -62,6 +62,8 @@ class ChefAcceptanceWindowPropertiesTest {
         assertThat(p.validatedLastChanceSeconds()).isEqualTo(0);
         p.setLastChanceSeconds(9999);
         assertThat(p.validatedLastChanceSeconds()).isEqualTo(300);
+        p.setLastChanceSeconds(3);
+        assertThat(p.validatedLastChanceSeconds()).isEqualTo(10);
     }
 
     @Test

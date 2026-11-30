@@ -85,7 +85,7 @@ public class ChefAcceptanceResolutionService {
             && !lockedOrder.databaseNow().isBefore(lockedOrder.acceptanceExpiresAt());
         String rejectionCode = expired ? CHEF_ACCEPTANCE_TIMEOUT : CHEF_DECLINED;
         String note = expired
-            ? "Kitchen did not accept the order within 30 minutes"
+            ? timeoutNote(lockedOrder)
             : safeReason(request == null ? null : request.reason());
 
         rejectAndRequestRefund(
@@ -113,7 +113,7 @@ public class ChefAcceptanceResolutionService {
         rejectAndRequestRefund(
             lockedOrder,
             CHEF_ACCEPTANCE_TIMEOUT,
-            "Kitchen did not accept the order within 30 minutes",
+            timeoutNote(lockedOrder),
             null,
             lockedOrder.checkoutId(),
             "timeout:" + orderId
@@ -415,6 +415,13 @@ public class ChefAcceptanceResolutionService {
             instant(resultSet, "chef_acceptance_last_chance_recorded_at"),
             instant(resultSet, "database_now")
         );
+    }
+
+    /** Orders on the seconds timing (they have a last chance) must not say "30 minutes"; old-timing text is unchanged. */
+    private static String timeoutNote(LockedOrder order) {
+        return order.lastChanceAt() != null
+            ? "Kitchen did not accept the order in time"
+            : "Kitchen did not accept the order within 30 minutes";
     }
 
     private static String safeReason(String value) {

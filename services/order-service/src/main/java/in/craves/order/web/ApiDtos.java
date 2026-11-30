@@ -6,7 +6,11 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -234,7 +238,9 @@ public final class ApiDtos {
         @JsonInclude(JsonInclude.Include.NON_NULL) List<OrderStatusHistoryEntry> statusHistory,
         @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryPartnerResponse deliveryPartner,
         // Always present (null until handed over) so the app can tell the server supports hand-over.
-        @JsonInclude(JsonInclude.Include.ALWAYS) Instant chefHandedOverAt
+        @JsonInclude(JsonInclude.Include.ALWAYS) Instant chefHandedOverAt,
+        // Both apps draw their accept countdown from this; present while the chef is deciding, and after a rejection or time-out.
+        @JsonInclude(JsonInclude.Include.NON_NULL) ChefAcceptanceView chefAcceptance
     ) {
         public OrderResponse(
             UUID id,
@@ -259,7 +265,7 @@ public final class ApiDtos {
         ) {
             this(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency, foodSubtotal,
                 platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes, deliveryAddress,
-                pickupAddress, items, createdAt, updatedAt, null, null, null, null, null);
+                pickupAddress, items, createdAt, updatedAt, null, null, null, null, null, null);
         }
 
         public OrderResponse(
@@ -313,14 +319,14 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
         }
 
         public OrderResponse withItems(List<OrderItemResponse> orderItems) {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, orderItems, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
         }
 
         /**
@@ -332,7 +338,14 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 null, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
+        }
+
+        public OrderResponse withChefAcceptance(ChefAcceptanceView view) {
+            return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
+                foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
+                deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
+                statusHistory, deliveryPartner, chefHandedOverAt, view);
         }
 
         private static final java.util.Set<OrderStatus> CHEF_CONTACT_WINDOW = java.util.EnumSet.of(
@@ -343,7 +356,45 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                history, deliveryPartner, chefHandedOverAt);
+                history, deliveryPartner, chefHandedOverAt, chefAcceptance);
+        }
+    }
+
+    public record ChefAcceptanceView(
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant requestedAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant expiresAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant lastChanceAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant serverTime,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String rejectionCode
+    ) {
+        public static ChefAcceptanceView of(
+            OrderStatus status, Instant requestedAt, Instant expiresAt, Instant lastChanceAt, String rejectionCode, Instant now
+        ) {
+            if (status == OrderStatus.CHEF_ACCEPTANCE_PENDING && expiresAt != null) {
+                return new ChefAcceptanceView(requestedAt, expiresAt, lastChanceAt, now.truncatedTo(ChronoUnit.MILLIS), null);
+            }
+            // Payment resets the code, so a code on a later status (refund states included) is this order's own.
+            if (status != OrderStatus.CHEF_ACCEPTANCE_PENDING && rejectionCode != null) {
+                return new ChefAcceptanceView(requestedAt, expiresAt, lastChanceAt, null, rejectionCode);
+            }
+            return null;
+        }
+
+        /** The one place both order row mappers build the view from a {@code customer_order} row. */
+        public static ChefAcceptanceView fromRow(ResultSet rs) throws SQLException {
+            return of(
+                OrderStatus.valueOf(rs.getString("status")),
+                instant(rs, "chef_acceptance_requested_at"),
+                instant(rs, "chef_acceptance_expires_at"),
+                instant(rs, "chef_acceptance_last_chance_at"),
+                rs.getString("chef_rejection_code"),
+                Instant.now()
+            );
+        }
+
+        private static Instant instant(ResultSet rs, String column) throws SQLException {
+            Timestamp timestamp = rs.getTimestamp(column);
+            return timestamp == null ? null : timestamp.toInstant();
         }
     }
 

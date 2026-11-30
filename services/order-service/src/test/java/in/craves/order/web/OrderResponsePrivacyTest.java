@@ -100,4 +100,21 @@ class OrderResponsePrivacyTest {
             assertThat(chefCopy.prepTimeMinutes()).isEqualTo(20);
         }
     }
+
+    @Test
+    void customerViewShowsTheAcceptanceTimesButStillNoChefOnlyFields() throws Exception {
+        Instant t0 = Instant.parse("2026-12-01T10:00:00Z");
+        OrderResponse order = new OrderResponse(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Home Kitchen",
+            OrderStatus.CHEF_ACCEPTANCE_PENDING, "INR", new BigDecimal("250.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            new BigDecimal("250.00"), null, null, List.of(), t0, t0)
+            .withChefAcceptance(ApiDtos.ChefAcceptanceView.of(OrderStatus.CHEF_ACCEPTANCE_PENDING, t0, t0.plusSeconds(330),
+                t0.plusSeconds(300), null, t0.plusSeconds(28)));
+
+        com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(objectMapper.writeValueAsString(order));
+
+        assertThat(node.has("chefAcceptance")).isTrue();
+        for (String key : List.of("customerNote", "deliveryPartner", "statusHistory", "chefAcceptanceExpiresAt")) {
+            assertThat(node.has(key)).as(key).isFalse();
+        }
+    }
 }

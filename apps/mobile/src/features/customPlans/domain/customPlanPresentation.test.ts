@@ -159,6 +159,16 @@ describe('customPlanPresentation', () => {
     expect(mealStatusBadge(meal({status: 'REJECTED'}), now)).toEqual({label: 'Said no', tone: 'error'});
   });
 
+  it('aClosedRequestsMealsGetNeutralBadges', () => {
+    const now = Date.parse('2026-12-02T00:00:00Z');
+    const noAnswer = {label: 'No answer', tone: 'neutral'};
+    expect(mealStatusBadge(meal({status: 'ACCEPTED'}), now, false)).toEqual({label: 'Accepted', tone: 'success'});
+    expect(mealStatusBadge(meal({status: 'REJECTED'}), now, false)).toEqual({label: 'Said no', tone: 'error'});
+    expect(mealStatusBadge(meal({status: 'SUGGESTED'}), now, false)).toEqual(noAnswer);
+    expect(mealStatusBadge(meal({status: 'WAITING_CHEF'}), now, false)).toEqual(noAnswer);
+    expect(mealStatusBadge(meal({status: 'SWAP_ASKED'}), now, false)).toEqual(noAnswer);
+  });
+
   it('badges request status and closed text', () => {
     const badge = (status: PlanRequest['status']) => requestStatusBadge({status, closeReason: null});
     expect(badge('WAITING')).toEqual({label: 'Waiting for chefs', tone: 'warning'});
@@ -252,5 +262,6 @@ describe('customPlanPresentation', () => {
     expect(distanceLabel(850)).toBe('850 m');
     expect(distanceLabel(853)).toBe('850 m');
     expect(distanceLabel(1234)).toBe('1.2 km');
+    expect(distanceLabel(996)).toBe('1.0 km');
   });
 });

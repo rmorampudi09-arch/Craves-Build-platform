@@ -64,6 +64,8 @@ export function CustomPlanRequestScreen({navigation, route}: Props) {
   const {cancel, pending} = usePlanRequestActions(requestId);
   const [error, setError] = React.useState<string | null>(null);
   const {refetch} = query;
+  // The spinner is for a pull the user made, not for the refetch on every focus.
+  const [pulling, setPulling] = React.useState(false);
   useFocusEffect(
     React.useCallback(() => {
       refetch();
@@ -131,9 +133,10 @@ export function CustomPlanRequestScreen({navigation, route}: Props) {
         refreshControl={
           <RefreshControl
             onRefresh={() => {
-              refetch();
+              setPulling(true);
+              Promise.resolve(refetch()).finally(() => setPulling(false));
             }}
-            refreshing={query.isRefetching}
+            refreshing={pulling}
           />
         }
         showsVerticalScrollIndicator={false}>
@@ -178,13 +181,13 @@ export function CustomPlanRequestScreen({navigation, route}: Props) {
         {others.length > 0 ? (
           <CardSection title={toAnswer.length > 0 ? 'Other meals' : 'All meals'}>
             {others.map(m => {
-              const status = mealStatusBadge(m, nowMs);
+              const status = mealStatusBadge(m, nowMs, request.status === 'WAITING');
               return (
                 <View key={m.id} style={styles.row}>
                   <MealPlanPhoto size={56} uri={null} />
                   <View style={styles.rowText}>
                     <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.rowTitle}>
-                      {mealSlotTitle(m.isoDayOfWeek, m.mealSlotCode, 'long')}
+                      {mealSlotTitle(m.isoDayOfWeek, m.mealSlotCode, 'short')}
                     </Text>
                     <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.secondary}>
                       {m.itemName}

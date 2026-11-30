@@ -229,8 +229,9 @@ describe('CustomPlanRequestScreen', () => {
       }),
     );
     const t = texts(render());
-    // The only 'Needs your answer' left is the suggested meal's own badge, not a section.
-    expect(t.filter(x => x === 'Needs your answer')).toHaveLength(1);
+    expect(t).not.toContain('Needs your answer');
+    expect(t).toContain('No answer');
+    expect(t).toContain('Said no');
     expect(t).not.toContain('See');
     expect(t).not.toContain('Other meals');
     expect(t).toContain('All meals');

@@ -77,6 +77,11 @@ const byLabel = (root: ReactTestInstance, label: string) =>
   root.findAll(n => typeof n.type !== 'string' && n.props.accessibilityLabel === label)[0];
 
 describe('CustomPlanPayScreen', () => {
+  it('oneChefAcceptedSaysYourChef', () => {
+    const t = texts(render(request({meals: [meal('a', 'x', 1)]})));
+    expect(t).toContain('Your chef accepted your plan');
+  });
+
   it('payScreenExplainsPaymentIsNotOpen', () => {
     const root = render(request());
     const t = texts(root);

@@ -1,6 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {useNavigation, type NavigationProp} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, type NavigationProp} from '@react-navigation/native';
 import type {ChefProductStackParamList} from '../../../app/navigation/types';
 import {colors, fontWeight, iconSize, spacing, textDefaults, typography} from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
@@ -17,10 +17,18 @@ export function PlanRequestsRow() {
 
 function Row() {
   const navigation = useNavigation<NavigationProp<ChefProductStackParamList>>();
-  const {data} = useChefPlanRequestsQuery();
+  const {data, refetch} = useChefPlanRequestsQuery();
+  // The list is read elsewhere too: refresh it each time the screen holding this row is shown again.
+  useFocusEffect(
+    React.useCallback(() => {
+      refetch();
+    }, [refetch]),
+  );
   const count = toAnswerCount(data ?? []);
   return (
-    <ChefCard accessibilityLabel="Plan requests" onPress={() => navigation.navigate('ChefPlanRequests')}>
+    <ChefCard
+      accessibilityLabel={count > 0 ? `Plan requests, ${count} to answer` : 'Plan requests'}
+      onPress={() => navigation.navigate('ChefPlanRequests')}>
       <View style={styles.line}>
         <View style={styles.copy}>
           <View style={styles.titleLine}>

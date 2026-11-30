@@ -96,7 +96,16 @@ export function timeLeft(iso: string, nowMs: number): string {
 export function mealStatusBadge(
   meal: PlanRequestMeal,
   nowMs: number,
+  requestOpen: boolean = true,
 ): {label: string; tone: Tone} {
+  if (!requestOpen) {
+    // A closed request takes no answers: only the final outcomes keep their badge.
+    return meal.status === 'ACCEPTED'
+      ? {label: 'Accepted', tone: 'success'}
+      : meal.status === 'REJECTED'
+        ? {label: 'Said no', tone: 'error'}
+        : {label: 'No answer', tone: 'neutral'};
+  }
   switch (meal.status) {
     case 'ACCEPTED':
       return {label: 'Accepted', tone: 'success'};
@@ -199,7 +208,6 @@ export function swapPreview(
 }
 
 export function distanceLabel(meters: number): string {
-  return meters < 1000
-    ? `${Math.round(meters / 10) * 10} m`
-    : `${(meters / 1000).toFixed(1)} km`;
+  const rounded = Math.round(meters / 10) * 10;
+  return rounded < 1000 ? `${rounded} m` : `${(meters / 1000).toFixed(1)} km`;
 }

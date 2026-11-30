@@ -122,6 +122,36 @@ describe('CustomPlanReviewScreen', () => {
     expect(t).toContain('You pay later');
   });
 
+  it('oneMealSaysMealNotMeals', () => {
+    expect(texts(render([meal()]))).toContain('1 week · 1 meal a week');
+  });
+
+  it('aDoublePressOnSendMakesOneRequest', async () => {
+    let release!: (v: unknown) => void;
+    create.mockReturnValue(new Promise(r => (release = r)));
+    const root = render(TWO);
+    await act(async () => {
+      byLabel(root, SEND).props.onPress();
+      byLabel(root, SEND).props.onPress();
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    await act(async () => release({id: 'req-1'}));
+  });
+
+  it('whileTheAddressesLoadItSaysLoadingNotChooseOne', () => {
+    (useSelectedDeliveryAddress as jest.Mock).mockReturnValue({address: null, loading: true, isError: false});
+    const t = texts(render(TWO));
+    expect(t).toContain('Loading…');
+    expect(t).not.toContain('Choose a delivery address');
+  });
+
+  it('anAddressLoadErrorOffersRetry', () => {
+    (useSelectedDeliveryAddress as jest.Mock).mockReturnValue({address: null, loading: false, isError: true});
+    const root = render(TWO);
+    expect(texts(root)).toContain('Your addresses could not be loaded.');
+    expect(texts(root)).not.toContain('Choose a delivery address');
+  });
+
   it('sendsTheDraftWithTheChosenAddress', async () => {
     const root = render(TWO);
     await send(root, SEND);

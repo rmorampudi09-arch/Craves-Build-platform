@@ -14,9 +14,12 @@ let mockPlans: ChefMealPlan[] = [];
 let mockSchedules: Record<string, Partial<ChefMealSchedule>> = {};
 let mockPlansState = {isLoading: false, isError: false, isRefetching: false, isFetching: false};
 let mockMenuItems: unknown[] = [];
+let mockFocus: Array<() => void> = [];
+const mockRefetchRequests = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate}),
+  useFocusEffect: (effect: () => void) => mockFocus.push(effect),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,
@@ -39,6 +42,7 @@ jest.mock('../../customPlans/query/customPlanQueries', () => ({
 jest.mock('../../chefPlanRequests/query/chefPlanRequestQueries', () => ({
   useChefPlanRequestsQuery: () => ({
     data: Array.from({length: mockToAnswer}, () => ({bucket: 'TO_ANSWER'})),
+    refetch: mockRefetchRequests,
   }),
 }));
 jest.mock('../query/chefMealPlanQueries', () => ({
@@ -117,6 +121,7 @@ describe('ChefMealPlansScreen', () => {
     mockPlans = [];
     mockFeatureOn = false;
     mockToAnswer = 0;
+    mockFocus = [];
     mockSchedules = {};
     mockMenuItems = [];
     mockPlansState = {isLoading: false, isError: false, isRefetching: false, isFetching: false};
@@ -128,7 +133,9 @@ describe('ChefMealPlansScreen', () => {
     mockToAnswer = 2;
     render();
     expect(texts()).toEqual(expect.arrayContaining(['Plan requests', 'New', 'Customers ask you to cook on their days', '2 to answer']));
-    press('Plan requests');
+    mockFocus.at(-1)!();
+    expect(mockRefetchRequests).toHaveBeenCalled();
+    press('Plan requests, 2 to answer');
     expect(mockNavigate).toHaveBeenCalledWith('ChefPlanRequests');
   });
 

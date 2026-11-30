@@ -49,7 +49,14 @@ export function ChefPlanRequestsScreen() {
     const swap = swapOnlySuggestionId(request) !== null;
     return (
       <ChefCard
-        accessibilityLabel={`${customerLine(request)}, ${lengthLabel(request.billingPeriod)}`}
+        accessibilityLabel={[
+          customerLine(request),
+          lengthLabel(request.billingPeriod),
+          request.bucket === 'TO_ANSWER' && request.answerBy ? timeLeft(request.answerBy, now) : null,
+          `${formatPlanPrice(request.weeklyAmount, 'INR')} per week`,
+        ]
+          .filter(Boolean)
+          .join(', ')}
         key={request.requestId}
         onPress={() => open(request)}>
         <View style={styles.cardTop}>

@@ -85,6 +85,9 @@ describe('ChefPlanRequestsScreen', () => {
     expect(all).toContain('This request is closed.');
     expect(all).toContain('₹780 per week');
     expect(all).toContain('1 week');
+    expect(
+      tree.root.findAll(n => typeof n.props.accessibilityLabel === 'string' && /^CustC.*left, ₹780 per week$/.test(n.props.accessibilityLabel)).length,
+    ).toBeGreaterThan(0);
     press(/CustC/);
     expect(mockNavigate).toHaveBeenCalledWith('ChefPlanRequest', {requestId: 'C'});
   });

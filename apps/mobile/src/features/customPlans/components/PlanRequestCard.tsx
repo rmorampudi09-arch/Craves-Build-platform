@@ -36,7 +36,7 @@ export function PlanRequestCard({request, onView}: {request: PlanRequest; onView
         </Text>
         <Badge label={badge.label} tone={badge.tone} />
       </View>
-      <Line>{`${lengthLabel(request.billingPeriod)} · ${total} meals a week · ${chefs} ${chefWord}`}</Line>
+      <Line>{`${lengthLabel(request.billingPeriod)} · ${total} ${total === 1 ? 'meal' : 'meals'} a week · ${chefs} ${chefWord}`}</Line>
       <View
         accessibilityLabel={`${accepted} of ${total} meals accepted`}
         accessibilityRole="progressbar"

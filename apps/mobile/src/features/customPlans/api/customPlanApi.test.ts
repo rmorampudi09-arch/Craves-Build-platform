@@ -145,4 +145,16 @@ describe('customPlanApi', () => {
       }),
     );
   });
+
+  it('cancelAnswerAndReplacePostToTheirOwnUrls', async () => {
+    const base = '/api/v1/subscriptions/plan-requests/r1';
+    post.mockResolvedValue(request('r1'));
+    await customPlanApi.cancel('r1');
+    expect(post).toHaveBeenLastCalledWith(`${base}/cancel`);
+    await customPlanApi.answerSuggestion('r1', 'm1', 'DECLINE');
+    expect(post).toHaveBeenLastCalledWith(`${base}/meals/m1/suggestion/answer`, {answer: 'DECLINE'});
+    const body = {chefIdentityId: 'c2', menuItemId: 'd2', quantity: 3};
+    await customPlanApi.replaceChef('r1', 'm1', body);
+    expect(post).toHaveBeenLastCalledWith(`${base}/meals/m1/replace`, body);
+  });
 });

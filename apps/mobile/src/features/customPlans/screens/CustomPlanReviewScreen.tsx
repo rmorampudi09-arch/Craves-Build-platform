@@ -120,7 +120,7 @@ export function CustomPlanReviewScreen({navigation}: Props) {
       <MealPlanPageHeader title="Check your request" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <CardSection>
-          <InfoRow first label="Length" value={`${lengthLabel(length)} · ${meals.length} meals a week`} />
+          <InfoRow first label="Length" value={`${lengthLabel(length)} · ${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} a week`} />
           <InfoRow label="First meal" value="You pick the date when you pay" />
           <InfoRow
             action={

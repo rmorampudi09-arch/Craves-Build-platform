@@ -26,7 +26,7 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 - Hidden unless the server says the feature is on (`GET /config` answers `enabled: true`).
 - Needs subscription-service with PR #721 deployed and its 15 routes published on the gateway.
 - Payment for a custom plan is not open yet (server release 2), so a request stops at "Ready to start".
-- versionCode 122; commits `3dfd1bdd9..56036acf8` plus the version commit (the range also contains one unrelated fix commit `6e3c68e6f` for 1.36.21).
+- versionCode 122; commits `3dfd1bdd9..90932793d` (the feature and its version commit), then the `fix(app):` commits of the final review on the same branch.
 
 ### Version 1.36.21 - chef accept countdown, 1 Dec 2026
 

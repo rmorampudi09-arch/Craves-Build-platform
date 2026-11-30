@@ -546,6 +546,26 @@ describe('MealPlansScreen', () => {
     expect(refetch).not.toHaveBeenCalled();
   });
 
+  it('aOneMealRequestSaysMealNotMeals', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({
+      data: [
+        {
+          id: 'req-1',
+          status: 'WAITING',
+          closeReason: null,
+          billingPeriod: 'WEEKLY',
+          payBy: null,
+          meals: [{id: 'a', chefIdentityId: 'c1', status: 'WAITING_CHEF', answerBy: null, suggestion: null}],
+        },
+      ],
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+    expect(texts(renderList())).toContain('1 week ' + String.fromCharCode(183) + ' 1 meal a week ' + String.fromCharCode(183) + ' 1 chef');
+  });
+
   it('noRequestCardWhenTheFeatureIsOff', () => {
     given();
     jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});

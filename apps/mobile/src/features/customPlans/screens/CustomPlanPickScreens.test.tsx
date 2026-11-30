@@ -210,6 +210,32 @@ describe('CustomPlanPickChefScreen', () => {
     expect(putMeal).not.toHaveBeenCalled();
   });
 
+  it('whileTheAddressesLoadItShowsNoChooseAddressText', () => {
+    givenChefs({address: null});
+    jest.mocked(checkout.useSelectedDeliveryAddress).mockReturnValue({
+      address: null,
+      addresses: [],
+      loading: true,
+      isError: false,
+    } as never);
+    const root = chefScreen({isoDayOfWeek: 3});
+    expect(texts(root)).not.toContain('Choose a delivery address first.');
+    expect(byLabel(root, 'Choose address')).toBeUndefined();
+  });
+
+  it('anAddressLoadErrorShowsTheBannerWithRetry', () => {
+    givenChefs({address: null});
+    jest.mocked(checkout.useSelectedDeliveryAddress).mockReturnValue({
+      address: null,
+      addresses: [],
+      loading: false,
+      isError: true,
+    } as never);
+    const root = chefScreen({isoDayOfWeek: 3});
+    expect(texts(root).some(x => x.includes('could not be loaded'))).toBe(true);
+    expect(texts(root)).not.toContain('Choose a delivery address first.');
+  });
+
   it('replaceModeUsesTheRequestsAddress', () => {
     givenChefs();
     const root = chefScreen({

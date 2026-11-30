@@ -1,4 +1,5 @@
 import {
+  CHEF_ORDER_DECISION_INTERVAL_MS,
   CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS,
   CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS,
   getChefOrderNearRealtimeIntervalMs,
@@ -61,6 +62,21 @@ describe('chefOrderEventReconciliation', () => {
         failureCount: 20,
       }),
     ).toBe(CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS);
+  });
+
+  it('pollsEveryFiveSecondsWhileATimedDecisionWaits', () => {
+    const base = {hasIdentity: true, isAppActive: true, hasTimedDecision: true};
+    expect(getChefOrderNearRealtimeIntervalMs({...base, failureCount: 0})).toBe(5_000);
+    expect(CHEF_ORDER_DECISION_INTERVAL_MS).toBe(5_000);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, failureCount: 2})).toBe(20_000);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, isAppActive: false, failureCount: 0})).toBe(false);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, hasIdentity: false, failureCount: 0})).toBe(false);
+  });
+
+  it('keepsThirtySecondsOtherwise', () => {
+    const base = {hasIdentity: true, isAppActive: true, failureCount: 0};
+    expect(getChefOrderNearRealtimeIntervalMs(base)).toBe(30_000);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, hasTimedDecision: false})).toBe(30_000);
   });
 
   it('keeps a newer cached lifecycle when an older snapshot arrives', () => {

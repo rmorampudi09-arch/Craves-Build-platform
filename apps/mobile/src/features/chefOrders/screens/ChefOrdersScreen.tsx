@@ -15,6 +15,7 @@ import {Icon} from '../../../shared/components/Icon';
 import {SkeletonBlock} from '../../../shared/components/Skeleton';
 import {useChefScheduledOrdersQueue} from '../../chefScheduledOrders/query/useChefScheduledOrdersQueue';
 import {acceptReadyMinutes} from '../../chefDashboard/domain/chefDashboardPresentation';
+import {acceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
 import {RespondTimer} from '../../chefDashboard/components/RespondTimer';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
 import {
@@ -155,7 +156,11 @@ export function ChefOrdersScreen() {
         actions={
           <>
             {order.chefAcceptanceExpiresAt ? (
-              <RespondTimer createdAt={order.createdAt} expiresAt={order.chefAcceptanceExpiresAt} />
+              <RespondTimer
+                acceptance={order.chefAcceptance}
+                createdAt={order.createdAt}
+                expiresAt={order.chefAcceptanceExpiresAt}
+              />
             ) : null}
             <View style={styles.buttons}>
               <ChefActionButton
@@ -182,6 +187,7 @@ export function ChefOrdersScreen() {
         }
         key={order.id}
         onPress={() => openOrder(order.id)}
+        urgent={acceptanceCountdown(order.chefAcceptance, Date.now())?.phase === 'LAST_CHANCE'}
         order={toOrderCardOrder(order)}
       />
     );

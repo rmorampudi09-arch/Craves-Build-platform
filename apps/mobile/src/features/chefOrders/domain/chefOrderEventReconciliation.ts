@@ -2,18 +2,22 @@ import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi'
 
 export const CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS = 30_000;
 export const CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS = 5 * 60_000;
+export const CHEF_ORDER_DECISION_INTERVAL_MS = 5_000;
 const MAX_FAILURE_BACKOFF_EXPONENT = 4;
 
 export interface ChefOrderNearRealtimeCadenceInput {
   hasIdentity: boolean;
   isAppActive: boolean;
   failureCount: number;
+  /** An order is waiting on a timed accept decision. */
+  hasTimedDecision?: boolean;
 }
 
 export function getChefOrderNearRealtimeIntervalMs({
   hasIdentity,
   isAppActive,
   failureCount,
+  hasTimedDecision,
 }: ChefOrderNearRealtimeCadenceInput): number | false {
   if (!hasIdentity || !isAppActive) {
     return false;
@@ -28,7 +32,7 @@ export function getChefOrderNearRealtimeIntervalMs({
   );
 
   return Math.min(
-    CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS * 2 ** backoffExponent,
+    (hasTimedDecision ? CHEF_ORDER_DECISION_INTERVAL_MS : CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS) * 2 ** backoffExponent,
     CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS,
   );
 }

@@ -16,7 +16,7 @@ import {
 } from '../../../design/tokens';
 import {Icon, type IconName} from '../../../shared/components/Icon';
 import {SkeletonBlock} from '../../../shared/components/Skeleton';
-import {RespondTimer} from '../../chefDashboard/components/RespondTimer';
+import {RespondTimer, acceptanceHint} from '../../chefDashboard/components/RespondTimer';
 import {acceptReadyMinutes} from '../../chefDashboard/domain/chefDashboardPresentation';
 import {
   ChefActionButton,
@@ -391,9 +391,9 @@ export function ChefOrderDetailScreen({navigation, route}: Props) {
       refreshing={pulling}>
       {pendingDecision && order.chefAcceptanceExpiresAt ? (
         <Banner icon="clock" tone="error">
-          <RespondTimer createdAt={order.createdAt} expiresAt={order.chefAcceptanceExpiresAt} />
+          <RespondTimer acceptance={order.chefAcceptance} createdAt={order.createdAt} expiresAt={order.chefAcceptanceExpiresAt} />
           <Text allowFontScaling={textDefaults.allowFontScaling} style={[styles.bannerDetail, {color: colors.flameRedAccessible}]}>
-            Accept or reject before the timer runs out.
+            {acceptanceHint(order.chefAcceptance, Date.now()) ?? 'Accept or reject before the timer runs out.'}
           </Text>
         </Banner>
       ) : null}

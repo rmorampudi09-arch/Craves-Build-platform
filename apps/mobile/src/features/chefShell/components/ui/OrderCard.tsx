@@ -33,13 +33,15 @@ export interface OrderCardProps {
   /** The screen's own buttons and timer. Kept outside the tappable summary so TalkBack can reach each button. */
   actions?: React.ReactNode;
   highlighted?: boolean;
+  /** The last seconds of a timed decision: red border and soft red background. */
+  urgent?: boolean;
   /** Shown beside the order number, e.g. a status chip. */
   badge?: React.ReactNode;
   /** Opens the order. */
   onPress?: () => void;
 }
 
-export function OrderCard({order, actions, highlighted, badge, onPress}: OrderCardProps) {
+export function OrderCard({order, actions, highlighted, urgent, badge, onPress}: OrderCardProps) {
   const number = shortOrderNumber(order.id);
   const who = [
     order.customerName,
@@ -97,7 +99,7 @@ export function OrderCard({order, actions, highlighted, badge, onPress}: OrderCa
 
   const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
-    <ChefCard highlighted={highlighted} style={styles.card}>
+    <ChefCard highlighted={highlighted && !urgent} style={[styles.card, urgent && styles.urgent]}>
       {onPress ? (
         <Pressable
           accessibilityLabel={[
@@ -123,6 +125,7 @@ export function OrderCard({order, actions, highlighted, badge, onPress}: OrderCa
 
 const styles = StyleSheet.create({
   card: {padding: 0, overflow: 'hidden'},
+  urgent: {borderWidth: 2, borderColor: colors.error, backgroundColor: colors.errorSoft},
   pressed: {opacity: 0.85},
   top: {
     flexDirection: 'row',

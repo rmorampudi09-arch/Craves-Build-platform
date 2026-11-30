@@ -42,7 +42,8 @@ import {useChefOperationalState} from '../../chefShell/state/ChefOperationalProv
 import {useChefBankStatus} from '../../chefBankOnboarding/state/useChefBankStatus';
 import {needsBankAccount} from '../../chefPayout/domain/chefPayoutPresentation';
 import {useChefReviewPreview} from '../../reviews/query/useChefReviewPreview';
-import {RespondTimer} from '../components/RespondTimer';
+import {acceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
+import {RespondTimer, acceptanceHint} from '../components/RespondTimer';
 import {useKitchenStatusControl} from '../components/useKitchenStatusControl';
 import {acceptReadyMinutes} from '../domain/chefDashboardPresentation';
 import {useChefDashboardModel} from '../state/useChefDashboardModel';
@@ -237,6 +238,7 @@ export function ChefDashboardScreen() {
 
   const pending = model.pendingOrders;
   const firstPending = pending[0];
+  const pendingHint = acceptanceHint(firstPending?.chefAcceptance, Date.now());
   const kitchenRows = model.kitchenOrders.slice(0, KITCHEN_ROWS);
   const menu = model.data.menu;
   const ordersFailed = model.sources.orders === 'error' && model.pendingOrders.length === 0 && model.kitchenOrders.length === 0;
@@ -458,7 +460,11 @@ export function ChefDashboardScreen() {
             actions={
               <>
                 {firstPending.chefAcceptanceExpiresAt ? (
-                  <RespondTimer createdAt={firstPending.createdAt} expiresAt={firstPending.chefAcceptanceExpiresAt} />
+                  <RespondTimer
+                    acceptance={firstPending.chefAcceptance}
+                    createdAt={firstPending.createdAt}
+                    expiresAt={firstPending.chefAcceptanceExpiresAt}
+                  />
                 ) : null}
                 <View style={styles.buttons}>
                   <ChefActionButton
@@ -478,9 +484,15 @@ export function ChefDashboardScreen() {
                     style={styles.acceptButton}
                   />
                 </View>
+                {pendingHint ? (
+                  <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.hint}>
+                    {pendingHint}
+                  </Text>
+                ) : null}
               </>
             }
             highlighted
+            urgent={acceptanceCountdown(firstPending.chefAcceptance, Date.now())?.phase === 'LAST_CHANCE'}
             onPress={() => navigation.navigate('ChefOrderDetail', {orderId: firstPending.id})}
             order={toOrderCardOrder(firstPending)}
           />
@@ -649,6 +661,7 @@ const styles = StyleSheet.create({
   cardTitle: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.bold},
   cardMessage: {color: colors.textSecondary, fontSize: typography.small},
   buttons: {flexDirection: 'row', gap: spacing.sm},
+  hint: {color: colors.textSecondary, fontSize: typography.small},
   rejectButton: {flex: 1},
   acceptButton: {flex: 2},
   stats: {flexDirection: 'row', gap: spacing.sm},

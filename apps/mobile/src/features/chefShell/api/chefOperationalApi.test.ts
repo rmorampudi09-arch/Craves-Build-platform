@@ -14,6 +14,30 @@ const ITEM_ID = '33333333-3333-4333-8333-333333333333';
 const NOTICE_ID = '22222222-2222-4222-8222-222222222222';
 
 describe('chefOperationalApi parsing', () => {
+  const RAW = {requestedAt: '2026-12-01T10:00:00Z', expiresAt: '2026-12-01T10:05:30Z', lastChanceAt: '2026-12-01T10:05:00Z', serverTime: '2026-12-01T10:00:28.123Z'};
+  const live = (extra: Record<string, unknown> = {}) => ({id: ORDER_ID, status: 'CHEF_ACCEPTANCE_PENDING', ...extra});
+
+  it('liveOrderCarriesChefAcceptance', () => {
+    const parsed = parseChefOperationalOrders([live({chefAcceptance: RAW})])![0];
+    expect(parsed.chefAcceptance).toMatchObject({
+      requestedAt: RAW.requestedAt,
+      expiresAt: RAW.expiresAt,
+      lastChanceAt: RAW.lastChanceAt,
+      rejectionCode: null,
+    });
+    expect(typeof parsed.chefAcceptance?.clockOffsetMs).toBe('number');
+  });
+
+  it('malformedChefAcceptanceIsLeftOut', () => {
+    const parsed = parseChefOperationalOrders([live({chefAcceptance: 'soon'}), live({chefAcceptance: {expiresAt: 5}})]);
+    expect(parsed).toHaveLength(2);
+    parsed!.forEach(order => expect(order).not.toHaveProperty('chefAcceptance'));
+  });
+
+  it('orderWithoutItHasNoKey', () => {
+    expect(parseChefOperationalOrders([live()])![0]).not.toHaveProperty('chefAcceptance');
+  });
+
   it('keeps bounded lifecycle and safe P87 card fields, shortening the customer name and discarding the phone and street address', () => {
     expect(
       parseChefOperationalOrders({

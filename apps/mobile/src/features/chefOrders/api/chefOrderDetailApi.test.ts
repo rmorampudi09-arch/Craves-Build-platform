@@ -60,6 +60,19 @@ function order(overrides: Record<string, unknown> = {}) {
 }
 
 describe('chefOrderDetailApi contract', () => {
+  it('detailCarriesChefAcceptance', () => {
+    const parsed = parseChefOrderDetail(
+      order({chefAcceptance: {requestedAt: '2026-12-01T10:00:00Z', expiresAt: '2026-12-01T10:05:30Z', serverTime: '2026-12-01T10:00:28Z'}}),
+    );
+    expect(parsed?.chefAcceptance).toMatchObject({expiresAt: '2026-12-01T10:05:30Z', rejectionCode: null});
+  });
+
+  it('malformedChefAcceptanceIsLeftOut', () => {
+    const parsed = parseChefOrderDetail(order({chefAcceptance: 42}));
+    expect(parsed).not.toBeNull();
+    expect(parsed).not.toHaveProperty('chefAcceptance');
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });

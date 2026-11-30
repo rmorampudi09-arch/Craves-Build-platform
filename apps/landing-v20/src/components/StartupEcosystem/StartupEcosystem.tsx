@@ -30,7 +30,7 @@ const StartupEcosystem = () => (
       </div>
     </div>
 
-    <p className="startup-ecosystem__tagline">INNOVATION · TECHNOLOGY · ENTREPRENEURSHIP</p>
+    <p className="startup-ecosystem__tagline">INNOVATION&nbsp;· TECHNOLOGY&nbsp;· ENTREPRENEURSHIP</p>
   </section>
 );
 

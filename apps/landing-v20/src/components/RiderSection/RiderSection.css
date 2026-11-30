@@ -136,8 +136,8 @@
 }
 
 /* The startup ecosystem section now fills the white space above the quote. */
-.startup-ecosystem + .rider__caption {
-  margin-top: clamp(32px, 4vw, 56px);
+.startup-ecosystem + .rider__container .rider__caption {
+  margin-top: clamp(48px, 7vw, 96px);
 }
 
 .rider__caption p {

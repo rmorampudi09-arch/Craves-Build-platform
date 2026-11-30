@@ -31,9 +31,11 @@ const RiderSection = () => {
             </div>
           </div>
         </div>
+      </div>
 
-        <StartupEcosystem />
+      <StartupEcosystem />
 
+      <div className="container rider__container">
         <blockquote className="rider__caption">
           <p>
             <span className="rider__quote-mark" aria-hidden="true"></span>

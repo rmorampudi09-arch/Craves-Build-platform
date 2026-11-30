@@ -234,7 +234,9 @@ public final class ApiDtos {
         @JsonInclude(JsonInclude.Include.NON_NULL) List<OrderStatusHistoryEntry> statusHistory,
         @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryPartnerResponse deliveryPartner,
         // Always present (null until handed over) so the app can tell the server supports hand-over.
-        @JsonInclude(JsonInclude.Include.ALWAYS) Instant chefHandedOverAt
+        @JsonInclude(JsonInclude.Include.ALWAYS) Instant chefHandedOverAt,
+        // Both apps draw their accept countdown from this; present only while the chef is deciding or after a CHEF_REJECTED.
+        @JsonInclude(JsonInclude.Include.NON_NULL) ChefAcceptanceView chefAcceptance
     ) {
         public OrderResponse(
             UUID id,
@@ -259,7 +261,7 @@ public final class ApiDtos {
         ) {
             this(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency, foodSubtotal,
                 platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes, deliveryAddress,
-                pickupAddress, items, createdAt, updatedAt, null, null, null, null, null);
+                pickupAddress, items, createdAt, updatedAt, null, null, null, null, null, null);
         }
 
         public OrderResponse(
@@ -313,14 +315,14 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
         }
 
         public OrderResponse withItems(List<OrderItemResponse> orderItems) {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, orderItems, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
         }
 
         /**
@@ -332,7 +334,14 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 null, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
+        }
+
+        public OrderResponse withChefAcceptance(ChefAcceptanceView view) {
+            return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
+                foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
+                deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
+                statusHistory, deliveryPartner, chefHandedOverAt, view);
         }
 
         private static final java.util.Set<OrderStatus> CHEF_CONTACT_WINDOW = java.util.EnumSet.of(
@@ -343,7 +352,26 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                history, deliveryPartner, chefHandedOverAt);
+                history, deliveryPartner, chefHandedOverAt, chefAcceptance);
+        }
+    }
+
+    public record ChefAcceptanceView(
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant expiresAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant lastChanceAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Instant serverTime,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String rejectionCode
+    ) {
+        public static ChefAcceptanceView of(
+            OrderStatus status, Instant expiresAt, Instant lastChanceAt, String rejectionCode, Instant now
+        ) {
+            if (status == OrderStatus.CHEF_ACCEPTANCE_PENDING && expiresAt != null) {
+                return new ChefAcceptanceView(expiresAt, lastChanceAt, now, null);
+            }
+            if (status == OrderStatus.CHEF_REJECTED && rejectionCode != null) {
+                return new ChefAcceptanceView(null, null, null, rejectionCode);
+            }
+            return null;
         }
     }
 

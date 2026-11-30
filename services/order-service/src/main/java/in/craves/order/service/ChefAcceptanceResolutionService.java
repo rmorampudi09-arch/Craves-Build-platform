@@ -1,5 +1,6 @@
 package in.craves.order.service;
 
+import in.craves.order.domain.OrderNumber;
 import in.craves.order.event.RefundRequestedEventFactory;
 import in.craves.order.event.RefundRequestedEventSource;
 import in.craves.order.event.SerializedDomainEvent;
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -127,6 +129,54 @@ public class ChefAcceptanceResolutionService {
     @Transactional
     public boolean recordSecondReminder(UUID orderId, UUID chefIdentityId, int reminderMinutes) {
         return recordReminder(orderId, chefIdentityId, reminderMinutes, ReminderStage.SECOND);
+    }
+
+    /** The chef's one "last chance" notice, once the last-chance phase has begun and before the deadline. */
+    @Transactional
+    public boolean recordLastChance(UUID orderId, UUID chefIdentityId) {
+        if (chefIdentityId == null) {
+            return false;
+        }
+        LockedOrder lockedOrder = lockOrder(orderId);
+        if (lockedOrder.status() != OrderStatus.CHEF_ACCEPTANCE_PENDING
+            || lockedOrder.acceptanceExpiresAt() == null
+            || lockedOrder.lastChanceAt() == null
+            || lockedOrder.lastChanceRecordedAt() != null
+            || !lockedOrder.databaseNow().isBefore(lockedOrder.acceptanceExpiresAt())
+            || lockedOrder.databaseNow().isBefore(lockedOrder.lastChanceAt())) {
+            return false;
+        }
+
+        long seconds = Duration.between(lockedOrder.lastChanceAt(), lockedOrder.acceptanceExpiresAt()).getSeconds();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderId", orderId.toString());
+        payload.put("checkoutId", Objects.toString(lockedOrder.checkoutId(), null));
+        payload.put("kitchenId", lockedOrder.kitchenId().toString());
+        payload.put("kitchenName", lockedOrder.kitchenName());
+        payload.put("acceptanceExpiresAt", lockedOrder.acceptanceExpiresAt().toString());
+        payload.put("lastChanceAt", lockedOrder.lastChanceAt().toString());
+
+        notificationOutboxRepository.savePending(new NotificationOutboxEvent(
+            "chef-acceptance-last-chance-" + orderId,
+            "CHEF_ACCEPTANCE_LAST_CHANCE",
+            "ORDER",
+            orderId,
+            chefIdentityId,
+            "CHEF",
+            "IN_APP",
+            "CHEF_ACCEPTANCE_LAST_CHANCE_IN_APP",
+            "Last " + seconds + " seconds",
+            "Accept order #" + OrderNumber.of(orderId) + " now or it is cancelled.",
+            "ORDER",
+            orderId,
+            payload
+        ));
+
+        jdbcTemplate.update(
+            "UPDATE order_schema.customer_order SET chef_acceptance_last_chance_recorded_at = now(), updated_at = now() WHERE id = ?",
+            orderId
+        );
+        return true;
     }
 
     private boolean recordReminder(
@@ -332,6 +382,7 @@ public class ChefAcceptanceResolutionService {
                        chef_acceptance_requested_at, chef_acceptance_expires_at,
                        chef_acceptance_reminder_10_recorded_at,
                        chef_acceptance_reminder_20_recorded_at,
+                       chef_acceptance_last_chance_at, chef_acceptance_last_chance_recorded_at,
                        now() AS database_now
                 FROM order_schema.customer_order
                 WHERE id = ?
@@ -360,6 +411,8 @@ public class ChefAcceptanceResolutionService {
             instant(resultSet, "chef_acceptance_expires_at"),
             instant(resultSet, "chef_acceptance_reminder_10_recorded_at"),
             instant(resultSet, "chef_acceptance_reminder_20_recorded_at"),
+            instant(resultSet, "chef_acceptance_last_chance_at"),
+            instant(resultSet, "chef_acceptance_last_chance_recorded_at"),
             instant(resultSet, "database_now")
         );
     }
@@ -428,6 +481,8 @@ public class ChefAcceptanceResolutionService {
         Instant acceptanceExpiresAt,
         Instant firstReminderRecordedAt,
         Instant secondReminderRecordedAt,
+        Instant lastChanceAt,
+        Instant lastChanceRecordedAt,
         Instant databaseNow
     ) {
     }

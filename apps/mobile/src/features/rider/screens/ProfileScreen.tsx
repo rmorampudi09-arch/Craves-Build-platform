@@ -18,6 +18,7 @@ import {formatDay} from '../domain/format';
 import {roundToSpot} from '../domain/homeSpot';
 import {problemOf, riderMessage} from '../domain/problem';
 import {riderDevice} from '../native/riderDevice';
+import {RIDER_ACCOUNT_DELETION_URL, RIDER_PRIVACY_URL} from '../riderConfig';
 import {useRiderShell, type RiderNav} from '../navigation';
 import {riderKeys, useProfile, useRiderMe} from '../state/riderQueries';
 import {usePendingActions} from '../state/tripQueue';
@@ -265,6 +266,8 @@ export function ProfileScreen() {
     [p.terms, 'terms', () => navigation.navigate('Terms', {mode: 'view'})],
     [p.setup, 'setup', () => navigation.navigate('PhoneSetup')],
     [p.help, 'help', () => navigation.navigate('Help')],
+    [p.privacy, 'privacy', () => Linking.openURL(RIDER_PRIVACY_URL).catch(() => undefined)],
+    [p.deleteAccount, 'delete-account', () => Linking.openURL(RIDER_ACCOUNT_DELETION_URL).catch(() => undefined)],
   ];
 
   return (

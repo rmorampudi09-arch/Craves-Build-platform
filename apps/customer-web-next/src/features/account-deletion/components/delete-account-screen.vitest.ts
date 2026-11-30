@@ -145,6 +145,44 @@ describe("Delete account page", () => {
     expect(calls("POST")[0][1]?.body).toBe(JSON.stringify({ scope: "CUSTOMER" }));
   });
 
+  it("lets a delivery partner ask for the whole account: nothing picked first, the rider's words, then in review", async () => {
+    signIn(["CUSTOMER", "RIDER"]);
+    answers.POST = () => Response.json(view({ scope: "ALL" }), { status: 201 });
+    open(null);
+    expect(await screen.findByText(deletionCopy.riderChooser.body)).toBeTruthy();
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toEqual(["Only my customer side", "My whole account"].map((name) => screen.getByRole("radio", { name })));
+    expect(radios.every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
+    expect(screen.getByText(deletionCopy.riderChooser.info)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /My whole account/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: deletionCopy.chefSummary.titleAll })).toBeTruthy();
+    expect(screen.getByText(deletionCopy.riderSummary.keptBody)).toBeTruthy();
+    expect(screen.getByText(deletionCopy.riderSummary.steps[0].body)).toBeTruthy();
+    fireEvent.click(await red("Send delete request"));
+    const dialog = await confirmDialog(deletionCopy.riderSummary.confirmTitle);
+    expect(within(dialog).getByText(deletionCopy.riderSummary.confirmBody)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send delete request" }));
+
+    expect(await screen.findByRole("heading", { name: deletionCopy.state.inReviewTitle })).toBeTruthy();
+    expect(screen.getByText(deletionCopy.riderSummary.inReviewBody)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/kitchen/i);
+    expect(calls("POST")[0][1]?.body).toBe(JSON.stringify({ scope: "ALL" }));
+  });
+
+  it("tells a delivery partner to contact support when the server still refuses a rider's whole account", async () => {
+    signIn(["CUSTOMER", "RIDER"]);
+    answers.POST = () => Response.json({ code: "ACCOUNT_DELETION_SCOPE_NOT_ALLOWED" }, { status: 409 });
+    open(null);
+    fireEvent.click(await screen.findByRole("radio", { name: /My whole account/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await red("Send delete request"));
+    const dialog = await confirmDialog(deletionCopy.riderSummary.confirmTitle);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send delete request" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(deletionCopy.sendErrors.scopeNotAllowed);
+  });
+
   it("gives a chef-only account on the customer side one choice, the whole account", async () => {
     signIn(["CHEF"]);
     open("customer");

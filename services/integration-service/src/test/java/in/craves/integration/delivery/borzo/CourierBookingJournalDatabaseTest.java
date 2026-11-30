@@ -29,6 +29,8 @@ import in.craves.integration.delivery.DeliveryIntelligenceModels.CandidateStatus
 import in.craves.integration.delivery.DeliveryIntelligenceModels.Momentum;
 import in.craves.integration.delivery.DeliveryIntelligenceService;
 import in.craves.integration.delivery.command.BorzoPidgeHandoffRepository;
+import in.craves.integration.delivery.status.DeliveryStatusRepository;
+import in.craves.integration.delivery.command.CourierBreaker;
 import in.craves.integration.delivery.command.CourierStrayBookings;
 import in.craves.integration.delivery.command.DeliveryCommandCompletionService;
 import in.craves.integration.delivery.command.DeliveryCommandCompletionService.StaleCommandLeaseException;
@@ -46,6 +48,7 @@ import in.craves.integration.delivery.command.DeliveryJobRepository;
 import in.craves.integration.delivery.command.DeliveryOutboxRepository;
 import in.craves.integration.delivery.command.DeliveryProviderCatalogRepository;
 import in.craves.integration.delivery.command.DeliveryProviderRouter;
+import in.craves.integration.delivery.command.DeliveryProviderRouter.DeliveryCreateReconciliationPendingException;
 import in.craves.integration.delivery.command.DeliveryProviderRouter.DeliveryRoutingException;
 import in.craves.integration.delivery.command.DeliveryServiceBusPublisher;
 import in.craves.integration.delivery.command.ProviderCreateAttemptRepository;
@@ -100,6 +103,7 @@ class CourierBookingJournalDatabaseTest {
     final UUID orderId = UUID.randomUUID();
     final UUID chefSubOrderId = UUID.randomUUID();
     MockRestServiceServer borzo;
+    BorzoApiClient borzoClient;
     ProviderCreateAttemptRepository journal;
     DeliveryCommandRepository commands;
     DeliveryProviderRouter router;
@@ -119,7 +123,7 @@ class CourierBookingJournalDatabaseTest {
         borzoProperties.setAuthToken("sandbox-token");
         RestClient.Builder http = RestClient.builder();
         borzo = MockRestServiceServer.bindTo(http).ignoreExpectOrder(true).build();
-        BorzoApiClient borzoClient = new BorzoApiClient(borzoProperties, json, new BorzoStatusMapper(), http.build());
+        borzoClient = new BorzoApiClient(borzoProperties, json, new BorzoStatusMapper(), http.build());
         borzoClient.setCommandProperties(properties);
 
         journal = new ProviderCreateAttemptRepository(database.db, properties);
@@ -490,6 +494,175 @@ class CourierBookingJournalDatabaseTest {
         assertThat(router.anotherCourierBookable(chefSubOrderId, "borzo")).as("Pidge now holds this order's booking").isFalse();
     }
 
+    /**
+     * Item 2-1's exit test, with CRAVES_DELIVERY_COURIER_CAPABILITIES_ENABLED on: a hot-box order whose Borzo window passed
+     * unbooked ends once and pages, instead of waiting on Pidge. It has no delivery job, so the dead letter and the page
+     * are its ops case: delivery_exception_case needs a job.
+     */
+    @Test
+    void aHotBoxOrderAfterBorzosWindowEndsOnceWithOneAlertInsteadOfWaitingOnPidge() {
+        properties.setCourierCapabilitiesEnabled(true);
+        UUID hotBox = UUID.randomUUID();
+        DeliveryCommandMessage order = new DeliveryCommandMessage(UUID.randomUUID(), UUID.randomUUID(), orderId, orderId, hotBox,
+            message.readyAt(), message.dispatchAt(), hotBox.toString(), 4.6, "Madhapur", 8, 4,
+            new QuoteRequest("Packaged food", 2000, true, message.deliveryRequest().pickup(), message.deliveryRequest().dropoff()));
+        commands.createOrFind(order);
+        database.db.update("UPDATE delivery_schema.delivery_command SET borzo_window_started_at = now() - INTERVAL '5 minutes' "
+            + "WHERE chef_sub_order_id = ?", hotBox);
+        List<String> alerts = new java.util.concurrent.CopyOnWriteArrayList<>();
+        ch.qos.logback.core.AppenderBase<ch.qos.logback.classic.spi.ILoggingEvent> logged = new ch.qos.logback.core.AppenderBase<>() {
+            @Override
+            protected void append(ch.qos.logback.classic.spi.ILoggingEvent event) {
+                if (event.getFormattedMessage().startsWith("CRAVES_ALERT")) {
+                    alerts.add(event.getFormattedMessage());
+                }
+            }
+        };
+        logged.start();
+        ch.qos.logback.classic.Logger workerLog = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(DeliveryCommandWorker.class);
+        workerLog.addAppender(logged);
+        try {
+            var first = worker.process(order);
+            var again = worker.process(order);
+
+            assertThat(first.providerId()).isEqualTo("NO_CAPABLE_COURIER");
+            assertThat(first.duplicate()).isFalse();
+            assertThat(again.providerId()).isEqualTo("NO_CAPABLE_COURIER");
+            assertThat(again.duplicate()).as("a later message is done, not retried").isTrue();
+        } finally {
+            workerLog.detachAppender(logged);
+        }
+        assertThat(database.db.queryForMap("SELECT status, last_error, attempt_count FROM delivery_schema.delivery_command "
+            + "WHERE chef_sub_order_id = ?", hotBox)).containsEntry("status", "DEAD_LETTER").containsEntry("last_error", "NO_CAPABLE_COURIER")
+            .containsEntry("attempt_count", 1);
+        assertThat(alerts).singleElement().asString().startsWith("CRAVES_ALERT alert=NO_CAPABLE_COURIER commandId=")
+            .contains("chefSubOrderId=" + hotBox).contains("THERMOBOX");
+        assertThat(pidge.quoteCalls).as("Pidge is not asked for an order it cannot carry").isZero();
+        assertThat(journal.forOrder(hotBox)).isEmpty();
+        borzo.verify();
+    }
+
+    /**
+     * Borzo is down for the whole of its window: the hot-box order waits inside the window and is ended after it. Nothing
+     * was ever booked, so nothing can exist at a courier.
+     */
+    @Test
+    void aHotBoxOrderWaitsWhileBorzoIsDownInItsWindowAndIsEndedOnceTheWindowIsOver() {
+        properties.setCourierCapabilitiesEnabled(true);
+        borzo.expect(ExpectedCount.once(), requestTo(BORZO + "/calculate-order")).andRespond(withServerError());
+        UUID hotBox = UUID.randomUUID();
+        DeliveryCommandMessage order = new DeliveryCommandMessage(UUID.randomUUID(), UUID.randomUUID(), orderId, orderId, hotBox,
+            message.readyAt(), message.dispatchAt(), hotBox.toString(), 4.6, "Madhapur", 8, 4,
+            new QuoteRequest("Packaged food", 2000, true, message.deliveryRequest().pickup(), message.deliveryRequest().dropoff()));
+        commands.createOrFind(order);
+
+        assertThatThrownBy(() -> worker.process(order)).isInstanceOf(DeliveryCommandTransientException.class)
+            .hasMessageContaining("borzo has no available quote");
+        assertThat(database.db.queryForObject("SELECT status FROM delivery_schema.delivery_command WHERE chef_sub_order_id = ?",
+            String.class, hotBox)).isEqualTo("WAITING_FOR_PROVIDER");
+
+        database.db.update("UPDATE delivery_schema.delivery_command SET borzo_window_started_at = now() - INTERVAL '5 minutes', "
+            + "next_provider_retry_at = now() WHERE chef_sub_order_id = ?", hotBox);
+        assertThat(worker.process(order).providerId()).isEqualTo("NO_CAPABLE_COURIER");
+
+        assertThat(database.db.queryForObject("SELECT last_error FROM delivery_schema.delivery_command WHERE chef_sub_order_id = ?",
+            String.class, hotBox)).isEqualTo("NO_CAPABLE_COURIER");
+        assertThat(pidge.quoteCalls).isZero();
+        assertThat(journal.forOrder(hotBox)).isEmpty();
+        borzo.verify();
+    }
+
+    /** The handoff's two statements for courier capabilities, on a Borzo job the worker booked. */
+    @Test
+    void aKeptBorzoSearchIsListedOncePastTheWaitCapAndThePidgePhaseCanRestOnAnUnknownAnswer() {
+        borzoQuotes();
+        borzo.expect(ExpectedCount.once(), requestTo(BORZO + "/create-order"))
+            .andRespond(withSuccess("{\"is_successful\":true,\"order\":{\"order_id\":1250099,\"status\":\"available\"}}",
+                MediaType.APPLICATION_JSON));
+        assertThat(worker.process(message).providerId()).isEqualTo("borzo");
+        UUID job = database.db.queryForObject("SELECT id FROM delivery_schema.delivery_job WHERE chef_sub_order_id = ?", UUID.class, chefSubOrderId);
+        database.db.update("UPDATE delivery_schema.delivery_job SET status = 'SEARCHING' WHERE id = ?", job);
+        database.db.update("INSERT INTO delivery_schema.delivery_borzo_pidge_handoff (delivery_job_id, borzo_provider_delivery_id, started_at, "
+            + "due_at, state, next_attempt_at) VALUES (?, '1250099', now() - INTERVAL '30 minutes', now() - INTERVAL '28 minutes', "
+            + "'RETAINED_BORZO', now())", job);
+        BorzoPidgeHandoffRepository handoffs = new BorzoPidgeHandoffRepository(database.db);
+        DeliveryStatusRepository cases = new DeliveryStatusRepository(database.db, json);
+
+        database.db.update("UPDATE delivery_schema.delivery_command SET promised_ready_at = now() - INTERVAL '19 minutes'");
+        assertThat(handoffs.retainedSearchesPastCap(20)).as("inside the cap").isEmpty();
+        database.db.update("UPDATE delivery_schema.delivery_command SET promised_ready_at = now() - INTERVAL '21 minutes'");
+        // A case ops already holds for the job: nothing to open, so the job is not listed.
+        database.db.update("INSERT INTO delivery_schema.delivery_exception_case (id, delivery_job_id, order_id, reason, status, opened_by) "
+            + "VALUES (?, ?, ?, 'OTHER', 'OPEN', ?)", UUID.randomUUID(), job, orderId, UUID.randomUUID());
+        assertThat(handoffs.retainedSearchesPastCap(20)).as("ops already holds a case").isEmpty();
+        database.db.update("UPDATE delivery_schema.delivery_exception_case SET status = 'RESOLVED', closed_at = now()");
+        assertThat(handoffs.retainedSearchesPastCap(20)).singleElement().satisfies(search -> {
+            assertThat(search.deliveryJobId()).isEqualTo(job);
+            assertThat(search.chefSubOrderId()).isEqualTo(chefSubOrderId);
+        });
+        assertThat(cases.openSystemCase(job, orderId, "RIDER_NOT_ASSIGNED", "Borzo has not assigned a courier")).isTrue();
+        assertThat(handoffs.retainedSearchesPastCap(20)).as("its case is open").isEmpty();
+        database.db.update("UPDATE delivery_schema.delivery_exception_case SET status = 'RESOLVED', closed_at = now()");
+        assertThat(handoffs.retainedSearchesPastCap(20)).as("once per job, also after the case is closed").isEmpty();
+        assertThat(database.db.queryForObject("SELECT reason FROM delivery_schema.delivery_exception_case WHERE delivery_job_id = ? "
+            + "AND opened_by = '00000000-0000-0000-0000-000000000000'", String.class, job)).isEqualTo("RIDER_NOT_ASSIGNED");
+
+        // The Pidge phase's tries are counted from its first failed claim, whatever the Borzo phase used.
+        assertThat(handoffs.pidgePhaseTry(job, 4)).isEqualTo(1);
+        assertThat(handoffs.pidgePhaseTry(job, 5)).isEqualTo(2);
+        assertThat(handoffs.pidgePhaseTry(job, 13)).isEqualTo(10);
+
+        database.db.update("UPDATE delivery_schema.delivery_borzo_pidge_handoff SET state = 'PROCESSING_PIDGE', lease_until = now() + INTERVAL '5 minutes'");
+        handoffs.awaitPidgeOutcome(job, Instant.now().minusSeconds(1), "Pidge booking outcome still requires reconciliation");
+        assertThat(database.db.queryForObject("SELECT state FROM delivery_schema.delivery_borzo_pidge_handoff WHERE delivery_job_id = ?",
+            String.class, job)).isEqualTo("PIDGE_RECONCILIATION_PENDING");
+        assertThat(handoffs.claimDue(1)).as("it is claimed again for the lookup").singleElement()
+            .satisfies(claimed -> assertThat(claimed.state()).isEqualTo("PROCESSING_PIDGE"));
+        borzo.verify();
+    }
+
+    /** The shared breaker (CRAVES_COURIER_BREAKER_ENABLED), each router with its own CourierBreaker standing for one replica. */
+    @Test
+    void threeBorzoBookingsAnsweredHttp500OnDifferentReplicasOpenTheBreakerOnEveryReplicaAndTheNextOrdersGoToPidge() {
+        borzo.expect(ExpectedCount.times(3), requestTo(BORZO + "/calculate-order")).andRespond(withSuccess(QUOTE, MediaType.APPLICATION_JSON));
+        borzo.expect(ExpectedCount.times(3), requestTo(BORZO + "/create-order")).andRespond(withServerError());
+        DeliveryProviderRouter a = replica();
+        DeliveryProviderRouter b = replica();
+
+        for (DeliveryProviderRouter replica : List.of(a, b, a)) {
+            assertThatThrownBy(() -> replica.route(order(), Instant.now())).isInstanceOf(DeliveryCreateReconciliationPendingException.class);
+        }
+
+        // Borzo's window is open for each of these orders, and Borzo is asked for nothing more.
+        for (DeliveryProviderRouter replica : List.of(a, b, replica())) {
+            RoutingResult booked = replica.route(order(), Instant.now());
+            assertThat(booked.providerId()).isEqualTo("pidge");
+            assertThat(booked.quoteAudit()).anySatisfy(audit -> {
+                assertThat(audit.providerId()).isEqualTo("borzo");
+                assertThat(audit.error()).isEqualTo("Courier breaker is open");
+            });
+        }
+        borzo.verify();
+        assertThat(database.db.queryForObject("SELECT booking_failures FROM delivery_schema.provider_breaker WHERE provider_id = 'borzo' "
+            + "AND opened_at IS NOT NULL", Integer.class)).isEqualTo(3);
+        assertThat(database.db.queryForObject("SELECT count(*) FROM delivery_schema.provider_breaker WHERE provider_id = 'pidge'", Integer.class))
+            .as("a courier that has not failed has no row").isZero();
+    }
+
+    private DeliveryProviderRouter replica() {
+        DeliveryProviderRouter replica = new DeliveryProviderRouter(List.of(borzoClient, pidge), catalog, intelligence, assignments, properties,
+            quotes, Clock.systemUTC(), null);
+        replica.setJournal(journal);
+        replica.setCourierBreaker(new CourierBreaker(database.db, 3, 5, 30));
+        return replica;
+    }
+
+    private DeliveryCommandMessage order() {
+        UUID other = UUID.randomUUID();
+        return new DeliveryCommandMessage(UUID.randomUUID(), UUID.randomUUID(), orderId, orderId, other, message.readyAt(),
+            message.dispatchAt(), other.toString(), 4.6, "Madhapur", 8, 4, message.deliveryRequest());
+    }
+
     /** R23's kill test: the courier answered and the pass died before it recorded the booking. */
     @Test
     void aPassThatDiesAfterBookingIsTakenOverAfterThreeMinutesAndItsBookingIsAdoptedWithoutASecondCall() {
@@ -702,6 +875,12 @@ class CourierBookingJournalDatabaseTest {
         @Override
         public String providerId() {
             return "pidge";
+        }
+
+        /** As the real Pidge client declares: no hot-food box. */
+        @Override
+        public java.util.Set<Capability> capabilities() {
+            return java.util.Set.of(Capability.PROVIDER_EVENT_TIME);
         }
 
         @Override

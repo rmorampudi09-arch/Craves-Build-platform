@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import in.craves.integration.config.SchedulerLagWatchdog;
 import in.craves.integration.delivery.DeliveryAssignmentRepository;
 import in.craves.integration.delivery.command.BorzoPidgeHandoffRepository;
+import in.craves.integration.delivery.command.DeliveryCommandProperties;
 import in.craves.integration.delivery.command.DeliveryCommandRepository;
 import in.craves.integration.delivery.command.DeliveryOutboxRepository;
 import in.craves.integration.delivery.command.DeliveryProviderRouter;
@@ -16,6 +17,8 @@ import in.craves.integration.fleet.admin.FleetAdminController;
 import in.craves.integration.fleet.admin.FleetOpsController;
 import in.craves.integration.fleet.admin.FleetSetupController;
 import in.craves.integration.fleet.dispatch.FleetDispatcher;
+import in.craves.integration.fleet.dispatch.FleetStageSweeper;
+import in.craves.integration.fleet.dispatch.FleetTimers;
 import in.craves.integration.fleet.money.FleetEarnings;
 import in.craves.integration.fleet.money.FleetMoneyController;
 import in.craves.integration.fleet.money.FleetPayouts;
@@ -66,6 +69,7 @@ class FleetConfigurationTest {
         // Dispatch hands orders on to Borzo and Pidge through the existing delivery beans.
         .withBean(DeliveryProviderRouter.class, () -> mock(DeliveryProviderRouter.class))
         .withBean(DeliveryCommandRepository.class, () -> mock(DeliveryCommandRepository.class))
+        .withBean(DeliveryCommandProperties.class, DeliveryCommandProperties::new)
         .withBean(DeliveryAssignmentRepository.class, () -> mock(DeliveryAssignmentRepository.class))
         .withBean(BorzoPidgeHandoffRepository.class, () -> mock(BorzoPidgeHandoffRepository.class))
         .withBean(DeliveryOutboxRepository.class, () -> mock(DeliveryOutboxRepository.class))
@@ -108,6 +112,42 @@ class FleetConfigurationTest {
             assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "expiryWake")).isEqualTo(false));
         runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.offer-expiry-wake-enabled=true").run(context ->
             assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "expiryWake")).isEqualTo(true));
+    }
+
+    @Test
+    void theStageSweeperIsOffUnlessSwitchedOnAndAnUnknownModeStopsStartUp() {
+        runner.withPropertyValues("craves.fleet.enabled=true").run(context -> {
+            assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "storesNextLook")).isEqualTo(false);
+            assertThat(ReflectionTestUtils.getField(context.getBean(FleetStageSweeper.class), "mode")).isEqualTo("off");
+        });
+        runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.stage-sweeper= Shadow").run(context -> {
+            assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "storesNextLook")).isEqualTo(true);
+            assertThat(ReflectionTestUtils.getField(context.getBean(FleetStageSweeper.class), "mode")).isEqualTo("shadow");
+        });
+        runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.stage-sweeper=true").run(context ->
+            assertThat(context).hasFailed());
+    }
+
+    /** No Service Bus here, as where the queue does not exist: on still starts, with nothing to send through. */
+    @Test
+    void theTimersAreOffUnlessSwitchedOnStartWithoutServiceBusAndAnUnknownModeStopsStartUp() {
+        runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.stage-leaves-command-enabled=true").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(ReflectionTestUtils.getField(context.getBean(FleetTimers.class), "mode")).isEqualTo("off");
+            assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "timer")).isNull();
+            assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "stageLeavesCommand")).isEqualTo(false);
+        });
+        runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.timers= On", "craves.fleet.stage-sweeper=on",
+            "craves.fleet.stage-leaves-command-enabled=true").run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context.getBean(FleetTimers.class).on()).isTrue();
+                assertThat(ReflectionTestUtils.getField(context.getBean(FleetTimers.class), "sender")).isNull();
+                assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "timer")).isNotNull();
+                assertThat(ReflectionTestUtils.getField(context.getBean(FleetDispatcher.class), "stageLeavesCommand")).isEqualTo(true);
+                assertThat(ReflectionTestUtils.getField(context.getBean(FleetStageSweeper.class), "timers")).isNotNull();
+            });
+        runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.timers=true").run(context ->
+            assertThat(context).hasFailed());
     }
 
     @Test

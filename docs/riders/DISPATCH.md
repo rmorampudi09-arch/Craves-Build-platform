@@ -42,6 +42,8 @@ A rider hears of an order only if all of these hold:
 - **`enforce` is not a penalty.** A rider left out gets no offer row: it is not a decline or an ask, nothing is recorded against them, their earnings per hour and time free (fair turns) are untouched, and they hear of orders again with their next fresh, accurate fix. No count is kept per rider.
 - **Notice.** `enforce` changes who can hear of an order. Until riders are live it may start at once (the owner's decision). From go-live it needs 14 days' notice, with the rule worded in the app under Terms → "How you get orders": a location under 1 minute old, accurate to 250 m (Telangana s.13(2) [1]). The app doesn't show this rule or tell a rider left out why (not built).
 
+**Finding riders by index (built, switched off: `CRAVES_FLEET_POSTGIS_CANDIDATES`).** A change to how the database finds the riders above, not to who they are: with the switch `on`, the look also asks PostGIS for positions near the kitchen, so an index answers it. The same riders hear, in the same order; `shadow` runs both and logs counts to prove it. It is not a rule under the notice gate, because no rider's offers change. It needs PostGIS allow-listed on the production database server first (an owner step; `BACKEND.md`, flags table); without it the switch runs as off.
+
 ### In what order
 
 - **Nearest first** (fair band 0): by straight-line distance to the kitchen. With `CRAVES_FLEET_ROAD_RANKING_ENABLED`, the 5 nearest are re-ranked by road distance.
@@ -137,6 +139,59 @@ Built, switched off (`CRAVES_FLEET_NO_SUPPLY_FAST_PATH_ENABLED`, default false; 
 - **Once riders are live,** switch it on only after the owner has decided the wording and the notice, which is still open, with the rider app's "How you get orders" text changed to match. Until the owner or the lawyer says otherwise, treat it as a change to how orders are offered: 14 days' notice (Telangana s.13(2) [1]).
 
 **Switching it off:** set it to false. Orders already sent on stay with the courier; every other order waits its whole 300 s again.
+
+### Timers
+
+**Built, switched off: `CRAVES_FLEET_TIMERS`.** Today the next rider hears of an order when the order's whole delivery command is delivered again, every 5 s. With timers on, each look sends one small message for the moment its next check is due, and that message starts the look. A rider who finishes a trip or ends a break also starts it, at once, for the orders waiting near them, and the order nearest its deadline looks first.
+
+- **The rules do not change.** The look is the same one: who can hear, in what order, one rider at a time, 20 s to accept, 300 s in all, the gap before a rider is asked about the same order again. A free rider is offered nothing directly; each waiting order ranks its own riders, so the rider hears only of an order that would have asked them at its next check anyway. Riders need no notice.
+- **It never ends a search.** At the deadline the look hands the order back to its delivery command, which sends it on to Borzo exactly as today.
+- **Two looks at once ask one rider.** Tested 1,000 times in a row on PostgreSQL.
+- **If a timer is lost,** the stage sweeper (`CRAVES_FLEET_STAGE_SWEEPER`) looks within its margin, and the delivery command still comes back by itself.
+- **Order of switching on:** create the queue (an owner step: `infra/fleet-timers/README.md`); `CRAVES_FLEET_STAGE_SWEEPER=on`; a week of `CRAVES_FLEET_TIMERS=shadow`, reading `FLEET_TIMER mode=shadow ... lateMs= due=` beside the command's own looks; then `on`; and only after that `CRAVES_FLEET_STAGE_LEAVES_COMMAND_ENABLED`, which makes the command come back every 30 s and at the deadline, not every 5 s.
+- **Not done yet:** a rider who has just come online is found at the order's next check, as today (their first position arrives after the shift starts). At 300 orders due in the same instant (16 looks at once, as four replicas), the 99th-percentile time from due to the first ring measured 1.6 to 2.1 s on a 4-core test machine once warm, and 1.8 to 2.9 s on the first, cold run, against R22's 2 s target; the test asserts only that the better of two warm runs is under the 5 s check. The bounding-box candidate query takes most of it (PostGIS candidates are planned to replace it).
+
+### Search rings
+
+Built, not in use (research R22 item 3-3). **No policy version has rings, so nothing here happens:** every order searches the whole policy radius from its first look, as the rule above says. This section describes what a later policy version could switch on. It does not change the owner's rule of 11 Nov 2026.
+
+**Why.** Today the first rider asked can be anywhere in the 5 km. A rider 4 km away rides 15 minutes to the kitchen while one 1 km away was about to come free. Asking nearer riders first shortens the ride to the kitchen (R20's food rings run 2.1 → 5.5 km).
+
+**What it does.** A policy version may carry two rings (`dispatch_policy.ring_1_m`, `ring_1_seconds`, `ring_2_m`, `ring_2_seconds`; V198; all 0 = no rings). With rings:
+
+- For the first `ring_1_seconds` of the order's time with Craves riders, only riders within `ring_1_m` of the kitchen can hear of it.
+- Then, until `ring_2_seconds`, riders within `ring_2_m`.
+- Then every rider in the policy radius, as today. No ring reaches beyond the policy radius.
+- **A ring nobody free is in is passed over at once.** If no rider who could hear of the order is inside the ring at that look, the next ring is used straight away, so an order never waits for a ring that is empty.
+
+- **A decline never widens a ring.** A rider just asked still counts as in their ring. While they may not be asked again yet (the offer's time and one look more, as today), the order waits with its stage open; it is not offered farther out and is not sent to a courier. Then they are asked again. Riders farther out hear when the ring's time comes: the look before it sets the next look at that moment.
+- **Which rings are in force** is decided in one place (`SearchRings.first`, `second`), for dispatch and for the line riders read: a ring needs a size and a time above 0, and the second must be wider and later than the first when there is one. A ring that is not in force does nothing and is not told. A ring as wide as the policy radius or wider narrows nothing, though the line would still name it: don't publish one.
+
+The values for the first version with rings, **approved by the owner on 19 Nov 2026: 2 km until 100 s, 3.5 km until 200 s, then 5 km,** with an empty ring passed over at once (as above). The sizes are R22's; the times are a third of the 300 s each, five offers a ring. No policy version carries them yet.
+
+**An example.** Rings as proposed, one rider at a time. Free riders: Asha 0.5 km from the kitchen, Bala 1.1 km, Chitra 3 km, Dev 4.4 km.
+
+- 0 to 100 s: Asha and Bala. Asha, then Bala, then Asha again.
+- 100 to 200 s: Chitra joins. She has not been asked yet, so she hears first; then Bala and Asha in turn.
+- 200 to 300 s: Dev joins and hears first; then the others again.
+- Had only Dev been on shift, he would have been asked in the first look.
+
+**What stays the same.** One rider at a time, 20 s each, the 300 s with Craves riders, then Borzo. Inside the ring, the order is the one above: nearest first or fair turns, and riders asked the fewest times first, so the same riders are asked again. Riders already asked stay in when the ring widens. A rider's own distance limits, the GPS rule and every other condition of "Who can hear of an order" apply as they do today; a rider they leave out is not counted as being in a ring. Declining is free and changes nothing. The time decides when a ring widens, and where free riders are now decides whether a ring is empty. No acceptance rate, score, decline count or other history of a rider is read, and nothing is recorded for a rider who is outside the ring.
+
+**What does not use rings.** Whether any rider is in range ("No rider in range" above), the fleet's quote to routing, ops' count of riders near a kitchen and food timing all keep the whole policy radius. So an empty first ring never sends an order to a courier while a rider is anywhere in the radius. The fleet engine (Phase 5) knows no rings: under a policy with rings it neither ranks riders nor is compared.
+
+**What changes for riders.** A rider farther from the kitchen can wait up to `ring_2_seconds` for an order they would hear of at once today, while nearer riders are asked. Riders nearer the kitchen hear of more orders, with shorter rides.
+
+**It is a rule, under the notice gate.** The four columns are rules columns: the table's trigger (§7, V192) and `FleetPolicyStore` refuse a version that changes them with less than 14 days' notice once a rate card is published. The console does not set them: every version it saves, the emergency stop included, keeps the rings riders are shown. Switching on is a new policy version with ring values (as V184 added its rule lines), and:
+
+- **While no real riders are live** (the owner's decision), it may start without the 14 days. The trigger allows that only before a rate card is published.
+- **Once riders are live:** first the owner's wording in the rider app under Terms → "How you get orders", in every language the app has, then 14 days' notice through the policy version. The owner approved the server's English line on 19 Nov 2026 (`FleetRiderService.ringsLine`; with the values above it reads: "Riders nearer the kitchen are asked first: for the first 100 seconds only riders within 2 km, then until 200 seconds only riders within 3.5 km, then every rider in range. If no free rider is that near, riders farther away are asked at once."). The rider API and the app do not carry rings yet.
+
+**Before switching on,** run the replay on recorded orders with and without rings (`REPLAY.md`): the mean pickup distance should fall and the food's wait should not rise. The replay does not model rings yet.
+
+**How to see it.** `FLEET_SEARCH_RING chefSubOrderId=… round=… stageAgeSeconds=… ringM=… radiusM=… inRing=… beyond=…`, one line for each look a ring narrowed (counts only, no rider ids).
+
+**Switching it off:** a policy version with all four values 0 (a rule change again: 14 days' notice once riders are live), or the emergency stop, which stops dispatch as a whole.
 
 ### Rain mode
 

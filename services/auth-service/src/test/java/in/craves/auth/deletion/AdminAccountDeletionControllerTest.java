@@ -273,6 +273,28 @@ class AdminAccountDeletionControllerTest {
     }
 
     @Test
+    void approveOfARidersWholeAccountIsRefusedUntilTheRiderIsDeactivated() {
+        var request = row(RequestStatus.PENDING_REVIEW, Scope.ALL, personId, NOW.minusSeconds(3600), null);
+        exists(request);
+        everyServiceAnswers(service -> clear());
+        when(roles.findRoleCodesByIdentityId(personId)).thenReturn(List.of("CUSTOMER", "RIDER"));
+
+        ResponseEntity<?> response = controller.approve(as("COMPLIANCE_ADMIN"), request.id(), new ReviewRequest(REASON), null);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(((OpenItems) response.getBody()).blockers()).extracting(Blocker::service, Blocker::code)
+            .containsExactly(org.assertj.core.groups.Tuple.tuple("integration", "RIDER_ACCOUNT_ACTIVE"));
+        verifyNoInteractions(transactions);
+        verify(deletions, never()).transition(any(), any(), any(), any());
+
+        // Fleet ops deactivated the rider: RIDER is gone, so the same request can be approved.
+        when(roles.findRoleCodesByIdentityId(personId)).thenReturn(List.of("CUSTOMER"));
+        exists(request, row(RequestStatus.SCHEDULED, Scope.ALL, personId, request.requestedAt(), NOW.plus(Duration.ofDays(30))));
+        assertThat(controller.approve(as("COMPLIANCE_ADMIN"), request.id(), new ReviewRequest(REASON), null).getStatusCode())
+            .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     void approveIsRefusedWhileChefSideHasOpenItems() {
         var request = pending();
         exists(request);

@@ -28,6 +28,10 @@ import in.craves.integration.fleet.rider.FleetShiftService;
 import in.craves.integration.fleet.trip.FleetTripModels;
 import in.craves.integration.fleet.trip.FleetTripModels.Offer;
 import in.craves.integration.fleet.trip.FleetTripModels.OfferReason;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,6 +50,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -56,6 +62,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -90,6 +97,20 @@ public class FleetDispatcher implements FleetStage {
     static final int GPS_RULE_ACCURACY_M = 250;
     private static final String GPS_FRESH = "p.recorded_at > now() - make_interval(secs => " + GPS_RULE_FIX_SECONDS + ")";
     private static final String GPS_ACCURATE = "p.accuracy_m <= " + GPS_RULE_ACCURACY_M;
+    static final String POSITION_GEOG_INDEX = "rider_position_latest_geog";
+    /** The session advisory lock a start-up holds while it builds POSITION_GEOG_INDEX. */
+    static final String POSITION_GEOG_LOCK = "hashtextextended('fleet_schema." + POSITION_GEOG_INDEX + "', 0)";
+    /** A position as PostGIS geography; %s is the row's alias with its dot, or nothing in the index. The two must match. */
+    private static final String GEOG = "public.ST_SetSRID(public.ST_MakePoint(%slng, %<slat), 4326)::public.geography";
+    /**
+     * Positions p within so many metres of a point (parameters: lng, lat, metres), on the spheroid. Asked with
+     * POSTGIS_MARGIN more than the radius, so it never leaves out a rider the exact rule (great-circle metres, in Java)
+     * lets in.
+     */
+    static final String WITHIN_GEOG = "public.ST_DWithin(" + GEOG.formatted("p.")
+        + ", public.ST_SetSRID(public.ST_MakePoint(?, ?), 4326)::public.geography, ?)";
+    /** The spheroid and the sphere differ by under 0.6 % anywhere; 1 % and a metre more covers it. */
+    private static final double POSTGIS_MARGIN = 1.01;
     /** Heading home (Phase 5): the drop must leave the rider at least this much nearer home (straight lines, metres). */
     static final int HOME_PROGRESS_M = 500;
     /** Heading home: the trip may add to the ride home at most this, or a quarter of the way home if that is more. */
@@ -172,6 +193,34 @@ public class FleetDispatcher implements FleetStage {
      */
     private boolean noSupplyFastPath;
     private int noSupplySettleSeconds;
+    /**
+     * CRAVES_FLEET_STAGE_SWEEPER shadow or on (off by default): a look that leaves riders deciding stores when the next
+     * one is due on the stage (trip_stage.next_match_at), for FleetStageSweeper. Nothing in dispatch reads it.
+     */
+    private boolean storesNextLook;
+    /**
+     * CRAVES_FLEET_POSTGIS_CANDIDATES, off | shadow | on (off by default; R22 #4): the candidate statement also asks
+     * PostGIS for positions within the radius (WITHIN_GEOG), which the index POSITION_GEOG_INDEX answers, so it no longer
+     * reads every position in the latitude/longitude box. Everything else in the statement, the exact distance rule and
+     * the order stay as they are: the same riders, in the same order. shadow asks with today's statement and runs the
+     * other too, logging counts only (FLEET_POSTGIS_CANDIDATES). Without PostGIS or the index (setPostgisCandidates) it
+     * is off.
+     */
+    private String postgisCandidates = "off";
+    /** A savepoint inside the look's transaction: a PostGIS statement that fails must not end it. */
+    private final TransactionTemplate savepoint;
+    /** shadow: the candidate queries so far, to alternate which statement runs first. */
+    private final AtomicLong shadowLooks = new AtomicLong();
+    /**
+     * CRAVES_FLEET_TIMERS shadow or on (FleetTimers; null while off): sends the fleet-timers message for a look's next
+     * check, true once sent. stageLeavesCommand (CRAVES_FLEET_STAGE_LEAVES_COMMAND_ENABLED, with timers and the sweeper
+     * both on): once that message is sent, the order's command is told to come back at the stage's deadline, not at the
+     * next check, so the timers drive the looks and the command is the backstop.
+     */
+    private BiPredicate<UUID, Instant> timer;
+    private boolean stageLeavesCommand;
+    /** FleetTimers.receiving: the stage is left to the timers only while their messages are being received. */
+    private BooleanSupplier timersReceiving = () -> false;
     private final AtomicLong noRateCardLoggedAt = new AtomicLong();
     /** Phase 5, the fleet engine (craves.fleet.engine.*): the feed while shadow or live, the client while live; else null. */
     private FleetEngineFeed engineFeed;
@@ -208,6 +257,8 @@ public class FleetDispatcher implements FleetStage {
                            @Value("${craves.fleet.unheard-next-rider-seconds:0}") int unheardSeconds) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(transactions);
+        this.savepoint = new TransactionTemplate(transactions);
+        this.savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
         this.policies = policies;
         this.testMode = testMode;
         this.roads = roads;
@@ -235,11 +286,110 @@ public class FleetDispatcher implements FleetStage {
         this.gpsRule = rule;
     }
 
+    /**
+     * Trimmed and lower-cased; unset or blank is off; any other value stops start-up. shadow or on: if the index on rider
+     * positions is not there and valid, creates the PostGIS extension and builds the index CONCURRENTLY, so no position
+     * write waits for it; a start that finds it valid runs no DDL and takes no lock. If it cannot be had (PostGIS not
+     * allow-listed on the server, no permission, a lock not granted in 5 s), start-up carries on and this stays off, with
+     * one line.
+     */
+    @Value("${craves.fleet.postgis-candidates:off}")
+    public void setPostgisCandidates(String postgisCandidates) {
+        String mode = postgisCandidates == null || postgisCandidates.isBlank() ? "off" : postgisCandidates.trim().toLowerCase(Locale.ROOT);
+        if (!Set.of("off", "shadow", "on").contains(mode)) {
+            throw new IllegalStateException("craves.fleet.postgis-candidates must be off, shadow or on");
+        }
+        if (!"off".equals(mode)) {
+            String missing = positionIndexMissing();
+            if (missing != null) {
+                LOGGER.warn("FLEET_POSTGIS_CANDIDATES mode={} unavailable, running as off: {}", mode, missing);
+                mode = "off";
+            } else {
+                LOGGER.info("FLEET_POSTGIS_CANDIDATES mode={} index={} ready", mode, POSITION_GEOG_INDEX);
+            }
+        }
+        this.postgisCandidates = mode;
+    }
+
+    /** Null once the index is there and valid; else why not (the database's own words: no rider, no order). */
+    private String positionIndexMissing() {
+        String why = "no valid index " + POSITION_GEOG_INDEX;
+        try {
+            if (Boolean.TRUE.equals(positionIndexValid())) {
+                return null;
+            }
+            // A connection of its own, outside any transaction: CONCURRENTLY cannot run inside one.
+            try (Connection connection = jdbc.getDataSource().getConnection(); Statement statement = connection.createStatement()) {
+                connection.setAutoCommit(true);
+                // One start-up at a time builds (replicas starting together); another does no DDL and reads the result.
+                if (!answer(statement, "SELECT pg_try_advisory_lock(" + POSITION_GEOG_LOCK + ")")) {
+                    why += "; another start-up is building it";
+                } else {
+                    try {
+                        statement.execute("SET lock_timeout = '5s'");
+                        statement.execute("SET statement_timeout = '60s'");
+                        why = ddl(statement, why, "CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA public");
+                        // A build that failed leaves an invalid index that IF NOT EXISTS would keep; never drop one being built
+                        // (one by another role may not show here: then the drop waits for its lock and gives up after 5 s).
+                        if (Boolean.FALSE.equals(positionIndexValid()) && !answer(statement, "SELECT EXISTS (SELECT 1 FROM "
+                            + "pg_stat_progress_create_index WHERE relid = 'fleet_schema.rider_position_latest'::regclass)")) {
+                            why = ddl(statement, why, "DROP INDEX CONCURRENTLY IF EXISTS fleet_schema." + POSITION_GEOG_INDEX);
+                        }
+                        why = ddl(statement, why, "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + POSITION_GEOG_INDEX
+                            + " ON fleet_schema.rider_position_latest USING gist ((" + GEOG.formatted("") + "))");
+                    } finally {
+                        statement.execute("SELECT pg_advisory_unlock(" + POSITION_GEOG_LOCK + ")");
+                        statement.execute("RESET lock_timeout");
+                        statement.execute("RESET statement_timeout");
+                    }
+                }
+            }
+            return Boolean.TRUE.equals(positionIndexValid()) ? null : why;
+        } catch (RuntimeException | SQLException failed) {
+            return why + "; " + failed.getClass().getSimpleName();
+        }
+    }
+
+    private static boolean answer(Statement statement, String query) throws SQLException {
+        try (ResultSet row = statement.executeQuery(query)) {
+            return row.next() && row.getBoolean(1);
+        }
+    }
+
+    /** Runs sql; a failure adds its first line to why. */
+    private static String ddl(Statement statement, String why, String sql) {
+        try {
+            statement.execute(sql);
+            return why;
+        } catch (SQLException failed) {
+            return why + "; " + String.valueOf(failed.getMessage()).lines().findFirst().orElse("");
+        }
+    }
+
+    /** True: the index is there and valid; false: there, not valid (being built, or a build failed); null: not there. */
+    private Boolean positionIndexValid() {
+        return jdbc.query("SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+            + "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'fleet_schema' AND c.relname = ?",
+            rows -> rows.next() ? rows.getBoolean(1) : null, POSITION_GEOG_INDEX);
+    }
+
     @Autowired
     public void setNoSupplyFastPath(@Value("${craves.fleet.no-supply-fast-path-enabled:false}") boolean enabled,
                                     @Value("${craves.fleet.no-supply-settle-seconds:3}") int settleSeconds) {
         this.noSupplyFastPath = enabled;
         this.noSupplySettleSeconds = Math.max(0, settleSeconds);
+    }
+
+    @Value("${craves.fleet.stage-sweeper:off}")
+    public void setStageSweeper(String mode) {
+        this.storesNextLook = !"off".equals(FleetStageSweeper.mode(mode));
+    }
+
+    /** FleetTimers sets this for itself while CRAVES_FLEET_TIMERS is shadow or on. */
+    void setTimers(BiPredicate<UUID, Instant> timer, boolean stageLeavesCommand, BooleanSupplier receiving) {
+        this.timer = timer;
+        this.stageLeavesCommand = stageLeavesCommand;
+        this.timersReceiving = receiving;
     }
 
     @Autowired(required = false)
@@ -272,10 +422,86 @@ public class FleetDispatcher implements FleetStage {
 
     @Override
     public Optional<UUID> run(DeliveryCommandMessage command, Supplier<OptionalLong> courierQuotePaise, boolean borzoNext) {
+        try {
+            return look(command, courierQuotePaise, borzoNext);
+        } catch (DeliveryProviderTemporarilyUnavailableException deciding) {
+            OpenStage stage = storeNextLook(command.chefSubOrderId(), deciding.policyDeadline());
+            if (timer != null && stage != null && timer.test(stage.tripId(), deciding.policyDeadline()) && stageLeavesCommand
+                && timersReceiving.getAsBoolean() && stage.deadline().isAfter(deciding.policyDeadline())) {
+                throw new DeliveryProviderTemporarilyUnavailableException(deciding.getMessage(), stage.deadline());
+            }
+            throw deciding;
+        }
+    }
+
+    /** What a look without the order's command found: riders deciding until next, the command is needed, or no open stage. */
+    public record Look(String outcome, Instant next) {
+        public static final String WAITING = "WAITING";
+        public static final String COMMAND = "COMMAND";
+        public static final String GONE = "GONE";
+    }
+
+    /** Thrown inside carryOn by a look without the command where only the command can go on; never leaves this class. */
+    private static final class NeedsCommand extends RuntimeException {
+        NeedsCommand() {
+            super(null, null, false, false);
+        }
+    }
+
+    /**
+     * One look at a trip's open fleet stage without holding the order's delivery command (R22 4.4), for a timer, a rider
+     * who became free, or the sweeper: under the owner's rule (no limit on rounds) it offers the order to the next rider
+     * exactly as the command's look does, by the same statements under the same stage-row lock, so any number of looks
+     * at once send one round. It never closes a stage and never books anyone: at the deadline, under any other policy, or
+     * where the no-supply fast path may apply, it answers COMMAND and the caller makes the order's command due, because
+     * only the command knows which courier comes next. A cancelled order gets no offer here, as with the command.
+     */
+    public Look matchOrClose(UUID tripId) {
+        TripState trip = jdbc.query("SELECT t.id, t.chef_sub_order_id, t.state, t.provider FROM fleet_schema.trip t WHERE t.id = ? "
+            + "AND t.replaced_at IS NULL AND NOT EXISTS (SELECT 1 FROM delivery_schema.order_cancelled oc WHERE oc.chef_sub_order_id = t.chef_sub_order_id)",
+            FleetDispatcher::tripState, tripId).stream().findFirst().orElse(null);
+        if (trip == null || !"CRAVES_FLEET".equals(trip.provider()) || TAKEN.contains(trip.state())) {
+            return new Look(Look.GONE, null);
+        }
+        try {
+            carryOn(trip, false, OptionalLong::empty, false);
+            return new Look(Look.GONE, null);
+        } catch (DeliveryProviderTemporarilyUnavailableException deciding) {
+            OpenStage stage = storeNextLook(trip.chefSubOrderId(), deciding.policyDeadline());
+            if (timer != null && stage != null) {
+                timer.test(stage.tripId(), deciding.policyDeadline());
+            }
+            return new Look(Look.WAITING, deciding.policyDeadline());
+        } catch (NeedsCommand needed) {
+            return new Look(Look.COMMAND, null);
+        }
+    }
+
+    /**
+     * The time the look just gave for the next one, on the order's open fleet stage. After the look's transactions (riders
+     * deciding is also thrown inside one, which rolls back), in a statement of its own; a failure changes nothing of the look.
+     */
+    private OpenStage storeNextLook(UUID chefSubOrderId, Instant at) {
+        if (!(storesNextLook || timer != null) || at == null) {
+            return null;
+        }
+        try {
+            return jdbc.query("UPDATE fleet_schema.trip_stage s SET next_match_at = now() + make_interval(secs => ?) FROM fleet_schema.trip t "
+                + "WHERE t.id = s.trip_id AND t.chef_sub_order_id = ? AND t.replaced_at IS NULL AND s.provider = 'CRAVES_FLEET' "
+                + "AND s.state = 'OPEN' RETURNING s.trip_id, s.deadline_at",
+                (row, n) -> new OpenStage(row.getObject("trip_id", UUID.class), row.getTimestamp("deadline_at").toInstant()),
+                Math.max(0, Duration.between(Instant.now(), at).toMillis()) / 1000.0, chefSubOrderId).stream().findFirst().orElse(null);
+        } catch (RuntimeException exception) {
+            LOGGER.warn("FLEET_NEXT_LOOK_NOT_STORED chefSubOrderId={} error={}", chefSubOrderId, exception.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private Optional<UUID> look(DeliveryCommandMessage command, Supplier<OptionalLong> courierQuotePaise, boolean borzoNext) {
         Optional<TripState> existing = trip(command.chefSubOrderId());
         if (existing.isPresent()) {
             // Whatever the policy says now: an open fleet stage is always closed before anyone else is booked.
-            return carryOn(existing.get(), borzoNext, courierQuotePaise);
+            return carryOn(existing.get(), borzoNext, courierQuotePaise, true);
         }
         DispatchPolicy policy = policies.currentDispatchPolicy().orElse(null);
         if (policy == null || "off".equals(policy.mode())) {
@@ -299,17 +525,17 @@ public class FleetDispatcher implements FleetStage {
         Opened opened = transaction.execute(status -> open(command, policy, plan, borzoNext));
         if (opened == null) {
             // Another worker opened the stage for this order a moment ago; follow it.
-            return carryOn(trip(command.chefSubOrderId()).orElseThrow(), borzoNext, courierQuotePaise);
+            return carryOn(trip(command.chefSubOrderId()).orElseThrow(), borzoNext, courierQuotePaise, true);
         }
         if (opened.offers().isEmpty()) {
             if (opened.waiting()) {
-                throw riderDeciding(opened.deadline(), policy, opened.tripId());
+                throw riderDeciding(opened.deadline(), policy, opened.tripId(), Instant.now());
             }
             return Optional.empty();
         }
         refreshEngine(opened.offers());
         opened.offers().forEach(offer -> Thread.ofVirtual().name("fleet-offer-push").start(() -> ring(offer)));
-        throw riderDeciding(opened.deadline(), policy, opened.tripId());
+        throw riderDeciding(opened.deadline(), policy, opened.tripId(), Instant.now()); // the stage opened with this look
     }
 
     @Override
@@ -329,25 +555,40 @@ public class FleetDispatcher implements FleetStage {
 
     /**
      * A known order: the rider's job once accepted, nothing once the fleet stage is closed, else wait, send the next round
-     * (a policy with rounds, while the stage lasts) or close the stage.
+     * (a policy with rounds, while the stage lasts) or close the stage. command: the caller holds the order's delivery
+     * command (every look but matchOrClose's); without it this only waits or sends the whole stage's next round, and
+     * throws NeedsCommand where the command's look would close the stage, ask a courier for a quote, or may find no supply.
      */
-    private Optional<UUID> carryOn(TripState trip, boolean borzoNext, Supplier<OptionalLong> courierQuotePaise) {
+    private Optional<UUID> carryOn(TripState trip, boolean borzoNext, Supplier<OptionalLong> courierQuotePaise, boolean command) {
         if ("CRAVES_FLEET".equals(trip.provider()) && TAKEN.contains(trip.state())) {
             return Optional.of(deliveryJob(trip.chefSubOrderId()));
         }
         if (!"CRAVES_FLEET".equals(trip.provider())) {
             return Optional.empty();
         }
-        Instant deadline = jdbc.query("SELECT deadline_at FROM fleet_schema.trip_stage WHERE trip_id = ? AND provider = 'CRAVES_FLEET' "
-            + "AND state = 'OPEN'", (row, n) -> row.getTimestamp("deadline_at").toInstant(), trip.id()).stream().findFirst().orElse(null);
+        // opened_at: for the next search-ring boundary (riderDeciding); read here so a ring policy costs no statement more.
+        Instant[] stage = jdbc.query("SELECT deadline_at, opened_at FROM fleet_schema.trip_stage WHERE trip_id = ? AND provider = 'CRAVES_FLEET' "
+            + "AND state = 'OPEN'", (row, n) -> new Instant[] {row.getTimestamp("deadline_at").toInstant(),
+                row.getTimestamp("opened_at").toInstant()}, trip.id()).stream().findFirst().orElse(null);
+        Instant deadline = stage == null ? null : stage[0];
         // An offer that never rang in time (heardOrYoung, while on) holds up no round: it stays open, and the next one goes.
         boolean anyOfferOpen = Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.trip_offer WHERE trip_id = ? "
             + "AND state = 'ACTIVE' AND expires_at > now()" + heardOrYoung + ")", Boolean.class, trip.id()));
         DispatchPolicy policy = policies.currentDispatchPolicy().orElse(null);
-        if (deadline != null && Instant.now().isBefore(deadline) && anyOfferOpen) {
-            throw riderDeciding(deadline, policy, trip.id());
+        // One clock reading for every deadline test below, so a deadline passing mid-look cannot send a look down two paths.
+        Instant now = Instant.now();
+        if (deadline != null && now.isBefore(deadline) && anyOfferOpen) {
+            throw riderDeciding(deadline, policy, trip.id(), stage[1]);
         }
-        if (deadline != null && Instant.now().isBefore(deadline) && policy != null && "live".equals(policy.mode())
+        if (!command) {
+            if (deadline == null) {
+                return Optional.empty(); // closed a moment ago, by an accept or the command
+            }
+            if (!now.isBefore(deadline) || policy == null || !"live".equals(policy.mode()) || !policy.wholeStage()) {
+                throw new NeedsCommand();
+            }
+        }
+        if (deadline != null && now.isBefore(deadline) && policy != null && "live".equals(policy.mode())
             && (policy.offerRounds() > 1 || policy.wholeStage())) {
             List<RingingOffer> round = nextRound(trip.id(), policy, courierQuotePaise);
             // Sent now, or another worker sent this round a moment ago: either way riders are deciding. The whole stage:
@@ -356,20 +597,27 @@ public class FleetDispatcher implements FleetStage {
                 (round == null ? List.<RingingOffer>of() : round).forEach(offer -> Thread.ofVirtual().name("fleet-offer-push")
                     .start(() -> ring(offer)));
                 // Nobody to ask this look (an empty round here is the whole stage's): with the fast path, is anyone in range at all?
-                if (noSupplyFastPath && round != null && round.isEmpty() && closedForNoSupply(trip.id(), policy, borzoNext)) {
+                if (!command && noSupplyFastPath && round != null && round.isEmpty() && !Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM fleet_schema.trip_offer WHERE trip_id = ?)", Boolean.class, trip.id()))) {
+                    throw new NeedsCommand(); // nobody was ever asked: the command's look decides whether anyone is in range
+                }
+                if (command && noSupplyFastPath && round != null && round.isEmpty() && closedForNoSupply(trip.id(), policy, borzoNext)) {
                     LOGGER.info("FLEET_STAGE_CLOSED trip={} outcome=NO_SUPPLY next={}", trip.id(), borzoNext ? "BORZO" : "PIDGE");
                     return Optional.empty();
                 }
-                throw riderDeciding(deadline, policy, trip.id());
+                throw riderDeciding(deadline, policy, trip.id(), stage[1]);
             }
         }
-        String outcome = deadline == null || !Instant.now().isBefore(deadline) ? "NO_ACCEPT" : "ALL_DECLINED_OR_EXPIRED";
+        if (!command) {
+            throw new NeedsCommand(); // only the command's look closes a stage
+        }
+        String outcome = deadline == null || !now.isBefore(deadline) ? "NO_ACCEPT" : "ALL_DECLINED_OR_EXPIRED";
         if (Boolean.TRUE.equals(transaction.execute(status -> closeUnlessDeciding(trip.id(), outcome, borzoNext, policy)))) {
             LOGGER.info("FLEET_STAGE_CLOSED trip={} outcome={} next={}", trip.id(), outcome, borzoNext ? "BORZO" : "PIDGE");
             return Optional.empty();
         }
-        TripState now = trip(trip.chefSubOrderId()).orElseThrow();
-        return TAKEN.contains(now.state()) && "CRAVES_FLEET".equals(now.provider()) ? Optional.of(deliveryJob(now.chefSubOrderId()))
+        TripState latest = trip(trip.chefSubOrderId()).orElseThrow();
+        return TAKEN.contains(latest.state()) && "CRAVES_FLEET".equals(latest.provider()) ? Optional.of(deliveryJob(latest.chefSubOrderId()))
             : Optional.empty();
     }
 
@@ -385,7 +633,7 @@ public class FleetDispatcher implements FleetStage {
         // counts here, one that never rang too: it stays open until it expires.
         if (!open.isEmpty() && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.trip_offer WHERE trip_id = ? "
             + "AND state = 'ACTIVE' AND expires_at > now())", Boolean.class, tripId))) {
-            throw riderDeciding(open.get(0), policy, tripId);
+            throw riderDeciding(open.get(0), policy, tripId, null);
         }
         return closeFleetStage(tripId, outcome, borzoNext, pidgeSeconds());
     }
@@ -534,7 +782,8 @@ public class FleetDispatcher implements FleetStage {
         double dropLat = request.dropoff().latitude().doubleValue();
         double dropLng = request.dropoff().longitude().doubleValue();
         int dropM = roads.meters(kitchenLat, kitchenLng, dropLat, dropLng);
-        List<Candidate> riders = riders(command.chefSubOrderId(), kitchenLat, kitchenLng, dropLat, dropLng, dropM, policy, Set.of(), 1);
+        // The stage opens with this look: its age is 0.
+        List<Candidate> riders = riders(command.chefSubOrderId(), kitchenLat, kitchenLng, dropLat, dropLng, dropM, policy, Set.of(), 1, 0);
         // The whole stage has no cost guard, so no courier is asked for a quote.
         OptionalLong courier = riders.isEmpty() || policy.wholeStage() ? OptionalLong.empty() : courierQuotePaise.get();
         Choice choice = choose(riders, policy, card, dropM, courier, 1, kitchenLat, kitchenLng, dropLat, dropLng);
@@ -547,12 +796,19 @@ public class FleetDispatcher implements FleetStage {
      * rules and holds them for this order for a few seconds; test mode is still checked here. When it doesn't answer in
      * time, or finds nobody, dispatch ranks riders itself, as it does with the engine off, and in shadow the engine is told
      * how, to compare.
+     *
+     * <p>Search rings (R22 3-3; a policy rule, none in any version so far; docs/riders/DISPATCH.md §2): while the stage is
+     * younger than a ring's time, only riders inside that ring may hear, in the same order as always; a ring with no free
+     * rider in it is passed over at once (SearchRings.radiusM). Riders already asked stay in. The same statement reads the
+     * whole policy radius either way. The engine knows no rings, so with rings it neither ranks nor is compared.
      */
     private List<Candidate> riders(UUID chefSubOrderId, double kitchenLat, double kitchenLng, double dropLat, double dropLng, int dropM,
-                                   DispatchPolicy policy, Set<UUID> exclude, int round) {
+                                   DispatchPolicy policy, Set<UUID> exclude, int round, long stageAgeSeconds) {
         EtaModel rankBy = rankingModel(policy);
+        boolean rings = policy.rings().on();
         // The engine ranks by the model only once it has it; until then this order is ranked here.
-        boolean engineLive = engineClient != null && !roadRanking && "live".equals(policy.mode()) && (rankBy == null || eta.published());
+        boolean engineLive = engineClient != null && !rings && !roadRanking && "live".equals(policy.mode())
+            && (rankBy == null || eta.published());
         Optional<List<FleetEngineWire.Candidate>> answer = engineLive ? engineClient.rank(chefSubOrderId, kitchenLat, kitchenLng, dropLat,
             dropLng, dropM, enginePolicy(policy, rankBy), exclude, round) : Optional.empty();
         if (answer.isPresent() && !answer.get().isEmpty()) {
@@ -571,19 +827,32 @@ public class FleetDispatcher implements FleetStage {
             }
         }
         int[] gpsFailed = new int[3];
-        List<Candidate> nearby = nearbyRiders(kitchenLat, kitchenLng, policy.radiusM(), dropM, policy.pickupDetourPercent(), dropLat,
-            dropLng, exclude, gpsFailed).stream().filter(rider -> !exclude.contains(rider.riderId())).toList();
+        List<Candidate> inRadius = nearbyRiders(kitchenLat, kitchenLng, policy.radiusM(), dropM, policy.pickupDetourPercent(), dropLat,
+            dropLng, exclude, gpsFailed);
+        List<Candidate> nearby = inRadius.stream().filter(rider -> !exclude.contains(rider.riderId())).toList();
         if (gpsFailed[0] + gpsFailed[1] + gpsFailed[2] > 0) {
             // passing: riders who meet the rule too. Counted before test mode's list, which would cost a statement a rider.
             LOGGER.info("FLEET_GPS_RULE mode={} chefSubOrderId={} round={} passing={} stale={} inaccurate={} both={}", gpsRule, chefSubOrderId,
                 round, nearby.size() - ("shadow".equals(gpsRule) ? gpsFailed[0] + gpsFailed[1] + gpsFailed[2] : 0), gpsFailed[0],
                 gpsFailed[1], gpsFailed[2]);
         }
+        if (rings) {
+            // shortcut: a free rider test mode leaves out still counts as in a ring (asking test mode costs a statement a
+            // rider); upgrade if a pilot ever runs rings beside riders outside its list.
+            int ringM = policy.rings().radiusM(stageAgeSeconds, policy.radiusM(),
+                inRadius.isEmpty() ? Double.MAX_VALUE : inRadius.get(0).straightLineM());
+            if (ringM < policy.radiusM()) {
+                List<Candidate> all = nearby;
+                nearby = all.stream().filter(rider -> rider.straightLineM() <= ringM).toList();
+                LOGGER.info("FLEET_SEARCH_RING chefSubOrderId={} round={} stageAgeSeconds={} ringM={} radiusM={} inRing={} beyond={}",
+                    chefSubOrderId, round, stageAgeSeconds, ringM, policy.radiusM(), nearby.size(), all.size() - nearby.size());
+            }
+        }
         List<Candidate> riders = ranked(nearby, policy, kitchenLat, kitchenLng, chefSubOrderId, rankBy);
         if (answer.isPresent() && !riders.isEmpty()) {
             LOGGER.warn("FLEET_ENGINE_FOUND_NOBODY chefSubOrderId={} round={} javaRiders={}", chefSubOrderId, round, riders.size());
         }
-        if (engineFeed != null && !engineLive && !roadRanking && (rankBy == null || eta.published())) {
+        if (engineFeed != null && !engineLive && !rings && !roadRanking && (rankBy == null || eta.published())) {
             engineFeed.shadow(chefSubOrderId, kitchenLat, kitchenLng, dropLat, dropLng, dropM, enginePolicy(policy, rankBy), exclude,
                 riders.stream().map(FleetDispatcher::engineCandidate).toList(), round);
         }
@@ -835,8 +1104,15 @@ public class FleetDispatcher implements FleetStage {
         Map<String, Object> trip = jdbc.queryForMap("""
             SELECT t.chef_sub_order_id, t.kitchen_lat, t.kitchen_lng, t.drop_lat, t.drop_lng, t.drop_distance_m, t.rate_card_version,
                    t.courier_quote_paise,
-                   (SELECT COALESCE(MAX(o.round), 0) FROM fleet_schema.trip_offer o WHERE o.trip_id = t.id) AS rounds
+                   (SELECT COALESCE(MAX(o.round), 0) FROM fleet_schema.trip_offer o WHERE o.trip_id = t.id) AS rounds"""
+            // Search rings read the stage's age here, in this statement; without rings it is the statement it was.
+            + (policy.rings().on() ? """
+                ,
+                       (SELECT EXTRACT(EPOCH FROM now() - MIN(s.opened_at)) FROM fleet_schema.trip_stage s
+                        WHERE s.trip_id = t.id AND s.provider = 'CRAVES_FLEET' AND s.state = 'OPEN') AS stage_age""" : "") + """
+
             FROM fleet_schema.trip t WHERE t.id = ?""", tripId);
+        long stageAgeSeconds = trip.get("stage_age") == null ? 0 : ((Number) trip.get("stage_age")).longValue();
         int rounds = ((Number) trip.get("rounds")).intValue();
         if (!policy.wholeStage() && rounds >= policy.offerRounds()) {
             return List.of();
@@ -848,7 +1124,7 @@ public class FleetDispatcher implements FleetStage {
         double lng = ((Number) trip.get("kitchen_lng")).doubleValue();
         int dropM = trip.get("drop_distance_m") == null ? 0 : ((Number) trip.get("drop_distance_m")).intValue();
         List<Candidate> riders = riders((UUID) trip.get("chef_sub_order_id"), lat, lng, ((Number) trip.get("drop_lat")).doubleValue(),
-            ((Number) trip.get("drop_lng")).doubleValue(), dropM, policy, offered, rounds + 1);
+            ((Number) trip.get("drop_lng")).doubleValue(), dropM, policy, offered, rounds + 1, stageAgeSeconds);
         if (policy.wholeStage()) {
             riders = fewestAsksFirst(tripId, riders);
         }
@@ -980,8 +1256,58 @@ public class FleetDispatcher implements FleetStage {
      * the riders in range, not in exclude, who meet everything above but not the rule: [0] fix too old, [1] too
      * inaccurate, [2] both. shadow keeps them; enforce leaves them out, as if out of range. The same statement either way.
      */
-    private List<Candidate> nearbyRiders(double lat, double lng, int radiusM, int dropM, int detourPercent, Double dropLat, Double dropLng,
-                                         Set<UUID> exclude, int[] gpsFailed) {
+    List<Candidate> nearbyRiders(double lat, double lng, int radiusM, int dropM, int detourPercent, Double dropLat, Double dropLng,
+                                 Set<UUID> exclude, int[] gpsFailed) {
+        if ("off".equals(postgisCandidates)) {
+            return candidates(lat, lng, radiusM, dropM, detourPercent, dropLat, dropLng, exclude, gpsFailed, false);
+        }
+        boolean shadow = "shadow".equals(postgisCandidates);
+        // shadow: which statement runs first alternates, so neither time is always the one with the pages already read.
+        boolean todayFirst = shadow && shadowLooks.getAndIncrement() % 2 == 0;
+        List<Candidate> today = null;
+        long todayMicros = 0;
+        long started = System.nanoTime();
+        if (todayFirst) {
+            today = candidates(lat, lng, radiusM, dropM, detourPercent, dropLat, dropLng, exclude, gpsFailed, false);
+            todayMicros = (System.nanoTime() - started) / 1000;
+        }
+        int[] indexedGpsFailed = gpsFailed == null ? null : new int[3];
+        List<Candidate> indexed = null;
+        started = System.nanoTime();
+        try {
+            indexed = savepoint.execute(status -> candidates(lat, lng, radiusM, dropM, detourPercent, dropLat, dropLng, exclude,
+                indexedGpsFailed, true));
+        } catch (RuntimeException failed) {
+            // Today's statement answers instead, in on too. shortcut: a line a look while it fails; limit it if it ever does.
+            LOGGER.warn("FLEET_POSTGIS_CANDIDATES_FAILED mode={} error={}", postgisCandidates, failed.getClass().getSimpleName());
+        }
+        long indexedMicros = (System.nanoTime() - started) / 1000;
+        if (indexed != null && !shadow) {
+            if (gpsFailed != null) {
+                System.arraycopy(indexedGpsFailed, 0, gpsFailed, 0, 3);
+            }
+            return indexed;
+        }
+        if (today == null) {
+            started = System.nanoTime();
+            today = candidates(lat, lng, radiusM, dropM, detourPercent, dropLat, dropLng, exclude, gpsFailed, false);
+            todayMicros = (System.nanoTime() - started) / 1000;
+        }
+        if (indexed != null) {
+            List<UUID> todayIds = today.stream().map(Candidate::riderId).toList();
+            List<UUID> indexedIds = indexed.stream().map(Candidate::riderId).toList();
+            // sameOrder is false too when two riders at the same distance come back the other way round: no rule orders those.
+            LOGGER.info("FLEET_POSTGIS_CANDIDATES mode=shadow today={} postgis={} missing={} extra={} sameOrder={} todayFirst={} "
+                + "todayMicros={} postgisMicros={}", today.size(), indexed.size(), todayIds.stream().filter(id -> !indexedIds.contains(id))
+                .count(), indexedIds.stream().filter(id -> !todayIds.contains(id)).count(), todayIds.equals(indexedIds), todayFirst,
+                todayMicros, indexedMicros);
+        }
+        return today;
+    }
+
+    /** nearbyRiders' statement; postgis: with WITHIN_GEOG as well. Off, the text and its parameters are the ones they were. */
+    private List<Candidate> candidates(double lat, double lng, int radiusM, int dropM, int detourPercent, Double dropLat, Double dropLng,
+                                       Set<UUID> exclude, int[] gpsFailed, boolean postgis) {
         boolean gps = gpsFailed != null && !"off".equals(gpsRule);
         boolean enforce = "enforce".equals(gpsRule);
         double dLat = radiusM / 111_320.0;
@@ -1002,7 +1328,8 @@ public class FleetDispatcher implements FleetStage {
                   AND (NOT ? OR r.max_drop_m IS NULL OR r.max_drop_m >= ?)
                   AND NOT EXISTS (SELECT 1 FROM fleet_schema.trip t WHERE t.rider_id = r.id
                                   AND t.state IN ('ASSIGNED', 'AT_PICKUP', 'PICKED_UP', 'AT_DROP'))
-                  AND NOT EXISTS (SELECT 1 FROM fleet_schema.trip_offer o WHERE o.rider_id = r.id AND o.state = 'ACTIVE' AND o.expires_at > now())""",
+                  AND NOT EXISTS (SELECT 1 FROM fleet_schema.trip_offer o WHERE o.rider_id = r.id AND o.state = 'ACTIVE' AND o.expires_at > now())"""
+                + (postgis ? "\n  AND " + WITHIN_GEOG : ""),
                 (row, n) -> {
                     double metres = RoadDistanceClient.straightLineMetres(lat, lng, row.getDouble("lat"), row.getDouble("lng"));
                     Integer maxPickupM = choices ? (Integer) row.getObject("max_pickup_m") : null;
@@ -1029,7 +1356,9 @@ public class FleetDispatcher implements FleetStage {
                     return new Candidate(row.getObject("id", UUID.class), metres, row.getDouble("lat"), row.getDouble("lng"), metres, null,
                         homeNearerM);
                 },
-                lat - dLat, lat + dLat, lng - dLng, lng + dLng, choices, Math.max(dropM, 0))
+                postgis ? new Object[] {lat - dLat, lat + dLat, lng - dLng, lng + dLng, choices, Math.max(dropM, 0), lng, lat,
+                    radiusM * POSTGIS_MARGIN + 1}
+                    : new Object[] {lat - dLat, lat + dLat, lng - dLng, lng + dLng, choices, Math.max(dropM, 0)})
             .stream().filter(rider -> rider != null && rider.straightLineM() <= radiusM).sorted(Comparator.comparingDouble(Candidate::straightLineM))
             .toList();
     }
@@ -1130,9 +1459,12 @@ public class FleetDispatcher implements FleetStage {
     /** The order's current trip: one ops gave to another rider (V166) is replaced by the new rider's. */
     private Optional<TripState> trip(UUID chefSubOrderId) {
         return jdbc.query("SELECT id, chef_sub_order_id, state, provider FROM fleet_schema.trip WHERE chef_sub_order_id = ? "
-            + "AND replaced_at IS NULL",
-            (row, n) -> new TripState(row.getObject("id", UUID.class), row.getObject("chef_sub_order_id", UUID.class),
-                row.getString("state"), row.getString("provider")), chefSubOrderId).stream().findFirst();
+            + "AND replaced_at IS NULL", FleetDispatcher::tripState, chefSubOrderId).stream().findFirst();
+    }
+
+    private static TripState tripState(ResultSet row, int n) throws SQLException {
+        return new TripState(row.getObject("id", UUID.class), row.getObject("chef_sub_order_id", UUID.class),
+            row.getString("state"), row.getString("provider"));
     }
 
     /**
@@ -1183,11 +1515,23 @@ public class FleetDispatcher implements FleetStage {
     /**
      * Riders are deciding on the trip's offers: look again at the stage deadline or the next check, whichever comes first,
      * and with unheardSeconds on (rounds only), when the trip's next offer turns unheard, so its next rider hears on time;
-     * with expiryWake on (rounds only), also when the trip's next offer runs out.
+     * with expiryWake on (rounds only), also when the trip's next offer runs out. Under a policy with search rings (rounds
+     * only; stageOpenedAt not null), also as the stage reaches its next ring boundary, so the wider ring's riders hear then,
+     * not up to a check later; the stage sweeper's stored next look is this same time (run).
      */
-    private DeliveryProviderTemporarilyUnavailableException riderDeciding(Instant deadline, DispatchPolicy policy, UUID tripId) {
+    private DeliveryProviderTemporarilyUnavailableException riderDeciding(Instant deadline, DispatchPolicy policy, UUID tripId,
+                                                                          Instant stageOpenedAt) {
         boolean rounds = policy != null && (policy.offerRounds() > 1 || policy.wholeStage());
-        Instant check = Instant.now().plus(rounds ? ROUND_CHECK_EVERY : CHECK_EVERY);
+        Instant now = Instant.now();
+        Instant check = now.plus(rounds ? ROUND_CHECK_EVERY : CHECK_EVERY);
+        if (rounds && stageOpenedAt != null) {
+            for (int seconds : policy.rings().boundarySeconds()) {
+                Instant boundary = stageOpenedAt.plusSeconds(seconds);
+                if (boundary.isAfter(now) && boundary.isBefore(check)) {
+                    check = boundary;
+                }
+            }
+        }
         if (unheardSeconds > 0 && rounds) {
             // Only offers not yet past it: one already unheard was just looked at, and waking for it again would spin.
             Timestamp unheard = jdbc.queryForObject("SELECT MIN(offered_at) + make_interval(secs => ?) FROM fleet_schema.trip_offer "
@@ -1248,6 +1592,10 @@ public class FleetDispatcher implements FleetStage {
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Offer pay lines could not be stored", exception);
         }
+    }
+
+    /** The order's open fleet stage, as storeNextLook found it. */
+    private record OpenStage(UUID tripId, Instant deadline) {
     }
 
     record TripState(UUID id, UUID chefSubOrderId, String state, String provider) {

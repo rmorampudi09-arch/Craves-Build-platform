@@ -54,6 +54,9 @@ public class DeliveryProviderRouter {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DeliveryProviderRouter.class);
     /** A new order may take a moment to show in a courier's list, so a refusal is looked up no sooner than this. */
     static final Duration REFUSAL_LOOKUP_AFTER = Duration.ofSeconds(20);
+    private static final String BREAKER_OPEN = "Courier breaker is open";
+    /** last_error of a command ended because no courier can carry the order, and the worker's receipt for it. */
+    public static final String NO_CAPABLE_COURIER = "NO_CAPABLE_COURIER";
     private final Map<String, DeliveryProviderAdapter> adapters;
     private final DeliveryProviderCatalogRepository providerCatalog;
     private final DeliveryIntelligenceService intelligenceService;
@@ -65,6 +68,7 @@ public class DeliveryProviderRouter {
     private final FleetStage fleetStage;
     private ProviderGuard providerGuard;
     private ProviderCreateAttemptRepository journal;
+    private CourierBreaker courierBreaker;
 
     @Autowired
     public DeliveryProviderRouter(List<DeliveryProviderAdapter> adapters,
@@ -133,6 +137,57 @@ public class DeliveryProviderRouter {
         return journal != null && journal.enabled();
     }
 
+    /** Present only when CRAVES_COURIER_BREAKER_ENABLED=true. */
+    @Autowired(required = false)
+    public void setCourierBreaker(CourierBreaker courierBreaker) {
+        this.courierBreaker = courierBreaker;
+    }
+
+    /**
+     * The shared breaker's leave to call a courier in this pass, read once per courier; null when the breaker is off.
+     * It needs the journal: without it a courier's refusal of one order cannot be told from a failing courier.
+     */
+    private CourierBreaker.Pass admit(String providerId, Map<String, CourierBreaker.Pass> passes) {
+        return courierBreaker == null || !journalOn() ? null : passes.computeIfAbsent(providerId, courierBreaker::admit);
+    }
+
+    private static boolean refused(CourierBreaker.Pass pass) {
+        return pass != null && pass.refused();
+    }
+
+    /**
+     * CRAVES_DELIVERY_COURIER_CAPABILITIES_ENABLED: what the order needs that this courier does not offer; empty with the
+     * flag off, and for a courier with no adapter here (that one is handled as before).
+     */
+    private Set<DeliveryProviderAdapter.Capability> lacks(String providerId, DeliveryCommandMessage command) {
+        DeliveryProviderAdapter adapter = adapters.get(providerId);
+        if (!properties.isCourierCapabilitiesEnabled() || adapter == null) {
+            return Set.of();
+        }
+        Set<DeliveryProviderAdapter.Capability> offered = adapter.capabilities();
+        return DeliveryProviderAdapter.needs(command.deliveryRequest()).stream()
+            .filter(need -> !offered.contains(need)).collect(Collectors.toSet());
+    }
+
+    /**
+     * Ends the order only when no booking of it can exist. An orphan suspect is still looked up for 2 hours, and a refused
+     * booking later found at its courier is the stray-booking path's to adopt or cancel: until then the command waits.
+     * (An attempt whose answer is unknown never gets this far: it sends the command to reconciliation first.)
+     */
+    private DeliveryRoutingException noCapableCourier(Map<String, List<Attempt>> attempts, String message) {
+        Instant stillLookedUp = clock.instant().minus(Duration.ofHours(2));
+        boolean bookingMayExist = attempts.values().stream().flatMap(List::stream).anyMatch(row ->
+            (ProviderCreateAttemptRepository.ORPHAN_SUSPECT.equals(row.state()) && row.updatedAt().isAfter(stillLookedUp))
+                || (ProviderCreateAttemptRepository.REJECTED.equals(row.state()) && row.providerRef() != null));
+        return bookingMayExist
+            ? new DeliveryProviderTemporarilyUnavailableException(message + "; an earlier booking of it may still exist")
+            : new NoCapableCourierException(message);
+    }
+
+    private static QuoteAudit cannotCarry(String providerId, Set<DeliveryProviderAdapter.Capability> lacking) {
+        return new QuoteAudit(providerId, false, false, null, null, null, "Courier cannot carry this order: needs " + lacking);
+    }
+
     public boolean borzoTimedPolicyReady() {
         return properties.isBorzoPidgeHandoffEnabled()
             && providerCatalog.activeProviderIds().stream()
@@ -163,8 +218,13 @@ public class DeliveryProviderRouter {
         List<Callable<QuoteOutcome>> tasks = new ArrayList<>();
         for (String configuredProviderId : providerCatalog.activeProviderIds()) {
             DeliveryProviderAdapter adapter = adapters.get(normalize(configuredProviderId));
-            if (adapter != null && (only == null || only.equals(normalize(configuredProviderId)))) {
-                tasks.add(() -> quote(adapter, command));
+            if (adapter != null && (only == null || only.equals(normalize(configuredProviderId)))
+                && lacks(normalize(configuredProviderId), command).isEmpty()) {
+                // The cost guard's quote books nothing, so it never takes the breaker's probe.
+                CourierBreaker.Pass pass = courierBreaker == null || !journalOn() ? null : courierBreaker.read(normalize(configuredProviderId));
+                if (!refused(pass)) {
+                    tasks.add(() -> quote(adapter, command, pass));
+                }
             }
         }
         return invokeQuotes(tasks, new ArrayList<>()).stream().map(QuoteOutcome::quote)
@@ -175,6 +235,19 @@ public class DeliveryProviderRouter {
 
     public RoutingResult route(DeliveryCommandMessage command, Instant borzoWindowStartedAt) {
         Objects.requireNonNull(command, "delivery command is required");
+        Map<String, CourierBreaker.Pass> passes = new HashMap<>();
+        Set<String> settled = new java.util.HashSet<>();
+        try {
+            return route(command, borzoWindowStartedAt, passes, settled);
+        } finally {
+            // A probe this pass took for a courier it then got no verdict on goes back for the next pass.
+            passes.values().stream().filter(pass -> pass.probe() && !settled.contains(pass.providerId())).forEach(pass -> courierBreaker.release(pass));
+        }
+    }
+
+    /** passes: the shared breaker's leave per courier. settled: couriers whose quote failed or whose booking was answered. */
+    private RoutingResult route(DeliveryCommandMessage command, Instant borzoWindowStartedAt, Map<String, CourierBreaker.Pass> passes,
+                                Set<String> settled) {
         List<String> activeProviderIds = providerCatalog.activeProviderIds();
         if (activeProviderIds.isEmpty()) {
             throw new DeliveryProviderTemporarilyUnavailableException(
@@ -194,10 +267,22 @@ public class DeliveryProviderRouter {
         // Look before booking: an unresolved earlier attempt goes to the reconciliation worker before anyone is quoted.
         Map<String, List<Attempt>> attempts = journalOn() ? attemptsByCourier(command.chefSubOrderId()) : Map.of();
         // A refusal in this window sends the order to Pidge at once. A window ops opens later lets Borzo be tried again.
-        boolean borzoWindowOpen = borzoReady && borzoWindowStartedAt != null
+        boolean borzoWindow = borzoReady && borzoWindowStartedAt != null
             && clock.instant().isBefore(borzoWindowStartedAt.plusSeconds(120))
             && !(journalOn() && attempts.containsKey("borzo") && (!bookable(attempts, "borzo")
                 || attempts.get("borzo").stream().anyMatch(row -> !row.createdAt().isBefore(borzoWindowStartedAt))));
+        Set<DeliveryProviderAdapter.Capability> borzoLacks = borzoWindow ? lacks("borzo", command) : Set.of();
+        Set<DeliveryProviderAdapter.Capability> pidgeLacks = timedPolicy ? lacks("pidge", command) : Set.of();
+        // An open breaker closes Borzo's window for this order: Pidge is next. So does a Borzo that cannot carry it.
+        boolean borzoWindowOpen = borzoWindow && borzoLacks.isEmpty() && !refused(admit("borzo", passes));
+        if (timedPolicy && !borzoWindowOpen && !pidgeLacks.isEmpty()) {
+            if (borzoWindow && borzoLacks.isEmpty()) {
+                // Only the breaker stands between the order and Borzo: its window is waited out.
+                throw new DeliveryProviderTemporarilyUnavailableException(
+                    "Borzo's breaker is open and Pidge cannot carry this order", borzoWindowStartedAt.plusSeconds(120));
+            }
+            throw noCapableCourier(attempts, "Pidge cannot carry this order: needs " + pidgeLacks);
+        }
         Set<String> bookableOnly = null;
         if (journalOn()) {
             List<String> deployed = timedPolicy ? List.of(borzoWindowOpen ? "borzo" : "pidge")
@@ -210,6 +295,11 @@ public class DeliveryProviderRouter {
 
         List<QuoteAudit> quoteAudit = new ArrayList<>();
         List<Callable<QuoteOutcome>> tasks = new ArrayList<>();
+        if (borzoWindow && !borzoWindowOpen) {
+            quoteAudit.add(borzoLacks.isEmpty() ? new QuoteAudit("borzo", false, false, null, null, null, BREAKER_OPEN)
+                : cannotCarry("borzo", borzoLacks));
+        }
+        boolean someCourierCanCarry = false;
 
         for (String configuredProviderId : activeProviderIds) {
             String providerId = normalize(configuredProviderId);
@@ -227,10 +317,27 @@ public class DeliveryProviderRouter {
                 ));
                 continue;
             }
-            tasks.add(() -> quote(adapter, command));
+            Set<DeliveryProviderAdapter.Capability> lacking = lacks(providerId, command);
+            if (!lacking.isEmpty()) {
+                quoteAudit.add(cannotCarry(providerId, lacking));
+                continue;
+            }
+            someCourierCanCarry = true;
+            CourierBreaker.Pass pass = admit(providerId, passes);
+            if (refused(pass)) {
+                quoteAudit.add(new QuoteAudit(providerId, false, false, null, null, null, BREAKER_OPEN));
+                continue;
+            }
+            tasks.add(() -> quote(adapter, command, pass));
         }
 
+        if (!someCourierCanCarry && quoteAudit.stream().anyMatch(audit -> audit.error() != null
+            && audit.error().startsWith("Courier cannot carry"))) {
+            throw noCapableCourier(attempts, "No active courier can carry this order");
+        }
         List<QuoteOutcome> outcomes = invokeQuotes(tasks, quoteAudit);
+        passes.keySet().stream().filter(providerId -> outcomes.stream().noneMatch(outcome -> providerId.equals(outcome.providerId())
+            && outcome.quote() != null)).forEach(settled::add);
         if (timedPolicy) {
             String required = borzoWindowOpen ? "borzo" : "pidge";
             if (outcomes.stream().noneMatch(outcome -> required.equals(outcome.providerId())
@@ -306,6 +413,8 @@ public class DeliveryProviderRouter {
             // Journalled and committed before the call, outside the try: a database error is never read as a refusal.
             Attempt attempt = journalOn() ? beginAttempt(command.chefSubOrderId(), candidate.providerId()) : null;
             String clientReference = attempt == null ? clientReference(command.chefSubOrderId()) : attempt.clientRef();
+            CourierBreaker.Pass pass = passes.get(candidate.providerId());
+            settled.add(candidate.providerId());
             try {
                 ProviderDelivery delivery = candidate.adapter().create(
                     new CreateDeliveryRequest(
@@ -324,6 +433,9 @@ public class DeliveryProviderRouter {
                     throw noId;
                 }
                 createAudit.add(new CreateAudit(candidate.providerId(), true, null));
+                if (pass != null) {
+                    courierBreaker.booked(pass, Boolean.TRUE);
+                }
                 return new RoutingResult(
                     candidate.providerId(),
                     delivery,
@@ -337,6 +449,9 @@ public class DeliveryProviderRouter {
                 createAudit.add(new CreateAudit(
                     candidate.providerId(), false, "Provider create outcome requires reconciliation"
                 ));
+                if (pass != null) {
+                    courierBreaker.booked(pass, CourierBreaker.bookingHealth(ex));
+                }
                 if (attempt != null) {
                     record(attempt, ProviderCreateAttemptRepository.UNKNOWN, safeMessage(ex.getCause() == null ? ex : ex.getCause()), null);
                     throw pending(attempt, "Provider create response was not received; fallback is blocked", ex);
@@ -350,6 +465,9 @@ public class DeliveryProviderRouter {
                 );
             } catch (RuntimeException ex) {
                 createAudit.add(new CreateAudit(candidate.providerId(), false, safeMessage(ex)));
+                if (pass != null) {
+                    courierBreaker.booked(pass, CourierBreaker.bookingHealth(ex));
+                }
                 if (attempt != null) {
                     // Every adapter raises ProviderCreateUncertainException when a booking may exist; anything else booked nothing.
                     boolean recorded = record(attempt, ProviderCreateAttemptRepository.REJECTED, safeMessage(ex),
@@ -565,18 +683,30 @@ public class DeliveryProviderRouter {
             ));
     }
 
-    private QuoteOutcome quote(DeliveryProviderAdapter adapter, DeliveryCommandMessage command) {
+    /** pass: the shared breaker's leave for this courier, null when the breaker is off. */
+    private QuoteOutcome quote(DeliveryProviderAdapter adapter, DeliveryCommandMessage command, CourierBreaker.Pass pass) {
         String providerId = normalize(adapter.providerId());
+        long started = System.nanoTime();
+        Boolean healthy = null;
         try {
             ProviderQuote quote = providerGuard == null
                 ? adapter.quote(command.deliveryRequest())
                 : providerGuard.quote(providerId, () -> adapter.quote(command.deliveryRequest()), properties.quoteTimeout());
+            healthy = Boolean.TRUE;
             if (quote == null) {
                 return new QuoteOutcome(providerId, adapter, null, "Provider returned no quote");
             }
             return new QuoteOutcome(providerId, adapter, quote, null);
         } catch (RuntimeException ex) {
+            // The per-replica guard's own refusal is not an answer from the courier.
+            healthy = ex instanceof ProviderGuard.ProviderRefusedException ? null : ProviderGuard.health(ex);
             return new QuoteOutcome(providerId, adapter, null, safeMessage(ex));
+        } finally {
+            if (pass != null) {
+                // A quote slower than the fan-out deadline cannot be used, so it counts against the courier whatever it says.
+                courierBreaker.quoted(pass, System.nanoTime() - started > properties.quoteTimeout().toNanos() ? Boolean.FALSE : healthy,
+                    command.chefSubOrderId());
+            }
         }
     }
 
@@ -796,6 +926,13 @@ public class DeliveryProviderRouter {
 
         public DeliveryRoutingException(String message, Throwable cause) {
             super(message, cause);
+        }
+    }
+
+    /** With courier capabilities on: no courier left in the chain can carry the order, so waiting would change nothing. */
+    public static class NoCapableCourierException extends DeliveryRoutingException {
+        public NoCapableCourierException(String message) {
+            super(message);
         }
     }
 

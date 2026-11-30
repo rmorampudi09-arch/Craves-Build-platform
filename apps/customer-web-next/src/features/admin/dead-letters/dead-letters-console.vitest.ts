@@ -104,7 +104,8 @@ describe("dead-letter retry", () => {
     expect(within(row(ID)).getByText("Failed")).toBeTruthy();
     expect(row(ID).textContent).toContain("7 attempts");
     expect(row(ID).textContent).toContain("next try");
-    expect(row(ID).contains(document.activeElement)).toBe(true);
+    // Focus moves in an effect, which can run just after the text appears.
+    await vi.waitFor(() => expect(row(ID).contains(document.activeElement)).toBe(true));
     expect(document.activeElement?.textContent).toBe(done.textContent);
     expect(retryButton(OTHER)?.disabled).toBe(false);
     expect(screen.getByText(/Audit reference/).textContent).toContain("Audit reference list-ref.");

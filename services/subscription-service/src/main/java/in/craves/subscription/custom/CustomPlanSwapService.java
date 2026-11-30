@@ -80,7 +80,8 @@ public class CustomPlanSwapService {
         repository.recordEvent(request.id(), asking.id(), request.customerIdentityId(), "CUSTOMER", "SWAP_AGREED", "{}");
     }
 
-    void otherChefAnswered(RequestRow request, SuggestionRow swap, boolean yes, UUID otherChef) {
+    /** True only when the slots were exchanged. */
+    boolean otherChefAnswered(RequestRow request, SuggestionRow swap, boolean yes, UUID otherChef) {
         MealRow target = swap.swapWithMealId() == null ? null
             : repository.findMeal(request.id(), swap.swapWithMealId()).orElse(null);
         if (target == null || !target.chefIdentityId().equals(otherChef)) {
@@ -95,11 +96,11 @@ public class CustomPlanSwapService {
             if (target.status() == MealStatus.WAITING_CHEF) {
                 repository.moveMeal(target.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF, chefDeadline());
             }
-            return;
+            return false;
         }
         if (!swappable(target) || target.isoDayOfWeek() != swap.isoDayOfWeek() || !target.mealSlotCode().equals(swap.mealSlotCode())) {
             declined(request, asking, swap);
-            throw ApiException.conflict("NO_OPEN_SUGGESTION", "There is no swap question to answer");
+            return false;
         }
         if (!eligibility.hasRoom(otherChef, target.menuItemId(), asking.isoDayOfWeek(), asking.mealSlotCode(), target.quantity())) {
             throw ApiException.conflict("CHEF_FULL", "No room left for your meal on that day and slot");
@@ -116,6 +117,7 @@ public class CustomPlanSwapService {
         repository.moveSuggestion(swap.id(), WAITING_OTHER_CHEF, "ACCEPTED");
         repository.recordEvent(request.id(), asking.id(), otherChef, "CHEF", "SWAP_ACCEPTED", "{}");
         repository.recordEvent(request.id(), target.id(), otherChef, "CHEF", "SWAP_ACCEPTED", "{}");
+        return true;
     }
 
     /** No-op when the swap is already closed. */

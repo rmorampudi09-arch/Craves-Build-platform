@@ -251,11 +251,28 @@ class CustomPlanSwapServiceTest {
         SuggestionRow s = swap(asking, meal(CHEF_B, 4, MealStatus.ACCEPTED, null), "WAITING_OTHER_CHEF", null);
         SuggestionRow stored = new SuggestionRow(s.id(), asking.id(), null, null, null, 4, "LUNCH", moved.id(), null, "WAITING_OTHER_CHEF");
 
-        assertCode(() -> swaps.otherChefAnswered(ROW, stored, true, CHEF_B), 409, "NO_OPEN_SUGGESTION");
+        assertThat(swaps.otherChefAnswered(ROW, stored, true, CHEF_B)).isFalse();
 
         verify(repository).moveSuggestion(s.id(), "WAITING_OTHER_CHEF", "DECLINED");
+        verify(repository).moveMeal(asking.id(), MealStatus.SWAP_ASKED, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
         verify(repository, never()).applySlot(any(), anyInt(), anyString());
         verify(repository, never()).moveSuggestion(any(), anyString(), eq("ACCEPTED"));
+    }
+
+    @Test
+    void answerSwapDoesNotSettleWhenNothingWasExchanged() {
+        MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, CHEF_DEADLINE);
+        MealRow moved = meal(CHEF_B, 5, MealStatus.ACCEPTED, null);
+        given(asking, moved);
+        SuggestionRow s = swap(asking, moved, "WAITING_OTHER_CHEF", null);
+        SuggestionRow stored = new SuggestionRow(s.id(), asking.id(), null, null, null, 4, "LUNCH", moved.id(), null, "WAITING_OTHER_CHEF");
+        when(repository.findSuggestion(REQUEST, s.id())).thenReturn(Optional.of(stored));
+        // a settle would find every live meal accepted and mark the request ready to pay
+        when(repository.liveMeals(REQUEST)).thenReturn(List.of(meal(CHEF_A, 1, MealStatus.ACCEPTED, null), moved));
+
+        chefs.answerSwap(REQUEST, s.id(), answer("YES"), B);
+
+        verify(repository, never()).markReadyToPay(any(), any());
     }
 
     @Test

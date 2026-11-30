@@ -215,8 +215,7 @@ public class CustomPlanChefService {
             throw ApiException.badRequest("INVALID_ANSWER", "Answer YES or NO");
         }
         boolean yes = "YES".equals(answer);
-        swaps.otherChefAnswered(row, swap, yes, chef.identityId());
-        if (yes) {
+        if (swaps.otherChefAnswered(row, swap, yes, chef.identityId())) {
             settle(requestId);
         }
         return view(repository.findRequest(requestId).orElse(row), chef.identityId());

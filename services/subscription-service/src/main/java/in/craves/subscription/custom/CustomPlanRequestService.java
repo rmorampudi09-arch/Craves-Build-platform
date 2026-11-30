@@ -53,23 +53,25 @@ public class CustomPlanRequestService {
     private final CustomPlanEligibility eligibility;
     private final PlanCatalogClient catalog;
     private final SubscriptionRepository subscriptions;
+    private final CustomPlanSwapService swaps;
     private final Clock clock;
 
     @Autowired
     public CustomPlanRequestService(CustomPlanProperties properties, CustomPlanRepository repository,
                                     CustomPlanEligibility eligibility, PlanCatalogClient catalog,
-                                    SubscriptionRepository subscriptions) {
-        this(properties, repository, eligibility, catalog, subscriptions, Clock.systemUTC());
+                                    SubscriptionRepository subscriptions, CustomPlanSwapService swaps) {
+        this(properties, repository, eligibility, catalog, subscriptions, swaps, Clock.systemUTC());
     }
 
     CustomPlanRequestService(CustomPlanProperties properties, CustomPlanRepository repository,
                              CustomPlanEligibility eligibility, PlanCatalogClient catalog,
-                             SubscriptionRepository subscriptions, Clock clock) {
+                             SubscriptionRepository subscriptions, CustomPlanSwapService swaps, Clock clock) {
         this.properties = properties;
         this.repository = repository;
         this.eligibility = eligibility;
         this.catalog = catalog;
         this.subscriptions = subscriptions;
+        this.swaps = swaps;
         this.clock = clock;
     }
 
@@ -171,10 +173,17 @@ public class CustomPlanRequestService {
         requireWaiting(row);
         MealRow meal = repository.findMeal(requestId, mealId).orElseThrow(CustomPlanRequestService::notFound);
         SuggestionRow s = repository.openSuggestionForMeal(mealId).orElse(null);
-        if (s == null || s.swapWithMealId() != null || meal.status() != MealStatus.SUGGESTED) {
+        if (s == null || !"WAITING_CUSTOMER".equals(s.status()) || meal.status() != MealStatus.SUGGESTED) {
             throw ApiException.conflict("NO_OPEN_SUGGESTION", "There is no suggestion to answer for this meal");
         }
         String answer = request == null ? null : request.answer();
+        if (s.swapWithMealId() != null) {
+            if (!"ACCEPT".equals(answer) && !"DECLINE".equals(answer)) {
+                throw ApiException.badRequest("INVALID_ANSWER", "Answer ACCEPT or DECLINE");
+            }
+            swaps.customerAnswered(row, meal, s, "ACCEPT".equals(answer));
+            return view(repository.findRequest(requestId).orElse(row));
+        }
         if ("DECLINE".equals(answer)) {
             throw ApiException.badRequest("DECLINE_NOT_ALLOWED", "Accept the change, choose another chef, or cancel the request");
         }
@@ -185,7 +194,6 @@ public class CustomPlanRequestService {
             SlotState state = CustomPlanRules.slotState(meal, repository.liveMeals(requestId),
                 repository.mealsInAnOpenSuggestion(requestId), s.isoDayOfWeek(), s.mealSlotCode());
             UUID dish = s.menuItemId() != null ? s.menuItemId() : meal.menuItemId();
-            // Task 8 routes SWAPPABLE to the swap flow here.
             boolean free = state == SlotState.FREE
                 && eligibility.hasRoom(meal.chefIdentityId(), dish, s.isoDayOfWeek(), s.mealSlotCode(), meal.quantity());
             if (!free) {
@@ -231,6 +239,7 @@ public class CustomPlanRequestService {
         Instant answerBy = clock.instant().plusSeconds(3600L * properties.getChefAnswerHours());
         repository.insertMeal(requestId, replacement, answerBy, true, mealId);
         repository.recordEvent(requestId, mealId, user.identityId(), "CUSTOMER", "MEAL_REPLACED", "{}");
+        swaps.targetChanged(row, meal);
         return view(repository.findRequest(requestId).orElse(row));
     }
 

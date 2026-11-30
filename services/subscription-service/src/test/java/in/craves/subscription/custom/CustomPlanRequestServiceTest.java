@@ -64,8 +64,9 @@ class CustomPlanRequestServiceTest {
     @BeforeEach
     void setUp() {
         properties.setEnabled(true);
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new CustomPlanRequestService(properties, repository, eligibility, catalog, subscriptions,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            new CustomPlanSwapService(repository, eligibility, properties, clock), clock);
         when(repository.findByEnrollmentKey(any(), anyString())).thenReturn(Optional.empty());
         when(eligibility.customerNameAndArea(CUSTOMER_ID, ADDRESS)).thenReturn(Optional.of(new String[] {"Asha", "Indiranagar"}));
         when(eligibility.kitchenOf(CHEF)).thenReturn(Optional.of(new KitchenRef(KITCHEN, "Amma's Kitchen", CHEF)));

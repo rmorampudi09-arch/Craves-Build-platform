@@ -130,6 +130,13 @@ public class CustomPlanRepository {
             + OPEN_SUGGESTION, this::suggestion, targetMealId).stream().findFirst();
     }
 
+    /** Any status; only suggestions on meals of this request. */
+    public Optional<SuggestionRow> findSuggestion(UUID requestId, UUID suggestionId) {
+        return jdbc.query("SELECT " + SUGGESTION_COLUMNS + " FROM " + S + "plan_request_suggestion WHERE id = ? AND meal_id IN"
+            + " (SELECT id FROM " + S + "plan_request_meal WHERE request_id = ?)", this::suggestion, suggestionId, requestId)
+            .stream().findFirst();
+    }
+
     /** Asking meals plus swap targets of this request's open suggestions. */
     public Set<UUID> mealsInAnOpenSuggestion(UUID requestId) {
         Set<UUID> ids = new HashSet<>();

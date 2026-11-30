@@ -8,7 +8,12 @@ import in.craves.subscription.custom.CustomPlanModels.RequestRow;
 import in.craves.subscription.custom.CustomPlanModels.KitchenRef;
 import in.craves.subscription.custom.CustomPlanModels.RequestStatus;
 import in.craves.subscription.custom.CustomPlanModels.SlotState;
+import in.craves.subscription.custom.CustomPlanModels.MealResponse;
 import in.craves.subscription.custom.CustomPlanModels.SuggestRequest;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionAnswerRequest;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionResponse;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionRow;
+import in.craves.subscription.custom.CustomPlanModels.SwapQuestionResponse;
 import in.craves.subscription.custom.CustomPlanModels.WeekSlotResponse;
 import in.craves.subscription.exception.ApiException;
 import in.craves.subscription.security.CurrentUser;
@@ -21,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,20 +39,24 @@ public class CustomPlanChefService {
     private final CustomPlanRepository repository;
     private final CustomPlanEligibility eligibility;
     private final CustomPlanRequestService requests;
+    private final CustomPlanSwapService swaps;
     private final Clock clock;
 
     @Autowired
     public CustomPlanChefService(CustomPlanProperties properties, CustomPlanRepository repository,
-                                 CustomPlanEligibility eligibility, CustomPlanRequestService requests) {
-        this(properties, repository, eligibility, requests, Clock.systemUTC());
+                                 CustomPlanEligibility eligibility, CustomPlanRequestService requests,
+                                 CustomPlanSwapService swaps) {
+        this(properties, repository, eligibility, requests, swaps, Clock.systemUTC());
     }
 
     CustomPlanChefService(CustomPlanProperties properties, CustomPlanRepository repository,
-                          CustomPlanEligibility eligibility, CustomPlanRequestService requests, Clock clock) {
+                          CustomPlanEligibility eligibility, CustomPlanRequestService requests,
+                          CustomPlanSwapService swaps, Clock clock) {
         this.properties = properties;
         this.repository = repository;
         this.eligibility = eligibility;
         this.requests = requests;
+        this.swaps = swaps;
         this.clock = clock;
     }
 
@@ -74,7 +84,7 @@ public class CustomPlanChefService {
         RequestRow row = repository.lockRequest(requestId).orElseThrow(CustomPlanChefService::notFound);
         MealRow meal = ownMeal(requestId, mealId, chef);
         requireWaiting(row);
-        CustomPlanRules.requireChefMayAnswer(meal, false);
+        CustomPlanRules.requireChefMayAnswer(meal, swapWaitingFor(meal));
         if (eligibility.kitchenOf(chef.identityId()).isEmpty()
             || !eligibility.hasRoom(chef.identityId(), meal.menuItemId(), meal.isoDayOfWeek(), meal.mealSlotCode(), meal.quantity())) {
             throw ApiException.conflict("CHEF_FULL", "No room left for this meal. Suggest another day or reject.");
@@ -96,7 +106,7 @@ public class CustomPlanChefService {
         for (int day = 1; day <= 6; day++) {
             for (String slot : SLOTS) {
                 SlotState state = CustomPlanRules.slotState(meal, live, open, day, slot);
-                if (state == SlotState.FREE && !eligibility.hasRoom(chef.identityId(), meal.menuItemId(), day, slot, meal.quantity())) {
+                if ((state == SlotState.FREE || state == SlotState.SWAPPABLE) && !eligibility.hasRoom(chef.identityId(), meal.menuItemId(), day, slot, meal.quantity())) {
                     state = SlotState.TAKEN;
                 }
                 out.add(new WeekSlotResponse(day, slot, state.name()));
@@ -111,6 +121,7 @@ public class CustomPlanChefService {
         RequestRow row = repository.lockRequest(requestId).orElseThrow(CustomPlanChefService::notFound);
         MealRow meal = ownMeal(requestId, mealId, chef);
         requireWaiting(row);
+        CustomPlanRules.requireChefMayAnswer(meal, swapWaitingFor(meal));
         CustomPlanRules.requireMaySuggest(meal);
         UUID dish = request == null ? null : request.menuItemId();
         Integer day = request == null ? null : request.isoDayOfWeek();
@@ -139,9 +150,14 @@ public class CustomPlanChefService {
         }
         UUID effectiveDish = dish != null ? dish : meal.menuItemId();
         if (day != null) {
-            SlotState state = CustomPlanRules.slotState(meal, repository.liveMeals(requestId),
-                repository.mealsInAnOpenSuggestion(requestId), day, slot);
-            // Task 8 routes SWAPPABLE to the swap flow here.
+            List<MealRow> live = repository.liveMeals(requestId);
+            SlotState state = CustomPlanRules.slotState(meal, live, repository.mealsInAnOpenSuggestion(requestId), day, slot);
+            if (state == SlotState.SWAPPABLE) {
+                MealRow target = live.stream()
+                    .filter(m -> m.isoDayOfWeek() == day && m.mealSlotCode().equals(slot)).findFirst().orElseThrow();
+                swaps.propose(row, meal, target, dish, name, price, note);
+                return view(repository.findRequest(requestId).orElse(row), chef.identityId());
+            }
             boolean free = state == SlotState.FREE
                 && eligibility.hasRoom(chef.identityId(), effectiveDish, day, slot, meal.quantity());
             if (!free) {
@@ -166,7 +182,7 @@ public class CustomPlanChefService {
         RequestRow row = repository.lockRequest(requestId).orElseThrow(CustomPlanChefService::notFound);
         MealRow meal = ownMeal(requestId, mealId, chef);
         requireWaiting(row);
-        CustomPlanRules.requireChefMayAnswer(meal, false);
+        CustomPlanRules.requireChefMayAnswer(meal, swapWaitingFor(meal));
         chefRejected(row, meal, chef.identityId(), "CHEF");
         return view(repository.findRequest(requestId).orElse(row), chef.identityId());
     }
@@ -181,6 +197,29 @@ public class CustomPlanChefService {
             repository.closeRequest(request.id(), RequestStatus.REJECTED, "CHEF_REJECTED");
             repository.recordEvent(request.id(), meal.id(), actor, actorRole, "REQUEST_REJECTED", "{}");
         }
+        swaps.targetChanged(request, meal);
+    }
+
+    @Transactional
+    public ChefPlanRequestResponse answerSwap(UUID requestId, UUID suggestionId, SuggestionAnswerRequest request, CurrentUser chef) {
+        requireChef(chef);
+        RequestRow row = repository.lockRequest(requestId).orElseThrow(CustomPlanChefService::notFound);
+        SuggestionRow swap = repository.findSuggestion(requestId, suggestionId).orElseThrow(CustomPlanChefService::notFound);
+        requireWaiting(row);
+        String answer = request == null ? null : request.answer();
+        if (!"YES".equals(answer) && !"NO".equals(answer)) {
+            throw ApiException.badRequest("INVALID_ANSWER", "Answer YES or NO");
+        }
+        boolean yes = "YES".equals(answer);
+        swaps.otherChefAnswered(row, swap, yes, chef.identityId());
+        if (yes) {
+            settle(requestId);
+        }
+        return view(repository.findRequest(requestId).orElse(row), chef.identityId());
+    }
+
+    private boolean swapWaitingFor(MealRow meal) {
+        return repository.openSwapTargeting(meal.id()).filter(s -> "WAITING_OTHER_CHEF".equals(s.status())).isPresent();
     }
 
     /** Lives in the request service so the customer side can settle too; the event is recorded only when this call won. */
@@ -189,18 +228,41 @@ public class CustomPlanChefService {
     }
 
     private ChefPlanRequestResponse view(RequestRow row, UUID chef) {
-        List<MealRow> own = ownLive(row.id(), chef);
+        List<MealRow> live = repository.liveMeals(row.id());
+        List<MealRow> own = live.stream().filter(m -> m.chefIdentityId().equals(chef)).toList();
         boolean waiting = row.status() == RequestStatus.WAITING;
         boolean open = waiting || row.status() == RequestStatus.READY_TO_PAY;
         List<MealRow> toAnswer = waiting ? own.stream().filter(m -> m.status() == MealStatus.WAITING_CHEF).toList() : List.of();
-        String bucket = !open ? "CLOSED" : !toAnswer.isEmpty() ? "TO_ANSWER" : "WAITING_OTHERS";
-        Instant answerBy = toAnswer.stream().map(MealRow::answerBy).filter(Objects::nonNull)
-            .min(Comparator.naturalOrder()).orElse(null);
+        List<SwapQuestionResponse> questions = new ArrayList<>();
+        if (waiting) {
+            for (MealRow m : own) {
+                repository.openSwapTargeting(m.id()).filter(s -> "WAITING_OTHER_CHEF".equals(s.status()))
+                    .flatMap(s -> live.stream().filter(a -> a.id().equals(s.mealId())).findFirst()
+                        .map(a -> new SwapQuestionResponse(s.id(), m.id(), m.isoDayOfWeek(), m.mealSlotCode(),
+                            a.isoDayOfWeek(), a.mealSlotCode(), a.answerBy())))
+                    .ifPresent(questions::add);
+            }
+        }
+        String bucket = !open ? "CLOSED" : !toAnswer.isEmpty() || !questions.isEmpty() ? "TO_ANSWER" : "WAITING_OTHERS";
+        Instant answerBy = Stream.concat(toAnswer.stream().map(MealRow::answerBy), questions.stream().map(SwapQuestionResponse::answerBy))
+            .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
         int weeks = CustomPlanModels.weeks(row.billingPeriod());
         BigDecimal weekly = CustomPlanRules.weeklyPrice(own);
         return new ChefPlanRequestResponse(row.id(), bucket, row.status().name(), row.customerFirstName(), row.customerArea(),
             row.billingPeriod(), weeks, weekly, weekly.multiply(BigDecimal.valueOf(weeks)), answerBy,
-            own.stream().map(requests::mealResponse).toList(), List.of());
+            own.stream().map(m -> withoutSwapTarget(requests.mealResponse(m))).toList(), questions);
+    }
+
+    /** The swap target is another chef's meal id, so a chef never sees it. */
+    private static MealResponse withoutSwapTarget(MealResponse m) {
+        SuggestionResponse s = m.suggestion();
+        if (s == null || s.swapWithMealId() == null) {
+            return m;
+        }
+        return new MealResponse(m.id(), m.isoDayOfWeek(), m.mealSlotCode(), m.chefIdentityId(), m.kitchenId(), m.kitchenName(),
+            m.menuItemId(), m.itemName(), m.quantity(), m.unitPrice(), m.status(), m.answerBy(), m.replacementUsed(),
+            new SuggestionResponse(s.id(), s.kind(), s.menuItemId(), s.itemName(), s.unitPrice(), s.isoDayOfWeek(),
+                s.mealSlotCode(), null, s.note(), s.status()));
     }
 
     private List<MealRow> ownLive(UUID requestId, UUID chef) {

@@ -93,6 +93,18 @@ class CustomPlanRepositoryDatabaseTest {
         assertTrue(repository.openSuggestionForMeal(a).isPresent());
     }
 
+    @Test void suggestionIsFoundOnlyWithinItsRequestAndWaitingMealDeadlineCanMove() {
+        RequestRow request=request();
+        UUID a=addMeal(request.id(),1,"LUNCH",now),b=addMeal(request.id(),2,"LUNCH",now);
+        UUID swap=repository.insertSuggestion(a,null,null,null,2,"LUNCH",b,null);
+        repository.moveSuggestion(swap,"WAITING_CUSTOMER","DECLINED");
+        assertEquals("DECLINED",repository.findSuggestion(request.id(),swap).orElseThrow().status());
+        assertEquals(b,repository.findSuggestion(request.id(),swap).orElseThrow().swapWithMealId());
+        assertTrue(repository.findSuggestion(UUID.randomUUID(),swap).isEmpty());
+        assertTrue(repository.moveMeal(b,MealStatus.WAITING_CHEF,MealStatus.WAITING_CHEF,now.plusSeconds(60)));
+        assertEquals(now.plusSeconds(60),repository.findMeal(request.id(),b).orElseThrow().answerBy());
+    }
+
     @Test void closingExpiresOpenSuggestions() {
         RequestRow request=request();
         UUID mealId=addMeal(request.id(),1,"LUNCH",now);

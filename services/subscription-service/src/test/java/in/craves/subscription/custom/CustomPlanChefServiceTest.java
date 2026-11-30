@@ -49,9 +49,11 @@ class CustomPlanChefServiceTest {
     @BeforeEach
     void setUp() {
         properties.setEnabled(true);
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        CustomPlanSwapService swaps = new CustomPlanSwapService(repository, eligibility, properties, clock);
         CustomPlanRequestService requests = new CustomPlanRequestService(properties, repository, eligibility,
-            catalog, null, Clock.fixed(NOW, ZoneOffset.UTC));
-        service = new CustomPlanChefService(properties, repository, eligibility, requests, Clock.fixed(NOW, ZoneOffset.UTC));
+            catalog, null, swaps, clock);
+        service = new CustomPlanChefService(properties, repository, eligibility, requests, swaps, clock);
         when(repository.lockRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
         when(repository.findRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
         when(repository.openSuggestionForMeal(any())).thenReturn(Optional.empty());
@@ -238,7 +240,8 @@ class CustomPlanChefServiceTest {
     @Test
     void suggestATakenSlotIsRefusedHere() {
         MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
-        MealRow theirs = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, false, "50.00");
+        // A WAITING_CHEF or ACCEPTED meal of another chef is SWAPPABLE since Task 8; a SUGGESTED one stays TAKEN.
+        MealRow theirs = meal(CHEF_B, 4, MealStatus.SUGGESTED, false, "50.00");
         given(mine, theirs);
         assertCode(() -> service.suggest(REQUEST, mine.id(), new SuggestRequest(null, 4, "LUNCH", null), A), 409, "SLOT_NOT_AVAILABLE");
         verify(repository, never()).insertSuggestion(any(), any(), any(), any(), any(), any(), any(), any());

@@ -2,6 +2,7 @@ package in.craves.subscription.custom;
 
 import in.craves.subscription.custom.CustomPlanModels.ChefPlanRequestResponse;
 import in.craves.subscription.custom.CustomPlanModels.SuggestRequest;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionAnswerRequest;
 import in.craves.subscription.custom.CustomPlanModels.WeekSlotResponse;
 import in.craves.subscription.security.CurrentUser;
 import java.util.List;
@@ -49,6 +50,13 @@ public class ChefPlanRequestController {
     public ChefPlanRequestResponse suggest(@PathVariable UUID requestId, @PathVariable UUID mealId,
                                            @RequestBody SuggestRequest request, @AuthenticationPrincipal CurrentUser chef) {
         return service.suggest(requestId, mealId, request, chef);
+    }
+
+    @PostMapping("/{requestId}/swaps/{suggestionId}/answer")
+    public ChefPlanRequestResponse answerSwap(@PathVariable UUID requestId, @PathVariable UUID suggestionId,
+                                              @RequestBody SuggestionAnswerRequest request,
+                                              @AuthenticationPrincipal CurrentUser chef) {
+        return service.answerSwap(requestId, suggestionId, request, chef);
     }
 
     @PostMapping("/{requestId}/meals/{mealId}/reject")

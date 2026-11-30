@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.21 - chef accept countdown, 1 Dec 2026
+
+- Customer: Order details shows a countdown while the chef decides, a "Still waiting" last-chance state, and after a time-out an "Order cancelled / the chef did not accept in time" panel with the refund state and "Find another kitchen".
+- Chef: the accept timer shows time left, turns red with a "Last N seconds" badge, the phone rings and vibrates in the last chance, and timed-out orders are labelled "Missed" with a notice on Home.
+- Needs order-service with PR #722 deployed and the new timing switched on.
+- On older servers nothing changes: without `chefAcceptance` in the order response every screen behaves as in 1.36.20.
+- versionCode 121; commits `ccb38224b..fcbcd90dc` plus the version commit.
+
 ### Version 1.34.4 - Meal plans: choose a refund or an extra day, 2026-10-15
 
 - My Meal Plan shows a card for each chef-declined day ("Your chef couldn't make Lunch on Wed, 14 Oct") and for paused

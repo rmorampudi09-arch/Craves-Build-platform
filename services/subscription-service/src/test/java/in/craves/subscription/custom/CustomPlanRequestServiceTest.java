@@ -225,17 +225,67 @@ class CustomPlanRequestServiceTest {
         MealRow meal = mealRow(MealStatus.SUGGESTED, false);
         RequestRow r = waiting(meal);
         suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
-        MealRow after = new MealRow(meal.id(), r.id(), 1, "LUNCH", CHEF, KITCHEN, "Amma's Kitchen", OTHER_DISH,
-            "Veg Biryani", 2, new BigDecimal("190.00"), MealStatus.ACCEPTED, null, false, true);
-        // settle reads the live meals first; the view reads them again after the change.
-        when(repository.liveMeals(r.id())).thenReturn(List.of(meal), List.of(after), List.of(after));
+        List<MealRow> live = statefulMeals(r, meal);
 
+        assertThat(CustomPlanRules.weeklyPrice(live)).isEqualByComparingTo("320.00");
         PlanRequestResponse response = service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER);
 
         verify(repository).applyDish(meal.id(), OTHER_DISH, "Veg Biryani", new BigDecimal("190.00"));
         verify(repository).moveMeal(meal.id(), MealStatus.SUGGESTED, MealStatus.ACCEPTED, null);
         verify(repository).recordEvent(eq(r.id()), eq(meal.id()), eq(CUSTOMER_ID), eq("CUSTOMER"), eq("SUGGESTION_ACCEPTED"), anyString());
+        // The live meals only change through what the service applied.
         assertThat(response.weeklyPrice()).isEqualByComparingTo("380.00");
+    }
+
+    /** liveMeals answers from a list that applyDish and moveMeal update, whatever the call order. */
+    private List<MealRow> statefulMeals(RequestRow r, MealRow meal) {
+        List<MealRow> live = new java.util.ArrayList<>(List.of(meal));
+        when(repository.liveMeals(r.id())).thenAnswer(i -> List.copyOf(live));
+        org.mockito.Mockito.doAnswer(i -> {
+            MealRow m = live.get(0);
+            live.set(0, new MealRow(m.id(), m.requestId(), m.isoDayOfWeek(), m.mealSlotCode(), m.chefIdentityId(), m.kitchenId(),
+                m.kitchenName(), i.getArgument(1), i.getArgument(2), m.quantity(), i.getArgument(3), m.status(), m.answerBy(),
+                m.replacementUsed(), m.suggestionUsed()));
+            return null;
+        }).when(repository).applyDish(any(), any(), any(), any());
+        when(repository.moveMeal(any(), any(), any(), any())).thenAnswer(i -> {
+            MealRow m = live.get(0);
+            live.set(0, new MealRow(m.id(), m.requestId(), m.isoDayOfWeek(), m.mealSlotCode(), m.chefIdentityId(), m.kitchenId(),
+                m.kitchenName(), m.menuItemId(), m.itemName(), m.quantity(), m.unitPrice(), i.getArgument(2), m.answerBy(),
+                m.replacementUsed(), m.suggestionUsed()));
+            return true;
+        });
+        return live;
+    }
+
+    @Test
+    void acceptingTheLastSuggestionMakesTheRequestReadyToPay() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
+        statefulMeals(r, meal);
+        when(repository.markReadyToPay(any(), any())).thenReturn(true);
+
+        service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER);
+
+        verify(repository).markReadyToPay(r.id(), NOW.plusSeconds(24 * 3600));
+        verify(repository, times(1)).recordEvent(eq(r.id()), eq(null), eq(null), eq("SYSTEM"), eq("REQUEST_READY_TO_PAY"), anyString());
+    }
+
+    @Test
+    void acceptingASlotSuggestionIntoAnOccupiedSlotIsRefused() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        suggestion(meal, null, null, null, 4, "DINNER");
+        MealRow other = new MealRow(UUID.randomUUID(), r.id(), 4, "DINNER", OTHER_CHEF, UUID.randomUUID(), "Other", OTHER_DISH,
+            "Dosa", 1, new BigDecimal("90.00"), MealStatus.ACCEPTED, null, false, false);
+        when(repository.liveMeals(r.id())).thenReturn(List.of(meal, other));
+
+        assertCode(() -> service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER), 409, "SLOT_NOT_AVAILABLE");
+
+        verify(repository, never()).applySlot(any(), anyInt(), anyString());
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+        verify(repository, never()).moveSuggestion(any(), anyString(), anyString());
     }
 
     @Test

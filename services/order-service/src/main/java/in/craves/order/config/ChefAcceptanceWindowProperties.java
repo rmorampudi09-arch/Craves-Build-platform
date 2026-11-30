@@ -7,6 +7,8 @@ public class ChefAcceptanceWindowProperties {
     private int timeoutMinutes = 30;
     private int firstReminderMinutes = 10;
     private int secondReminderMinutes = 20;
+    private int windowSeconds = 0;
+    private int lastChanceSeconds = 30;
     private boolean workerEnabled = false;
     private long workerFixedDelayMs = 30000;
     private int workerBatchSize = 20;
@@ -57,6 +59,44 @@ public class ChefAcceptanceWindowProperties {
 
     public void setWorkerBatchSize(int workerBatchSize) {
         this.workerBatchSize = workerBatchSize;
+    }
+
+    public int getWindowSeconds() {
+        return windowSeconds;
+    }
+
+    public void setWindowSeconds(int windowSeconds) {
+        this.windowSeconds = windowSeconds;
+    }
+
+    public int getLastChanceSeconds() {
+        return lastChanceSeconds;
+    }
+
+    public void setLastChanceSeconds(int lastChanceSeconds) {
+        this.lastChanceSeconds = lastChanceSeconds;
+    }
+
+    public boolean newTiming() {
+        return windowSeconds > 0;
+    }
+
+    public int validatedWindowSeconds() {
+        return windowSeconds <= 0 ? 0 : Math.min(3600, Math.max(60, windowSeconds));
+    }
+
+    public int validatedLastChanceSeconds() {
+        return Math.min(300, Math.max(0, lastChanceSeconds));
+    }
+
+    public long deadlineSeconds() {
+        return newTiming()
+            ? (long) validatedWindowSeconds() + validatedLastChanceSeconds()
+            : validatedTimeoutMinutes() * 60L;
+    }
+
+    public Long lastChanceAfterSeconds() {
+        return newTiming() && validatedLastChanceSeconds() > 0 ? (long) validatedWindowSeconds() : null;
     }
 
     public int validatedTimeoutMinutes() {

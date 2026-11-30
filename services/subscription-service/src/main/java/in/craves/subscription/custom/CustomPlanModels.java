@@ -22,6 +22,17 @@ public final class CustomPlanModels {
                           BigDecimal unitPrice, MealStatus status, Instant answerBy, boolean replacementUsed,
                           boolean suggestionUsed) {}
 
+    public record RequestRow(UUID id, UUID customerIdentityId, String customerFirstName, String customerArea,
+                             UUID deliveryAddressId, String billingPeriod, RequestStatus status, String closeReason,
+                             String currency, Instant payBy, Instant createdAt) {}
+
+    public record NewMeal(int isoDayOfWeek, String mealSlotCode, UUID chefIdentityId, UUID kitchenId,
+                          String kitchenName, UUID menuItemId, String itemName, int quantity, BigDecimal unitPrice) {}
+
+    public record SuggestionRow(UUID id, UUID mealId, UUID menuItemId, String itemName, BigDecimal unitPrice,
+                                Integer isoDayOfWeek, String mealSlotCode, UUID swapWithMealId, String note,
+                                String status) {}
+
     public static int weeks(String billingPeriod) {
         return switch (billingPeriod) {
             case "WEEKLY" -> 1;

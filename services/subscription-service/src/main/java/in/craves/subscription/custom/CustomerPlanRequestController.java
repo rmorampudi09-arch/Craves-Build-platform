@@ -3,6 +3,8 @@ package in.craves.subscription.custom;
 import in.craves.subscription.custom.CustomPlanModels.CreatePlanRequest;
 import in.craves.subscription.custom.CustomPlanModels.EligibleChef;
 import in.craves.subscription.custom.CustomPlanModels.PlanRequestResponse;
+import in.craves.subscription.custom.CustomPlanModels.ReplaceChefRequest;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionAnswerRequest;
 import in.craves.subscription.exception.ApiException;
 import in.craves.subscription.security.CurrentUser;
 import java.net.URI;
@@ -70,6 +72,19 @@ public class CustomerPlanRequestController {
     @GetMapping("/{requestId}")
     public PlanRequestResponse get(@PathVariable UUID requestId, @AuthenticationPrincipal CurrentUser user) {
         return service.getMine(requestId, user);
+    }
+
+    @PostMapping("/{requestId}/meals/{mealId}/suggestion/answer")
+    public PlanRequestResponse answerSuggestion(@PathVariable UUID requestId, @PathVariable UUID mealId,
+                                                @RequestBody SuggestionAnswerRequest request,
+                                                @AuthenticationPrincipal CurrentUser user) {
+        return service.answerSuggestion(requestId, mealId, request, user);
+    }
+
+    @PostMapping("/{requestId}/meals/{mealId}/replace")
+    public PlanRequestResponse replace(@PathVariable UUID requestId, @PathVariable UUID mealId,
+                                       @RequestBody ReplaceChefRequest request, @AuthenticationPrincipal CurrentUser user) {
+        return service.replaceChef(requestId, mealId, request, user);
     }
 
     @PostMapping("/{requestId}/cancel")

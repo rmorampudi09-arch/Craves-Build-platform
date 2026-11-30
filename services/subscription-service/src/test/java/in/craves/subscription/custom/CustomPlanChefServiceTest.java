@@ -18,6 +18,10 @@ import in.craves.subscription.custom.CustomPlanModels.MealStatus;
 import in.craves.subscription.custom.CustomPlanModels.RequestRow;
 import in.craves.subscription.custom.CustomPlanModels.RequestStatus;
 import in.craves.subscription.exception.ApiException;
+import in.craves.subscription.custom.CustomPlanModels.SuggestRequest;
+import in.craves.subscription.custom.CustomPlanModels.WeekSlotResponse;
+import in.craves.subscription.schedule.PlanCatalogClient;
+import in.craves.subscription.schedule.PlanCatalogClient.MenuItem;
 import in.craves.subscription.security.CurrentUser;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -39,13 +43,14 @@ class CustomPlanChefServiceTest {
     private final CustomPlanProperties properties = new CustomPlanProperties();
     private final CustomPlanRepository repository = mock(CustomPlanRepository.class);
     private final CustomPlanEligibility eligibility = mock(CustomPlanEligibility.class);
+    private final PlanCatalogClient catalog = mock(PlanCatalogClient.class);
     private CustomPlanChefService service;
 
     @BeforeEach
     void setUp() {
         properties.setEnabled(true);
         CustomPlanRequestService requests = new CustomPlanRequestService(properties, repository, eligibility,
-            null, null, Clock.fixed(NOW, ZoneOffset.UTC));
+            catalog, null, Clock.fixed(NOW, ZoneOffset.UTC));
         service = new CustomPlanChefService(properties, repository, eligibility, requests, Clock.fixed(NOW, ZoneOffset.UTC));
         when(repository.lockRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
         when(repository.findRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
@@ -102,6 +107,7 @@ class CustomPlanChefServiceTest {
         MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
         when(repository.liveMeals(REQUEST)).thenReturn(List.of(meal(CHEF_A, 1, MealStatus.ACCEPTED, false, "100.00")));
         when(repository.findMeal(REQUEST, mine.id())).thenReturn(Optional.of(mine));
+        when(repository.markReadyToPay(any(), any())).thenReturn(true);
         service.accept(REQUEST, mine.id(), A);
         verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.ACCEPTED, null);
         verify(repository).markReadyToPay(REQUEST, NOW.plusSeconds(24 * 3600));
@@ -195,6 +201,73 @@ class CustomPlanChefServiceTest {
         CurrentUser customer = new CurrentUser(UUID.randomUUID(), "uid", "+912", List.of("CUSTOMER"));
         assertCode(() -> service.list(customer), 403, "ROLE_NOT_ALLOWED");
         assertCode(() -> service.accept(REQUEST, UUID.randomUUID(), customer), 403, "ROLE_NOT_ALLOWED");
+    }
+
+    @Test
+    void settleRecordsReadyToPayOnlyOnce() {
+        when(repository.liveMeals(REQUEST)).thenReturn(List.of(meal(CHEF_A, 1, MealStatus.ACCEPTED, false, "100.00")));
+        when(repository.markReadyToPay(any(), any())).thenReturn(false);
+        service.settle(REQUEST);
+        verify(repository).markReadyToPay(REQUEST, NOW.plusSeconds(24 * 3600));
+        verify(repository, never()).recordEvent(any(), any(), any(), eq("SYSTEM"), eq("REQUEST_READY_TO_PAY"), anyString());
+    }
+
+    @Test
+    void suggestADishStoresCatalogNameAndPrice() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        UUID dish = UUID.randomUUID();
+        when(catalog.requireSellableOwnedItem(dish, CHEF_A)).thenReturn(new MenuItem(dish, UUID.randomUUID(),
+            "Veg Biryani", "MAIN", "VEG", new BigDecimal("120.00"), "INR", true, "ACTIVE"));
+        service.suggest(REQUEST, mine.id(), new SuggestRequest(dish, null, null, " less spicy "), A);
+        verify(repository).insertSuggestion(mine.id(), dish, "Veg Biryani", new BigDecimal("120.00"), null, null, null, "less spicy");
+        verify(repository).markSuggestionUsed(mine.id());
+        verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.SUGGESTED, NOW.plusSeconds(24 * 3600));
+        verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("MEAL_SUGGESTED"), anyString());
+    }
+
+    @Test
+    void suggestAFreeSlotIsStored() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        service.suggest(REQUEST, mine.id(), new SuggestRequest(null, 4, "DINNER", null), A);
+        verify(repository).insertSuggestion(mine.id(), null, null, null, 4, "DINNER", null, null);
+        verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.SUGGESTED, NOW.plusSeconds(24 * 3600));
+    }
+
+    @Test
+    void suggestATakenSlotIsRefusedHere() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        MealRow theirs = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, false, "50.00");
+        given(mine, theirs);
+        assertCode(() -> service.suggest(REQUEST, mine.id(), new SuggestRequest(null, 4, "LUNCH", null), A), 409, "SLOT_NOT_AVAILABLE");
+        verify(repository, never()).insertSuggestion(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void emptySuggestionIsRefused() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        assertCode(() -> service.suggest(REQUEST, mine.id(), new SuggestRequest(null, null, null, "hi"), A), 400, "EMPTY_SUGGESTION");
+    }
+
+    @Test
+    void secondSuggestionIsRefused() {
+        MealRow used = new MealRow(UUID.randomUUID(), REQUEST, 1, "LUNCH", CHEF_A, UUID.randomUUID(), "K", UUID.randomUUID(),
+            "Dish", 2, new BigDecimal("100.00"), MealStatus.WAITING_CHEF, NOW.plusSeconds(3600), false, true);
+        given(used);
+        assertCode(() -> service.suggest(REQUEST, used.id(), new SuggestRequest(null, 4, "DINNER", null), A), 409, "SUGGESTION_ALREADY_USED");
+    }
+
+    @Test
+    void weekHasEighteenSlotsWithStates() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        when(eligibility.hasRoom(CHEF_A, mine.menuItemId(), 2, "LUNCH", 2)).thenReturn(false);
+        List<WeekSlotResponse> week = service.week(REQUEST, mine.id(), A);
+        assertThat(week).hasSize(18);
+        assertThat(week).contains(new WeekSlotResponse(1, "LUNCH", "CURRENT"), new WeekSlotResponse(2, "LUNCH", "TAKEN"),
+            new WeekSlotResponse(3, "LUNCH", "FREE"));
     }
 
     @Test

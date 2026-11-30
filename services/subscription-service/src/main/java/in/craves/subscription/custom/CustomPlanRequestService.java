@@ -6,10 +6,14 @@ import in.craves.subscription.custom.CustomPlanModels.EligibleChef;
 import in.craves.subscription.custom.CustomPlanModels.KitchenRef;
 import in.craves.subscription.custom.CustomPlanModels.MealResponse;
 import in.craves.subscription.custom.CustomPlanModels.MealRow;
+import in.craves.subscription.custom.CustomPlanModels.MealStatus;
 import in.craves.subscription.custom.CustomPlanModels.NewMeal;
 import in.craves.subscription.custom.CustomPlanModels.PlanRequestResponse;
+import in.craves.subscription.custom.CustomPlanModels.ReplaceChefRequest;
 import in.craves.subscription.custom.CustomPlanModels.RequestRow;
 import in.craves.subscription.custom.CustomPlanModels.RequestStatus;
+import in.craves.subscription.custom.CustomPlanModels.SlotState;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionAnswerRequest;
 import in.craves.subscription.custom.CustomPlanModels.SuggestionResponse;
 import in.craves.subscription.custom.CustomPlanModels.SuggestionRow;
 import in.craves.subscription.exception.ApiException;
@@ -110,23 +114,12 @@ public class CustomPlanRequestService {
 
         Map<UUID, KitchenRef> kitchens = new HashMap<>();
         for (UUID chef : new LinkedHashSet<>(meals.stream().map(CreatePlanMeal::chefIdentityId).toList())) {
-            KitchenRef kitchen = eligibility.kitchenOf(chef).orElseThrow(() ->
-                ApiException.badRequest("CHEF_OUT_OF_RANGE", "This kitchen is not available for custom plans"));
-            if (!subscriptions.isAddressNearChef(user.identityId(), request.deliveryAddressId(), chef, RADIUS_METRES)) {
-                throw ApiException.badRequest("CHEF_OUT_OF_RANGE", kitchen.kitchenName() + " does not deliver to this address");
-            }
-            kitchens.put(chef, kitchen);
+            kitchens.put(chef, checkedKitchen(user.identityId(), request.deliveryAddressId(), chef));
         }
         List<NewMeal> toStore = new ArrayList<>();
         for (CreatePlanMeal m : meals) {
-            KitchenRef kitchen = kitchens.get(m.chefIdentityId());
-            MenuItem item = sellable(m, kitchen);
-            if (!eligibility.hasRoom(m.chefIdentityId(), m.menuItemId(), m.isoDayOfWeek(), m.mealSlotCode(), m.quantity())) {
-                throw ApiException.conflict("CHEF_FULL", kitchen.kitchenName() + " is full on " + DAYS[m.isoDayOfWeek()]
-                    + " " + m.mealSlotCode().toLowerCase());
-            }
-            toStore.add(new NewMeal(m.isoDayOfWeek(), m.mealSlotCode(), m.chefIdentityId(), kitchen.kitchenId(),
-                kitchen.kitchenName(), m.menuItemId(), item.itemName(), m.quantity(), item.price()));
+            toStore.add(validatedMeal(m.isoDayOfWeek(), m.mealSlotCode(), m.chefIdentityId(), m.menuItemId(), m.quantity(),
+                kitchens.get(m.chefIdentityId())));
         }
 
         Instant answerBy = clock.instant().plusSeconds(3600L * properties.getChefAnswerHours());
@@ -150,6 +143,116 @@ public class CustomPlanRequestService {
     public PlanRequestResponse getMine(UUID requestId, CurrentUser user) {
         requireCustomer(user);
         return view(owned(repository.findRequest(requestId).orElse(null), user));
+    }
+
+    /** Kitchen active and delivering to the address; shared by create and replaceChef. */
+    private KitchenRef checkedKitchen(UUID customer, UUID addressId, UUID chef) {
+        KitchenRef kitchen = eligibility.kitchenOf(chef).orElseThrow(() ->
+            ApiException.badRequest("CHEF_OUT_OF_RANGE", "This kitchen is not available for custom plans"));
+        if (!subscriptions.isAddressNearChef(customer, addressId, chef, RADIUS_METRES)) {
+            throw ApiException.badRequest("CHEF_OUT_OF_RANGE", kitchen.kitchenName() + " does not deliver to this address");
+        }
+        return kitchen;
+    }
+
+    /** Dish sellable and owned, chef has room; shared by create and replaceChef. */
+    private NewMeal validatedMeal(int day, String slot, UUID chef, UUID menuItemId, int quantity, KitchenRef kitchen) {
+        MenuItem item = sellable(menuItemId, chef, kitchen);
+        if (!eligibility.hasRoom(chef, menuItemId, day, slot, quantity)) {
+            throw ApiException.conflict("CHEF_FULL", kitchen.kitchenName() + " is full on " + DAYS[day] + " " + slot.toLowerCase());
+        }
+        return new NewMeal(day, slot, chef, kitchen.kitchenId(), kitchen.kitchenName(), menuItemId, item.itemName(), quantity, item.price());
+    }
+
+    @Transactional
+    public PlanRequestResponse answerSuggestion(UUID requestId, UUID mealId, SuggestionAnswerRequest request, CurrentUser user) {
+        requireCustomer(user);
+        RequestRow row = owned(repository.lockRequest(requestId).orElse(null), user);
+        requireWaiting(row);
+        MealRow meal = repository.findMeal(requestId, mealId).orElseThrow(CustomPlanRequestService::notFound);
+        SuggestionRow s = repository.openSuggestionForMeal(mealId).orElse(null);
+        if (s == null || s.swapWithMealId() != null || meal.status() != MealStatus.SUGGESTED) {
+            throw ApiException.conflict("NO_OPEN_SUGGESTION", "There is no suggestion to answer for this meal");
+        }
+        String answer = request == null ? null : request.answer();
+        if ("DECLINE".equals(answer)) {
+            throw ApiException.badRequest("DECLINE_NOT_ALLOWED", "Accept the change, choose another chef, or cancel the request");
+        }
+        if (!"ACCEPT".equals(answer)) {
+            throw ApiException.badRequest("INVALID_ANSWER", "Answer ACCEPT or DECLINE");
+        }
+        if (s.isoDayOfWeek() != null) {
+            SlotState state = CustomPlanRules.slotState(meal, repository.liveMeals(requestId),
+                repository.mealsInAnOpenSuggestion(requestId), s.isoDayOfWeek(), s.mealSlotCode());
+            UUID dish = s.menuItemId() != null ? s.menuItemId() : meal.menuItemId();
+            // Task 8 routes SWAPPABLE to the swap flow here.
+            boolean free = state == SlotState.FREE
+                && eligibility.hasRoom(meal.chefIdentityId(), dish, s.isoDayOfWeek(), s.mealSlotCode(), meal.quantity());
+            if (!free) {
+                throw ApiException.conflict("SLOT_NOT_AVAILABLE", "That day and slot is no longer free");
+            }
+        }
+        if (s.menuItemId() != null) {
+            repository.applyDish(mealId, s.menuItemId(), s.itemName(), s.unitPrice());
+        }
+        if (s.isoDayOfWeek() != null) {
+            repository.applySlot(mealId, s.isoDayOfWeek(), s.mealSlotCode());
+        }
+        repository.moveSuggestion(s.id(), "WAITING_CUSTOMER", "ACCEPTED");
+        if (!repository.moveMeal(mealId, MealStatus.SUGGESTED, MealStatus.ACCEPTED, null)) {
+            throw ApiException.conflict("NO_OPEN_SUGGESTION", "There is no suggestion to answer for this meal");
+        }
+        repository.recordEvent(requestId, mealId, user.identityId(), "CUSTOMER", "SUGGESTION_ACCEPTED", "{}");
+        settle(requestId);
+        return view(repository.findRequest(requestId).orElse(row));
+    }
+
+    @Transactional
+    public PlanRequestResponse replaceChef(UUID requestId, UUID mealId, ReplaceChefRequest request, CurrentUser user) {
+        requireCustomer(user);
+        RequestRow row = owned(repository.lockRequest(requestId).orElse(null), user);
+        requireWaiting(row);
+        MealRow meal = repository.findMeal(requestId, mealId).orElseThrow(CustomPlanRequestService::notFound);
+        CustomPlanRules.requireMayReplace(meal);
+        if (request == null || request.chefIdentityId() == null || request.menuItemId() == null
+            || (request.quantity() != null && (request.quantity() < 1 || request.quantity() > 20))) {
+            throw ApiException.badRequest("INVALID_MEAL", "Choose a chef, a dish and a quantity of 1 to 20");
+        }
+        if (request.chefIdentityId().equals(meal.chefIdentityId()) && request.menuItemId().equals(meal.menuItemId())) {
+            throw ApiException.badRequest("SAME_MEAL", "Choose another chef or another dish");
+        }
+        KitchenRef kitchen = checkedKitchen(user.identityId(), row.deliveryAddressId(), request.chefIdentityId());
+        NewMeal replacement = validatedMeal(meal.isoDayOfWeek(), meal.mealSlotCode(), request.chefIdentityId(), request.menuItemId(),
+            request.quantity() != null ? request.quantity() : meal.quantity(), kitchen);
+        if (!repository.moveMeal(mealId, meal.status(), MealStatus.REPLACED, null)) {
+            throw ApiException.conflict("MEAL_NOT_REPLACEABLE", "This meal cannot be replaced now");
+        }
+        repository.openSuggestionForMeal(mealId).ifPresent(s -> repository.moveSuggestion(s.id(), "WAITING_CUSTOMER", "DECLINED"));
+        Instant answerBy = clock.instant().plusSeconds(3600L * properties.getChefAnswerHours());
+        repository.insertMeal(requestId, replacement, answerBy, true, mealId);
+        repository.recordEvent(requestId, mealId, user.identityId(), "CUSTOMER", "MEAL_REPLACED", "{}");
+        return view(repository.findRequest(requestId).orElse(row));
+    }
+
+    /** Moves the request to READY_TO_PAY once every live meal is accepted. */
+    void settle(UUID requestId) {
+        List<MealRow> live = repository.liveMeals(requestId);
+        if (live.isEmpty() || CustomPlanRules.settle(live) != RequestStatus.READY_TO_PAY) {
+            return;
+        }
+        if (repository.markReadyToPay(requestId, clock.instant().plusSeconds(3600L * properties.getPayHours()))) {
+            repository.recordEvent(requestId, null, null, "SYSTEM", "REQUEST_READY_TO_PAY", "{}");
+        }
+    }
+
+    private static void requireWaiting(RequestRow row) {
+        if (row.status() != RequestStatus.WAITING) {
+            throw ApiException.conflict("REQUEST_CLOSED", "This request is already closed");
+        }
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("PLAN_REQUEST_NOT_FOUND", "Plan request was not found");
     }
 
     @Transactional
@@ -188,9 +291,9 @@ public class CustomPlanRequestService {
             s.mealSlotCode(), s.swapWithMealId(), s.note(), s.status());
     }
 
-    private MenuItem sellable(CreatePlanMeal m, KitchenRef kitchen) {
+    MenuItem sellable(UUID menuItemId, UUID chef, KitchenRef kitchen) {
         try {
-            return catalog.requireSellableOwnedItem(m.menuItemId(), m.chefIdentityId());
+            return catalog.requireSellableOwnedItem(menuItemId, chef);
         } catch (ResponseStatusException e) {
             int code = e.getStatusCode().value();
             if (code == 409 || code == 403) {

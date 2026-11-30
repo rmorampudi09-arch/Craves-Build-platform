@@ -15,7 +15,12 @@ import static org.mockito.Mockito.when;
 import in.craves.subscription.custom.CustomPlanModels.CreatePlanMeal;
 import in.craves.subscription.custom.CustomPlanModels.CreatePlanRequest;
 import in.craves.subscription.custom.CustomPlanModels.KitchenRef;
+import in.craves.subscription.custom.CustomPlanModels.MealRow;
+import in.craves.subscription.custom.CustomPlanModels.MealStatus;
 import in.craves.subscription.custom.CustomPlanModels.NewMeal;
+import in.craves.subscription.custom.CustomPlanModels.ReplaceChefRequest;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionAnswerRequest;
+import in.craves.subscription.custom.CustomPlanModels.SuggestionRow;
 import in.craves.subscription.custom.CustomPlanModels.PlanRequestResponse;
 import in.craves.subscription.custom.CustomPlanModels.RequestRow;
 import in.craves.subscription.custom.CustomPlanModels.RequestStatus;
@@ -183,6 +188,147 @@ class CustomPlanRequestServiceTest {
         when(repository.lockRequest(closed.id())).thenReturn(Optional.of(closed));
         assertCode(() -> service.cancel(closed.id(), USER), 409, "REQUEST_CLOSED");
         verify(repository, never()).closeRequest(any(), any(), any());
+    }
+
+    private static final UUID OTHER_CHEF = UUID.randomUUID();
+    private static final UUID OTHER_DISH = UUID.randomUUID();
+
+    private static MealRow mealRow(MealStatus status, boolean replacementUsed) {
+        return new MealRow(UUID.randomUUID(), UUID.randomUUID(), 1, "LUNCH", CHEF, KITCHEN, "Amma's Kitchen", DISH,
+            "Paneer Butter Masala", 2, new BigDecimal("160.00"), status, NOW, replacementUsed, true);
+    }
+
+    private RequestRow waiting(MealRow meal) {
+        RequestRow r = new RequestRow(meal.requestId(), CUSTOMER_ID, "Asha", "Indiranagar", ADDRESS, "WEEKLY",
+            RequestStatus.WAITING, null, "INR", null, NOW);
+        when(repository.lockRequest(r.id())).thenReturn(Optional.of(r));
+        when(repository.findRequest(r.id())).thenReturn(Optional.of(r));
+        when(repository.findMeal(r.id(), meal.id())).thenReturn(Optional.of(meal));
+        when(repository.liveMeals(r.id())).thenReturn(List.of(meal));
+        when(repository.moveMeal(any(), any(), any(), any())).thenReturn(true);
+        return r;
+    }
+
+    private SuggestionRow suggestion(MealRow meal, UUID dish, String name, String price, Integer day, String slot) {
+        SuggestionRow s = new SuggestionRow(UUID.randomUUID(), meal.id(), dish, name, price == null ? null : new BigDecimal(price),
+            day, slot, null, null, "WAITING_CUSTOMER");
+        when(repository.openSuggestionForMeal(meal.id())).thenReturn(Optional.of(s));
+        return s;
+    }
+
+    private MenuItem item(UUID id, String name, String price) {
+        return new MenuItem(id, KITCHEN, name, "MAIN", "VEG", new BigDecimal(price), "INR", true, "ACTIVE");
+    }
+
+    @Test
+    void acceptingADishSuggestionRepricesTheMeal() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
+        MealRow after = new MealRow(meal.id(), r.id(), 1, "LUNCH", CHEF, KITCHEN, "Amma's Kitchen", OTHER_DISH,
+            "Veg Biryani", 2, new BigDecimal("190.00"), MealStatus.ACCEPTED, null, false, true);
+        // settle reads the live meals first; the view reads them again after the change.
+        when(repository.liveMeals(r.id())).thenReturn(List.of(meal), List.of(after), List.of(after));
+
+        PlanRequestResponse response = service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER);
+
+        verify(repository).applyDish(meal.id(), OTHER_DISH, "Veg Biryani", new BigDecimal("190.00"));
+        verify(repository).moveMeal(meal.id(), MealStatus.SUGGESTED, MealStatus.ACCEPTED, null);
+        verify(repository).recordEvent(eq(r.id()), eq(meal.id()), eq(CUSTOMER_ID), eq("CUSTOMER"), eq("SUGGESTION_ACCEPTED"), anyString());
+        assertThat(response.weeklyPrice()).isEqualByComparingTo("380.00");
+    }
+
+    @Test
+    void acceptingASlotSuggestionMovesTheMeal() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        suggestion(meal, null, null, null, 4, "DINNER");
+        service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER);
+        verify(repository).applySlot(meal.id(), 4, "DINNER");
+        verify(repository, never()).applyDish(any(), any(), any(), any());
+    }
+
+    @Test
+    void decliningADishSuggestionIsRefused() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
+        assertCode(() -> service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("DECLINE"), USER), 400, "DECLINE_NOT_ALLOWED");
+        verify(repository, never()).applyDish(any(), any(), any(), any());
+    }
+
+    @Test
+    void answeringWithoutAnOpenSuggestionIsRefused() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        assertCode(() -> service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER), 409, "NO_OPEN_SUGGESTION");
+    }
+
+    @Test
+    void replacingAfterARejectCreatesANewWaitingMeal() {
+        MealRow meal = mealRow(MealStatus.REJECTED, false);
+        RequestRow r = waiting(meal);
+        when(eligibility.kitchenOf(OTHER_CHEF)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "Other", OTHER_CHEF)));
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(true);
+        when(catalog.requireSellableOwnedItem(OTHER_DISH, OTHER_CHEF)).thenReturn(item(OTHER_DISH, "Dosa", "90.00"));
+
+        service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER);
+
+        verify(repository).moveMeal(meal.id(), MealStatus.REJECTED, MealStatus.REPLACED, null);
+        ArgumentCaptor<NewMeal> stored = ArgumentCaptor.forClass(NewMeal.class);
+        verify(repository).insertMeal(eq(r.id()), stored.capture(), eq(NOW.plusSeconds(24 * 3600)), eq(true), eq(meal.id()));
+        assertThat(stored.getValue().chefIdentityId()).isEqualTo(OTHER_CHEF);
+        assertThat(stored.getValue().isoDayOfWeek()).isEqualTo(1);
+        assertThat(stored.getValue().quantity()).isEqualTo(2);
+        verify(repository).recordEvent(eq(r.id()), eq(meal.id()), eq(CUSTOMER_ID), eq("CUSTOMER"), eq("MEAL_REPLACED"), anyString());
+        verify(repository, never()).markReadyToPay(any(), any());
+    }
+
+    @Test
+    void replacingASuggestedMealUsesTheOneChance() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        SuggestionRow s = suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
+        UUID anotherDish = UUID.randomUUID();
+        when(catalog.requireSellableOwnedItem(anotherDish, CHEF)).thenReturn(item(anotherDish, "Dosa", "90.00"));
+
+        service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(CHEF, anotherDish, 3), USER);
+
+        verify(repository).moveMeal(meal.id(), MealStatus.SUGGESTED, MealStatus.REPLACED, null);
+        verify(repository).moveSuggestion(s.id(), "WAITING_CUSTOMER", "DECLINED");
+        verify(repository).insertMeal(eq(r.id()), any(NewMeal.class), any(), eq(true), eq(meal.id()));
+    }
+
+    @Test
+    void sameChefAndSameDishIsRefused() {
+        MealRow meal = mealRow(MealStatus.REJECTED, false);
+        RequestRow r = waiting(meal);
+        assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(CHEF, DISH, null), USER), 400, "SAME_MEAL");
+    }
+
+    @Test
+    void secondReplacementIsRefused() {
+        MealRow meal = mealRow(MealStatus.REJECTED, true);
+        RequestRow r = waiting(meal);
+        assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),
+            409, "REPLACEMENT_ALREADY_USED");
+    }
+
+    @Test
+    void replacementChefIsValidatedLikeANewMeal() {
+        MealRow meal = mealRow(MealStatus.REJECTED, false);
+        RequestRow r = waiting(meal);
+        when(eligibility.kitchenOf(OTHER_CHEF)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "Other", OTHER_CHEF)));
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(false);
+        assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),
+            400, "CHEF_OUT_OF_RANGE");
+
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(true);
+        when(catalog.requireSellableOwnedItem(OTHER_DISH, OTHER_CHEF)).thenReturn(item(OTHER_DISH, "Dosa", "90.00"));
+        when(eligibility.hasRoom(eq(OTHER_CHEF), any(), anyInt(), anyString(), anyInt())).thenReturn(false);
+        assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),
+            409, "CHEF_FULL");
+        verify(repository, never()).insertMeal(any(), any(), any(), eq(true), any());
     }
 
     @Test

@@ -55,6 +55,14 @@ public final class CustomPlanModels {
                                       UUID deliveryAddressId, Instant payBy, BigDecimal weeklyPrice, BigDecimal totalPrice,
                                       String currency, Instant createdAt, List<MealResponse> meals) {}
 
+    public record SuggestRequest(UUID menuItemId, Integer isoDayOfWeek, String mealSlotCode, String note) {}
+
+    public record SuggestionAnswerRequest(String answer) {}
+
+    public record ReplaceChefRequest(UUID chefIdentityId, UUID menuItemId, Integer quantity) {}
+
+    public record WeekSlotResponse(int isoDayOfWeek, String mealSlotCode, String state) {}
+
     public record SwapQuestionResponse(UUID suggestionId, UUID mealId, int fromIsoDayOfWeek, String fromMealSlotCode,
                                        int toIsoDayOfWeek, String toMealSlotCode, Instant answerBy) {}
 

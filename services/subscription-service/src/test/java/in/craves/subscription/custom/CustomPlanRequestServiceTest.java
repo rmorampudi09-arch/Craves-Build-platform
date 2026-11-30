@@ -3,6 +3,7 @@ package in.craves.subscription.custom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -339,8 +340,81 @@ class CustomPlanRequestServiceTest {
         assertThat(stored.getValue().isoDayOfWeek()).isEqualTo(1);
         assertThat(stored.getValue().quantity()).isEqualTo(2);
         verify(repository).recordEvent(eq(r.id()), eq(meal.id()), eq(CUSTOMER_ID), eq("CUSTOMER"), eq("MEAL_REPLACED"), anyString());
-        verify(notifier).newRequest(eq(r.id()), eq(OTHER_CHEF), eq("Asha"), anyInt());
+        verify(notifier).newRequestForReplacement(eq(r.id()), eq(OTHER_CHEF), any(), eq("Asha"), anyInt());
         verify(repository, never()).markReadyToPay(any(), any());
+    }
+
+    @Test
+    void replacementChefAlreadyInTheRequestStillGetsANotice() {
+        MealRow meal = mealRow(MealStatus.REJECTED, false);
+        RequestRow r = waiting(meal);
+        MealRow theirs = new MealRow(UUID.randomUUID(), r.id(), 3, "DINNER", OTHER_CHEF, UUID.randomUUID(), "Other", OTHER_DISH,
+            "Dosa", 1, new BigDecimal("90.00"), MealStatus.ACCEPTED, null, false, false);
+        when(repository.liveMeals(r.id())).thenReturn(List.of(meal, theirs));
+        when(eligibility.kitchenOf(OTHER_CHEF)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "Other", OTHER_CHEF)));
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(true);
+        when(catalog.requireSellableOwnedItem(OTHER_DISH, OTHER_CHEF)).thenReturn(item(OTHER_DISH, "Dosa", "90.00"));
+        UUID newMeal = UUID.randomUUID();
+        when(repository.insertMeal(eq(r.id()), any(), any(), eq(true), eq(meal.id()))).thenReturn(newMeal);
+
+        service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER);
+
+        verify(notifier).newRequestForReplacement(eq(r.id()), eq(OTHER_CHEF), eq(newMeal), eq("Asha"), anyInt());
+        verify(notifier, never()).newRequest(any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void acceptingASuggestedDishThatWentOffSaleIsRefused() {
+        MealRow meal = mealRow(MealStatus.SUGGESTED, false);
+        RequestRow r = waiting(meal);
+        suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
+        when(catalog.requireSellableOwnedItem(OTHER_DISH, CHEF)).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
+
+        assertCode(() -> service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER), 409, "DISH_NOT_AVAILABLE");
+
+        // a swap that carries a dish is checked the same way before anything moves
+        MealRow target = new MealRow(UUID.randomUUID(), r.id(), 4, "DINNER", OTHER_CHEF, UUID.randomUUID(), "Other", OTHER_DISH,
+            "Dosa", 1, new BigDecimal("90.00"), MealStatus.ACCEPTED, null, false, false);
+        when(repository.findMeal(r.id(), target.id())).thenReturn(Optional.of(target));
+        when(repository.openSuggestionForMeal(meal.id())).thenReturn(Optional.of(new SuggestionRow(UUID.randomUUID(), meal.id(),
+            OTHER_DISH, "Veg Biryani", new BigDecimal("190.00"), 4, "DINNER", target.id(), null, "WAITING_CUSTOMER")));
+
+        assertCode(() -> service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER), 409, "DISH_NOT_AVAILABLE");
+
+        verify(repository, never()).applyDish(any(), any(), any(), any());
+        verify(repository, never()).applySlot(any(), anyInt(), anyString());
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+        verify(repository, never()).moveSuggestion(any(), anyString(), anyString());
+    }
+
+    @Test
+    void deletionPendingCustomerCanStillReadAndCancel() {
+        CurrentUser leaving = new CurrentUser(CUSTOMER_ID, "uid", "+911", List.of("CUSTOMER"), "CUSTOMER");
+        RequestRow mine = row(RequestStatus.WAITING, CUSTOMER_ID);
+        when(repository.lockRequest(mine.id())).thenReturn(Optional.of(mine));
+        when(repository.findRequest(mine.id())).thenReturn(Optional.of(mine));
+        when(repository.listForCustomer(CUSTOMER_ID, 10)).thenReturn(List.of(mine));
+        when(repository.closeRequest(any(), any(), anyString())).thenReturn(true);
+
+        assertThat(service.listMine(leaving)).hasSize(1);
+        assertThat(service.getMine(mine.id(), leaving).id()).isEqualTo(mine.id());
+        service.eligibleChefs(ADDRESS, 1, "LUNCH", leaving);
+        service.cancel(mine.id(), leaving);
+
+        verify(repository).closeRequest(mine.id(), RequestStatus.CANCELLED, "CUSTOMER_CANCELLED");
+    }
+
+    @Test
+    void deletionPendingCustomerCannotCreate() {
+        CurrentUser leaving = new CurrentUser(CUSTOMER_ID, "uid", "+911", List.of("CUSTOMER"), "ALL");
+        assertCode(() -> service.create(request(meal(1, "LUNCH")), KEY, leaving), 409, "ACCOUNT_DELETION_PENDING");
+
+        MealRow meal = mealRow(MealStatus.REJECTED, false);
+        RequestRow r = waiting(meal);
+        assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), leaving),
+            409, "ACCOUNT_DELETION_PENDING");
+        verify(repository, never()).insertRequest(any(), any(), any(), any(), any(), any());
+        verify(repository, never()).insertMeal(any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -398,5 +472,9 @@ class CustomPlanRequestServiceTest {
         assertCode(() -> service.listMine(USER), 404, "CUSTOM_PLANS_DISABLED");
         assertCode(() -> service.getMine(id, USER), 404, "CUSTOM_PLANS_DISABLED");
         assertCode(() -> service.cancel(id, USER), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.answerSuggestion(id, id, new SuggestionAnswerRequest("ACCEPT"), USER), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.replaceChef(id, id, new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),
+            404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.eligibleChefs(ADDRESS, 1, "LUNCH", USER), 404, "CUSTOM_PLANS_DISABLED");
     }
 }

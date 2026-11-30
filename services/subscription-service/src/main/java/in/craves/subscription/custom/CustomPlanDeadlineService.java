@@ -75,7 +75,7 @@ public class CustomPlanDeadlineService {
             Integer n = transaction.execute(status -> work.get());
             return n == null ? 0 : n;
         } catch (RuntimeException e) {
-            log.warn("Custom plan deadline failed for request {}", requestId);
+            log.warn("Custom plan deadline failed for request {}: {}", requestId, e.toString());
             return 0;
         }
     }
@@ -119,8 +119,11 @@ public class CustomPlanDeadlineService {
                 swaps.declined(request, meal, swap);
                 repository.findMeal(request.id(), swap.swapWithMealId())
                     .filter(t -> t.status() == MealStatus.WAITING_CHEF)
-                    .ifPresent(t -> repository.moveMeal(t.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF,
-                        now.plusSeconds(3600L * properties.getChefAnswerHours())));
+                    .ifPresent(t -> {
+                        repository.moveMeal(t.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF,
+                            now.plusSeconds(3600L * properties.getChefAnswerHours()));
+                        notifier.answerNeeded(request.id(), t.chefIdentityId(), t.id(), request.customerFirstName());
+                    });
             }
             case REPLACEMENT_TIMEOUT -> {
                 if (!close(request, RequestStatus.REJECTED, "CHEF_REJECTED", "REQUEST_REJECTED", meal.id())) {

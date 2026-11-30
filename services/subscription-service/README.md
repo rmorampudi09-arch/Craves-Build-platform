@@ -51,7 +51,7 @@ PATCH /api/v1/admin/subscriptions/{subscriptionId}/status/{status}
 
 ## Custom plan requests
 
-A customer builds a plan of their own: chosen dishes for chosen days and slots (Monday to Saturday; breakfast, lunch, dinner), one chef per meal, for 1, 2 or 4 weeks. Each chef accepts, suggests a swap or rejects their own meals; the customer answers swaps and the price is fixed when the request is sent. Release 1 stops at READY_TO_PAY; payment is release 2. Keep the switch off in production until release 2 and the app are out.
+A customer builds a plan of their own: chosen dishes for chosen days and slots (Monday to Saturday; breakfast, lunch, dinner), one chef per meal, for 1, 2 or 4 weeks. Each chef accepts, suggests a change or rejects their own meals; the customer answers swaps and the price is fixed when the request is sent. Release 1 stops at READY_TO_PAY; payment is release 2. Keep the switch off in production until release 2 and the app are out.
 
 Environment variables (default in brackets):
 
@@ -60,10 +60,12 @@ CRAVES_SUBSCRIPTION_CUSTOM_PLANS_ENABLED=false           switch; off = every rou
 CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CHEF_ANSWER_HOURS=24
 CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CUSTOMER_ANSWER_HOURS=24
 CRAVES_SUBSCRIPTION_CUSTOM_PLANS_PAY_HOURS=24
-CRAVES_SUBSCRIPTION_CUSTOM_PLANS_SWEEP_ENABLED=false     deadline worker (CustomPlanDeadlineWorker)
+CRAVES_SUBSCRIPTION_CUSTOM_PLANS_SWEEP_ENABLED=true      deadline worker (CustomPlanDeadlineWorker)
 CRAVES_NOTIFICATION_INTERNAL_BASE_URL=                   notification-service base URL for notices (empty = no notices)
 CRAVES_NOTIFICATION_INTERNAL_KEY=                        internal access value for notification-service
 ```
+
+The sweep runs whenever the feature is on; switch it off only to stop deadline handling in an emergency.
 
 Notices are sent on a small background queue (2 threads, 200 queued) with 2 s connect and 5 s read timeouts. If the queue is full a notice is dropped with a warning. Internal-auth callers (`CRAVES_INTERNAL_AUTH_*`) are unchanged.
 

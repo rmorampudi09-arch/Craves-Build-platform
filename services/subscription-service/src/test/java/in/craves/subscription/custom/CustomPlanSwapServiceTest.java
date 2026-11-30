@@ -219,6 +219,49 @@ class CustomPlanSwapServiceTest {
     }
 
     @Test
+    void swapYesTellsTheCustomer() {
+        MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, CHEF_DEADLINE);
+        MealRow target = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
+        given(asking, target);
+        SuggestionRow s = swap(asking, target, "WAITING_OTHER_CHEF", null);
+
+        chefs.answerSwap(REQUEST, s.id(), answer("YES"), B);
+
+        verify(notifier, times(1)).mealAccepted(REQUEST, CUSTOMER, asking.id(), asking.kitchenName());
+        verify(notifier, times(1)).mealAccepted(any(), any(), any(), any());
+        verify(notifier, never()).answerNeeded(any(), any(), any(), any());
+    }
+
+    @Test
+    void declinedSwapTellsTheAskingChef() {
+        // the customer says no
+        MealRow asking = meal(CHEF_A, 1, MealStatus.SUGGESTED, CUSTOMER_DEADLINE);
+        MealRow target = meal(CHEF_B, 4, MealStatus.ACCEPTED, null);
+        given(asking, target);
+        swap(asking, target, "WAITING_CUSTOMER", null);
+        requests.answerSuggestion(REQUEST, asking.id(), answer("DECLINE"), CUST);
+        verify(notifier).answerNeeded(REQUEST, CHEF_A, asking.id(), "Asha");
+
+        // the other chef says no while their own meal still waits: both clocks restart, both chefs are told
+        MealRow asked = meal(CHEF_A, 2, MealStatus.SWAP_ASKED, CHEF_DEADLINE);
+        MealRow waiting = meal(CHEF_B, 5, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
+        given(asked, waiting);
+        SuggestionRow s = swap(asked, waiting, "WAITING_OTHER_CHEF", null);
+        chefs.answerSwap(REQUEST, s.id(), answer("NO"), B);
+        verify(notifier).answerNeeded(REQUEST, CHEF_A, asked.id(), "Asha");
+        verify(notifier).answerNeeded(REQUEST, CHEF_B, waiting.id(), "Asha");
+
+        // the target changed: the swap is declined and the asking chef is told
+        MealRow asking3 = meal(CHEF_A, 3, MealStatus.SUGGESTED, CUSTOMER_DEADLINE);
+        MealRow rejected = meal(CHEF_B, 6, MealStatus.REJECTED, CUSTOMER_DEADLINE);
+        given(asking3, rejected);
+        SuggestionRow s3 = swap(asking3, rejected, "WAITING_CUSTOMER", null);
+        swaps.customerAnswered(ROW, asking3, s3, true);
+        verify(notifier).answerNeeded(REQUEST, CHEF_A, asking3.id(), "Asha");
+        verify(notifier, never()).mealAccepted(any(), any(), any(), any());
+    }
+
+    @Test
     void otherChefYesOnAWaitingMealAlsoAcceptsIt() {
         MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, CHEF_DEADLINE);
         MealRow target = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, CHEF_DEADLINE);

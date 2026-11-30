@@ -46,6 +46,7 @@ public class CustomerPlanRequestController {
                                             @RequestParam(required = false) Integer isoDayOfWeek,
                                             @RequestParam(required = false) String mealSlotCode,
                                             @AuthenticationPrincipal CurrentUser user) {
+        properties.requireEnabled(); // the switch answers before any parameter check
         // Optional in the signature so a missing one is our 400, not the generic handler's 500.
         if (addressId == null || isoDayOfWeek == null || mealSlotCode == null) {
             throw ApiException.badRequest("INVALID_QUERY", "addressId, isoDayOfWeek and mealSlotCode are required");
@@ -57,6 +58,7 @@ public class CustomerPlanRequestController {
     public ResponseEntity<PlanRequestResponse> create(@RequestBody CreatePlanRequest request,
                                                       @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                                                       @AuthenticationPrincipal CurrentUser user) {
+        properties.requireEnabled(); // the switch answers before any parameter check
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw ApiException.badRequest("IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is required");
         }

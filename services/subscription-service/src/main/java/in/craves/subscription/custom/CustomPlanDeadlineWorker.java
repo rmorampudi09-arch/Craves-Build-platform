@@ -1,15 +1,16 @@
 package in.craves.subscription.custom;
 
 import java.time.Instant;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Settles overdue custom plan requests once a minute while the sweep switch is on. */
+/** Settles overdue custom plan requests once a minute whenever the feature is on; the sweep switch is an emergency off. */
 @Component
 @EnableScheduling
-@ConditionalOnProperty(prefix = "craves.subscription.custom-plans", name = "deadline-sweep-enabled", havingValue = "true")
+@ConditionalOnExpression("${craves.subscription.custom-plans.enabled:false} "
+    + "&& ${craves.subscription.custom-plans.deadline-sweep-enabled:true}")
 public class CustomPlanDeadlineWorker {
     private final CustomPlanDeadlineService service;
 

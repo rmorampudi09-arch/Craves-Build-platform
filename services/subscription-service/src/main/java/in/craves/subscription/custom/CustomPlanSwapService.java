@@ -98,6 +98,7 @@ public class CustomPlanSwapService {
             declined(request, asking, swap);
             if (target.status() == MealStatus.WAITING_CHEF) {
                 repository.moveMeal(target.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF, chefDeadline());
+                notifier.answerNeeded(request.id(), target.chefIdentityId(), target.id(), request.customerFirstName());
             }
             return false;
         }
@@ -120,6 +121,7 @@ public class CustomPlanSwapService {
         repository.moveSuggestion(swap.id(), WAITING_OTHER_CHEF, "ACCEPTED");
         repository.recordEvent(request.id(), asking.id(), otherChef, "CHEF", "SWAP_ACCEPTED", "{}");
         repository.recordEvent(request.id(), target.id(), otherChef, "CHEF", "SWAP_ACCEPTED", "{}");
+        notifier.mealAccepted(request.id(), request.customerIdentityId(), asking.id(), asking.kitchenName());
         return true;
     }
 
@@ -131,6 +133,7 @@ public class CustomPlanSwapService {
         }
         if (asking.status() == MealStatus.SUGGESTED || asking.status() == MealStatus.SWAP_ASKED) {
             repository.moveMeal(asking.id(), asking.status(), MealStatus.WAITING_CHEF, chefDeadline());
+            notifier.answerNeeded(request.id(), asking.chefIdentityId(), asking.id(), request.customerFirstName());
         }
         repository.recordEvent(request.id(), asking.id(), null, "SYSTEM", "SWAP_DECLINED", "{}");
     }

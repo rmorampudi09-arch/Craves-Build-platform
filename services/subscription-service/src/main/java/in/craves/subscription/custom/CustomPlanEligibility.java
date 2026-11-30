@@ -66,7 +66,7 @@ public class CustomPlanEligibility {
     public Optional<String[]> customerNameAndArea(UUID customerIdentityId, UUID addressId) {
         return jdbc.query("SELECT p.first_name, COALESCE(NULLIF(btrim(a.area_name), ''), a.city)"
                 + " FROM public.customer_profile p JOIN public.customer_address a ON a.identity_id = p.identity_id"
-                + " WHERE p.identity_id = ? AND a.id = ?",
+                + " WHERE p.identity_id = ? AND a.id = ? AND a.is_active",
             (rs, n) -> new String[] {rs.getString(1), rs.getString(2)}, customerIdentityId, addressId).stream().findFirst();
     }
 }

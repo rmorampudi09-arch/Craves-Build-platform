@@ -2,6 +2,7 @@ package in.craves.subscription.custom;
 
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
  * In-app notices for custom plan requests. A notice goes out only after the surrounding transaction commits,
@@ -54,6 +56,9 @@ public class CustomPlanNotifier {
         this.client = StringUtils.hasText(baseUrl) && StringUtils.hasText(accessValue)
             ? builder.baseUrl(baseUrl).defaultHeader(ACCESS_HEADER, accessValue).build()
             : null;
+        if (client == null && properties.isEnabled()) {
+            log.warn("custom plan notices are not configured; no notices will be sent");
+        }
     }
 
     private static RestClient.Builder shortTimeouts(RestClient.Builder builder) {
@@ -80,8 +85,26 @@ public class CustomPlanNotifier {
     }
 
     public void newRequest(UUID requestId, UUID chef, String firstName, int mealCount) {
-        send(requestId, "PLAN_REQUEST_NEW", chef, "CHEF", chef.toString(), "New plan request",
+        newRequest(requestId, chef, chef.toString(), firstName, mealCount);
+    }
+
+    /** A replacement meal has its own key, so a chef already in the request is still told. */
+    public void newRequestForReplacement(UUID requestId, UUID chef, UUID mealId, String firstName, int mealCount) {
+        newRequest(requestId, chef, chef + "-" + mealId, firstName, mealCount);
+    }
+
+    private void newRequest(UUID requestId, UUID chef, String keyPart, String firstName, int mealCount) {
+        send(requestId, "PLAN_REQUEST_NEW", chef, "CHEF", keyPart, "New plan request",
             firstName + " asks you to cook " + mealCount + (mealCount == 1 ? " meal" : " meals") + " a week. Answer within "
+                + properties.getChefAnswerHours() + " hours.");
+    }
+
+    /** The chef's clock on a meal restarted. The new deadline is in the key so a later restart is not dropped as a duplicate. */
+    public void answerNeeded(UUID requestId, UUID chef, UUID mealId, String customerFirstName) {
+        // same clock and hours as the caller's new answer-by; only used to make the key unique per restart
+        long deadline = Instant.now().plusSeconds(3600L * properties.getChefAnswerHours()).getEpochSecond();
+        send(requestId, "PLAN_REQUEST_ANSWER_NEEDED", chef, "CHEF", mealId + "-" + deadline, "Your answer is needed",
+            "A meal in " + customerFirstName + "'s plan request is waiting for your answer. Answer within "
                 + properties.getChefAnswerHours() + " hours.");
     }
 
@@ -158,8 +181,11 @@ public class CustomPlanNotifier {
                     "PLAN_REQUEST", requestId, Map.of("requestId", requestId.toString()), 3))
                 .retrieve()
                 .toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            // status only: the response body may echo the notice text
+            log.warn("Plan request notice failed for request {} event {}: HTTP {}", requestId, eventType, e.getStatusCode().value());
         } catch (Exception e) {
-            log.warn("Plan request notice failed for request {} event {}", requestId, eventType);
+            log.warn("Plan request notice failed for request {} event {}: {}", requestId, eventType, e.toString());
         }
     }
 

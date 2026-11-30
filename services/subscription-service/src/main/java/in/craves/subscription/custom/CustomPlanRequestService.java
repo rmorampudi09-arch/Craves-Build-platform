@@ -91,6 +91,7 @@ public class CustomPlanRequestService {
     @Transactional
     public PlanRequestResponse create(CreatePlanRequest request, String idempotencyKey, CurrentUser user) {
         requireCustomer(user);
+        requireNoDeletionPending(user);
         String key = normalizeKey(idempotencyKey);
         var existing = repository.findByEnrollmentKey(user.identityId(), key);
         if (existing.isPresent()) {
@@ -189,6 +190,9 @@ public class CustomPlanRequestService {
             if (!"ACCEPT".equals(answer) && !"DECLINE".equals(answer)) {
                 throw ApiException.badRequest("INVALID_ANSWER", "Answer ACCEPT or DECLINE");
             }
+            if ("ACCEPT".equals(answer)) {
+                requireSuggestedDishOnSale(s, meal);
+            }
             swaps.customerAnswered(row, meal, s, "ACCEPT".equals(answer));
             return view(repository.findRequest(requestId).orElse(row));
         }
@@ -198,6 +202,7 @@ public class CustomPlanRequestService {
         if (!"ACCEPT".equals(answer)) {
             throw ApiException.badRequest("INVALID_ANSWER", "Answer ACCEPT or DECLINE");
         }
+        requireSuggestedDishOnSale(s, meal);
         if (s.isoDayOfWeek() != null) {
             SlotState state = CustomPlanRules.slotState(meal, repository.liveMeals(requestId),
                 repository.mealsInAnOpenSuggestion(requestId), s.isoDayOfWeek(), s.mealSlotCode());
@@ -223,9 +228,17 @@ public class CustomPlanRequestService {
         return view(repository.findRequest(requestId).orElse(row));
     }
 
+    /** Spec 6.2: a suggested dish taken off sale since the chef suggested it cannot be accepted. */
+    private void requireSuggestedDishOnSale(SuggestionRow s, MealRow meal) {
+        if (s.menuItemId() != null) {
+            sellable(s.menuItemId(), meal.chefIdentityId(), new KitchenRef(meal.kitchenId(), meal.kitchenName(), meal.chefIdentityId()));
+        }
+    }
+
     @Transactional
     public PlanRequestResponse replaceChef(UUID requestId, UUID mealId, ReplaceChefRequest request, CurrentUser user) {
         requireCustomer(user);
+        requireNoDeletionPending(user);
         RequestRow row = owned(repository.lockRequest(requestId).orElse(null), user);
         requireWaiting(row);
         MealRow meal = repository.findMeal(requestId, mealId).orElseThrow(CustomPlanRequestService::notFound);
@@ -245,10 +258,10 @@ public class CustomPlanRequestService {
         }
         repository.openSuggestionForMeal(mealId).ifPresent(s -> repository.moveSuggestion(s.id(), "WAITING_CUSTOMER", "DECLINED"));
         Instant answerBy = clock.instant().plusSeconds(3600L * properties.getChefAnswerHours());
-        repository.insertMeal(requestId, replacement, answerBy, true, mealId);
+        UUID newMealId = repository.insertMeal(requestId, replacement, answerBy, true, mealId);
         repository.recordEvent(requestId, mealId, user.identityId(), "CUSTOMER", "MEAL_REPLACED", "{}");
         swaps.targetChanged(row, meal);
-        notifier.newRequest(requestId, replacement.chefIdentityId(), row.customerFirstName(),
+        notifier.newRequestForReplacement(requestId, replacement.chefIdentityId(), newMealId, row.customerFirstName(),
             (int) repository.liveMeals(requestId).stream().filter(m -> m.chefIdentityId().equals(replacement.chefIdentityId())).count());
         return view(repository.findRequest(requestId).orElse(row));
     }
@@ -345,6 +358,10 @@ public class CustomPlanRequestService {
         if (user == null || !user.hasRole("CUSTOMER")) {
             throw ApiException.forbidden("ROLE_NOT_ALLOWED", "User does not have the required role");
         }
+    }
+
+    /** Only on routes that commit the customer to new work; reading and cancelling stay open during the deletion window. */
+    private static void requireNoDeletionPending(CurrentUser user) {
         if (user.deletionPendingFor("CUSTOMER")) {
             throw ApiException.conflict("ACCOUNT_DELETION_PENDING",
                 "Your account is set to be deleted. Tap Keep my account to start a meal plan.");

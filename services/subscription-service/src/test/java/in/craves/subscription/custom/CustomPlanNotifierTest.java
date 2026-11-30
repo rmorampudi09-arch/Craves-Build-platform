@@ -126,4 +126,43 @@ class CustomPlanNotifierTest {
         }
         server.verify();
     }
+
+    @Test
+    void replacementNoticeHasItsOwnKey() {
+        UUID meal = UUID.randomUUID();
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.requestKey").value("plan-PLAN_REQUEST_NEW-" + REQUEST + "-" + USER))
+            .andRespond(withSuccess());
+        server.expect(requestTo(URL))
+            .andExpect(jsonPath("$.requestKey").value("plan-PLAN_REQUEST_NEW-" + REQUEST + "-" + USER + "-" + meal))
+            .andExpect(jsonPath("$.eventType").value("PLAN_REQUEST_NEW"))
+            .andExpect(jsonPath("$.body").value("Asha asks you to cook 2 meals a week. Answer within 24 hours."))
+            .andRespond(withSuccess());
+
+        CustomPlanNotifier n = notifier(BASE, "k-1");
+        n.newRequest(REQUEST, USER, "Asha", 1);
+        n.newRequestForReplacement(REQUEST, USER, meal, "Asha", 2);
+
+        server.verify();
+    }
+
+    @Test
+    void answerNeededAsksTheChefWithTheConfiguredHours() {
+        properties.setChefAnswerHours(12);
+        UUID meal = UUID.randomUUID();
+        server.expect(requestTo(URL))
+            .andExpect(jsonPath("$.eventType").value("PLAN_REQUEST_ANSWER_NEEDED"))
+            .andExpect(jsonPath("$.templateCode").value("PLAN_REQUEST_ANSWER_NEEDED_IN_APP"))
+            .andExpect(jsonPath("$.userId").value(USER.toString()))
+            .andExpect(jsonPath("$.userRole").value("CHEF"))
+            .andExpect(jsonPath("$.title").value("Your answer is needed"))
+            .andExpect(jsonPath("$.body").value(
+                "A meal in Asha's plan request is waiting for your answer. Answer within 12 hours."))
+            .andExpect(jsonPath("$.requestKey").value(org.hamcrest.Matchers.matchesPattern(
+                "plan-PLAN_REQUEST_ANSWER_NEEDED-" + REQUEST + "-" + meal + "-[0-9]+")))
+            .andRespond(withSuccess());
+
+        notifier(BASE, "k-1").answerNeeded(REQUEST, USER, meal, "Asha");
+
+        server.verify();
+    }
 }

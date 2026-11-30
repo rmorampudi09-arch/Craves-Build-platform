@@ -87,8 +87,16 @@ public class CustomPlanChefService {
         MealRow meal = ownMeal(requestId, mealId, chef);
         requireWaiting(row);
         CustomPlanRules.requireChefMayAnswer(meal, swapWaitingFor(meal));
-        if (eligibility.kitchenOf(chef.identityId()).isEmpty()
-            || !eligibility.hasRoom(chef.identityId(), meal.menuItemId(), meal.isoDayOfWeek(), meal.mealSlotCode(), meal.quantity())) {
+        KitchenRef kitchen = activeKitchen(chef);
+        try {
+            requests.sellable(meal.menuItemId(), chef.identityId(), kitchen);
+        } catch (ApiException e) {
+            if ("DISH_NOT_AVAILABLE".equals(e.getCode())) {
+                throw ApiException.conflict("DISH_NOT_AVAILABLE", "This dish is not on sale now. Suggest another dish or reject.");
+            }
+            throw e;
+        }
+        if (!eligibility.hasRoom(chef.identityId(), meal.menuItemId(), meal.isoDayOfWeek(), meal.mealSlotCode(), meal.quantity())) {
             throw ApiException.conflict("CHEF_FULL", "No room left for this meal. Suggest another day or reject.");
         }
         if (!repository.moveMeal(meal.id(), MealStatus.WAITING_CHEF, MealStatus.ACCEPTED, null)) {
@@ -139,8 +147,7 @@ public class CustomPlanChefService {
         if ((day == null) != (slot == null) || (day != null && (day < 1 || day > 6 || !SLOTS.contains(slot)))) {
             throw ApiException.badRequest("INVALID_MEAL", "Choose a day from Monday to Saturday and breakfast, lunch or dinner");
         }
-        KitchenRef kitchen = eligibility.kitchenOf(chef.identityId()).orElseThrow(() ->
-            ApiException.conflict("CHEF_FULL", "Your kitchen is not active"));
+        KitchenRef kitchen = activeKitchen(chef);
         String name = null;
         BigDecimal price = null;
         if (dish != null) {
@@ -231,6 +238,11 @@ public class CustomPlanChefService {
         return view(repository.findRequest(requestId).orElse(row), chef.identityId());
     }
 
+    private KitchenRef activeKitchen(CurrentUser chef) {
+        return eligibility.kitchenOf(chef.identityId()).orElseThrow(() ->
+            ApiException.conflict("KITCHEN_NOT_ACTIVE", "Your kitchen is not active"));
+    }
+
     private boolean swapWaitingFor(MealRow meal) {
         return repository.openSwapTargeting(meal.id()).filter(s -> "WAITING_OTHER_CHEF".equals(s.status())).isPresent();
     }
@@ -256,7 +268,8 @@ public class CustomPlanChefService {
                     .ifPresent(questions::add);
             }
         }
-        String bucket = !open ? "CLOSED" : !toAnswer.isEmpty() || !questions.isEmpty() ? "TO_ANSWER" : "WAITING_OTHERS";
+        // a chef whose only meal was replaced is done with this request
+        String bucket = !open || own.isEmpty() ? "CLOSED" : !toAnswer.isEmpty() || !questions.isEmpty() ? "TO_ANSWER" : "WAITING_OTHERS";
         Instant answerBy = Stream.concat(toAnswer.stream().map(MealRow::answerBy), questions.stream().map(SwapQuestionResponse::answerBy))
             .filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
         int weeks = CustomPlanModels.weeks(row.billingPeriod());

@@ -48,13 +48,18 @@ class CustomerPlanRequestControllerTest {
     @MockBean
     private CustomPlanRequestService service;
 
+    @Autowired
+    private CustomPlanProperties properties;
+
     @BeforeEach
     void signedInCustomer() {
         when(jwtVerifier.verify(TOKEN)).thenReturn(CUSTOMER);
+        properties.setEnabled(true);
     }
 
     @Test
     void configIsServedWhenSwitchIsOff() throws Exception {
+        properties.setEnabled(false);
         mockMvc.perform(get(PATH).header("Authorization", "Bearer " + TOKEN))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.enabled").value(false))
@@ -92,5 +97,17 @@ class CustomerPlanRequestControllerTest {
     @Test
     void configNeedsASignedInUser() throws Exception {
         mockMvc.perform(get(PATH)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void switchOffWinsOverMissingParameters() throws Exception {
+        properties.setEnabled(false);
+        mockMvc.perform(post("/api/v1/subscriptions/plan-requests").header("Authorization", "Bearer " + TOKEN)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("CUSTOM_PLANS_DISABLED"));
+        mockMvc.perform(get("/api/v1/subscriptions/plan-requests/eligible-chefs").header("Authorization", "Bearer " + TOKEN))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("CUSTOM_PLANS_DISABLED"));
     }
 }

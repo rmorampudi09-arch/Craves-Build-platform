@@ -133,4 +133,9 @@ class CustomPlanEligibilityDatabaseTest {
         assertEquals("Hyderabad", eligibility.customerNameAndArea(customer, address).orElseThrow()[1]);
         assertTrue(eligibility.customerNameAndArea(UUID.randomUUID(), address).isEmpty());
     }
+
+    @Test void inactiveAddressHasNoNameAndArea() {
+        db.update("UPDATE public.customer_address SET is_active = false WHERE id = ?", address);
+        assertTrue(eligibility.customerNameAndArea(customer, address).isEmpty());
+    }
 }

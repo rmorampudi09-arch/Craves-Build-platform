@@ -133,6 +133,22 @@ class CustomPlanDeadlineServiceTest {
     }
 
     @Test
+    void silentSwapTargetIsToldTheirClockRestarted() {
+        RequestRow r = request(RequestStatus.WAITING, null);
+        MealRow asking = meal(r, CHEF, MealStatus.SWAP_ASKED, LATE);
+        MealRow target = meal(r, OTHER_CHEF, MealStatus.WAITING_CHEF, LATE);
+        SuggestionRow swap = new SuggestionRow(UUID.randomUUID(), asking.id(), null, null, null, 1, "LUNCH", target.id(), null,
+            "WAITING_OTHER_CHEF");
+        overdue(asking, r);
+        when(repository.openSuggestionForMeal(asking.id())).thenReturn(Optional.of(swap));
+        when(repository.findMeal(r.id(), target.id())).thenReturn(Optional.of(target));
+
+        service.settleOverdue(NOW);
+
+        verify(notifier).answerNeeded(r.id(), OTHER_CHEF, target.id(), "Asha");
+    }
+
+    @Test
     void unusedReplacementChanceRejectsTheRequest() {
         RequestRow r = request(RequestStatus.WAITING, null);
         MealRow m = meal(r, CHEF, MealStatus.REJECTED, LATE);

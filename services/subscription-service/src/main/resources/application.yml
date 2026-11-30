@@ -81,7 +81,8 @@ craves:
       chef-answer-hours: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CHEF_ANSWER_HOURS:24}
       customer-answer-hours: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CUSTOMER_ANSWER_HOURS:24}
       pay-hours: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_PAY_HOURS:24}
-      deadline-sweep-enabled: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_SWEEP_ENABLED:false}
+      # Runs only while enabled is true too; set false only to stop deadline handling in an emergency.
+      deadline-sweep-enabled: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_SWEEP_ENABLED:true}
     occurrence-generator:
       enabled: ${CRAVES_SUBSCRIPTION_OCCURRENCE_GENERATOR_ENABLED:false}
       batch-size: ${CRAVES_SUBSCRIPTION_OCCURRENCE_BATCH_SIZE:50}

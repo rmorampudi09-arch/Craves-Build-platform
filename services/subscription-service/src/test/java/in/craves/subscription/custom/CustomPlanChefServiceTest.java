@@ -194,12 +194,59 @@ class CustomPlanChefServiceTest {
     }
 
     @Test
-    void aChefWhoseMealWasReplacedStillSeesTheRequest() {
+    void replacedOnlyChefSeesTheRequestAsClosed() {
         given(meal(CHEF_B, 2, MealStatus.WAITING_CHEF, false, "50.00"));
         when(repository.requestIdsForChef(CHEF_A, 1000)).thenReturn(List.of(REQUEST));
         ChefPlanRequestResponse r = service.get(REQUEST, A);
         assertThat(r.meals()).isEmpty();
-        assertThat(r.bucket()).isEqualTo("WAITING_OTHERS");
+        assertThat(r.bucket()).isEqualTo("CLOSED");
+        assertThat(r.status()).isEqualTo("WAITING");
+    }
+
+    @Test
+    void acceptOfAnOffSaleDishIsRefused() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        when(catalog.requireSellableOwnedItem(mine.menuItemId(), CHEF_A))
+            .thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT));
+        assertThatThrownBy(() -> service.accept(REQUEST, mine.id(), A)).isInstanceOfSatisfying(ApiException.class, e -> {
+            assertThat(e.getStatus()).isEqualTo(409);
+            assertThat(e.getCode()).isEqualTo("DISH_NOT_AVAILABLE");
+            assertThat(e.getMessage()).isEqualTo("This dish is not on sale now. Suggest another dish or reject.");
+        });
+
+        org.mockito.Mockito.reset(catalog);
+        when(catalog.requireSellableOwnedItem(mine.menuItemId(), CHEF_A))
+            .thenThrow(new org.springframework.web.client.ResourceAccessException("down"));
+        assertCode(() -> service.accept(REQUEST, mine.id(), A), 503, "CATALOG_UNAVAILABLE");
+
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+        verify(repository, never()).recordEvent(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void inactiveKitchenIsRefusedWithItsOwnCode() {
+        MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, false, "100.00");
+        given(mine);
+        when(eligibility.kitchenOf(CHEF_A)).thenReturn(Optional.empty());
+        assertCode(() -> service.accept(REQUEST, mine.id(), A), 409, "KITCHEN_NOT_ACTIVE");
+        assertCode(() -> service.suggest(REQUEST, mine.id(), new SuggestRequest(null, 4, "DINNER", null), A), 409, "KITCHEN_NOT_ACTIVE");
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+    }
+
+    @Test
+    void switchOffRefusesEveryChefAction() {
+        properties.setEnabled(false);
+        UUID id = UUID.randomUUID();
+        assertCode(() -> service.list(A), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.get(REQUEST, A), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.accept(REQUEST, id, A), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.reject(REQUEST, id, A), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.suggest(REQUEST, id, new SuggestRequest(null, 4, "DINNER", null), A), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.week(REQUEST, id, A), 404, "CUSTOM_PLANS_DISABLED");
+        assertCode(() -> service.answerSwap(REQUEST, id, new in.craves.subscription.custom.CustomPlanModels.SuggestionAnswerRequest("YES"), A),
+            404, "CUSTOM_PLANS_DISABLED");
+        verify(repository, never()).lockRequest(any());
     }
 
     @Test

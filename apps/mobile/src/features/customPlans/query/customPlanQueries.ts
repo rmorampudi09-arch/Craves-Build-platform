@@ -86,7 +86,8 @@ export function useMyPlanRequestsQuery() {
 export function usePlanRequestQuery(requestId: string | null | undefined) {
   return useCustomPlanQuery(
     'request',
-    requestId,
+    // A missing id must disable the query: undefined would read as a list-style resource.
+    requestId || null,
     signal => customPlanApi.get(requestId as string, signal),
     REQUEST_STALE_MS,
   );

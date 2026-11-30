@@ -109,6 +109,12 @@ describe('custom plan queries', () => {
     expect(api.get).toHaveBeenCalledTimes(1);
   });
 
+  it('noRequestIsMadeForAMissingRequestId', async () => {
+    await renderHook(() => usePlanRequestQuery(undefined));
+    await renderHook(() => usePlanRequestQuery(''));
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
   it('actionsInvalidateAfterAFailure', async () => {
     api.cancel.mockRejectedValue(new AppApiError('HTTP_409', 'stale', 409));
     const {result, queryClient} = await renderHook(() => usePlanRequestActions('r1'));

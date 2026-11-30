@@ -38,13 +38,13 @@ export function PlanRequestCard({request, onView}: {request: PlanRequest; onView
       </View>
       <Line>{`${lengthLabel(request.billingPeriod)} · ${total} ${total === 1 ? 'meal' : 'meals'} a week · ${chefs} ${chefWord}`}</Line>
       <View
-        accessibilityLabel={`${accepted} of ${total} meals accepted`}
+        accessibilityLabel={`${accepted} of ${total} ${total === 1 ? 'meal' : 'meals'} accepted`}
         accessibilityRole="progressbar"
         accessibilityValue={{min: 0, max: total, now: accepted}}
         style={styles.track}>
         <View style={[styles.fill, {width: `${total > 0 ? (accepted / total) * 100 : 0}%`}]} />
       </View>
-      <Line>{`${accepted} of ${total} meals accepted`}</Line>
+      <Line>{`${accepted} of ${total} ${total === 1 ? 'meal' : 'meals'} accepted`}</Line>
       {needYou > 0 ? (
         <View style={styles.highlight}>
           <Line strong>{`${needYou} ${needYou === 1 ? 'chef needs' : 'chefs need'} your answer`}</Line>

@@ -72,7 +72,7 @@ export function useChefPlanRequestsQuery({poll = false}: {poll?: boolean} = {}) 
 export function useChefPlanRequestQuery(requestId: string | null | undefined) {
   return useChefPlanQuery(
     'request',
-    requestId,
+    requestId || null,
     signal => chefPlanRequestApi.get(requestId as string, signal),
     true,
   );

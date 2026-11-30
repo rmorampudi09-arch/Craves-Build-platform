@@ -78,6 +78,13 @@ describe('chef plan request queries', () => {
     expect(api.get).toHaveBeenCalledTimes(1);
   });
 
+  it('noChefRequestIsMadeForAMissingRequestId', async () => {
+    gate(true);
+    await renderHook(() => useChefPlanRequestQuery(undefined));
+    await renderHook(() => useChefPlanRequestQuery(''));
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
   it('actions invalidate after a failure', async () => {
     gate(true);
     api.accept.mockRejectedValue(new AppApiError('HTTP_409', 'stale', 409));

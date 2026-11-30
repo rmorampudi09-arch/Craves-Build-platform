@@ -563,7 +563,9 @@ describe('MealPlansScreen', () => {
       isError: false,
       refetch: jest.fn(),
     } as never);
-    expect(texts(renderList())).toContain('1 week ' + String.fromCharCode(183) + ' 1 meal a week ' + String.fromCharCode(183) + ' 1 chef');
+    const t = texts(renderList());
+    expect(t).toContain('1 week ' + String.fromCharCode(183) + ' 1 meal a week ' + String.fromCharCode(183) + ' 1 chef');
+    expect(t).toContain('0 of 1 meal accepted');
   });
 
   it('noRequestCardWhenTheFeatureIsOff', () => {

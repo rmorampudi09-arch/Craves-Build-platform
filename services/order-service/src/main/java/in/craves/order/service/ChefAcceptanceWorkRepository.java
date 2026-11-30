@@ -43,6 +43,7 @@ public class ChefAcceptanceWorkRepository {
                   AND chef_acceptance_expires_at > now()
                   AND chef_acceptance_initial_recorded_at IS NOT NULL
                   AND chef_acceptance_reminder_10_recorded_at IS NULL
+                  AND chef_acceptance_last_chance_at IS NULL
                   AND chef_acceptance_requested_at <= now() - (? * INTERVAL '1 minute')
                 ORDER BY chef_acceptance_requested_at ASC, id ASC
                 LIMIT ?
@@ -66,6 +67,7 @@ public class ChefAcceptanceWorkRepository {
                   AND chef_acceptance_expires_at > now()
                   AND chef_acceptance_reminder_10_recorded_at IS NOT NULL
                   AND chef_acceptance_reminder_20_recorded_at IS NULL
+                  AND chef_acceptance_last_chance_at IS NULL
                   AND chef_acceptance_requested_at <= now() - (? * INTERVAL '1 minute')
                 ORDER BY chef_acceptance_requested_at ASC, id ASC
                 LIMIT ?
@@ -75,6 +77,26 @@ public class ChefAcceptanceWorkRepository {
                 resultSet.getObject("kitchen_id", UUID.class)
             ),
             reminderMinutes,
+            batchSize
+        );
+    }
+
+    public List<LastChanceCandidate> findLastChanceCandidates(int batchSize) {
+        return jdbcTemplate.query(
+            """
+                SELECT id, chef_identity_id
+                FROM order_schema.customer_order
+                WHERE status = 'CHEF_ACCEPTANCE_PENDING'
+                  AND chef_acceptance_last_chance_at <= now()
+                  AND chef_acceptance_expires_at > now()
+                  AND chef_acceptance_last_chance_recorded_at IS NULL
+                ORDER BY chef_acceptance_last_chance_at ASC, id ASC
+                LIMIT ?
+                """,
+            (resultSet, rowNumber) -> new LastChanceCandidate(
+                resultSet.getObject("id", UUID.class),
+                resultSet.getObject("chef_identity_id", UUID.class)
+            ),
             batchSize
         );
     }
@@ -96,5 +118,8 @@ public class ChefAcceptanceWorkRepository {
     }
 
     public record ReminderCandidate(UUID orderId, UUID kitchenId) {
+    }
+
+    public record LastChanceCandidate(UUID orderId, UUID chefIdentityId) {
     }
 }

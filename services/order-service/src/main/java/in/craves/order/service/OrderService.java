@@ -20,6 +20,7 @@ import in.craves.order.web.ApiDtos.DeliveryPartnerResponse;
 import in.craves.order.web.ApiDtos.KitchenPickupSnapshotResponse;
 import in.craves.order.advanced.MenuOptionChoices;
 import in.craves.order.web.ApiDtos.OrderItemResponse;
+import in.craves.order.web.ApiDtos.ChefAcceptanceView;
 import in.craves.order.web.ApiDtos.OrderResponse;
 import in.craves.order.web.ApiDtos.OrderStatus;
 import in.craves.order.web.ApiDtos.OrderStatusHistoryEntry;
@@ -770,7 +771,7 @@ public class OrderService {
             List.of(),
             instant(rs, "created_at"),
             instant(rs, "updated_at")
-        );
+        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs));
     }
 
     /** The chef's view: {@link #mapOrder} plus the fields only the owning chef may see. */

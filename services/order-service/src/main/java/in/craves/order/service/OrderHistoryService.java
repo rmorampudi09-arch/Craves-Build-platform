@@ -6,6 +6,7 @@ import in.craves.order.web.ApiDtos.CustomerAddressSnapshotResponse;
 import in.craves.order.web.ApiDtos.KitchenPickupSnapshotResponse;
 import in.craves.order.advanced.MenuOptionChoices;
 import in.craves.order.web.ApiDtos.OrderItemResponse;
+import in.craves.order.web.ApiDtos.ChefAcceptanceView;
 import in.craves.order.web.ApiDtos.OrderResponse;
 import in.craves.order.web.ApiDtos.OrderStatus;
 import in.craves.order.web.OrderHistoryDtos.OrderPageResponse;
@@ -173,31 +174,11 @@ public class OrderHistoryService {
             List.of(),
             instant(rs, "created_at"),
             instant(rs, "updated_at")
-        );
+        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs));
     }
 
     private static OrderResponse attachItems(OrderResponse order, List<OrderItemResponse> items) {
-        return new OrderResponse(
-            order.id(),
-            order.checkoutId(),
-            order.customerIdentityId(),
-            order.kitchenId(),
-            order.kitchenName(),
-            order.status(),
-            order.currency(),
-            order.foodSubtotal(),
-            order.platformFee(),
-            order.taxAmount(),
-            order.deliveryFee(),
-            order.grandTotal(),
-            order.chefResponseNote(),
-            order.prepTimeMinutes(),
-            order.deliveryAddress(),
-            order.pickupAddress(),
-            List.copyOf(items),
-            order.createdAt(),
-            order.updatedAt()
-        );
+        return order.withItems(List.copyOf(items));
     }
 
     private static CustomerAddressSnapshotResponse mapDropoffSnapshot(ResultSet rs) throws SQLException {

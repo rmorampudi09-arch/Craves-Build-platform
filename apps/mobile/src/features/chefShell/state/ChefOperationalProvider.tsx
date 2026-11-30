@@ -22,6 +22,7 @@ import {
   type ChefOperationalOrder,
   type ChefOperationalOrderStatus,
 } from '../api/chefOperationalApi';
+import {useLastChanceAlarm} from './useLastChanceAlarm';
 import {isChefAudienceNotice} from '../domain/chefNoticeAudience';
 import {
   deriveChefOperationalCounters,
@@ -250,6 +251,7 @@ export function ChefOperationalProvider({children}: React.PropsWithChildren) {
   });
 
   const orders = React.useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
+  useLastChanceAlarm(orders, appState === 'active');
   React.useEffect(() => {
     if (identityId && ordersQuery.data) void appSounds.chefOrdersSeen(identityId, ordersQuery.data);
   }, [identityId, ordersQuery.data]);

@@ -135,6 +135,11 @@
   text-wrap: balance;
 }
 
+/* The startup ecosystem section now fills the white space above the quote. */
+.startup-ecosystem + .rider__caption {
+  margin-top: clamp(32px, 4vw, 56px);
+}
+
 .rider__caption p {
   font: inherit;
   line-height: 1.5;

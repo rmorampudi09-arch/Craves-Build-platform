@@ -1,3 +1,4 @@
+import StartupEcosystem from '../StartupEcosystem/StartupEcosystem';
 import './RiderSection.css';
 
 const RiderSection = () => {
@@ -30,6 +31,8 @@ const RiderSection = () => {
             </div>
           </div>
         </div>
+
+        <StartupEcosystem />
 
         <blockquote className="rider__caption">
           <p>

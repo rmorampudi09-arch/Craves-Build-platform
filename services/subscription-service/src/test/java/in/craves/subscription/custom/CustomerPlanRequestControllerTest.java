@@ -1,7 +1,10 @@
 package in.craves.subscription.custom;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -9,7 +12,11 @@ import in.craves.subscription.config.SecurityConfig;
 import in.craves.subscription.security.CravesJwtAuthenticationFilter;
 import in.craves.subscription.security.CurrentUser;
 import in.craves.subscription.security.JwtVerifier;
+import in.craves.subscription.custom.CustomPlanModels.PlanRequestResponse;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import org.springframework.http.MediaType;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -38,6 +45,9 @@ class CustomerPlanRequestControllerTest {
     @MockBean
     private JwtVerifier jwtVerifier;
 
+    @MockBean
+    private CustomPlanRequestService service;
+
     @BeforeEach
     void signedInCustomer() {
         when(jwtVerifier.verify(TOKEN)).thenReturn(CUSTOMER);
@@ -51,6 +61,32 @@ class CustomerPlanRequestControllerTest {
             .andExpect(jsonPath("$.chefAnswerHours").value(24))
             .andExpect(jsonPath("$.customerAnswerHours").value(24))
             .andExpect(jsonPath("$.payHours").value(24));
+    }
+
+    @Test
+    void createNeedsAnIdempotencyKey() throws Exception {
+        mockMvc.perform(post("/api/v1/subscriptions/plan-requests").header("Authorization", "Bearer " + TOKEN)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createPassesTheBodyToTheService() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(service.create(any(), eq("key-12345678"), any())).thenReturn(new PlanRequestResponse(id, "WAITING", null,
+            "WEEKLY", 1, UUID.randomUUID(), null, new BigDecimal("320.00"), new BigDecimal("320.00"), "INR", Instant.now(), List.of()));
+        mockMvc.perform(post("/api/v1/subscriptions/plan-requests").header("Authorization", "Bearer " + TOKEN)
+                .header("Idempotency-Key", "key-12345678").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deliveryAddressId\":\"" + UUID.randomUUID() + "\",\"billingPeriod\":\"WEEKLY\",\"meals\":[]}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("WAITING"));
+    }
+
+    @Test
+    void eligibleChefsNeedsAllThreeParameters() throws Exception {
+        mockMvc.perform(get("/api/v1/subscriptions/plan-requests/eligible-chefs").param("addressId", UUID.randomUUID().toString())
+                .header("Authorization", "Bearer " + TOKEN))
+            .andExpect(status().isBadRequest());
     }
 
     @Test

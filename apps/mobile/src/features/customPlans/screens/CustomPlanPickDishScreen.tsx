@@ -23,7 +23,7 @@ import {formatPlanPrice} from '../../customerSubscription/domain/mealPlanPresent
 import {useCustomerKitchenProfileQuery} from '../../kitchenProfile/query/kitchenProfileQueries';
 import {resolveApiImageUrl} from '../../mealPlans/domain/resolveApiImageUrl';
 import {mealSlotTitle} from '../domain/customPlanPresentation';
-import {usePlanRequestActions} from '../query/customPlanQueries';
+import {usePlanRequestActions, usePlanRequestQuery} from '../query/customPlanQueries';
 import {useCustomPlanDraft} from '../state/CustomPlanDraftContext';
 
 type Props = NativeStackScreenProps<CustomerMealPlanStackParamList, 'CustomPlanPickDish'>;
@@ -37,17 +37,22 @@ export function CustomPlanPickDishScreen({navigation, route}: Props) {
   const {replaceChef, pending} = usePlanRequestActions(replace?.requestId ?? '');
   const profile = useCustomerKitchenProfileQuery(kitchenId);
   const [chosenId, setChosenId] = React.useState<string | null>(null);
-  const [quantity, setQuantity] = React.useState(1);
+  // Replace mode starts at the quantity of the meal being replaced (1 if the request is not cached).
+  const replacedQuantity =
+    usePlanRequestQuery(replace?.requestId).data?.meals.find(m => m.id === replace?.mealId)
+      ?.quantity ?? 1;
+  const [quantity, setQuantity] = React.useState(replacedQuantity);
   const [error, setError] = React.useState<string | null>(null);
 
-  // The kitchen profile already leaves out dishes that are not on sale.
+  // The public menu contract is sellable-only: the kitchen profile parser throws on a dish that is
+  // not on sale, so nothing here has to filter those out.
   const dishes = (profile.data?.menuItems ?? []).filter(d => !blockedMenuItemIds.includes(d.id));
   const chosen = dishes.find(d => d.id === chosenId) ?? null;
   const title = mealSlotTitle(isoDayOfWeek, mealSlotCode, 'long');
 
   const choose = (id: string) => {
     setChosenId(id);
-    setQuantity(1);
+    setQuantity(replace ? replacedQuantity : 1);
     setError(null);
   };
 
@@ -74,7 +79,7 @@ export function CustomPlanPickDishScreen({navigation, route}: Props) {
     }
     try {
       await replaceChef(replace.mealId, {chefIdentityId, menuItemId: chosen.id, quantity});
-      navigation.navigate('CustomPlanRequest', {requestId: replace.requestId});
+      navigation.popTo('CustomPlanRequest', {requestId: replace.requestId});
     } catch (e) {
       setError(toAppApiError(e).message);
     }
@@ -82,7 +87,7 @@ export function CustomPlanPickDishScreen({navigation, route}: Props) {
 
   const footerLabel = chosen
     ? replace
-      ? `Ask ${kitchenName} for this meal`
+      ? `Ask ${kitchenName} for this meal · ${formatPlanPrice(chosen.price.amount * quantity, 'INR')}`
       : `Add to ${title} · ${formatPlanPrice(chosen.price.amount * quantity, 'INR')}`
     : null;
 
@@ -181,10 +186,10 @@ export function CustomPlanPickDishScreen({navigation, route}: Props) {
         <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.helper}>
           Dishes on sale at this kitchen.
         </Text>
-        {error ? <RecoverableErrorBanner message={error} /> : null}
       </ScrollView>
       {footerLabel ? (
         <View style={styles.footer}>
+          {error ? <RecoverableErrorBanner message={error} /> : null}
           <Button
             accessibilityLabel={footerLabel}
             label={footerLabel}

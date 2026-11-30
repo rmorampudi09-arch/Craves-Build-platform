@@ -21,6 +21,7 @@ import {
   addressAreaLine,
   formatPlanPrice,
 } from '../../customerSubscription/domain/mealPlanPresentation';
+import {useCustomerAddressesQuery} from '../../customerAddresses/query/customerAddressQueries';
 import {useSelectedDeliveryAddress} from '../../customerSubscription/state/MealPlanCheckoutContext';
 import {customPlanApi} from '../api/customPlanApi';
 import {
@@ -41,7 +42,8 @@ const newIdempotencyKey = () =>
 
 export function CustomPlanReviewScreen({navigation}: Props) {
   const {length, meals, clear, sendAttempt} = useCustomPlanDraft();
-  const {address} = useSelectedDeliveryAddress();
+  const {address, loading: addressLoading, isError: addressError} = useSelectedDeliveryAddress();
+  const addressesQuery = useCustomerAddressesQuery();
   const {config} = useCustomPlansConfig();
   const queryClient = useQueryClient();
   const [sending, setSending] = React.useState(false);
@@ -121,12 +123,25 @@ export function CustomPlanReviewScreen({navigation}: Props) {
           <InfoRow first label="Length" value={`${lengthLabel(length)} · ${meals.length} meals a week`} />
           <InfoRow label="First meal" value="You pick the date when you pay" />
           <InfoRow
-            action={{label: 'Change', onPress: () => navigation.navigate('MealPlanAddress')}}
+            action={
+              addressError && !address
+                ? {
+                    label: 'Retry',
+                    onPress: () => {
+                      addressesQuery.refetch();
+                    },
+                  }
+                : {label: 'Change', onPress: () => navigation.navigate('MealPlanAddress')}
+            }
             label="Deliver to"
             value={
               address
                 ? [address.addressLabel, addressAreaLine(address)].filter(Boolean).join(' · ')
-                : 'Choose a delivery address'
+                : addressLoading
+                  ? 'Loading…'
+                  : addressError
+                    ? 'Your addresses could not be loaded.'
+                    : 'Choose a delivery address'
             }
           />
         </CardSection>
@@ -164,9 +179,9 @@ export function CustomPlanReviewScreen({navigation}: Props) {
         <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.info}>
           {`You do not pay now. ${chefCount} ${chefWord} get ${hours} hours to answer. You pay only after every chef accepts. If one chef says no, you can pick another chef once.`}
         </Text>
-        {error ? <RecoverableErrorBanner message={error} /> : null}
       </ScrollView>
       <View style={styles.footer}>
+        {error ? <RecoverableErrorBanner message={error} /> : null}
         <Button
           accessibilityLabel={sendLabel}
           disabled={!address}

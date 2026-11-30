@@ -17,7 +17,7 @@ jest.mock('../query/customPlanQueries', () => ({
   usePlanRequestActions: jest.fn(),
 }));
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn()};
+const navigation = {navigate: jest.fn(), popTo: jest.fn(), goBack: jest.fn(), replace: jest.fn()};
 const refetch = jest.fn();
 const cancel = jest.fn();
 

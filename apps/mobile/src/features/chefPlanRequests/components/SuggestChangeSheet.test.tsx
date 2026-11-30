@@ -143,6 +143,31 @@ describe('SuggestChangeSheet', () => {
     expect(tree.root.findAllByProps({accessibilityRole: 'alert'}).length).toBeGreaterThan(0);
   });
 
+  it('aSecondPressOnSendIsIgnored', async () => {
+    let release!: () => void;
+    onSend.mockImplementationOnce(() => new Promise<undefined>(r => (release = () => r(undefined))));
+    render();
+    await press('Veg Thali');
+    await act(async () => {
+      byLabel('Send suggestion').props.onPress();
+      byLabel('Send suggestion').props.onPress();
+    });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+  });
+
+  it('aPickOnTheOtherTabStaysVisible', async () => {
+    render();
+    await press('Veg Thali');
+    await press('Another day or time');
+    expect(texts()).toContain('With dish: Veg Thali');
+    await press('Friday lunch, Free');
+    await press('Another dish');
+    expect(texts()).toContain('With day: Friday lunch');
+    expect(byLabel('Veg Thali').props.accessibilityRole).toBe('radio');
+    expect(byLabel('Veg Thali').props.accessibilityState.checked).toBe(true);
+  });
+
   it('saysSoWhenThereIsNoOtherDish', () => {
     render({dishes: []});
     expect(texts()).toContain('You have no other dish on sale.');

@@ -68,13 +68,13 @@ export function useChefPlanRequestsQuery({poll = false}: {poll?: boolean} = {}) 
   );
 }
 
+// By-id reads are not gated on the config.
 export function useChefPlanRequestQuery(requestId: string | null | undefined) {
-  const {enabled} = useCustomPlansConfig();
   return useChefPlanQuery(
     'request',
     requestId,
     signal => chefPlanRequestApi.get(requestId as string, signal),
-    enabled,
+    true,
   );
 }
 
@@ -83,12 +83,11 @@ export function useChefPlanWeekQuery(
   mealId: string | null | undefined,
   enabled: boolean,
 ) {
-  const {enabled: featureOn} = useCustomPlansConfig();
   return useChefPlanQuery(
     'week',
     requestId && mealId ? `${requestId}|${mealId}` : null,
     signal => chefPlanRequestApi.week(requestId as string, mealId as string, signal),
-    featureOn && enabled,
+    enabled,
   );
 }
 

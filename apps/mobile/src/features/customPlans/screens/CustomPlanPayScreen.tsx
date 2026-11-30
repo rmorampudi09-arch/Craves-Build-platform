@@ -77,7 +77,7 @@ export function CustomPlanPayScreen({navigation, route}: Props) {
           <Button
             accessibilityLabel="Back to your request"
             label="Back to your request"
-            onPress={() => navigation.navigate('CustomPlanRequest', {requestId})}
+            onPress={() => navigation.popTo('CustomPlanRequest', {requestId})}
           />
         </View>
       </ScreenShell>
@@ -99,7 +99,7 @@ export function CustomPlanPayScreen({navigation, route}: Props) {
         <View style={styles.successBox}>
           <Line
             style={styles.successText}
-            text={`All ${chefCount} ${chefCount === 1 ? 'chef' : 'chefs'} accepted your plan`}
+            text={chefCount === 1 ? 'Your chef accepted your plan' : `All ${chefCount} chefs accepted your plan`}
           />
         </View>
         <CardSection title="Your week">

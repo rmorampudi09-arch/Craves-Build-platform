@@ -18,8 +18,11 @@ jest.mock('../query/customPlanQueries');
 jest.mock('../state/CustomPlanDraftContext');
 jest.mock('../../kitchenProfile/query/kitchenProfileQueries');
 jest.mock('../../customerSubscription/state/MealPlanCheckoutContext');
+jest.mock('../../customerAddresses/query/customerAddressQueries', () => ({
+  useCustomerAddressesQuery: () => ({refetch: jest.fn()}),
+}));
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn(), pop: jest.fn()};
+const navigation = {navigate: jest.fn(), popTo: jest.fn(), goBack: jest.fn(), pop: jest.fn()};
 const putMeal = jest.fn();
 const replaceChef = jest.fn();
 
@@ -45,13 +48,21 @@ const dish = (id: string, name: string, price: number) => ({
   images: [{id: 'i', url: '/api/img/1', primary: true, sortOrder: 0}],
 });
 
+const requestData = (quantity = 1) => ({
+  data: {deliveryAddressId: 'a-req', meals: [{id: 'ml1', quantity}]},
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+});
+
 function givenChefs(opts: {meals?: object[]; chefs?: object[]; address?: object | null} = {}) {
+  jest.mocked(queries.usePlanRequestQuery).mockReturnValue(requestData() as never);
   jest.mocked(checkout.useSelectedDeliveryAddress).mockReturnValue({
     address:
       opts.address === undefined
         ? {id: 'a-1', addressLabel: 'HOME', areaName: 'Madhapur'}
         : opts.address,
-    addresses: [],
+    addresses: [{id: 'a-req', addressLabel: 'WORK', areaName: 'Gachibowli'}],
     loading: false,
     isError: false,
   } as never);
@@ -67,7 +78,9 @@ function givenChefs(opts: {meals?: object[]; chefs?: object[]; address?: object 
 
 function givenDishes(
   data: object[] = [dish('m-1', 'Veg Thali', 140), dish('m-2', 'Biryani', 150), dish('m-blocked', 'Blocked', 99)],
+  replacedQuantity = 1,
 ) {
+  jest.mocked(queries.usePlanRequestQuery).mockReturnValue(requestData(replacedQuantity) as never);
   jest.mocked(draftModule.useCustomPlanDraft).mockReturnValue({meals: [], putMeal} as never);
   jest.mocked(profileQueries.useCustomerKitchenProfileQuery).mockReturnValue({
     data: {menuItems: data},
@@ -188,13 +201,38 @@ describe('CustomPlanPickChefScreen', () => {
       replace: {requestId: 'r1', mealId: 'ml1', mealSlotCode: 'DINNER'},
     });
     expect(byLabel(root, 'Breakfast')).toBeUndefined();
-    expect(lastSlot()).toEqual({addressId: 'a-1', isoDayOfWeek: 3, mealSlotCode: 'DINNER'});
+    expect(lastSlot()).toEqual({addressId: 'a-req', isoDayOfWeek: 3, mealSlotCode: 'DINNER'});
     press(byLabel(root, 'Lakshmi, 1.2 km'));
     expect(navigation.navigate.mock.calls[0][1]).toMatchObject({
       mealSlotCode: 'DINNER',
       replace: {requestId: 'r1', mealId: 'ml1'},
     });
     expect(putMeal).not.toHaveBeenCalled();
+  });
+
+  it('replaceModeUsesTheRequestsAddress', () => {
+    givenChefs();
+    const root = chefScreen({
+      isoDayOfWeek: 3,
+      replace: {requestId: 'r1', mealId: 'ml1', mealSlotCode: 'DINNER'},
+    });
+    expect(queries.usePlanRequestQuery).toHaveBeenCalledWith('r1');
+    expect(lastSlot()).toEqual({addressId: 'a-req', isoDayOfWeek: 3, mealSlotCode: 'DINNER'});
+    expect(texts(root)).toContain('Chefs near Work, Gachibowli who cook dinner on Wednesdays.');
+    expect(texts(root)).not.toContain('Choose a delivery address first.');
+  });
+
+  it('replaceModeShowsLoadingWhileTheRequestLoads', () => {
+    givenChefs({address: null});
+    jest
+      .mocked(queries.usePlanRequestQuery)
+      .mockReturnValue({data: undefined, isLoading: true, isError: false, refetch: jest.fn()} as never);
+    const root = chefScreen({
+      isoDayOfWeek: 3,
+      replace: {requestId: 'r1', mealId: 'ml1', mealSlotCode: 'DINNER'},
+    });
+    expect(lastSlot()).toBeNull();
+    expect(texts(root)).not.toContain('Choose a delivery address first.');
   });
 
   it('emptyListSaysSo', () => {
@@ -254,14 +292,14 @@ describe('CustomPlanPickDishScreen', () => {
     const root = dishScreen({...dishParams, replace: {requestId: 'r1', mealId: 'ml1'}});
     press(byLabel(root, 'Add Biryani'));
     await act(async () => {
-      byLabel(root, 'Ask Lakshmi for this meal').props.onPress();
+      byLabel(root, 'Ask Lakshmi for this meal · ₹150').props.onPress();
     });
     expect(replaceChef).toHaveBeenCalledWith('ml1', {
       chefIdentityId: 'chef-1',
       menuItemId: 'm-2',
       quantity: 1,
     });
-    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
+    expect(navigation.popTo).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
     expect(putMeal).not.toHaveBeenCalled();
   });
 
@@ -271,10 +309,27 @@ describe('CustomPlanPickDishScreen', () => {
     const root = dishScreen({...dishParams, replace: {requestId: 'r1', mealId: 'ml1'}});
     press(byLabel(root, 'Add Biryani'));
     await act(async () => {
-      byLabel(root, 'Ask Lakshmi for this meal').props.onPress();
+      byLabel(root, 'Ask Lakshmi for this meal · ₹150').props.onPress();
     });
     expect(texts(root)).toContain('That chef is full.');
-    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(navigation.popTo).not.toHaveBeenCalled();
+  });
+
+  it('replaceModeStartsAtTheMealsQuantity', async () => {
+    givenDishes(undefined, 3);
+    replaceChef.mockResolvedValue(undefined);
+    const root = dishScreen({...dishParams, replace: {requestId: 'r1', mealId: 'ml1'}});
+    press(byLabel(root, 'Add Biryani'));
+    expect(byLabel(root, 'Quantity 3')).toBeDefined();
+    expect(texts(root)).toContain('Ask Lakshmi for this meal · ₹450');
+    await act(async () => {
+      byLabel(root, 'Ask Lakshmi for this meal · ₹450').props.onPress();
+    });
+    expect(replaceChef).toHaveBeenCalledWith('ml1', {
+      chefIdentityId: 'chef-1',
+      menuItemId: 'm-2',
+      quantity: 3,
+    });
   });
 
   it('noDishLeftShowsTheEmptyText', () => {

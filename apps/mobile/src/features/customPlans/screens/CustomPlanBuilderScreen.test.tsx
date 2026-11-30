@@ -28,7 +28,7 @@ const meal = (over: Partial<DraftMeal> = {}): DraftMeal => ({
   ...over,
 });
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn()};
+const navigation = {navigate: jest.fn(), popTo: jest.fn(), goBack: jest.fn()};
 
 function Seed({meals}: {meals: DraftMeal[]}) {
   const {putMeal} = useCustomPlanDraft();

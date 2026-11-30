@@ -50,7 +50,7 @@ export function ChefPlanSwapQuestionScreen({navigation, route}: Props) {
   const request = query.data;
   const question = request?.swapQuestions.find(q => q.suggestionId === suggestionId);
   const meal = request?.meals.find(m => m.id === question?.mealId);
-  const backToList = () => navigation.navigate('ChefPlanRequests');
+  const backToList = () => navigation.popTo('ChefPlanRequests');
 
   const answer = async (value: 'YES' | 'NO', done: string) => {
     if (inFlight.current) {

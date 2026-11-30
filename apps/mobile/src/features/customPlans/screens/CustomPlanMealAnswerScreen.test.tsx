@@ -17,7 +17,7 @@ jest.mock('../query/customPlanQueries', () => ({
   usePlanRequestActions: jest.fn(),
 }));
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn()};
+const navigation = {navigate: jest.fn(), popTo: jest.fn(), goBack: jest.fn()};
 const refetch = jest.fn();
 const answerSuggestion = jest.fn();
 const cancel = jest.fn();
@@ -139,7 +139,7 @@ describe('CustomPlanMealAnswerScreen', () => {
       byLabel(root, 'Accept Paneer Thali').props.onPress();
     });
     expect(answerSuggestion).toHaveBeenCalledWith('m1', 'ACCEPT');
-    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
+    expect(navigation.popTo).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
   });
 
   it('aSlotOnlySuggestionAcceptsTheNewSlot', () => {
@@ -215,6 +215,26 @@ describe('CustomPlanMealAnswerScreen', () => {
     );
   });
 
+  it('aSwapWithANewDishShowsTheDishAndThePrice', () => {
+    const base = swapRequest();
+    base.meals[0].suggestion = {
+      ...base.meals[0].suggestion!,
+      menuItemId: 'd2',
+      itemName: 'Paneer Thali',
+      unitPrice: '160',
+    };
+    given(base);
+    const t = texts(render());
+    expect(t).toContain('Paneer Thali');
+    expect(t.some(x => x.startsWith('Same dishes, same price.'))).toBe(false);
+    expect(t).toContain(
+      'Lakshmi Kitchen also changes the dish to Paneer Thali. If you agree, we ask Anand Kitchen to move. If they say no, your plan stays as it is and Lakshmi Kitchen must accept Monday or say no.',
+    );
+    expect(t).toContain('Plan price now');
+    expect(t).toContain('With Paneer Thali');
+    expect(t).toContain('₹640 a week');
+  });
+
   it('keepMyPlanDeclinesTheSwap', async () => {
     answerSuggestion.mockResolvedValue(undefined);
     given(swapRequest());
@@ -271,7 +291,7 @@ describe('CustomPlanMealAnswerScreen', () => {
       buttons.find(b => b.text === 'Cancel request')!.onPress!();
     });
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
+    expect(navigation.popTo).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
     alert.mockRestore();
   });
 
@@ -280,7 +300,7 @@ describe('CustomPlanMealAnswerScreen', () => {
     const root = render();
     expect(texts(root)).toContain('This meal no longer needs your answer.');
     act(() => byLabel(root, 'Back to your request').props.onPress());
-    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
+    expect(navigation.popTo).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
   });
 
   it('aConflictShowsTheMessageAndRefreshes', async () => {
@@ -292,6 +312,6 @@ describe('CustomPlanMealAnswerScreen', () => {
     });
     expect(texts(root)).toContain('The chef already changed this.');
     expect(refetch).toHaveBeenCalled();
-    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(navigation.popTo).not.toHaveBeenCalled();
   });
 });

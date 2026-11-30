@@ -6,6 +6,7 @@ import type {ChefPlanRequest} from '../api/chefPlanRequestApi';
 import {ChefPlanSwapQuestionScreen} from './ChefPlanSwapQuestionScreen';
 
 const mockNavigate = jest.fn();
+const mockPopTo = jest.fn();
 const mockToast = jest.fn();
 const mockRefetch = jest.fn(async () => undefined);
 const mockAnswerSwap = jest.fn(async (_id: string, _answer: string) => undefined);
@@ -75,7 +76,7 @@ const render = () => {
   act(() => {
     tree = renderer.create(
       <ChefPlanSwapQuestionScreen
-        navigation={{navigate: mockNavigate, goBack: jest.fn()} as never}
+        navigation={{navigate: mockNavigate, popTo: mockPopTo, goBack: jest.fn()} as never}
         route={{key: 'k', name: 'ChefPlanSwapQuestion', params: {requestId: 'r1', suggestionId: 's1'}} as never}
       />,
     );
@@ -127,7 +128,7 @@ describe('ChefPlanSwapQuestionScreen', () => {
     await press('Yes, move to Wednesday');
     expect(mockAnswerSwap).toHaveBeenCalledWith('s1', 'YES');
     expect(mockToast).toHaveBeenCalledWith('Moved');
-    expect(mockNavigate).toHaveBeenCalledWith('ChefPlanRequests');
+    expect(mockPopTo).toHaveBeenCalledWith('ChefPlanRequests');
   });
 
   it('noAnswersNo', async () => {
@@ -135,7 +136,7 @@ describe('ChefPlanSwapQuestionScreen', () => {
     await press('No, keep Thursday');
     expect(mockAnswerSwap).toHaveBeenCalledWith('s1', 'NO');
     expect(mockToast).toHaveBeenCalledWith('Kept as it was');
-    expect(mockNavigate).toHaveBeenCalledWith('ChefPlanRequests');
+    expect(mockPopTo).toHaveBeenCalledWith('ChefPlanRequests');
   });
 
   it('aClosedQuestionSaysSo', async () => {
@@ -144,7 +145,7 @@ describe('ChefPlanSwapQuestionScreen', () => {
     expect(texts()).toContain('This swap question is closed.');
     expect(find('Yes, move to Wednesday')).toHaveLength(0);
     await press('Back to requests');
-    expect(mockNavigate).toHaveBeenCalledWith('ChefPlanRequests');
+    expect(mockPopTo).toHaveBeenCalledWith('ChefPlanRequests');
   });
 
   it('fullKitchenErrorIsShown', async () => {
@@ -155,7 +156,7 @@ describe('ChefPlanSwapQuestionScreen', () => {
     await press('Yes, move to Wednesday');
     expect(texts()).toContain('Your kitchen is full that day.');
     expect(mockRefetch).toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockPopTo).not.toHaveBeenCalled();
     expect(mockToast).not.toHaveBeenCalled();
   });
 

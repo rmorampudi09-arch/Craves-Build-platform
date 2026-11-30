@@ -1,5 +1,6 @@
 import React from 'react';
 import {Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {
   borderWidth,
@@ -334,8 +335,18 @@ export function MealPlansScreen({navigation}: Props) {
   const subscriptionsQuery = useMySubscriptionsQuery();
   const customPlansOn = useCustomPlansConfig().enabled;
   // A failed or loading request list never blocks the plans: no card then.
-  const openRequests = (useMyPlanRequestsQuery().data ?? []).filter(
+  const myRequests = useMyPlanRequestsQuery();
+  const {refetch: refetchRequests} = myRequests;
+  const openRequests = (myRequests.data ?? []).filter(
     request => request.status === 'WAITING' || request.status === 'READY_TO_PAY',
+  );
+  // Answers arrive while the customer is elsewhere: refresh each time this screen is shown again.
+  useFocusEffect(
+    React.useCallback(() => {
+      if (customPlansOn) {
+        refetchRequests();
+      }
+    }, [customPlansOn, refetchRequests]),
   );
   const [chosenTab, setTab] = React.useState<Tab | null>(null);
   const [filter, setFilter] = React.useState<Filter>('all');
@@ -442,7 +453,14 @@ export function MealPlansScreen({navigation}: Props) {
     <View style={styles.listHeader}>
       {notices}
       {customPlansOn ? (
-        <MakeYourOwnPlanCard onStart={() => navigation.navigate('CustomPlanBuilder')} />
+        <MakeYourOwnPlanCard
+          onStart={() =>
+            openRequests[0]
+              ? navigation.navigate('CustomPlanRequest', {requestId: openRequests[0].id})
+              : navigation.navigate('CustomPlanBuilder')
+          }
+          startLabel={openRequests[0] ? 'View your request' : undefined}
+        />
       ) : null}
       <Pressable
         accessibilityLabel="How meal plans work. Pause, skip, cancel and chef timings"

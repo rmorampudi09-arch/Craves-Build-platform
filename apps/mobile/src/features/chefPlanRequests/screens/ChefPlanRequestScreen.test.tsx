@@ -128,7 +128,7 @@ describe('ChefPlanRequestScreen', () => {
       ]),
     );
     expect(all.some(t => /h left$/.test(t))).toBe(true);
-    for (const label of ['Accept', 'Suggest', 'Reject']) {
+    for (const label of ['Accept Monday lunch', 'Suggest a change for Monday lunch', 'Reject Monday lunch']) {
       expect(find(label)).toHaveLength(1);
     }
     expect(all).toEqual(
@@ -139,14 +139,14 @@ describe('ChefPlanRequestScreen', () => {
 
   it('acceptCallsTheApiAndShowsAToast', async () => {
     render();
-    await press('Accept');
+    await press('Accept Monday lunch');
     expect(mockAccept).toHaveBeenCalledWith('m1');
     expect(mockToast).toHaveBeenCalledWith('Accepted');
   });
 
   it('rejectAsksFirst', async () => {
     render();
-    await press('Reject');
+    await press('Reject Monday lunch');
     expect(mockReject).not.toHaveBeenCalled();
     expect(dialog().props).toMatchObject({
       visible: true,
@@ -166,17 +166,36 @@ describe('ChefPlanRequestScreen', () => {
     mockRequest = request({meals: [meal('m1', 'ACCEPTED')] as never});
     render();
     expect(texts()).toContain('You accepted');
-    expect(find('Accept')).toHaveLength(0);
-    expect(find('Reject')).toHaveLength(0);
+    expect(find('Accept Monday lunch')).toHaveLength(0);
+    expect(find('Reject Monday lunch')).toHaveLength(0);
   });
 
   it('aConflictRefreshesTheRequest', async () => {
     mockAccept.mockRejectedValueOnce(new AppApiError('MEAL_NOT_OPEN', 'Already answered.', 409));
     render();
-    await press('Accept');
+    await press('Accept Monday lunch');
     expect(mockRefetch).toHaveBeenCalled();
     expect(texts()).toContain('Already answered.');
-    expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it('aFailedAcceptAlsoShowsAToast', async () => {
+    mockAccept.mockRejectedValueOnce(new AppApiError('MEAL_NOT_OPEN', 'Already answered.', 409));
+    render();
+    await press('Accept Monday lunch');
+    expect(texts()).toContain('Already answered.');
+    expect(mockToast).toHaveBeenCalledWith('Already answered.');
+  });
+
+  it('aSecondPressOnAcceptIsIgnored', async () => {
+    let release!: () => void;
+    mockAccept.mockImplementationOnce(() => new Promise<undefined>(r => (release = () => r(undefined))));
+    render();
+    await act(async () => {
+      find('Accept Monday lunch')[0].props.onPress();
+      find('Accept Monday lunch')[0].props.onPress();
+    });
+    expect(mockAccept).toHaveBeenCalledTimes(1);
+    await act(async () => release());
   });
 
   it('hidesSuggestAfterSuggestionAlreadyUsed', async () => {
@@ -184,17 +203,17 @@ describe('ChefPlanRequestScreen', () => {
       new AppApiError('SUGGESTION_ALREADY_USED', 'You already suggested.', 409),
     );
     render();
-    await press('Suggest');
+    await press('Suggest a change for Monday lunch');
     await press('Veg Thali');
     await press('Send suggestion');
     expect(mockRefetch).toHaveBeenCalled();
-    expect(find('Suggest')).toHaveLength(0);
-    expect(find('Accept')).toHaveLength(1);
+    expect(find('Suggest a change for Monday lunch')).toHaveLength(0);
+    expect(find('Accept Monday lunch')).toHaveLength(1);
   });
 
   it('suggestSendsAndToasts', async () => {
     render();
-    await press('Suggest');
+    await press('Suggest a change for Monday lunch');
     await press('Veg Thali');
     await press('Send suggestion');
     expect(mockSuggest).toHaveBeenCalledWith('m1', {menuItemId: 'd1'});
@@ -218,7 +237,7 @@ describe('ChefPlanRequestScreen', () => {
     mockRequest = request({bucket: 'CLOSED', status: 'REJECTED', answerBy: null});
     render();
     expect(texts()).toContain('This request is closed.');
-    for (const label of ['Accept', 'Suggest', 'Reject']) {
+    for (const label of ['Accept Monday lunch', 'Suggest a change for Monday lunch', 'Reject Monday lunch']) {
       expect(find(label)).toHaveLength(0);
     }
     expect(texts().some(t => /left$/.test(t))).toBe(false);

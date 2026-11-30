@@ -63,6 +63,7 @@ export function SuggestChangeSheet({
   const [note, setNote] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState(false);
+  const sendingRef = React.useRef(false);
 
   React.useEffect(() => {
     if (visible) {
@@ -72,12 +73,14 @@ export function SuggestChangeSheet({
       setNote('');
       setError(null);
       setSending(false);
+      sendingRef.current = false;
     }
   }, [visible]);
 
   const week = useChefPlanWeekQuery(requestId, meal.id, visible && choice === 'slot');
   const stateOf = (day: number, code: PlanSlot) =>
     week.data?.find(s => s.isoDayOfWeek === day && s.mealSlotCode === code)?.state;
+  const chosenDish = dishes.find(d => d.id === dishId);
   const chosenState = slot ? stateOf(slot.isoDayOfWeek, slot.mealSlotCode) : undefined;
 
   const send = async () => {
@@ -92,6 +95,10 @@ export function SuggestChangeSheet({
     if (note.trim()) {
       input.note = note.trim();
     }
+    if (sendingRef.current) {
+      return;
+    }
+    sendingRef.current = true;
     setSending(true);
     setError(null);
     try {
@@ -99,6 +106,7 @@ export function SuggestChangeSheet({
     } catch (e) {
       setError(toAppApiError(e).message);
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
@@ -126,7 +134,7 @@ export function SuggestChangeSheet({
             <Pressable
               accessibilityLabel={dish.itemName}
               accessibilityRole="radio"
-              accessibilityState={{selected: dishId === dish.id}}
+              accessibilityState={{checked: dishId === dish.id}}
               key={dish.id}
               onPress={() => setDishId(dishId === dish.id ? null : dish.id)}
               style={[styles.dish, dishId === dish.id && styles.dishOn]}>
@@ -210,6 +218,14 @@ export function SuggestChangeSheet({
         {choiceButton('slot', 'Another day or time')}
       </View>
       {body}
+      {choice === 'slot' && chosenDish ? (
+        <T style={styles.hint}>{`With dish: ${chosenDish.itemName}`}</T>
+      ) : null}
+      {choice === 'dish' && slot ? (
+        <T style={styles.hint}>
+          {`With day: ${mealSlotTitle(slot.isoDayOfWeek, slot.mealSlotCode, 'long')}`}
+        </T>
+      ) : null}
       {chosenState === 'SWAPPABLE' && slot ? (
         <T style={styles.note}>
           {`${mealSlotTitle(slot.isoDayOfWeek, slot.mealSlotCode, 'long')} is another chef's meal. The customer and that chef must both agree to swap with you.`}

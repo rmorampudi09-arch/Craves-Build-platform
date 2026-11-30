@@ -15,6 +15,7 @@ import {
 } from '../../../design/tokens';
 import {Button, ListSkeleton, RecoverableErrorBanner, ScreenShell} from '../../../shared/components';
 import {customerAddressLabel} from '../../customerAddresses/domain/customerAddressContract';
+import {useCustomerAddressesQuery} from '../../customerAddresses/query/customerAddressQueries';
 import {MealPlanPageHeader} from '../../customerSubscription/components/MealPlanUi';
 import {useSelectedDeliveryAddress} from '../../customerSubscription/state/MealPlanCheckoutContext';
 import type {PlanSlot} from '../api/customPlanApi';
@@ -24,7 +25,7 @@ import {
   distanceLabel,
   slotName,
 } from '../domain/customPlanPresentation';
-import {useEligibleChefsQuery} from '../query/customPlanQueries';
+import {useEligibleChefsQuery, usePlanRequestQuery} from '../query/customPlanQueries';
 import {useCustomPlanDraft} from '../state/CustomPlanDraftContext';
 
 type Props = NativeStackScreenProps<CustomerMealPlanStackParamList, 'CustomPlanPickChef'>;
@@ -32,7 +33,16 @@ type Props = NativeStackScreenProps<CustomerMealPlanStackParamList, 'CustomPlanP
 export function CustomPlanPickChefScreen({navigation, route}: Props) {
   const {isoDayOfWeek, replace} = route.params;
   const {meals} = useCustomPlanDraft();
-  const {address} = useSelectedDeliveryAddress();
+  const {address: selected, addresses, loading: addressLoading, isError: addressError} =
+    useSelectedDeliveryAddress();
+  const addressesQuery = useCustomerAddressesQuery();
+  // Replace mode: the chefs are those near the request's own address, not the one selected now.
+  const requestQuery = usePlanRequestQuery(replace?.requestId);
+  const requestAddressId = requestQuery.data?.deliveryAddressId ?? null;
+  const address = replace
+    ? (addresses.find(a => a.id === requestAddressId) ?? null)
+    : selected;
+  const addressId = replace ? requestAddressId : (selected?.id ?? null);
   // Replace mode: the slot is fixed and the draft is never read for it.
   const used = replace
     ? []
@@ -41,12 +51,22 @@ export function CustomPlanPickChefScreen({navigation, route}: Props) {
   const slot: PlanSlot =
     replace?.mealSlotCode ?? picked ?? PLAN_SLOTS.find(s => !used.includes(s)) ?? PLAN_SLOTS[0];
   const chefs = useEligibleChefsQuery(
-    address ? {addressId: address.id, isoDayOfWeek, mealSlotCode: slot} : null,
+    addressId ? {addressId, isoDayOfWeek, mealSlotCode: slot} : null,
   );
   const day = dayName(isoDayOfWeek, 'long');
   const addressText = address
     ? [customerAddressLabel(address), address.areaName].filter(Boolean).join(', ')
     : '';
+  const nearText = addressText ? `near ${addressText}` : 'near your delivery address';
+  const loadingAddress = replace ? requestQuery.isLoading : addressLoading;
+  const loadError = replace ? requestQuery.isError : addressError && !selected;
+  const retryAddress = () => {
+    if (replace) {
+      requestQuery.refetch();
+    } else {
+      addressesQuery.refetch();
+    }
+  };
 
   return (
     <ScreenShell edges={['top', 'bottom']} keyboardAvoiding={false} scroll={false} testID="custom-plan-pick-chef">
@@ -81,13 +101,20 @@ export function CustomPlanPickChefScreen({navigation, route}: Props) {
             </View>
           </View>
         )}
-        {address ? (
+        {loadingAddress ? (
+          <ListSkeleton count={3} />
+        ) : loadError ? (
+          <RecoverableErrorBanner
+            message="Your delivery address could not be loaded. Check your connection and try again."
+            onRetry={retryAddress}
+          />
+        ) : addressId ? (
           <View style={styles.block}>
             <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.label}>
               Choose a chef
             </Text>
             <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.helper}>
-              {`Chefs near ${addressText} who cook ${slotName(slot).toLowerCase()} on ${day}s.`}
+              {`Chefs ${nearText} who cook ${slotName(slot).toLowerCase()} on ${day}s.`}
             </Text>
             {chefs.isLoading ? (
               <ListSkeleton count={3} />

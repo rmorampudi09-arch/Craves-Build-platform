@@ -12,7 +12,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../../../design/reducedMotion', () => ({useReducedMotionPreference: () => true}));
 jest.mock('../query/customPlanQueries', () => ({usePlanRequestQuery: jest.fn()}));
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn()};
+const navigation = {navigate: jest.fn(), popTo: jest.fn(), goBack: jest.fn()};
 
 const meal = (id: string, chef: string, day: number): PlanRequestMeal => ({
   id,
@@ -101,6 +101,6 @@ describe('CustomPlanPayScreen', () => {
     const root = render(request({status: 'WAITING'}));
     expect(texts(root)).toContain('This request is not ready to pay.');
     act(() => byLabel(root, 'Back to your request').props.onPress());
-    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
+    expect(navigation.popTo).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'r1'});
   });
 });

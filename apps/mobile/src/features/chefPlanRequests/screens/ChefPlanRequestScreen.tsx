@@ -62,6 +62,8 @@ export function ChefPlanRequestScreen({navigation, route}: Props) {
   const [rejecting, setRejecting] = React.useState<string | null>(null);
   const [suggesting, setSuggesting] = React.useState<string | null>(null);
   // The server refuses a second suggestion for a meal; we only learn that from the 409.
+  // One answer at a time: a second press lands before the re-render that disables the buttons.
+  const answering = React.useRef(false);
   const [usedSuggestion, setUsedSuggestion] = React.useState<readonly string[]>([]);
 
   const request = query.data;
@@ -82,12 +84,20 @@ export function ChefPlanRequestScreen({navigation, route}: Props) {
   };
 
   const answer = async (mealId: string, run: () => Promise<void>, done: string) => {
+    if (answering.current) {
+      return;
+    }
+    answering.current = true;
     setError(null);
     try {
       await run();
       toast.show(done);
     } catch (e) {
-      setError(refused(mealId, e).message);
+      const message = refused(mealId, e).message;
+      setError(message);
+      toast.show(message);
+    } finally {
+      answering.current = false;
     }
   };
 
@@ -105,6 +115,7 @@ export function ChefPlanRequestScreen({navigation, route}: Props) {
     } catch (e) {
       throw refused(mealId, e);
     }
+    setError(null);
     setSuggesting(null);
     toast.show('Suggestion sent');
   };
@@ -143,14 +154,17 @@ export function ChefPlanRequestScreen({navigation, route}: Props) {
         {open ? (
           <View style={styles.buttons}>
             <ChefActionButton
-              accessibilityLabel="Accept"
+              accessibilityLabel={`Accept ${title}`}
               busy={actions.pending}
+              compact
               label="Accept"
               onPress={() => answer(meal.id, () => actions.accept(meal.id), 'Accepted')}
               style={styles.grow}
             />
             {usedSuggestion.includes(meal.id) ? null : (
               <ChefActionButton
+                accessibilityLabel={`Suggest a change for ${title}`}
+                compact
                 disabled={actions.pending}
                 label="Suggest"
                 onPress={() => setSuggesting(meal.id)}
@@ -159,7 +173,7 @@ export function ChefPlanRequestScreen({navigation, route}: Props) {
               />
             )}
             <Pressable
-              accessibilityLabel="Reject"
+              accessibilityLabel={`Reject ${title}`}
               accessibilityRole="button"
               accessibilityState={{disabled: actions.pending}}
               disabled={actions.pending}

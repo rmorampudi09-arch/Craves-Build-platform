@@ -11,7 +11,13 @@ import {
 } from '../../../design/tokens';
 import {Badge, Button} from '../../../shared/components';
 
-export function MakeYourOwnPlanCard({onStart}: {onStart: () => void}) {
+export function MakeYourOwnPlanCard({
+  onStart,
+  startLabel = 'Start',
+}: {
+  onStart: () => void;
+  startLabel?: string;
+}) {
   return (
     <View style={styles.card} testID="make-your-own-plan-card">
       <View style={styles.titleRow}>
@@ -23,7 +29,11 @@ export function MakeYourOwnPlanCard({onStart}: {onStart: () => void}) {
       <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.body}>
         Pick a chef and a dish for each day, Monday to Saturday. Chefs accept, then you pay.
       </Text>
-      <Button accessibilityLabel="Start making your own plan" label="Start" onPress={onStart} />
+      <Button
+        accessibilityLabel={startLabel === 'Start' ? 'Start making your own plan' : startLabel}
+        label={startLabel}
+        onPress={onStart}
+      />
     </View>
   );
 }

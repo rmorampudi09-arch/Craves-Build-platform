@@ -22,6 +22,9 @@ jest.mock('../query/customPlanQueries', () => ({
   ...jest.requireActual('../query/customPlanQueries'),
   useCustomPlansConfig: () => ({enabled: true, config: {chefAnswerHours: 12}}),
 }));
+jest.mock('../../customerAddresses/query/customerAddressQueries', () => ({
+  useCustomerAddressesQuery: () => ({refetch: jest.fn()}),
+}));
 jest.mock('../../customerSubscription/state/MealPlanCheckoutContext', () => ({
   useSelectedDeliveryAddress: jest.fn(),
 }));
@@ -43,7 +46,7 @@ const meal = (over: Partial<DraftMeal> = {}): DraftMeal => ({
   ...over,
 });
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn(), reset: jest.fn()};
+const navigation = {navigate: jest.fn(), popTo: jest.fn(), goBack: jest.fn(), reset: jest.fn()};
 
 let draft: ReturnType<typeof useCustomPlanDraft>;
 function Seed({meals}: {meals: DraftMeal[]}) {

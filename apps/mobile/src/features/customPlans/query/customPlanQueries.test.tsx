@@ -7,6 +7,7 @@ import {
   useCustomPlansConfig,
   useMyPlanRequestsQuery,
   usePlanRequestActions,
+  usePlanRequestQuery,
 } from './customPlanQueries';
 
 jest.mock('../../../app/store/hooks', () => ({
@@ -87,6 +88,25 @@ describe('custom plan queries', () => {
     api.listMine.mockResolvedValue([]);
     await renderHook(() => useMyPlanRequestsQuery());
     expect(api.listMine).toHaveBeenCalledTimes(1);
+  });
+
+  it('aFailedRefetchKeepsTheLastGoodConfig', async () => {
+    api.getConfig.mockResolvedValueOnce(config(true));
+    const {result, queryClient} = await renderHook(() => useCustomPlansConfig());
+    expect(result.current.enabled).toBe(true);
+    api.getConfig.mockRejectedValue(new AppApiError('HTTP_500', 'boom', 500));
+    await act(async () => {
+      await queryClient.refetchQueries({queryKey: ['craves', 'v1', 'private']});
+    });
+    await settle();
+    expect(result.current.enabled).toBe(true);
+  });
+
+  it('aRequestIsFetchedByIdEvenBeforeTheConfigAnswers', async () => {
+    api.getConfig.mockReturnValue(new Promise(() => undefined));
+    api.get.mockResolvedValue({id: 'r1'});
+    await renderHook(() => usePlanRequestQuery('r1'));
+    expect(api.get).toHaveBeenCalledTimes(1);
   });
 
   it('actionsInvalidateAfterAFailure', async () => {

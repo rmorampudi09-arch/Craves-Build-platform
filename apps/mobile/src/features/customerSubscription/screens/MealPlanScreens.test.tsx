@@ -9,6 +9,7 @@ import type {
   PublicSubscriptionPolicy,
 } from '../api/customerSubscriptionApi';
 import {formatMealPlanDate, occurrenceTimeLabel, todayIso, upcomingStartDates} from '../domain/mealPlanPresentation';
+import {useFocusEffect} from '@react-navigation/native';
 import * as customPlanQueries from '../../customPlans/query/customPlanQueries';
 import * as queries from '../query/mealPlanQueries';
 import * as checkout from '../state/MealPlanCheckoutContext';
@@ -511,6 +512,38 @@ describe('MealPlansScreen', () => {
       .map(n => n.props.testID).filter((id, i, a) => a.indexOf(id) === i)).toEqual(['plan-request-card-req-1']);
     act(() => byLabel(root, 'View request').props.onPress());
     expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'req-1'});
+  });
+
+  it('startOpensTheOpenRequest', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({
+      data: [{id: 'req-9', status: 'READY_TO_PAY', closeReason: null, billingPeriod: 'WEEKLY', payBy: null, meals: []}],
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+    const root = renderList();
+    act(() => root.find(n => n.props.accessibilityLabel === 'Meal plan sections').props.onSelect('explore'));
+    expect(byLabel(root, 'Start making your own plan')).toBeUndefined();
+    act(() => byLabel(root, 'View your request').props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'req-9'});
+    expect(navigation.navigate).not.toHaveBeenCalledWith('CustomPlanBuilder');
+  });
+
+  it('myPlansRefetchesRequestsOnFocusWhenTheFeatureIsOn', () => {
+    given();
+    const refetch = jest.fn();
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({data: [], isError: false, refetch} as never);
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    renderList();
+    jest.mocked(useFocusEffect).mock.calls.at(-1)![0]();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    act(() => tree?.unmount());
+    renderList();
+    refetch.mockClear();
+    jest.mocked(useFocusEffect).mock.calls.at(-1)![0]();
+    expect(refetch).not.toHaveBeenCalled();
   });
 
   it('noRequestCardWhenTheFeatureIsOff', () => {

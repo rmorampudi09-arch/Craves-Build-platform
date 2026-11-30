@@ -4,7 +4,11 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AppApiError} from '../../../core/http/apiError';
 import {chefPlanRequestApi} from '../api/chefPlanRequestApi';
 import {useCustomPlansConfig} from '../../customPlans/query/customPlanQueries';
-import {useChefPlanRequestActions, useChefPlanRequestsQuery} from './chefPlanRequestQueries';
+import {
+  useChefPlanRequestActions,
+  useChefPlanRequestQuery,
+  useChefPlanRequestsQuery,
+} from './chefPlanRequestQueries';
 
 jest.mock('../../../app/store/hooks', () => ({
   useAppSelector: (select: (state: unknown) => unknown) =>
@@ -65,6 +69,13 @@ describe('chef plan request queries', () => {
     api.list.mockResolvedValue([]);
     await renderHook(() => useChefPlanRequestsQuery({poll: true}));
     expect(api.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('aChefRequestIsFetchedByIdEvenBeforeTheConfigAnswers', async () => {
+    gate(false);
+    api.get.mockResolvedValue({requestId: 'r1'});
+    await renderHook(() => useChefPlanRequestQuery('r1'));
+    expect(api.get).toHaveBeenCalledTimes(1);
   });
 
   it('actions invalidate after a failure', async () => {

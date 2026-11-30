@@ -66,7 +66,8 @@ export function useCustomPlansConfig(): {enabled: boolean; config: CustomPlanCon
     signal => customPlanApi.getConfig(signal),
     CONFIG_STALE_MS,
   );
-  const config = query.isError ? null : query.data ?? null;
+  // A later refetch error keeps the last good answer; a first-load error leaves data empty.
+  const config = query.data ?? null;
   return {enabled: config?.enabled === true, config};
 }
 
@@ -81,14 +82,13 @@ export function useMyPlanRequestsQuery() {
   );
 }
 
+// By-id reads are not gated on the config: a request exists whatever the switch says now.
 export function usePlanRequestQuery(requestId: string | null | undefined) {
-  const {enabled} = useCustomPlansConfig();
   return useCustomPlanQuery(
     'request',
     requestId,
     signal => customPlanApi.get(requestId as string, signal),
     REQUEST_STALE_MS,
-    enabled,
   );
 }
 

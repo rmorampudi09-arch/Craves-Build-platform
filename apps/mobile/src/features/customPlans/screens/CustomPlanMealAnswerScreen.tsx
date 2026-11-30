@@ -66,7 +66,7 @@ export function CustomPlanMealAnswerScreen({navigation, route}: Props) {
 
   const request: PlanRequest | undefined = query.data;
   const meal: PlanRequestMeal | undefined = request?.meals.find(m => m.id === mealId);
-  const backToRequest = () => navigation.navigate('CustomPlanRequest', {requestId});
+  const backToRequest = () => navigation.popTo('CustomPlanRequest', {requestId});
 
   if (!request) {
     return (
@@ -203,6 +203,10 @@ export function CustomPlanMealAnswerScreen({navigation, route}: Props) {
   } else if (swap && sug) {
     title = 'Swap days?';
     const other = swap.now[1];
+    const newDish = sug.menuItemId !== null && sug.menuItemId !== meal.menuItemId;
+    const offeredDish = sug.itemName ?? meal.itemName;
+    const unit = Number(meal.unitPrice);
+    const offeredUnit = sug.unitPrice === null ? unit : Number(sug.unitPrice);
     body = (
       <>
         <Line style={styles.heading} text={`${meal.kitchenName} cannot cook on ${longDay}`} />
@@ -217,16 +221,33 @@ export function CustomPlanMealAnswerScreen({navigation, route}: Props) {
             title="Your plan now"
           />
           <MealCard
-            lines={swap.after.flatMap(a => [a.slot, a.meal.itemName, a.meal.kitchenName])}
+            lines={swap.after.flatMap((a, i) => [
+              a.slot,
+              i === 0 ? offeredDish : a.meal.itemName,
+              a.meal.kitchenName,
+            ])}
             title="After swap"
           />
         </View>
         <View style={styles.infoBox}>
           <Line
             style={styles.secondary}
-            text={`Same dishes, same price. If you agree, we ask ${other.kitchenName} to move. If they say no, your plan stays as it is and ${meal.kitchenName} must accept ${longDay} or say no.`}
+            text={
+              newDish
+                ? `${meal.kitchenName} also changes the dish to ${offeredDish}. If you agree, we ask ${other.kitchenName} to move. If they say no, your plan stays as it is and ${meal.kitchenName} must accept ${longDay} or say no.`
+                : `Same dishes, same price. If you agree, we ask ${other.kitchenName} to move. If they say no, your plan stays as it is and ${meal.kitchenName} must accept ${longDay} or say no.`
+            }
           />
         </View>
+        {newDish && offeredUnit !== unit ? (
+          <CardSection>
+            <InfoRow first label="Plan price now" value={`${money(request.weeklyPrice)} a week`} />
+            <InfoRow
+              label={`With ${offeredDish}`}
+              value={`${money(Number(request.weeklyPrice) + (offeredUnit - unit) * meal.quantity)} a week`}
+            />
+          </CardSection>
+        ) : null}
       </>
     );
   } else if (sug) {

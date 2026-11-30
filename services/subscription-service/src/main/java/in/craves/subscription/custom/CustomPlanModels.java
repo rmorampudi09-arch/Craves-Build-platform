@@ -2,6 +2,7 @@ package in.craves.subscription.custom;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class CustomPlanModels {
@@ -32,6 +33,11 @@ public final class CustomPlanModels {
     public record SuggestionRow(UUID id, UUID mealId, UUID menuItemId, String itemName, BigDecimal unitPrice,
                                 Integer isoDayOfWeek, String mealSlotCode, UUID swapWithMealId, String note,
                                 String status) {}
+
+    public record EligibleChef(UUID chefIdentityId, UUID kitchenId, String kitchenName, int distanceMeters,
+                               boolean full, List<UUID> blockedMenuItemIds) {}
+
+    public record KitchenRef(UUID kitchenId, String kitchenName, UUID chefIdentityId) {}
 
     public static int weeks(String billingPeriod) {
         return switch (billingPeriod) {

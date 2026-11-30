@@ -59,6 +59,7 @@ class CustomPlanRequestServiceTest {
     private final CustomPlanEligibility eligibility = mock(CustomPlanEligibility.class);
     private final PlanCatalogClient catalog = mock(PlanCatalogClient.class);
     private final SubscriptionRepository subscriptions = mock(SubscriptionRepository.class);
+    private final CustomPlanNotifier notifier = mock(CustomPlanNotifier.class);
     private CustomPlanRequestService service;
 
     @BeforeEach
@@ -66,7 +67,7 @@ class CustomPlanRequestServiceTest {
         properties.setEnabled(true);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new CustomPlanRequestService(properties, repository, eligibility, catalog, subscriptions,
-            new CustomPlanSwapService(repository, eligibility, properties, clock), clock);
+            new CustomPlanSwapService(repository, eligibility, properties, notifier, clock), notifier, clock);
         when(repository.findByEnrollmentKey(any(), anyString())).thenReturn(Optional.empty());
         when(eligibility.customerNameAndArea(CUSTOMER_ID, ADDRESS)).thenReturn(Optional.of(new String[] {"Asha", "Indiranagar"}));
         when(eligibility.kitchenOf(CHEF)).thenReturn(Optional.of(new KitchenRef(KITCHEN, "Amma's Kitchen", CHEF)));
@@ -109,6 +110,7 @@ class CustomPlanRequestServiceTest {
         assertThat(stored.getValue().kitchenName()).isEqualTo("Amma's Kitchen");
         assertThat(answerBy.getValue()).isEqualTo(NOW.plusSeconds(24 * 3600));
         verify(repository).recordEvent(any(), eq(null), eq(CUSTOMER_ID), eq("CUSTOMER"), eq("REQUEST_SENT"), anyString());
+        verify(notifier, times(1)).newRequest(any(), eq(CHEF), eq("Asha"), eq(1));
     }
 
     @Test
@@ -176,11 +178,15 @@ class CustomPlanRequestServiceTest {
         RequestRow mine = row(RequestStatus.WAITING, CUSTOMER_ID);
         when(repository.lockRequest(mine.id())).thenReturn(Optional.of(mine));
         when(repository.findRequest(mine.id())).thenReturn(Optional.of(mine));
+        when(repository.closeRequest(any(), any(), anyString())).thenReturn(true);
+        when(repository.chefsOf(mine.id())).thenReturn(List.of(CHEF));
 
         service.cancel(mine.id(), USER);
 
         verify(repository).closeRequest(mine.id(), RequestStatus.CANCELLED, "CUSTOMER_CANCELLED");
         verify(repository).recordEvent(eq(mine.id()), eq(null), eq(CUSTOMER_ID), eq("CUSTOMER"), eq("REQUEST_CANCELLED"), anyString());
+        verify(notifier).requestClosed(mine.id(), CUSTOMER_ID, "CUSTOMER", "CUSTOMER_CANCELLED");
+        verify(notifier).requestClosed(mine.id(), CHEF, "CHEF", "CUSTOMER_CANCELLED");
     }
 
     @Test
@@ -271,6 +277,7 @@ class CustomPlanRequestServiceTest {
 
         verify(repository).markReadyToPay(r.id(), NOW.plusSeconds(24 * 3600));
         verify(repository, times(1)).recordEvent(eq(r.id()), eq(null), eq(null), eq("SYSTEM"), eq("REQUEST_READY_TO_PAY"), anyString());
+        verify(notifier).readyToPay(r.id(), CUSTOMER_ID);
     }
 
     @Test
@@ -332,6 +339,7 @@ class CustomPlanRequestServiceTest {
         assertThat(stored.getValue().isoDayOfWeek()).isEqualTo(1);
         assertThat(stored.getValue().quantity()).isEqualTo(2);
         verify(repository).recordEvent(eq(r.id()), eq(meal.id()), eq(CUSTOMER_ID), eq("CUSTOMER"), eq("MEAL_REPLACED"), anyString());
+        verify(notifier).newRequest(eq(r.id()), eq(OTHER_CHEF), eq("Asha"), anyInt());
         verify(repository, never()).markReadyToPay(any(), any());
     }
 

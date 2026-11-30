@@ -57,6 +57,7 @@ class CustomPlanSwapServiceTest {
     private final CustomPlanEligibility eligibility = mock(CustomPlanEligibility.class);
     private final PlanCatalogClient catalog = mock(PlanCatalogClient.class);
     private final SubscriptionRepository subscriptions = mock(SubscriptionRepository.class);
+    private final CustomPlanNotifier notifier = mock(CustomPlanNotifier.class);
     private CustomPlanSwapService swaps;
     private CustomPlanRequestService requests;
     private CustomPlanChefService chefs;
@@ -68,9 +69,9 @@ class CustomPlanSwapServiceTest {
         properties.setCustomerAnswerHours(24);
         properties.setPayHours(48);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        swaps = new CustomPlanSwapService(repository, eligibility, properties, clock);
-        requests = new CustomPlanRequestService(properties, repository, eligibility, catalog, subscriptions, swaps, clock);
-        chefs = new CustomPlanChefService(properties, repository, eligibility, requests, swaps, clock);
+        swaps = new CustomPlanSwapService(repository, eligibility, properties, notifier, clock);
+        requests = new CustomPlanRequestService(properties, repository, eligibility, catalog, subscriptions, swaps, notifier, clock);
+        chefs = new CustomPlanChefService(properties, repository, eligibility, requests, swaps, notifier, clock);
         when(repository.lockRequest(REQUEST)).thenReturn(Optional.of(ROW));
         when(repository.findRequest(REQUEST)).thenReturn(Optional.of(ROW));
         when(eligibility.kitchenOf(CHEF_A)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "A's", CHEF_A)));
@@ -124,6 +125,7 @@ class CustomPlanSwapServiceTest {
         verify(repository).insertSuggestion(asking.id(), null, null, null, 4, "LUNCH", target.id(), null);
         verify(repository).markSuggestionUsed(asking.id());
         verify(repository).moveMeal(asking.id(), MealStatus.WAITING_CHEF, MealStatus.SUGGESTED, CUSTOMER_DEADLINE);
+        verify(notifier).needsYourAnswer(eq(REQUEST), eq(CUSTOMER), eq(asking.id()), anyString());
         verify(repository, never()).moveMeal(eq(target.id()), any(), any(), any());
         verify(repository, never()).applySlot(any(), anyInt(), anyString());
 
@@ -175,6 +177,7 @@ class CustomPlanSwapServiceTest {
         verify(repository).moveMeal(target.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
         verify(repository, never()).applySlot(any(), anyInt(), anyString());
         verify(repository, never()).markReadyToPay(any(), any());
+        verify(notifier).swapQuestion(REQUEST, CHEF_B, s.id(), "Asha");
         // The customer sees which meal the swap is with.
         assertThat(view.meals().get(0).suggestion().swapWithMealId()).isEqualTo(target.id());
     }

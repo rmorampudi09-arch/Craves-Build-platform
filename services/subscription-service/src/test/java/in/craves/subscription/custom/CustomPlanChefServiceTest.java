@@ -44,16 +44,17 @@ class CustomPlanChefServiceTest {
     private final CustomPlanRepository repository = mock(CustomPlanRepository.class);
     private final CustomPlanEligibility eligibility = mock(CustomPlanEligibility.class);
     private final PlanCatalogClient catalog = mock(PlanCatalogClient.class);
+    private final CustomPlanNotifier notifier = mock(CustomPlanNotifier.class);
     private CustomPlanChefService service;
 
     @BeforeEach
     void setUp() {
         properties.setEnabled(true);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        CustomPlanSwapService swaps = new CustomPlanSwapService(repository, eligibility, properties, clock);
+        CustomPlanSwapService swaps = new CustomPlanSwapService(repository, eligibility, properties, notifier, clock);
         CustomPlanRequestService requests = new CustomPlanRequestService(properties, repository, eligibility,
-            catalog, null, swaps, clock);
-        service = new CustomPlanChefService(properties, repository, eligibility, requests, swaps, clock);
+            catalog, null, swaps, notifier, clock);
+        service = new CustomPlanChefService(properties, repository, eligibility, requests, swaps, notifier, clock);
         when(repository.lockRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
         when(repository.findRequest(REQUEST)).thenReturn(Optional.of(request(RequestStatus.WAITING)));
         when(repository.openSuggestionForMeal(any())).thenReturn(Optional.empty());
@@ -114,7 +115,9 @@ class CustomPlanChefServiceTest {
         verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.ACCEPTED, null);
         verify(repository).markReadyToPay(REQUEST, NOW.plusSeconds(24 * 3600));
         verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("MEAL_ACCEPTED"), anyString());
+        verify(notifier).mealAccepted(eq(REQUEST), any(), eq(mine.id()), eq("K"));
         verify(repository).recordEvent(eq(REQUEST), any(), any(), eq("SYSTEM"), eq("REQUEST_READY_TO_PAY"), anyString());
+        verify(notifier).readyToPay(eq(REQUEST), any());
     }
 
     @Test
@@ -147,6 +150,8 @@ class CustomPlanChefServiceTest {
         service.reject(REQUEST, mine.id(), A);
         verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.REJECTED, NOW.plusSeconds(24 * 3600));
         verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("MEAL_REJECTED"), anyString());
+        verify(notifier).chefSaidNo(eq(REQUEST), any(), eq(mine.id()), eq("K"));
+        verify(notifier, never()).requestClosed(any(), any(), any(), any());
         verify(repository, never()).closeRequest(any(), any(), any());
     }
 
@@ -154,9 +159,14 @@ class CustomPlanChefServiceTest {
     void rejectOfAReplacementMealEndsTheRequest() {
         MealRow mine = meal(CHEF_A, 1, MealStatus.WAITING_CHEF, true, "100.00");
         given(mine);
+        when(repository.closeRequest(any(), any(), anyString())).thenReturn(true);
+        when(repository.chefsOf(REQUEST)).thenReturn(List.of(CHEF_A, CHEF_B));
         service.reject(REQUEST, mine.id(), A);
         verify(repository).closeRequest(REQUEST, RequestStatus.REJECTED, "CHEF_REJECTED");
         verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("REQUEST_REJECTED"), anyString());
+        verify(notifier).requestClosed(eq(REQUEST), any(), eq("CUSTOMER"), eq("CHEF_REJECTED"));
+        verify(notifier).requestClosed(REQUEST, CHEF_A, "CHEF", "CHEF_REJECTED");
+        verify(notifier).requestClosed(REQUEST, CHEF_B, "CHEF", "CHEF_REJECTED");
         verify(repository, never()).moveMeal(any(), any(), any(), any());
     }
 
@@ -226,6 +236,7 @@ class CustomPlanChefServiceTest {
         verify(repository).markSuggestionUsed(mine.id());
         verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.SUGGESTED, NOW.plusSeconds(24 * 3600));
         verify(repository).recordEvent(eq(REQUEST), eq(mine.id()), eq(CHEF_A), eq("CHEF"), eq("MEAL_SUGGESTED"), anyString());
+        verify(notifier).needsYourAnswer(eq(REQUEST), any(), eq(mine.id()), eq("K"));
     }
 
     @Test

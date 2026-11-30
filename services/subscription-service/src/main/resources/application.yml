@@ -44,6 +44,9 @@ craves:
     caller-keys: ${CRAVES_INTERNAL_AUTH_CALLER_KEYS:}
     enforced-paths: ${CRAVES_INTERNAL_AUTH_ENFORCED_PATHS:}
     allowed-callers: ${CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS:/internal/v1/subscription-occurrences/**=order;/internal/v1/account-erasure/**=auth}
+  notification:
+    base-url: ${CRAVES_NOTIFICATION_INTERNAL_BASE_URL:}
+    access-value: ${CRAVES_NOTIFICATION_INTERNAL_KEY:}
   http-client:
     connect-timeout: ${CRAVES_HTTP_CLIENT_CONNECT_TIMEOUT:2s}
     read-timeout: ${CRAVES_HTTP_CLIENT_READ_TIMEOUT:30s}

@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -54,24 +55,28 @@ public class CustomPlanRequestService {
     private final PlanCatalogClient catalog;
     private final SubscriptionRepository subscriptions;
     private final CustomPlanSwapService swaps;
+    private final CustomPlanNotifier notifier;
     private final Clock clock;
 
     @Autowired
     public CustomPlanRequestService(CustomPlanProperties properties, CustomPlanRepository repository,
                                     CustomPlanEligibility eligibility, PlanCatalogClient catalog,
-                                    SubscriptionRepository subscriptions, CustomPlanSwapService swaps) {
-        this(properties, repository, eligibility, catalog, subscriptions, swaps, Clock.systemUTC());
+                                    SubscriptionRepository subscriptions, CustomPlanSwapService swaps,
+                                    CustomPlanNotifier notifier) {
+        this(properties, repository, eligibility, catalog, subscriptions, swaps, notifier, Clock.systemUTC());
     }
 
     CustomPlanRequestService(CustomPlanProperties properties, CustomPlanRepository repository,
                              CustomPlanEligibility eligibility, PlanCatalogClient catalog,
-                             SubscriptionRepository subscriptions, CustomPlanSwapService swaps, Clock clock) {
+                             SubscriptionRepository subscriptions, CustomPlanSwapService swaps,
+                             CustomPlanNotifier notifier, Clock clock) {
         this.properties = properties;
         this.repository = repository;
         this.eligibility = eligibility;
         this.catalog = catalog;
         this.subscriptions = subscriptions;
         this.swaps = swaps;
+        this.notifier = notifier;
         this.clock = clock;
     }
 
@@ -134,6 +139,9 @@ public class CustomPlanRequestService {
         }
         toStore.forEach(n -> repository.insertMeal(row.id(), n, answerBy, false, null));
         repository.recordEvent(row.id(), null, user.identityId(), "CUSTOMER", "REQUEST_SENT", "{}");
+        toStore.stream().collect(java.util.stream.Collectors.groupingBy(NewMeal::chefIdentityId, LinkedHashMap::new,
+            java.util.stream.Collectors.counting()))
+            .forEach((chef, count) -> notifier.newRequest(row.id(), chef, who[0], count.intValue()));
         return view(row);
     }
 
@@ -240,6 +248,8 @@ public class CustomPlanRequestService {
         repository.insertMeal(requestId, replacement, answerBy, true, mealId);
         repository.recordEvent(requestId, mealId, user.identityId(), "CUSTOMER", "MEAL_REPLACED", "{}");
         swaps.targetChanged(row, meal);
+        notifier.newRequest(requestId, replacement.chefIdentityId(), row.customerFirstName(),
+            (int) repository.liveMeals(requestId).stream().filter(m -> m.chefIdentityId().equals(replacement.chefIdentityId())).count());
         return view(repository.findRequest(requestId).orElse(row));
     }
 
@@ -251,6 +261,7 @@ public class CustomPlanRequestService {
         }
         if (repository.markReadyToPay(requestId, clock.instant().plusSeconds(3600L * properties.getPayHours()))) {
             repository.recordEvent(requestId, null, null, "SYSTEM", "REQUEST_READY_TO_PAY", "{}");
+            repository.findRequest(requestId).ifPresent(r -> notifier.readyToPay(requestId, r.customerIdentityId()));
         }
     }
 
@@ -271,8 +282,12 @@ public class CustomPlanRequestService {
         if (row.status() != RequestStatus.WAITING && row.status() != RequestStatus.READY_TO_PAY) {
             throw ApiException.conflict("REQUEST_CLOSED", "This request is already closed");
         }
-        repository.closeRequest(requestId, RequestStatus.CANCELLED, "CUSTOMER_CANCELLED");
+        boolean closed = repository.closeRequest(requestId, RequestStatus.CANCELLED, "CUSTOMER_CANCELLED");
         repository.recordEvent(requestId, null, user.identityId(), "CUSTOMER", "REQUEST_CANCELLED", "{}");
+        if (closed) {
+            notifier.requestClosed(requestId, row.customerIdentityId(), "CUSTOMER", "CUSTOMER_CANCELLED");
+            repository.chefsOf(requestId).forEach(chef -> notifier.requestClosed(requestId, chef, "CHEF", "CUSTOMER_CANCELLED"));
+        }
         return view(repository.findRequest(requestId).orElse(row));
     }
 

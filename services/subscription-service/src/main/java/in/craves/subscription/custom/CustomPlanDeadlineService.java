@@ -29,23 +29,26 @@ public class CustomPlanDeadlineService {
     private final CustomPlanChefService chefs;
     private final CustomPlanSwapService swaps;
     private final CustomPlanProperties properties;
+    private final CustomPlanNotifier notifier;
     private final TransactionTemplate transaction;
 
     @Autowired
     public CustomPlanDeadlineService(CustomPlanRepository repository, CustomPlanEligibility eligibility,
                                      CustomPlanChefService chefs, CustomPlanSwapService swaps,
-                                     CustomPlanProperties properties, PlatformTransactionManager transactions) {
-        this(repository, eligibility, chefs, swaps, properties, new TransactionTemplate(transactions));
+                                     CustomPlanProperties properties, CustomPlanNotifier notifier,
+                                     PlatformTransactionManager transactions) {
+        this(repository, eligibility, chefs, swaps, properties, notifier, new TransactionTemplate(transactions));
     }
 
     CustomPlanDeadlineService(CustomPlanRepository repository, CustomPlanEligibility eligibility,
                               CustomPlanChefService chefs, CustomPlanSwapService swaps,
-                              CustomPlanProperties properties, TransactionTemplate transaction) {
+                              CustomPlanProperties properties, CustomPlanNotifier notifier, TransactionTemplate transaction) {
         this.repository = repository;
         this.eligibility = eligibility;
         this.chefs = chefs;
         this.swaps = swaps;
         this.properties = properties;
+        this.notifier = notifier;
         this.transaction = transaction;
     }
 
@@ -141,6 +144,8 @@ public class CustomPlanDeadlineService {
             return false;
         }
         repository.recordEvent(request.id(), mealId, null, "SYSTEM", event, "{\"reason\":\"" + reason + "\"}");
+        notifier.requestClosed(request.id(), request.customerIdentityId(), "CUSTOMER", reason);
+        repository.chefsOf(request.id()).forEach(chef -> notifier.requestClosed(request.id(), chef, "CHEF", reason));
         return true;
     }
 

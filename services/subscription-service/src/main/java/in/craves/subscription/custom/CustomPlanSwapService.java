@@ -25,19 +25,21 @@ public class CustomPlanSwapService {
     private final CustomPlanRepository repository;
     private final CustomPlanEligibility eligibility;
     private final CustomPlanProperties properties;
+    private final CustomPlanNotifier notifier;
     private final Clock clock;
 
     @Autowired
     public CustomPlanSwapService(CustomPlanRepository repository, CustomPlanEligibility eligibility,
-                                 CustomPlanProperties properties) {
-        this(repository, eligibility, properties, Clock.systemUTC());
+                                 CustomPlanProperties properties, CustomPlanNotifier notifier) {
+        this(repository, eligibility, properties, notifier, Clock.systemUTC());
     }
 
     CustomPlanSwapService(CustomPlanRepository repository, CustomPlanEligibility eligibility,
-                          CustomPlanProperties properties, Clock clock) {
+                          CustomPlanProperties properties, CustomPlanNotifier notifier, Clock clock) {
         this.repository = repository;
         this.eligibility = eligibility;
         this.properties = properties;
+        this.notifier = notifier;
         this.clock = clock;
     }
 
@@ -78,6 +80,7 @@ public class CustomPlanSwapService {
             repository.moveMeal(target.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF, answerBy);
         }
         repository.recordEvent(request.id(), asking.id(), request.customerIdentityId(), "CUSTOMER", "SWAP_AGREED", "{}");
+        notifier.swapQuestion(request.id(), target.chefIdentityId(), swap.id(), request.customerFirstName());
     }
 
     /** True only when the slots were exchanged. */

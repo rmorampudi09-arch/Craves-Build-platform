@@ -40,23 +40,25 @@ public class CustomPlanChefService {
     private final CustomPlanEligibility eligibility;
     private final CustomPlanRequestService requests;
     private final CustomPlanSwapService swaps;
+    private final CustomPlanNotifier notifier;
     private final Clock clock;
 
     @Autowired
     public CustomPlanChefService(CustomPlanProperties properties, CustomPlanRepository repository,
                                  CustomPlanEligibility eligibility, CustomPlanRequestService requests,
-                                 CustomPlanSwapService swaps) {
-        this(properties, repository, eligibility, requests, swaps, Clock.systemUTC());
+                                 CustomPlanSwapService swaps, CustomPlanNotifier notifier) {
+        this(properties, repository, eligibility, requests, swaps, notifier, Clock.systemUTC());
     }
 
     CustomPlanChefService(CustomPlanProperties properties, CustomPlanRepository repository,
                           CustomPlanEligibility eligibility, CustomPlanRequestService requests,
-                          CustomPlanSwapService swaps, Clock clock) {
+                          CustomPlanSwapService swaps, CustomPlanNotifier notifier, Clock clock) {
         this.properties = properties;
         this.repository = repository;
         this.eligibility = eligibility;
         this.requests = requests;
         this.swaps = swaps;
+        this.notifier = notifier;
         this.clock = clock;
     }
 
@@ -93,6 +95,7 @@ public class CustomPlanChefService {
             throw ApiException.conflict("MEAL_ALREADY_ANSWERED", "This meal has already been answered");
         }
         repository.recordEvent(requestId, meal.id(), chef.identityId(), "CHEF", "MEAL_ACCEPTED", "{}");
+        notifier.mealAccepted(requestId, row.customerIdentityId(), meal.id(), meal.kitchenName());
         settle(requestId);
         return view(repository.findRequest(requestId).orElse(row), chef.identityId());
     }
@@ -156,6 +159,7 @@ public class CustomPlanChefService {
                 MealRow target = live.stream()
                     .filter(m -> m.isoDayOfWeek() == day && m.mealSlotCode().equals(slot)).findFirst().orElseThrow();
                 swaps.propose(row, meal, target, dish, name, price, note);
+                notifier.needsYourAnswer(requestId, row.customerIdentityId(), meal.id(), meal.kitchenName());
                 return view(repository.findRequest(requestId).orElse(row), chef.identityId());
             }
             boolean free = state == SlotState.FREE
@@ -173,6 +177,7 @@ public class CustomPlanChefService {
             throw ApiException.conflict("MEAL_ALREADY_ANSWERED", "This meal has already been answered");
         }
         repository.recordEvent(requestId, mealId, chef.identityId(), "CHEF", "MEAL_SUGGESTED", "{}");
+        notifier.needsYourAnswer(requestId, row.customerIdentityId(), mealId, meal.kitchenName());
         return view(repository.findRequest(requestId).orElse(row), chef.identityId());
     }
 
@@ -197,9 +202,14 @@ public class CustomPlanChefService {
             Instant answerBy = clock.instant().plusSeconds(3600L * properties.getCustomerAnswerHours());
             repository.moveMeal(meal.id(), meal.status(), MealStatus.REJECTED, answerBy);
             repository.recordEvent(request.id(), meal.id(), actor, actorRole, "MEAL_REJECTED", detailJson);
+            notifier.chefSaidNo(request.id(), request.customerIdentityId(), meal.id(), meal.kitchenName());
         } else {
-            repository.closeRequest(request.id(), RequestStatus.REJECTED, "CHEF_REJECTED");
+            boolean closed = repository.closeRequest(request.id(), RequestStatus.REJECTED, "CHEF_REJECTED");
             repository.recordEvent(request.id(), meal.id(), actor, actorRole, "REQUEST_REJECTED", detailJson);
+            if (closed) {
+                notifier.requestClosed(request.id(), request.customerIdentityId(), "CUSTOMER", "CHEF_REJECTED");
+                repository.chefsOf(request.id()).forEach(chef -> notifier.requestClosed(request.id(), chef, "CHEF", "CHEF_REJECTED"));
+            }
         }
         swaps.targetChanged(request, meal);
     }

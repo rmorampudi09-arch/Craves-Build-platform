@@ -36,17 +36,19 @@ class CustomPlanDeadlineServiceTest {
     private final CustomPlanChefService chefs = mock(CustomPlanChefService.class);
     private final CustomPlanSwapService swaps = mock(CustomPlanSwapService.class);
     private final CustomPlanProperties properties = new CustomPlanProperties();
+    private final CustomPlanNotifier notifier = mock(CustomPlanNotifier.class);
     private CustomPlanDeadlineService service;
 
     @BeforeEach
     void setUp() {
         properties.setChefAnswerHours(12);
-        service = new CustomPlanDeadlineService(repository, eligibility, chefs, swaps, properties,
+        service = new CustomPlanDeadlineService(repository, eligibility, chefs, swaps, properties, notifier,
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
         when(repository.mealsOfInactiveKitchens(50)).thenReturn(List.of());
         when(repository.overdueMeals(NOW, 50)).thenReturn(List.of());
         when(repository.overduePayments(NOW, 50)).thenReturn(List.of());
         when(repository.closeRequest(any(), any(), anyString())).thenReturn(true);
+        when(repository.chefsOf(any())).thenReturn(List.of(CHEF));
     }
 
     private static RequestRow request(RequestStatus status, Instant payBy) {
@@ -87,6 +89,8 @@ class CustomPlanDeadlineServiceTest {
         assertThat(service.settleOverdue(NOW)).isEqualTo(1);
 
         verify(repository).closeRequest(r.id(), RequestStatus.EXPIRED, "CUSTOMER_TIMEOUT");
+        verify(notifier).requestClosed(r.id(), r.customerIdentityId(), "CUSTOMER", "CUSTOMER_TIMEOUT");
+        verify(notifier).requestClosed(r.id(), CHEF, "CHEF", "CUSTOMER_TIMEOUT");
     }
 
     @Test
@@ -137,6 +141,8 @@ class CustomPlanDeadlineServiceTest {
         assertThat(service.settleOverdue(NOW)).isEqualTo(1);
 
         verify(repository).closeRequest(r.id(), RequestStatus.REJECTED, "CHEF_REJECTED");
+        verify(notifier).requestClosed(r.id(), r.customerIdentityId(), "CUSTOMER", "CHEF_REJECTED");
+        verify(notifier).requestClosed(r.id(), CHEF, "CHEF", "CHEF_REJECTED");
     }
 
     @Test
@@ -148,6 +154,8 @@ class CustomPlanDeadlineServiceTest {
         assertThat(service.settleOverdue(NOW)).isEqualTo(1);
 
         verify(repository).closeRequest(r.id(), RequestStatus.EXPIRED, "PAYMENT_TIMEOUT");
+        verify(notifier).requestClosed(r.id(), r.customerIdentityId(), "CUSTOMER", "PAYMENT_TIMEOUT");
+        verify(notifier).requestClosed(r.id(), CHEF, "CHEF", "PAYMENT_TIMEOUT");
     }
 
     @Test

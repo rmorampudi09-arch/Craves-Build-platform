@@ -56,9 +56,9 @@ class CustomPlanDeadlineDatabaseTest {
         when(eligibility.kitchenOf(any())).thenReturn(Optional.of(new KitchenRef(kitchen,"K",chef)));
         when(eligibility.hasRoom(any(),any(),anyInt(),anyString(),anyInt())).thenReturn(true);
         CustomPlanProperties properties=new CustomPlanProperties();
-        CustomPlanSwapService swaps=new CustomPlanSwapService(repository,eligibility,properties);
-        CustomPlanChefService chefs=new CustomPlanChefService(properties,repository,eligibility,mock(CustomPlanRequestService.class),swaps);
-        service=new CustomPlanDeadlineService(repository,eligibility,chefs,swaps,properties,new TransactionTemplate(new DataSourceTransactionManager(ds)));
+        CustomPlanSwapService swaps=new CustomPlanSwapService(repository,eligibility,properties,mock(CustomPlanNotifier.class));
+        CustomPlanChefService chefs=new CustomPlanChefService(properties,repository,eligibility,mock(CustomPlanRequestService.class),swaps,mock(CustomPlanNotifier.class));
+        service=new CustomPlanDeadlineService(repository,eligibility,chefs,swaps,properties,mock(CustomPlanNotifier.class),new TransactionTemplate(new DataSourceTransactionManager(ds)));
     }
 
     @AfterEach void dropForeignTables() {db.execute("DROP SCHEMA IF EXISTS catalog_schema CASCADE");}

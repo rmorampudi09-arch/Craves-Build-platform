@@ -72,6 +72,10 @@ craves:
     timeout-minutes: ${CRAVES_CHEF_ACCEPTANCE_TIMEOUT_MINUTES:30}
     first-reminder-minutes: ${CRAVES_CHEF_ACCEPTANCE_FIRST_REMINDER_MINUTES:10}
     second-reminder-minutes: ${CRAVES_CHEF_ACCEPTANCE_SECOND_REMINDER_MINUTES:20}
+    # 0 = today's timing (timeout-minutes, reminders at 10 and 20). A positive value switches on
+    # "window, then a last chance": production target 300 and 30.
+    window-seconds: ${CRAVES_CHEF_ACCEPTANCE_WINDOW_SECONDS:0}
+    last-chance-seconds: ${CRAVES_CHEF_ACCEPTANCE_LAST_CHANCE_SECONDS:30}
     worker-enabled: ${CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED:false}
     worker-fixed-delay-ms: ${CRAVES_CHEF_ACCEPTANCE_WORKER_FIXED_DELAY_MS:30000}
     worker-batch-size: ${CRAVES_CHEF_ACCEPTANCE_WORKER_BATCH_SIZE:20}

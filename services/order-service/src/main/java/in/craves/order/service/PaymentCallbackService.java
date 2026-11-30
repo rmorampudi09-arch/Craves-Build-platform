@@ -4,9 +4,11 @@ import in.craves.order.config.ChefAcceptanceWindowProperties;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -34,7 +36,8 @@ public class PaymentCallbackService {
             "UPDATE order_schema.checkout SET status = ?, updated_at = now() WHERE id = ? AND status IN (?, ?)",
             "PAID", checkoutId, "PAYMENT_PENDING", "CREATED"
         );
-        int timeoutMinutes = chefAcceptanceProperties.validatedTimeoutMinutes();
+        long deadlineSeconds = chefAcceptanceProperties.deadlineSeconds();
+        Long lastChanceAfterSeconds = chefAcceptanceProperties.lastChanceAfterSeconds();
         jdbcTemplate.query(
             "SELECT id, status FROM order_schema.customer_order WHERE checkout_id = ?",
             resultSet -> {
@@ -46,7 +49,9 @@ public class PaymentCallbackService {
                             UPDATE order_schema.customer_order
                             SET status = 'CHEF_ACCEPTANCE_PENDING',
                                 chef_acceptance_requested_at = now(),
-                                chef_acceptance_expires_at = now() + (? * INTERVAL '1 minute'),
+                                chef_acceptance_expires_at = now() + (? * INTERVAL '1 second'),
+                                chef_acceptance_last_chance_at = now() + (CAST(? AS bigint) * INTERVAL '1 second'),
+                                chef_acceptance_last_chance_recorded_at = NULL,
                                 chef_acceptance_initial_recorded_at = NULL,
                                 chef_acceptance_reminder_10_recorded_at = NULL,
                                 chef_acceptance_reminder_20_recorded_at = NULL,
@@ -57,7 +62,8 @@ public class PaymentCallbackService {
                             WHERE id = ?
                               AND status = ?
                             """,
-                        timeoutMinutes,
+                        deadlineSeconds,
+                        lastChanceAfterSeconds == null ? new SqlParameterValue(Types.BIGINT, null) : lastChanceAfterSeconds,
                         orderId,
                         oldStatus
                     );

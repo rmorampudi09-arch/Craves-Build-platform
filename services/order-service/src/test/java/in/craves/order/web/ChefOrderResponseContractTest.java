@@ -77,6 +77,26 @@ class ChefOrderResponseContractTest {
     }
 
     @Test
+    void chefViewKeepsChefAcceptanceExpiresAtAndAddsChefAcceptance() throws Exception {
+        Instant expires = T0.plusSeconds(330);
+        OrderResponse order = new OrderResponse(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Kitchen",
+            OrderStatus.CHEF_ACCEPTANCE_PENDING, "INR", new BigDecimal("250.00"), BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, new BigDecimal("250.00"), null, null, null, null, List.of(), T0, T0)
+            .withChefAcceptance(ApiDtos.ChefAcceptanceView.of(OrderStatus.CHEF_ACCEPTANCE_PENDING, T0, expires,
+                T0.plusSeconds(300), null, T0.plusSeconds(28)))
+            .withChefDetails(expires, "Less spicy", null, null)
+            .forChef();
+
+        JsonNode node = json.readTree(json.writeValueAsString(order));
+
+        assertThat(node.get("chefAcceptanceExpiresAt").asText()).isEqualTo("2026-10-13T10:05:30Z");
+        assertThat(node.at("/chefAcceptance/expiresAt").asText()).isEqualTo("2026-10-13T10:05:30Z");
+        assertThat(node.at("/chefAcceptance/lastChanceAt").asText()).isEqualTo("2026-10-13T10:05:00Z");
+        assertThat(node.at("/chefAcceptance/serverTime").asText()).isEqualTo("2026-10-13T10:00:28Z");
+        assertThat(node.get("customerNote").asText()).isEqualTo("Less spicy");
+    }
+
+    @Test
     void handedOverIsABodylessPostUnderTheChefOrderBoundary() {
         Method handedOver = Arrays.stream(ChefOrderController.class.getDeclaredMethods())
             .filter(method -> method.getName().equals("handedOver"))

@@ -2,6 +2,7 @@ package in.craves.order.service;
 
 import in.craves.order.config.ChefAcceptanceWindowProperties;
 import in.craves.order.service.CatalogClient.CatalogKitchen;
+import in.craves.order.service.ChefAcceptanceWorkRepository.LastChanceCandidate;
 import in.craves.order.service.ChefAcceptanceWorkRepository.ReminderCandidate;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -31,6 +32,10 @@ public class ChefAcceptanceWindowWorker {
         this.newOrderService = newOrderService;
         this.resolutionService = resolutionService;
         this.catalogClient = catalogClient;
+        if (properties.newTiming() && (!properties.isWorkerEnabled() || properties.getWorkerFixedDelayMs() > 5000)) {
+            LOGGER.warn("Chef accept window is in seconds but the acceptance worker is off or slower than 5 s: "
+                + "time-outs and the last-chance notice will be late.");
+        }
     }
 
     @Scheduled(
@@ -45,6 +50,7 @@ public class ChefAcceptanceWindowWorker {
         int batchSize = properties.validatedWorkerBatchSize();
         expireOrders(batchSize);
         sendInitialNotifications(batchSize);
+        sendLastChanceNotices(batchSize);
         sendFirstReminders(batchSize);
         sendSecondReminders(batchSize);
     }
@@ -77,6 +83,28 @@ public class ChefAcceptanceWindowWorker {
                     "Initial chef acceptance notification could not be recorded for orderId={} kitchenId={}: {}",
                     candidate.orderId(),
                     candidate.kitchenId(),
+                    safeMessage(exception)
+                );
+            }
+        }
+    }
+
+    private void sendLastChanceNotices(int batchSize) {
+        // The chef is on the order row: no catalog call, so a slow catalog cannot eat the few seconds' budget.
+        for (LastChanceCandidate candidate : workRepository.findLastChanceCandidates(batchSize)) {
+            try {
+                if (resolutionService.recordLastChance(candidate.orderId(), candidate.chefIdentityId())) {
+                    LOGGER.info(
+                        "Chef acceptance last-chance notice recorded for orderId={} chefIdentityId={}",
+                        candidate.orderId(),
+                        candidate.chefIdentityId()
+                    );
+                }
+            } catch (RuntimeException exception) {
+                LOGGER.warn(
+                    "Chef acceptance last-chance notice could not be recorded for orderId={} chefIdentityId={}: {}",
+                    candidate.orderId(),
+                    candidate.chefIdentityId(),
                     safeMessage(exception)
                 );
             }

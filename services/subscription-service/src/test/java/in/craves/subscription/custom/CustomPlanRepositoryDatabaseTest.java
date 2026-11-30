@@ -56,6 +56,12 @@ class CustomPlanRepositoryDatabaseTest {
         assertEquals(now,meals.get(0).answerBy());
     }
 
+    @Test void mealsOfOneDayReadBackInMealOrder() {
+        RequestRow request=request();
+        addMeal(request.id(),1,"DINNER",now);addMeal(request.id(),1,"BREAKFAST",now);addMeal(request.id(),1,"LUNCH",now);
+        assertEquals(List.of("BREAKFAST","LUNCH","DINNER"),repository.liveMeals(request.id()).stream().map(MealRow::mealSlotCode).toList());
+    }
+
     @Test void moveMealOnlyFromTheExpectedStatus() {
         UUID mealId=addMeal(request().id(),1,"LUNCH",now);
         assertTrue(repository.moveMeal(mealId,MealStatus.WAITING_CHEF,MealStatus.ACCEPTED,null));

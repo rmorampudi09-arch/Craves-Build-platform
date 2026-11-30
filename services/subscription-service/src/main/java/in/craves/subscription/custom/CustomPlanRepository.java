@@ -81,7 +81,8 @@ public class CustomPlanRepository {
 
     public List<MealRow> liveMeals(UUID requestId) {
         return jdbc.query("SELECT " + MEAL_COLUMNS + " FROM " + S + "plan_request_meal m WHERE m.request_id = ?"
-            + " AND m.status <> 'REPLACED' ORDER BY m.iso_day_of_week, m.meal_slot_code", this::meal, requestId);
+            + " AND m.status <> 'REPLACED' ORDER BY m.iso_day_of_week,"
+            + " CASE m.meal_slot_code WHEN 'BREAKFAST' THEN 1 WHEN 'LUNCH' THEN 2 ELSE 3 END", this::meal, requestId);
     }
 
     public Optional<MealRow> findMeal(UUID requestId, UUID mealId) {

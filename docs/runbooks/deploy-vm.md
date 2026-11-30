@@ -1,5 +1,7 @@
 # Deploy one service to the production VM (manual)
 
+> **Out of date since 28 Nov 2026.** Production no longer runs on the VM: it is Azure Container Apps in `rg-craves-prod`. Use `deploy-container-apps.md`. This file is kept for the old VM only.
+
 **Costs: following this checklist adds no Azure cost.** It builds on the VM, keeps the image in the VM's local Docker store and writes backups to the VM's own disk. Nothing here creates, scales or bills an Azure resource.
 
 Since 17 Nov 2026 production runs as Docker containers on one VM, from `/opt/craves/compose.json` (project `craves`, containers `craves-<service>-1`, network `craves`). No pipeline reaches the VM: every deploy is this checklist, by hand, one service at a time. Integration is the first; the steps are the same for the other Java services (change the service name, its database and its health URL).

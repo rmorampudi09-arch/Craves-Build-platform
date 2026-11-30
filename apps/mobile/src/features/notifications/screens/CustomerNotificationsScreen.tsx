@@ -200,10 +200,11 @@ export function CustomerNotificationsScreen() {
         }
 
         if (destination.route === 'CustomPlanRequest') {
-          // Home and Profile both mount the meal plan stack; open the request on top of its list.
-          navigation.navigate('CustomerSettingsSubscription', {
-            screen: 'CustomPlanRequest',
-            params: {requestId: destination.requestId},
+          // The inbox is mounted in all four tabs but the meal plan stack only in Home and Profile, so go
+          // through the tab navigator; initial: false keeps the plan list under the request.
+          navigation.getParent<NavigationProp<CustomerTabParamList>>()?.navigate('Home', {
+            screen: 'CustomerSettingsSubscription',
+            params: {screen: 'CustomPlanRequest', params: {requestId: destination.requestId}, initial: false},
           });
           return;
         }

@@ -157,6 +157,7 @@ export function CustomPlanMealAnswerScreen({navigation, route}: Props) {
       variant="ghost"
     />
   );
+  // After one replacement a second rejection ends the request, so the server offers no second pick.
   const anotherChefButton = (label: string, primary: boolean) =>
     meal.replacementUsed ? null : (
       <Button

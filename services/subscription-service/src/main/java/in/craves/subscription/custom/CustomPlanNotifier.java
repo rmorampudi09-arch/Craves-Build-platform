@@ -1,12 +1,22 @@
 package in.craves.subscription.custom;
 
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -24,16 +34,49 @@ public class CustomPlanNotifier {
 
     private final RestClient client;
     private final CustomPlanProperties properties;
+    private final Executor executor;
+    private final ExecutorService owned;
 
     @Autowired
     public CustomPlanNotifier(RestClient.Builder builder,
                               @Value("${craves.notification.base-url:}") String baseUrl,
                               @Value("${craves.notification.access-value:}") String accessValue,
                               CustomPlanProperties properties) {
+        this(shortTimeouts(builder), baseUrl, accessValue, properties, newExecutor());
+    }
+
+    /** Tests pass a same-thread executor; the builder is used as given. */
+    CustomPlanNotifier(RestClient.Builder builder, String baseUrl, String accessValue, CustomPlanProperties properties,
+                       Executor executor) {
         this.properties = properties;
+        this.executor = executor;
+        this.owned = executor instanceof ExecutorService e ? e : null;
         this.client = StringUtils.hasText(baseUrl) && StringUtils.hasText(accessValue)
             ? builder.baseUrl(baseUrl).defaultHeader(ACCESS_HEADER, accessValue).build()
             : null;
+    }
+
+    private static RestClient.Builder shortTimeouts(RestClient.Builder builder) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        return builder.requestFactory(factory);
+    }
+
+    private static ExecutorService newExecutor() {
+        AtomicInteger n = new AtomicInteger();
+        return new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(200), task -> {
+            Thread t = new Thread(task, "custom-plan-notice-" + n.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (owned != null) {
+            owned.shutdown();
+        }
     }
 
     public void newRequest(UUID requestId, UUID chef, String firstName, int mealCount) {
@@ -86,7 +129,13 @@ public class CustomPlanNotifier {
             log.debug("Plan request notices are not configured; skipping {} for request {}", eventType, requestId);
             return;
         }
-        Runnable post = () -> post(requestId, eventType, userId, role, keyPart, title, body);
+        Runnable post = () -> {
+            try {
+                executor.execute(() -> post(requestId, eventType, userId, role, keyPart, title, body));
+            } catch (RejectedExecutionException e) {
+                log.warn("Plan request notice dropped, queue full: request {} event {}", requestId, eventType);
+            }
+        };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

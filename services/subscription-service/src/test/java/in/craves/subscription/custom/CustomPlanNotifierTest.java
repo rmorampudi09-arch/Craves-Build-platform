@@ -29,7 +29,7 @@ class CustomPlanNotifierTest {
     private final CustomPlanProperties properties = new CustomPlanProperties();
 
     private CustomPlanNotifier notifier(String baseUrl, String key) {
-        return new CustomPlanNotifier(builder, baseUrl, key, properties);
+        return new CustomPlanNotifier(builder, baseUrl, key, properties, Runnable::run);
     }
 
     @Test
@@ -77,6 +77,25 @@ class CustomPlanNotifierTest {
 
         notifier(BASE, "k-1").requestClosed(REQUEST, USER, "CUSTOMER", "CUSTOMER_CANCELLED");
 
+        server.verify();
+    }
+
+    @Test
+    void aHungNotificationServiceDoesNotDelayTheCaller() {
+        java.util.List<Runnable> queued = new java.util.ArrayList<>();
+        new CustomPlanNotifier(builder, BASE, "k-1", properties, queued::add).readyToPay(REQUEST, USER);
+
+        assertThat(queued).hasSize(1); // handed off, not run on the caller's thread
+        server.verify();
+    }
+
+    @Test
+    void aFullQueueDropsTheNoticeWithoutFailing() {
+        CustomPlanNotifier n = new CustomPlanNotifier(builder, BASE, "k-1", properties, task -> {
+            throw new java.util.concurrent.RejectedExecutionException("full");
+        });
+
+        assertThatCode(() -> n.readyToPay(REQUEST, USER)).doesNotThrowAnyException();
         server.verify();
     }
 

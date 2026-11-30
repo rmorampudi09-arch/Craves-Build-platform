@@ -178,7 +178,7 @@ describe('Customer order details, delivery code', () => {
 
     it('pollsEveryFiveSecondsWhileTheCountdownRuns', () => {
       jest.useFakeTimers();
-      mockOrderNow = waiting(times(28_000, false));
+      mockOrderNow = waiting(times(28_000, true));
       render();
       act(() => {
         jest.advanceTimersByTime(4_999);
@@ -188,6 +188,28 @@ describe('Customer order details, delivery code', () => {
         jest.advanceTimersByTime(1);
       });
       expect(mockRefetch).toHaveBeenCalledTimes(1);
+    });
+
+    const pollsAtTheOldPace = (acceptance: CustomerOrder['chefAcceptance']) => {
+      jest.useFakeTimers();
+      mockOrderNow = waiting(acceptance);
+      render();
+      act(() => {
+        jest.advanceTimersByTime(29_999);
+      });
+      expect(mockRefetch).not.toHaveBeenCalled();
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+    };
+
+    it('pollsAtTheOldPaceWithoutALastChance', () => {
+      pollsAtTheOldPace(times(28_000, false));
+    });
+
+    it('pollsAtTheOldPaceWithoutChefAcceptance', () => {
+      pollsAtTheOldPace(null);
     });
   });
 });

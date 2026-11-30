@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {colors, fontWeight, iconSize, spacing, textDefaults, typography} from '../../../design/tokens';
+import {colors, fontWeight, iconSize, spacing, textDefaults, touchTarget, typography} from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
 import {durationWords} from '../../../shared/chefAcceptance/chefAcceptance';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
@@ -33,10 +33,10 @@ export function MissedOrderNotice({order, onOpen, onDismiss}: MissedOrderNoticeP
         </View>
       </View>
       <View style={styles.actions}>
-        <Pressable accessibilityLabel={`See order ${number} in Orders`} accessibilityRole="button" hitSlop={8} onPress={onOpen}>
+        <Pressable accessibilityLabel={`See order ${number} in Orders`} accessibilityRole="button" style={styles.action} onPress={onOpen}>
           <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.link}>See it in Orders</Text>
         </Pressable>
-        <Pressable accessibilityLabel={`Dismiss missed order ${number}`} accessibilityRole="button" hitSlop={8} onPress={onDismiss}>
+        <Pressable accessibilityLabel={`Dismiss missed order ${number}`} accessibilityRole="button" style={styles.action} onPress={onDismiss}>
           <Text allowFontScaling={textDefaults.allowFontScaling} style={[styles.link, styles.dismiss]}>Dismiss</Text>
         </Pressable>
       </View>
@@ -51,6 +51,7 @@ const styles = StyleSheet.create({
   title: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.bold},
   message: {color: colors.textSecondary, fontSize: typography.small},
   actions: {flexDirection: 'row', justifyContent: 'space-between'},
+  action: {minHeight: touchTarget.minimum, justifyContent: 'center'},
   link: {color: colors.flameRed, fontSize: typography.small, fontWeight: fontWeight.bold},
   dismiss: {color: colors.textSecondary},
 });

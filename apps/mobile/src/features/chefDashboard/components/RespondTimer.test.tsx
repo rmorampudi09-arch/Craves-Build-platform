@@ -73,4 +73,28 @@ describe('RespondTimer', () => {
     expect(acceptanceHint(undefined, NOW)).toBeNull();
     expect(acceptanceHint(acceptance({expiresAt: '2026-12-01T09:59:00Z'}), NOW)).toBeNull();
   });
+
+  it('theCountdownBlockHasOneSpokenLabel', () => {
+    const window = render(<RespondTimer acceptance={acceptance({expiresAt: '2026-12-01T10:04:32Z'})} expiresAt="2026-12-01T10:04:32Z" />);
+    expect(window.root.findAll(n => n.props.accessibilityLabel === '4 minutes 32 seconds left to accept').length).toBeGreaterThan(0);
+    const last = render(
+      <RespondTimer
+        acceptance={acceptance({requestedAt: '2026-12-01T09:55:00Z', lastChanceAt: '2026-12-01T09:59:54Z', expiresAt: '2026-12-01T10:00:24Z'})}
+        expiresAt="2026-12-01T10:00:24Z"
+      />,
+    );
+    expect(
+      last.root.findAll(n => n.props.accessibilityLabel === 'Last chance: 24 seconds, then the order is cancelled').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('aCountdownRunsOneTimerAndARefetchDoesNotRestartIt', () => {
+    const a = acceptance({expiresAt: '2026-12-01T10:04:32Z'});
+    const tree = render(<RespondTimer acceptance={a} expiresAt="2026-12-01T10:04:32Z" />);
+    expect(jest.getTimerCount()).toBe(1);
+    act(() => {
+      tree.update(<RespondTimer acceptance={{...a}} expiresAt="2026-12-01T10:04:32Z" />);
+    });
+    expect(jest.getTimerCount()).toBe(1);
+  });
 });

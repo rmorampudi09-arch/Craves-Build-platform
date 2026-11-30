@@ -24,8 +24,11 @@ export function parseChefAcceptance(raw: unknown, receivedAtMs: number): ChefAcc
     return null;
   }
   const r = raw as Record<string, unknown>;
-  const requestedAt = time(r.requestedAt);
+  let requestedAt = time(r.requestedAt);
   const expiresAt = time(r.expiresAt);
+  if (requestedAt && expiresAt && Date.parse(requestedAt) >= Date.parse(expiresAt)) {
+    requestedAt = null;
+  }
   const rejectionCode: ChefRejectionCode | null =
     r.rejectionCode === 'CHEF_ACCEPTANCE_TIMEOUT' || r.rejectionCode === 'CHEF_DECLINED'
       ? r.rejectionCode
@@ -97,3 +100,10 @@ export function durationWords(ms: number): string {
 
 export const isTimedOut = (acceptance: ChefAcceptance | null | undefined): boolean =>
   acceptance?.rejectionCode === 'CHEF_ACCEPTANCE_TIMEOUT';
+
+/** How long past the deadline the app keeps polling fast for the server's answer. */
+export const ACCEPTANCE_POLL_GRACE_MS = 60_000;
+
+export const withinPollGrace = (acceptance: ChefAcceptance | null | undefined, nowMs: number): boolean =>
+  !!acceptance?.expiresAt &&
+  nowMs + acceptance.clockOffsetMs <= Date.parse(acceptance.expiresAt) + ACCEPTANCE_POLL_GRACE_MS;

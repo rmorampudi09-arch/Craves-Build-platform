@@ -72,7 +72,7 @@ import {
 } from '../query/customerOrdersQueries';
 import {fetchOrderReceiptPdf, shareOrderReceipt} from '../api/customerOrderReceiptApi';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
-import type {AcceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
+import {withinPollGrace, type AcceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
 import {appSounds} from '../../../shared/sound/appSounds';
 
 type DetailRoute = RouteProp<CustomerOrdersStackParamList, 'CustomerOrderDetail'>;
@@ -264,7 +264,9 @@ export function CustomerOrderDetailScreen() {
     ? getCustomerOrderJourney(order, tracking.data?.status ?? null, Date.now())
     : null;
   const counting = journey?.kind === 'KITCHEN' && journey.countdown !== null;
-  
+  // Fast polling only while a last chance can still end the wait, and never for long past the deadline.
+  const pollFast =
+    counting && !!order?.chefAcceptance?.lastChanceAt && withinPollGrace(order.chefAcceptance, Date.now());
 
   const orderStatus = order?.status;
   const deliveryStatus = tracking.data?.status;
@@ -279,16 +281,16 @@ export function CustomerOrderDetailScreen() {
     const intervalId = setInterval(() => {
       void refetchDetail();
       if (afterKitchen) void refetchTracking();
-    }, counting ? CUSTOMER_ACCEPTANCE_POLL_INTERVAL_MS : CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
+    }, pollFast ? CUSTOMER_ACCEPTANCE_POLL_INTERVAL_MS : CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
     return () => clearInterval(intervalId);
-  }, [counting, afterKitchen, focused, live, refetchDetail, refetchTracking]);
+  }, [pollFast, afterKitchen, focused, live, refetchDetail, refetchTracking]);
 
-  // One tick a second, only while a countdown is on screen.
+  // One tick a second, only while a countdown is on screen and the screen is focused.
   useEffect(() => {
-    if (!counting) return undefined;
+    if (!counting || !focused) return undefined;
     const tickId = setInterval(() => setTick(tick => tick + 1), 1000);
     return () => clearInterval(tickId);
-  }, [counting]);
+  }, [counting, focused]);
 
   const encodedRoute = tracking.data?.routePath;
   const routePath = useMemo(() => (encodedRoute ? decodePolyline(encodedRoute) : null), [encodedRoute]);

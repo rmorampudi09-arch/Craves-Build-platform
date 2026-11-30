@@ -1,3 +1,4 @@
+import {withinPollGrace} from '../../../shared/chefAcceptance/chefAcceptance';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
 
 export const CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS = 30_000;
@@ -5,9 +6,11 @@ export const CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS = 5 * 60_000;
 export const CHEF_ORDER_DECISION_INTERVAL_MS = 5_000;
 const MAX_FAILURE_BACKOFF_EXPONENT = 4;
 
-/** True while a waiting order runs a last-chance phase: the chef needs a fresh answer every few seconds. */
-export function hasTimedDecision(orders: ChefOperationalOrder[] | undefined): boolean {
-  return (orders ?? []).some(o => o.status === 'CHEF_ACCEPTANCE_PENDING' && !!o.chefAcceptance?.lastChanceAt);
+/** True while a waiting order runs a last-chance phase, until one grace past its deadline: the chef needs a fresh answer every few seconds. */
+export function hasTimedDecision(orders: ChefOperationalOrder[] | undefined, nowMs: number = Date.now()): boolean {
+  return (orders ?? []).some(
+    o => o.status === 'CHEF_ACCEPTANCE_PENDING' && !!o.chefAcceptance?.lastChanceAt && withinPollGrace(o.chefAcceptance, nowMs),
+  );
 }
 
 export interface ChefOrderNearRealtimeCadenceInput {

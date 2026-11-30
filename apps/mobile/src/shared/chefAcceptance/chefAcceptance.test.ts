@@ -5,6 +5,8 @@ import {
   formatCountdown,
   isTimedOut,
   parseChefAcceptance,
+  ACCEPTANCE_POLL_GRACE_MS,
+  withinPollGrace,
   wholeMinutes,
   wholeSeconds,
 } from './chefAcceptance';
@@ -97,5 +99,21 @@ describe('chef acceptance model', () => {
     expect(durationWords(45000)).toBe('45 seconds');
     expect(durationWords(1000)).toBe('1 second');
     expect(durationWords(200)).toBe('0 seconds');
+  });
+
+  it('aStartTimeAtOrAfterTheDeadlineIsDropped', () => {
+    expect(parseChefAcceptance({...raw, requestedAt: raw.expiresAt}, 0)!.requestedAt).toBeNull();
+    expect(parseChefAcceptance({...raw, requestedAt: '2026-12-01T10:09:00Z'}, 0)!.requestedAt).toBeNull();
+    expect(parseChefAcceptance(raw, 0)!.requestedAt).toBe(raw.requestedAt);
+  });
+
+  it('withinPollGraceStopsOneGraceAfterTheDeadline', () => {
+    const a = parseChefAcceptance({...raw, serverTime: undefined}, 0)!;
+    const end = Date.parse(raw.expiresAt);
+    expect(withinPollGrace(a, end + ACCEPTANCE_POLL_GRACE_MS)).toBe(true);
+    expect(withinPollGrace(a, end + ACCEPTANCE_POLL_GRACE_MS + 1)).toBe(false);
+    expect(withinPollGrace(null, end)).toBe(false);
+    const skewed = parseChefAcceptance(raw, T0)!; // server 28 s ahead of the phone
+    expect(withinPollGrace(skewed, end + ACCEPTANCE_POLL_GRACE_MS - 28123 + 1)).toBe(false);
   });
 });

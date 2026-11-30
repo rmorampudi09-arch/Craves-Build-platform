@@ -102,6 +102,7 @@ describe('latestMissedOrder', () => {
     id: orderId,
     status: 'CHEF_REJECTED',
     updatedAt,
+    checkoutId: id(1),
     chefAcceptance: {requestedAt: null, expiresAt: null, lastChanceAt: null, rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT', clockOffsetMs: 0},
   });
 
@@ -116,5 +117,12 @@ describe('latestMissedOrder', () => {
     expect(latestMissedOrder(orders, new Set(), NOW)?.id).toBe('b');
     expect(latestMissedOrder(orders, new Set(['b']), NOW)?.id).toBe('a');
     expect(latestMissedOrder([orders[0], orders[4]], new Set(), NOW)).toBeNull();
+  });
+
+  it('mealPlanOrdersGetNoMissedNotice', () => {
+    const plan = {...missed('plan', '2026-12-01T09:00:00Z'), checkoutId: undefined};
+    const shop = {...missed('shop', '2026-12-01T08:00:00Z'), checkoutId: id(1)};
+    expect(latestMissedOrder([plan], new Set(), NOW)).toBeNull();
+    expect(latestMissedOrder([plan, shop], new Set(), NOW)?.id).toBe('shop');
   });
 });

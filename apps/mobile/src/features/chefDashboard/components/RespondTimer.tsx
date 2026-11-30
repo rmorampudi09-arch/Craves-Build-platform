@@ -12,9 +12,12 @@ import {
 import {Badge} from '../../../shared/components/Badge';
 import {Icon} from '../../../shared/components/Icon';
 
-function useNow(intervalMs: number): number {
+function useNow(intervalMs: number | null): number {
   const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => {
+    if (intervalMs === null) {
+      return undefined;
+    }
     const timer = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(timer);
   }, [intervalMs]);
@@ -36,7 +39,7 @@ export function useAcceptanceCountdown(acceptance: ChefAcceptance | undefined): 
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [running, acceptance]);
+  }, [running]); // not `acceptance`: a refetch brings a new object and must not restart the interval
   return countdown;
 }
 
@@ -70,8 +73,8 @@ export function RespondTimer({
   createdAt?: string | null;
   acceptance?: ChefAcceptance;
 }) {
-  const now = useNow(1000);
   const countdown = useAcceptanceCountdown(acceptance);
+  const now = useNow(countdown ? null : 1000); // one timer per card
   if (countdown && countdown.phase !== 'CHECKING') {
     const last = countdown.phase === 'LAST_CHANCE';
     const tone = last
@@ -80,8 +83,16 @@ export function RespondTimer({
         ? colors.successText
         : colors.warningText;
     const fill = countdown.phaseTotalMs ? Math.min(1, countdown.remainingMs / countdown.phaseTotalMs) : null;
+    const spokenMs = Math.ceil(countdown.remainingMs / 1000) * 1000; // same rounding as the shown number
     return (
-      <View style={styles.block}>
+      <View
+        accessible
+        accessibilityLabel={
+          last
+            ? `Last chance: ${durationWords(spokenMs)}, then the order is cancelled`
+            : `${durationWords(spokenMs)} left to accept`
+        }
+        style={styles.block}>
         {last ? <Badge label={`Last ${wholeSeconds(countdown.lastChanceMs)} seconds`} style={styles.badge} tone="error" /> : null}
         <View style={styles.numberRow}>
           <Text allowFontScaling={textDefaults.allowFontScaling} style={[styles.number, {color: tone}]}>
@@ -93,7 +104,7 @@ export function RespondTimer({
         </View>
         {fill !== null ? (
           <View style={styles.bar}>
-            <View style={[styles.fill, {width: `${Math.round(fill * 100)}%`, backgroundColor: tone}]} />
+            <View style={[styles.fill, {width: `${Math.max(0, Math.round(fill * 100))}%`, backgroundColor: tone}]} />
           </View>
         ) : null}
       </View>

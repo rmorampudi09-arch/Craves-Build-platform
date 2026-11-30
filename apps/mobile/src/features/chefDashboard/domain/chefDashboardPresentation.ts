@@ -65,7 +65,7 @@ export function acceptReadyMinutes(order: ChefOperationalOrder, menuItems: reado
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Newest timed-out order updated in the last 24 hours that the chef has not dismissed. No time on the order means not recent. */
+/** Newest timed-out checkout order (never a meal plan order) updated in the last 24 hours that the chef has not dismissed. No time on the order means not recent. */
 export function latestMissedOrder(
   orders: readonly ChefOperationalOrder[],
   dismissed: ReadonlySet<string>,
@@ -74,7 +74,7 @@ export function latestMissedOrder(
   const stamp = (order: ChefOperationalOrder) => timeOf(order.updatedAt ?? order.createdAt);
   return (
     orders
-      .filter(order => isTimedOut(order.chefAcceptance) && !dismissed.has(order.id) && stamp(order) > now.getTime() - DAY_MS)
+      .filter(order => Boolean(order.checkoutId) && isTimedOut(order.chefAcceptance) && !dismissed.has(order.id) && stamp(order) > now.getTime() - DAY_MS)
       .sort((a, b) => stamp(b) - stamp(a))[0] ?? null
   );
 }

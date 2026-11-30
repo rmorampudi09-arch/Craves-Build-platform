@@ -100,4 +100,19 @@ describe('buildChefOrderTimeline', () => {
       ['Delivered', 'todo', undefined],
     ]);
   });
+
+  const rejected = (rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT' | 'CHEF_DECLINED') =>
+    buildChefOrderTimeline({
+      ...base,
+      status: 'CHEF_REJECTED',
+      chefAcceptance: {requestedAt: null, expiresAt: null, lastChanceAt: null, rejectionCode, clockOffsetMs: 0},
+    })[1].label;
+
+  it('aTimedOutOrderSaysNoAnswerInTime', () => {
+    expect(rejected('CHEF_ACCEPTANCE_TIMEOUT')).toBe('No answer in time');
+  });
+
+  it('aDeclineStillSaysYouRejected', () => {
+    expect(rejected('CHEF_DECLINED')).toBe('You rejected the order');
+  });
 });

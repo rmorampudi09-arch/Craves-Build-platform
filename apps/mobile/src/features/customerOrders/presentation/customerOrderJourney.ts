@@ -42,7 +42,7 @@ export function getCustomerOrderJourney(
   nowMs: number = Date.now(),
 ): CustomerOrderJourney {
   const pickedUp = hasLeftKitchen(delivery);
-  const timedOut = isTimedOut(order.chefAcceptance);
+  const timedOut = Boolean(order.checkoutId) && isTimedOut(order.chefAcceptance);
   const timedOutClosed: CustomerOrderJourney = {
     kind: 'CLOSED',
     tone: 'danger',

@@ -16,6 +16,7 @@ import {
 } from '../../../design/tokens';
 import {Icon, type IconName} from '../../../shared/components/Icon';
 import {SkeletonBlock} from '../../../shared/components/Skeleton';
+import {withinPollGrace} from '../../../shared/chefAcceptance/chefAcceptance';
 import {RespondTimer, hintForCountdown, useAcceptanceCountdown} from '../../chefDashboard/components/RespondTimer';
 import {acceptReadyMinutes} from '../../chefDashboard/domain/chefDashboardPresentation';
 import {
@@ -46,6 +47,7 @@ import {dialablePhone} from '../domain/chefOrderDetailModel';
 import {rejectKindOf} from '../domain/chefOrderReasons';
 import {chefOrderChip} from '../domain/chefOrderFilters';
 import {deriveChefPrepTimer} from '../domain/chefOrderTabs';
+import {CHEF_ORDER_DECISION_INTERVAL_MS} from '../domain/chefOrderEventReconciliation';
 import {buildChefOrderTimeline, type ChefOrderTimelineStep} from '../domain/chefOrderTimeline';
 import {useChefHandedOver} from '../state/useChefHandedOver';
 import {useChefMenuPrepTimes} from '../state/useChefMenuPrepTimes';
@@ -182,6 +184,23 @@ export function ChefOrderDetailScreen({navigation, route}: Props) {
   const order = detail.data?.order ?? null;
   const countdown = useAcceptanceCountdown(order?.chefAcceptance);
   const status = order?.status;
+
+  // Past the deadline the server decides within seconds: ask for the answer, but never for long.
+  const checking = status === 'CHEF_ACCEPTANCE_PENDING' && countdown?.phase === 'CHECKING';
+  const acceptanceRef = React.useRef(order?.chefAcceptance);
+  acceptanceRef.current = order?.chefAcceptance;
+  const refreshDetail = detail.refresh;
+  React.useEffect(() => {
+    if (!checking) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      if (withinPollGrace(acceptanceRef.current, Date.now())) {
+        refreshDetail().catch(() => undefined);
+      }
+    }, CHEF_ORDER_DECISION_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [checking, refreshDetail]);
 
   // Say what went wrong once, plainly, then clear it.
   const {error: decisionError, clearError} = decision;

@@ -38,6 +38,10 @@ jest.mock('../../chefProfile/state/useKitchenOpenState', () => ({useKitchenOpenS
 jest.mock('../../reviews/query/useChefReviewPreview', () => ({useChefReviewPreview: () => mockReviews}));
 jest.mock('../../chefOrders/state/useChefNewOrderActions', () => ({useChefNewOrderActions: () => mockNewActions}));
 jest.mock('../../chefOrders/state/useChefPreparingOrderActions', () => ({useChefPreparingOrderActions: () => mockPrepActions}));
+const mockDismiss = jest.fn(async (..._args: unknown[]) => undefined);
+jest.mock('../state/missedOrderDismissals', () => ({
+  missedOrderDismissals: {load: async () => new Set<string>(), dismiss: (...args: unknown[]) => mockDismiss(...args)},
+}));
 jest.mock('../../chefBankOnboarding/state/useChefBankStatus', () => ({useChefBankStatus: () => ({bank: null})}));
 
 const NEW_ID = '000df94b-0000-4000-8000-0000000df94b';
@@ -665,5 +669,38 @@ describe('Home: kitchen, today and balance', () => {
     await mount();
     await press('Notifications, 3 unread');
     expect(mockNavigate).toHaveBeenCalledWith('ChefNotifications');
+  });
+});
+
+describe('Home: missed order notice', () => {
+  const MISSED_ID = '00aa11bb-0000-4000-8000-0000000aa11b';
+  const missedOrder: ChefOperationalOrder = {
+    id: MISSED_ID,
+    checkoutId: '00000000-0000-4000-8000-00000000c001',
+    status: 'CHEF_REJECTED',
+    updatedAt: new Date().toISOString(),
+    chefAcceptance: {
+      requestedAt: new Date(Date.now() - 330_000).toISOString(),
+      expiresAt: new Date(Date.now() - 1_000).toISOString(),
+      lastChanceAt: null,
+      rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT',
+      clockOffsetMs: 0,
+    },
+  };
+
+  it('shows the notice, hides it on Dismiss and tells the store', async () => {
+    mockModel = baseModel({allOrders: [missedOrder]});
+    await mount();
+    expect(hasText('You missed order #00AA11BB')).toBe(true);
+    await press('Dismiss missed order #00AA11BB');
+    expect(hasText('You missed order #00AA11BB')).toBe(false);
+    expect(mockDismiss).toHaveBeenCalledWith(MISSED_ID);
+  });
+
+  it('opens the order from See it in Orders', async () => {
+    mockModel = baseModel({allOrders: [missedOrder]});
+    await mount();
+    await press('See order #00AA11BB in Orders');
+    expect(mockNavigate).toHaveBeenCalledWith('ChefOrderDetail', {orderId: MISSED_ID});
   });
 });

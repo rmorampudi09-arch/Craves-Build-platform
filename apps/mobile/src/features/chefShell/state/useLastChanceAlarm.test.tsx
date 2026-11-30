@@ -81,4 +81,14 @@ describe('last chance alarm', () => {
     advance(10_000);
     expect(beats()).toBe(0);
   });
+  it('alarmStartsWhenAnOrderEntersTheLastChance', () => {
+    jest.setSystemTime(T0 + 60_000);
+    mount([order()]);
+    advance(239_000);
+    expect(beats()).toBe(0);
+    advance(1000);
+    expect(beats()).toBe(1);
+    advance(3000);
+    expect(beats()).toBe(2);
+  });
 });

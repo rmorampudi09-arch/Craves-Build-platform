@@ -239,7 +239,8 @@ export function ChefDashboardScreen() {
   };
 
   React.useEffect(() => {
-    missedOrderDismissals.load().then(setDismissedMissed);
+    // Merge, never overwrite: a dismissal made before the stored list arrived must survive.
+    missedOrderDismissals.load().then(stored => setDismissedMissed(prev => new Set([...stored, ...prev])));
   }, []);
   const missed = latestMissedOrder(model.allOrders, dismissedMissed);
   const pending = model.pendingOrders;

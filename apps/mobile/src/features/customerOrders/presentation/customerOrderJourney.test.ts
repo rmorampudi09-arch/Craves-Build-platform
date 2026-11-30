@@ -110,4 +110,18 @@ describe('getCustomerOrderJourney', () => {
       getCustomerOrderJourney(order('REFUND_FAILED', acceptance(300, 30, {rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT'})), null, T0),
     ).toMatchObject({title: 'Refund needs attention', timedOut: true});
   });
+
+  it('aTimedOutMealPlanOrderKeepsChefDeclined', () => {
+    const a = acceptance(300, 30, {rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT'});
+    const texts = {
+      CHEF_REJECTED: ['Chef declined', 'The chef could not take this order.'],
+      REFUND_PENDING: ['Refund in progress', 'Your refund is being processed.'],
+      REFUNDED: ['Refunded', 'Your payment has been refunded.'],
+    } as const;
+    for (const status of ['CHEF_REJECTED', 'REFUND_PENDING', 'REFUNDED'] as const) {
+      expect(getCustomerOrderJourney(order(status, a, null), null, T0)).toMatchObject({
+        title: texts[status][0], detail: texts[status][1], timedOut: false,
+      });
+    }
+  });
 });

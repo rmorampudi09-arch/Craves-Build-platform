@@ -86,12 +86,29 @@ describe('chefOrderEventReconciliation', () => {
       ...order('a', 'CHEF_ACCEPTANCE_PENDING', null),
       chefAcceptance: accept(lastChanceAt),
     });
-    expect(hasTimedDecision(undefined)).toBe(false);
-    expect(hasTimedDecision([waiting(null)])).toBe(false);
-    expect(hasTimedDecision([waiting('2026-12-01T10:05:00Z')])).toBe(true);
+    const now = Date.parse('2026-12-01T10:05:00Z');
+    expect(hasTimedDecision(undefined, now)).toBe(false);
+    expect(hasTimedDecision([waiting(null)], now)).toBe(false);
+    expect(hasTimedDecision([waiting('2026-12-01T10:05:00Z')], now)).toBe(true);
     expect(
-      hasTimedDecision([{...waiting('2026-12-01T10:05:00Z'), status: 'PREPARING' as const}]),
+      hasTimedDecision([{...waiting('2026-12-01T10:05:00Z'), status: 'PREPARING' as const}], now),
     ).toBe(false);
+  });
+
+  it('hasTimedDecisionIsFalseLongAfterTheDeadline', () => {
+    const waiting = {
+      ...order('a', 'CHEF_ACCEPTANCE_PENDING', null),
+      chefAcceptance: {
+        requestedAt: null,
+        expiresAt: '2026-12-01T10:05:30Z',
+        lastChanceAt: '2026-12-01T10:05:00Z',
+        rejectionCode: null,
+        clockOffsetMs: 0,
+      },
+    };
+    const end = Date.parse('2026-12-01T10:05:30Z');
+    expect(hasTimedDecision([waiting], end + 60_000)).toBe(true);
+    expect(hasTimedDecision([waiting], end + 60_001)).toBe(false);
   });
 
   it('keepsThirtySecondsOtherwise', () => {

@@ -27,7 +27,7 @@ export function AcceptanceCountdownRow({countdown}: {countdown: AcceptanceCountd
     <View
       accessible
       accessibilityRole="timer"
-      accessibilityLabel={`${durationWords(remainingMs)} ${label}`}
+      accessibilityLabel={`${durationWords(Math.ceil(remainingMs / 1000) * 1000)} ${label}`}
       style={styles.root}>
       <View style={styles.line}>
         <Text style={[iosType.title3, iosWeight.bold, {color: last ? colors.error : colors.textPrimary}]}>

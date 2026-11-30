@@ -34,4 +34,17 @@ describe('AcceptanceCountdownRow', () => {
     expect(out).toEqual(['Checking with the kitchen…']);
     expect(out).not.toContain('0:00');
   });
+
+  it('theSpokenLabelRoundsLikeTheShownNumber', () => {
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <AcceptanceCountdownRow countdown={{...base, phase: 'LAST_CHANCE', remainingMs: 24_400, phaseTotalMs: 30_000}} />,
+      );
+    });
+    const shown = tree.root.findAllByType(Text).map(node => [node.props.children].flat().join(''));
+    expect(shown).toContain('0:25');
+    expect(tree.root.findAll(n => n.props.accessibilityLabel === '25 seconds last chance for the chef').length).toBeGreaterThan(0);
+    act(() => tree.unmount());
+  });
 });

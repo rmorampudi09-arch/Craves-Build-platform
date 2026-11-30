@@ -19,6 +19,15 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.22 - make your own meal plan, 1 Dec 2026
+
+- Customer: a "Make your own plan" card on Meal plans; pick a chef and a dish for each day Monday to Saturday; check and send the request (no payment yet); the request shows on My plans with a status screen; answer a chef's suggestion or swap, or pick another chef once after a rejection.
+- Chef: a "Plan requests" row on Meal plans; a list of requests; accept, reject or suggest another dish, day or time for each meal; answer another chef's swap question.
+- Hidden unless the server says the feature is on (`GET /config` answers `enabled: true`).
+- Needs subscription-service with PR #721 deployed and its 15 routes published on the gateway.
+- Payment for a custom plan is not open yet (server release 2), so a request stops at "Ready to start".
+- versionCode 122; commits `3dfd1bdd9..56036acf8` plus the version commit (the range also contains one unrelated fix commit `6e3c68e6f` for 1.36.21).
+
 ### Version 1.36.21 - chef accept countdown, 1 Dec 2026
 
 - Customer: Order details shows a countdown while the chef decides, a "Still waiting" last-chance state, and after a time-out an "Order cancelled / the chef did not accept in time" panel with the refund state and "Find another kitchen".

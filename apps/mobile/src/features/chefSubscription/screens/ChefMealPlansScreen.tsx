@@ -28,6 +28,7 @@ import {SkeletonBlock} from '../../../shared/components/Skeleton';
 import {getChefMenuPrimaryImageUrl} from '../../chefMenu/domain/chefMenuPresentation';
 import {useChefMenuModel} from '../../chefMenu/state/useChefMenuModel';
 import {ChefActionButton, ChefCard, ChefTopBar, ChipTap, EmptyState, StatusChip, chipTapOverlap} from '../../chefShell/components/ui';
+import {PlanRequestsRow} from '../../chefPlanRequests/components/PlanRequestsRow';
 import {chefFailureText} from '../../chefShell/domain/sellingNotReady';
 import {summarizeSchedule, type ScheduleItemLike} from '../../mealPlans/domain/mealPlanSchedule';
 import {resolveApiImageUrl} from '../../mealPlans/domain/resolveApiImageUrl';
@@ -327,6 +328,7 @@ export function ChefMealPlansScreen({hideHeader = false}: {hideHeader?: boolean}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl colors={[colors.flameRed]} onRefresh={refresh} refreshing={refreshing} />}
         showsVerticalScrollIndicator={false}>
+        <PlanRequestsRow />
         {body}
       </ScrollView>
     </View>

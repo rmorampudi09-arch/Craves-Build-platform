@@ -237,6 +237,9 @@ export type ChefProductStackParamList = {
   ChefMealPlanEditor: {planId?: string; step?: 2};
   ChefNotifications: undefined;
   ChefDailyLimits: {planId?: string};
+  ChefPlanRequests: undefined;
+  ChefPlanRequest: {requestId: string};
+  ChefPlanSwapQuestion: {requestId: string; suggestionId: string};
   ChefSupportTicket: {caseId?: string; orderId?: string; topic?: string};
   /** `orderId`: opened from an order page ("Problem with this order?"). */
   ChefSupportChat: {orderId?: string} | undefined;

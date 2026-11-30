@@ -31,6 +31,16 @@ jest.mock('../../../core/config/runtimeConfig', () => ({
 jest.mock('../../chefMenu/state/useChefMenuModel', () => ({
   useChefMenuModel: () => ({items: mockMenuItems, isRefreshing: false, refresh: mockRefreshMenu}),
 }));
+let mockFeatureOn = false;
+let mockToAnswer = 0;
+jest.mock('../../customPlans/query/customPlanQueries', () => ({
+  useCustomPlansConfig: () => ({enabled: mockFeatureOn, config: null}),
+}));
+jest.mock('../../chefPlanRequests/query/chefPlanRequestQueries', () => ({
+  useChefPlanRequestsQuery: () => ({
+    data: Array.from({length: mockToAnswer}, () => ({bucket: 'TO_ANSWER'})),
+  }),
+}));
 jest.mock('../query/chefMealPlanQueries', () => ({
   invalidateChefMealPlans: jest.fn(async () => undefined),
   useChefMealPlansQuery: () => ({data: mockPlans, ...mockPlansState}),
@@ -105,11 +115,36 @@ describe('ChefMealPlansScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPlans = [];
+    mockFeatureOn = false;
+    mockToAnswer = 0;
     mockSchedules = {};
     mockMenuItems = [];
     mockPlansState = {isLoading: false, isError: false, isRefetching: false, isFetching: false};
   });
   afterEach(() => act(() => tree?.unmount()));
+
+  it('rowShowsTheCountToAnswer', () => {
+    mockFeatureOn = true;
+    mockToAnswer = 2;
+    render();
+    expect(texts()).toEqual(expect.arrayContaining(['Plan requests', 'New', 'Customers ask you to cook on their days', '2 to answer']));
+    press('Plan requests');
+    expect(mockNavigate).toHaveBeenCalledWith('ChefPlanRequests');
+  });
+
+  it('noRequestsRowWhenTheFeatureIsOff', () => {
+    mockToAnswer = 2;
+    for (const state of [{}, {isLoading: true}, {isError: true}]) {
+      mockPlansState = {isLoading: false, isError: false, isRefetching: false, isFetching: false, ...state};
+      render();
+      expect(texts()).not.toContain('Plan requests');
+      act(() => tree.unmount());
+    }
+    mockPlansState = {isLoading: false, isError: false, isRefetching: false, isFetching: false};
+    mockPlans = mixedPlans();
+    render();
+    expect(texts()).not.toContain('Plan requests');
+  });
 
   it('draws its own title only when the Menu tab does not already draw one above it', () => {
     render(false);

@@ -97,6 +97,10 @@ public class CustomPlanSwapService {
             }
             return;
         }
+        if (!swappable(target) || target.isoDayOfWeek() != swap.isoDayOfWeek() || !target.mealSlotCode().equals(swap.mealSlotCode())) {
+            declined(request, asking, swap);
+            throw ApiException.conflict("NO_OPEN_SUGGESTION", "There is no swap question to answer");
+        }
         if (!eligibility.hasRoom(otherChef, target.menuItemId(), asking.isoDayOfWeek(), asking.mealSlotCode(), target.quantity())) {
             throw ApiException.conflict("CHEF_FULL", "No room left for your meal on that day and slot");
         }

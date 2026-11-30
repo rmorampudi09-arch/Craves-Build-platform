@@ -189,13 +189,17 @@ public class CustomPlanChefService {
 
     /** Reused by later tasks (timeouts, refused swaps); actor is null when the system acts. */
     void chefRejected(RequestRow request, MealRow meal, UUID actor, String actorRole) {
+        chefRejected(request, meal, actor, actorRole, "{}");
+    }
+
+    void chefRejected(RequestRow request, MealRow meal, UUID actor, String actorRole, String detailJson) {
         if (CustomPlanRules.onChefReject(meal) == RejectOutcome.AWAIT_REPLACEMENT) {
             Instant answerBy = clock.instant().plusSeconds(3600L * properties.getCustomerAnswerHours());
             repository.moveMeal(meal.id(), meal.status(), MealStatus.REJECTED, answerBy);
-            repository.recordEvent(request.id(), meal.id(), actor, actorRole, "MEAL_REJECTED", "{}");
+            repository.recordEvent(request.id(), meal.id(), actor, actorRole, "MEAL_REJECTED", detailJson);
         } else {
             repository.closeRequest(request.id(), RequestStatus.REJECTED, "CHEF_REJECTED");
-            repository.recordEvent(request.id(), meal.id(), actor, actorRole, "REQUEST_REJECTED", "{}");
+            repository.recordEvent(request.id(), meal.id(), actor, actorRole, "REQUEST_REJECTED", detailJson);
         }
         swaps.targetChanged(request, meal);
     }

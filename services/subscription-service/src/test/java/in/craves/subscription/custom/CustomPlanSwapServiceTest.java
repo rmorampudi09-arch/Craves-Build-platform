@@ -243,6 +243,22 @@ class CustomPlanSwapServiceTest {
     }
 
     @Test
+    void yesOnATargetThatChangedIsRefused() {
+        MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, CHEF_DEADLINE);
+        MealRow moved = meal(CHEF_B, 5, MealStatus.ACCEPTED, null);
+        given(asking, moved);
+        // the swap still names day 4, but the target meal now sits on day 5
+        SuggestionRow s = swap(asking, meal(CHEF_B, 4, MealStatus.ACCEPTED, null), "WAITING_OTHER_CHEF", null);
+        SuggestionRow stored = new SuggestionRow(s.id(), asking.id(), null, null, null, 4, "LUNCH", moved.id(), null, "WAITING_OTHER_CHEF");
+
+        assertCode(() -> swaps.otherChefAnswered(ROW, stored, true, CHEF_B), 409, "NO_OPEN_SUGGESTION");
+
+        verify(repository).moveSuggestion(s.id(), "WAITING_OTHER_CHEF", "DECLINED");
+        verify(repository, never()).applySlot(any(), anyInt(), anyString());
+        verify(repository, never()).moveSuggestion(any(), anyString(), eq("ACCEPTED"));
+    }
+
+    @Test
     void otherChefYesWithoutRoomIsRefused() {
         MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, CHEF_DEADLINE);
         MealRow target = meal(CHEF_B, 4, MealStatus.ACCEPTED, null);

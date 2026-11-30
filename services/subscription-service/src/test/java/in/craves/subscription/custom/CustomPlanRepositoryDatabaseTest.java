@@ -145,4 +145,31 @@ class CustomPlanRepositoryDatabaseTest {
         assertFalse(repository.markReadyToPay(request.id(),now));
         assertEquals(List.of(request.id()),repository.overduePayments(now,10));
     }
+
+    @Test void applyDishAndApplySlotChangeTheStoredMeal() {
+        RequestRow request=request();
+        UUID mealId=addMeal(request.id(),1,"LUNCH",now);
+        UUID dish=UUID.randomUUID();
+        repository.applyDish(mealId,dish,"Veg Biryani",new BigDecimal("190.00"));
+        repository.applySlot(mealId,4,"DINNER");
+        MealRow meal=repository.findMeal(request.id(),mealId).orElseThrow();
+        assertEquals(dish,meal.menuItemId());assertEquals("Veg Biryani",meal.itemName());assertEquals(new BigDecimal("190.00"),meal.unitPrice());
+        assertEquals(4,meal.isoDayOfWeek());assertEquals("DINNER",meal.mealSlotCode());
+    }
+
+    @Test void markSuggestionUsedIsStored() {
+        RequestRow request=request();
+        UUID mealId=addMeal(request.id(),1,"LUNCH",now);
+        assertFalse(repository.findMeal(request.id(),mealId).orElseThrow().suggestionUsed());
+        repository.markSuggestionUsed(mealId);
+        assertTrue(repository.findMeal(request.id(),mealId).orElseThrow().suggestionUsed());
+    }
+
+    @Test void moveSuggestionOnlyFromTheExpectedStatus() {
+        UUID mealId=addMeal(request().id(),1,"LUNCH",now);
+        UUID suggestion=repository.insertSuggestion(mealId,null,null,null,2,"LUNCH",null,null);
+        assertTrue(repository.moveSuggestion(suggestion,"WAITING_CUSTOMER","ACCEPTED"));
+        assertEquals("ACCEPTED",db.queryForObject("SELECT status FROM subscription_schema.plan_request_suggestion WHERE id=?",String.class,suggestion));
+        assertFalse(repository.moveSuggestion(suggestion,"WAITING_CUSTOMER","ACCEPTED"));
+    }
 }

@@ -191,6 +191,14 @@ public class CustomPlanRepository {
             + " ORDER BY m.answer_by LIMIT ?", this::meal, ts(now), limit);
     }
 
+    /** Live meals of open requests whose chef has no active kitchen any more. */
+    public List<MealRow> mealsOfInactiveKitchens(int limit) {
+        return jdbc.query("SELECT " + MEAL_COLUMNS + " FROM " + S + "plan_request_meal m JOIN " + S + "plan_request r ON r.id = m.request_id"
+            + " WHERE m.status IN ('WAITING_CHEF','ACCEPTED') AND r.status = 'WAITING' AND NOT EXISTS"
+            + " (SELECT 1 FROM catalog_schema.kitchen_profile k WHERE k.identity_id = m.chef_identity_id AND k.status = 'ACTIVE')"
+            + " ORDER BY m.created_at LIMIT ?", this::meal, limit);
+    }
+
     public List<UUID> overduePayments(Instant now, int limit) {
         return jdbc.query("SELECT id FROM " + S + "plan_request WHERE status = 'READY_TO_PAY' AND pay_by <= ? ORDER BY pay_by LIMIT ?",
             (rs, row) -> rs.getObject(1, UUID.class), ts(now), limit);

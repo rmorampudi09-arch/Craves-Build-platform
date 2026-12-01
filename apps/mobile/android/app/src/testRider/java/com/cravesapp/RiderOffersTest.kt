@@ -42,6 +42,17 @@ class RiderOffersTest {
   }
 
   @Test
+  fun onlyAnIntentWithThisInstallsProofCounts() {
+    // What RiderOffers.ours asks of a launch intent's craves.rider.proof extra: another app's intent has none, or a guess.
+    val proof = "00112233445566778899aabbccddeeff"
+    assertTrue(RiderOffers.proofMatches(proof, "00112233445566778899aabbccddeeff"))
+    assertFalse(RiderOffers.proofMatches(proof, null))
+    assertFalse(RiderOffers.proofMatches(proof, ""))
+    assertFalse(RiderOffers.proofMatches(proof, "00112233445566778899aabbccddeef0"))
+    assertFalse(RiderOffers.proofMatches(proof, proof + "0"))
+  }
+
+  @Test
   fun takesTheOffsetFromTheDateHeader() {
     // Date says 7 s (whole seconds, so about 7.5 s) at the call's midpoint, 5.5 s by a phone 2 s slow.
     assertEquals(2_000L, RiderOffers.offsetMs(serverDateMs = 7_000, sentAtMs = 5_000, receivedAtMs = 6_000))

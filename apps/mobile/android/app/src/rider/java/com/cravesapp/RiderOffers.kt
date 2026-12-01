@@ -19,6 +19,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -50,6 +52,9 @@ object RiderOffers {
   /** The trip notification's actions (R-04): the step the rider tapped (a TripAction), or SOS. */
   const val EXTRA_TAP_STEP = "craves.rider.tapStep"
   const val EXTRA_TAP_SOS = "craves.rider.tapSos"
+  /** MainActivity is exported, so any app can send the extras above: only an intent carrying this install's secret counts. */
+  const val EXTRA_PROOF = "craves.rider.proof"
+  private const val PROOF_PREFS = "craves_rider_proof"
   private const val REACHED_NOTIFICATION_ID = 4
   private const val TAG = "CravesRiderOffer"
   private const val OFFER_NOTIFICATION_ID = 2
@@ -200,6 +205,23 @@ object RiderOffers {
     return offer.deadlineMs > System.currentTimeMillis() && synchronized(this) { offer.offerId in seen }
   }
 
+  /** This install's secret (128 random bits, hex), made once; only this app's own immutable PendingIntents carry it. */
+  fun proof(context: Context): String =
+    synchronized(this) {
+      val prefs = context.getSharedPreferences(PROOF_PREFS, Context.MODE_PRIVATE)
+      prefs.getString(EXTRA_PROOF, null)
+        ?: ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+          .also { prefs.edit().putString(EXTRA_PROOF, it).apply() }
+    }
+
+  /** Constant-time, so the secret can't be guessed a character at a time. */
+  fun proofMatches(expected: String, given: String?): Boolean =
+    given != null && MessageDigest.isEqual(expected.toByteArray(), given.toByteArray())
+
+  /** Whether this app built the intent (a notification's tap), not another app starting MainActivity with the same extras. */
+  fun ours(context: Context, intent: Intent?): Boolean =
+    intent != null && proofMatches(proof(context), intent.getStringExtra(EXTRA_PROOF))
+
   /** Whether an offer may open over the lock screen: Android 14+ asks the rider (phone setup advises it); earlier ones allow it. */
   fun canShowFullScreen(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < 34) return true
@@ -323,6 +345,7 @@ object RiderOffers {
   fun tapIntent(context: Context, step: String?, sos: Boolean): PendingIntent {
     val intent = (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(Intent.ACTION_MAIN).setPackage(context.packageName))
       .putExtra(EXTRA_TAP_SOS, sos)
+      .putExtra(EXTRA_PROOF, proof(context))
     step?.let { intent.putExtra(EXTRA_TAP_STEP, it) }
     return PendingIntent.getActivity(context, if (sos) 5 else 6, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
@@ -331,6 +354,7 @@ object RiderOffers {
     val intent = (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(Intent.ACTION_MAIN).setPackage(context.packageName))
       .putExtra(EXTRA_REACHED, tripId)
       .putExtra(EXTRA_REACHED_YES, yes)
+      .putExtra(EXTRA_PROOF, proof(context))
     return PendingIntent.getActivity(context, if (yes) 3 else 4, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
 
@@ -363,6 +387,7 @@ object RiderOffers {
       intent.putExtra(EXTRA_OFFER, offer.json)
         .putExtra(EXTRA_RECEIVED_AT, offer.receivedAtMs)
         .putExtra(EXTRA_CHANNEL, offer.channel)
+        .putExtra(EXTRA_PROOF, proof(context))
     }
     // One request code per offer, so a second offer's extras don't overwrite the first one's.
     return PendingIntent.getActivity(

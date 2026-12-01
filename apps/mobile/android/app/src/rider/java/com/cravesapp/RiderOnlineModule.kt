@@ -150,8 +150,10 @@ class RiderOnlineModule(private val reactContext: ReactApplicationContext) :
   @ReactMethod
   fun getPendingReached(promise: Promise) {
     val intent = reactContext.currentActivity?.intent
-    val tapped = intent?.getStringExtra(RiderOffers.EXTRA_REACHED)
-    val yes = intent?.getBooleanExtra(RiderOffers.EXTRA_REACHED_YES, false) ?: false
+    // Another app can start MainActivity with these extras: only this app's own notification taps count (RiderOffers.proof).
+    val ours = RiderOffers.ours(reactContext, intent)
+    val tapped = intent?.getStringExtra(RiderOffers.EXTRA_REACHED)?.takeIf { ours }
+    val yes = ours && (intent?.getBooleanExtra(RiderOffers.EXTRA_REACHED_YES, false) ?: false)
     intent?.removeExtra(RiderOffers.EXTRA_REACHED)
     intent?.removeExtra(RiderOffers.EXTRA_REACHED_YES)
     val open = RiderOnlineService.reachedPrompt
@@ -173,8 +175,9 @@ class RiderOnlineModule(private val reactContext: ReactApplicationContext) :
   @ReactMethod
   fun getPendingTap(promise: Promise) {
     val intent = reactContext.currentActivity?.intent
-    val step = intent?.getStringExtra(RiderOffers.EXTRA_TAP_STEP)
-    val sos = intent?.getBooleanExtra(RiderOffers.EXTRA_TAP_SOS, false) ?: false
+    val ours = RiderOffers.ours(reactContext, intent)
+    val step = intent?.getStringExtra(RiderOffers.EXTRA_TAP_STEP)?.takeIf { ours }
+    val sos = ours && (intent?.getBooleanExtra(RiderOffers.EXTRA_TAP_SOS, false) ?: false)
     intent?.removeExtra(RiderOffers.EXTRA_TAP_STEP)
     intent?.removeExtra(RiderOffers.EXTRA_TAP_SOS)
     if (step == null && !sos) {
@@ -213,7 +216,7 @@ class RiderOnlineModule(private val reactContext: ReactApplicationContext) :
   @ReactMethod
   fun getPendingOffer(promise: Promise) {
     val intent = reactContext.currentActivity?.intent
-    val json = intent?.getStringExtra(RiderOffers.EXTRA_OFFER)
+    val json = intent?.getStringExtra(RiderOffers.EXTRA_OFFER)?.takeIf { RiderOffers.ours(reactContext, intent) }
     val fromTap = json?.let {
       RiderOffers.Received.parse(
         it,

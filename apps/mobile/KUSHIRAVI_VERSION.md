@@ -19,6 +19,11 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.25 - "How it works" capsule on Meal plans, 1 Dec 2026
+
+- Owner's design (design-review/meal-plans-how-capsule, look A): the "How meal plans work" card under "Make your own plan" is removed; a small dark "How it works" capsule shows beside the info icon when Meal plans opens and fades after 3 seconds. Tapping it opens the page, like the icon.
+- "How meal plans work" gains a "Make your own plan" section (4 steps), shown only while that feature is on; the first line no longer says "from one chef".
+
 ### Version 1.36.24 - own meal plan card is a plain white card, 1 Dec 2026
 
 - Owner's call after seeing it on the phone: the "Make your own plan" card has no "New" label and no red background. White card with the usual border.

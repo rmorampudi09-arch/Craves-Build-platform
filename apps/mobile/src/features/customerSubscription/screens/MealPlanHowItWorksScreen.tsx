@@ -14,6 +14,8 @@ import {ScreenShell, type IconName} from '../../../shared/components';
 import {IconTile, MealPlanPageHeader} from '../components/MealPlanUi';
 import type {MealPlanStackParamList} from '../navigation/CustomerMealPlanNavigator';
 
+import {useCustomPlansConfig} from '../../customPlans/query/customPlanQueries';
+
 type Props = NativeStackScreenProps<MealPlanStackParamList, 'MealPlanHowItWorks'>;
 
 interface Step {
@@ -64,6 +66,30 @@ const CONTROLS: Step[] = [
     icon: 'close',
     title: 'Cancel',
     body: 'Cancel any time. Upcoming meals stop right away; a meal the chef is already preparing is still delivered.',
+  },
+];
+
+// Shown only while the make-your-own-plan feature is on.
+const OWN_PLAN: Step[] = [
+  {
+    icon: 'chef',
+    title: 'Pick a chef and a dish',
+    body: 'For each day, Monday to Saturday, pick a chef near you and one dish from that kitchen. Choose 1 week, 2 weeks or 1 month. The same week repeats.',
+  },
+  {
+    icon: 'clock',
+    title: 'Chefs answer',
+    body: 'Each chef gets 24 hours to accept their meals. A chef may suggest another dish, day or time. You say yes, or pick another chef.',
+  },
+  {
+    icon: 'renew',
+    title: 'If a chef says no',
+    body: 'You can pick another chef once for that meal. If you do not, the request ends and all chefs are told.',
+  },
+  {
+    icon: 'wallet',
+    title: 'Pay after everyone accepts',
+    body: 'You do not pay when you send the request. You pay only after every chef accepts. Delivery is included in the price.',
   },
 ];
 
@@ -121,12 +147,13 @@ function StepList({steps}: {steps: Step[]}) {
 }
 
 export function MealPlanHowItWorksScreen({navigation}: Props) {
+  const ownPlans = useCustomPlansConfig().enabled;
   return (
     <ScreenShell edges={['top', 'bottom']} keyboardAvoiding={false} testID="meal-plan-how-it-works">
       <MealPlanPageHeader title="How meal plans work" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.intro}>
-          Homemade meals from one chef, on the days you pick, paid once per bill.
+          Homemade meals on the days you pick, paid once per bill.
         </Text>
         <StepList steps={BASICS} />
         <Text
@@ -136,6 +163,17 @@ export function MealPlanHowItWorksScreen({navigation}: Props) {
           Your controls
         </Text>
         <StepList steps={CONTROLS} />
+        {ownPlans ? (
+          <>
+            <Text
+              accessibilityRole="header"
+              allowFontScaling={textDefaults.allowFontScaling}
+              style={styles.sectionTitle}>
+              Make your own plan
+            </Text>
+            <StepList steps={OWN_PLAN} />
+          </>
+        ) : null}
         <View style={styles.delivery}>
           <Text
             accessibilityRole="header"

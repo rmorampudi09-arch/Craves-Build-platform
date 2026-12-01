@@ -36,6 +36,7 @@ import {
   type BillingUnit,
   type PlanScheduleSummary,
 } from '../../mealPlans/domain/mealPlanSchedule';
+import {HowItWorksHint} from '../components/HowItWorksHint';
 import {MakeYourOwnPlanCard} from '../../customPlans/components/MakeYourOwnPlanCard';
 import {PlanRequestCard} from '../../customPlans/components/PlanRequestCard';
 import {useCustomPlansConfig, useMyPlanRequestsQuery} from '../../customPlans/query/customPlanQueries';
@@ -462,22 +463,6 @@ export function MealPlansScreen({navigation}: Props) {
           startLabel={openRequests[0] ? 'View your request' : undefined}
         />
       ) : null}
-      <Pressable
-        accessibilityLabel="How meal plans work. Pause, skip, cancel and chef timings"
-        accessibilityRole="button"
-        onPress={() => navigation.navigate('MealPlanHowItWorks')}
-        style={({pressed}) => [styles.howCard, pressed && styles.pressed]}>
-        <IconTile icon="clock" square background={colors.white} />
-        <View style={styles.grow}>
-          <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.howTitle}>
-            How meal plans work
-          </Text>
-          <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.secondary}>
-            Pause, skip, cancel and chef timings
-          </Text>
-        </View>
-        <Icon name="chevron-right" size={iconSize.sm} color={colors.flameRed} surface={false} />
-      </Pressable>
       <InputField
         accessibilityLabel="Search meal plans or chefs"
         autoCapitalize="none"
@@ -570,11 +555,14 @@ export function MealPlansScreen({navigation}: Props) {
         title="Meal plans"
         onBack={() => navigation.getParent()?.goBack()}
         right={
-          <IconButton
-            accessibilityLabel="How meal plans work"
-            icon="info"
-            onPress={() => navigation.navigate('MealPlanHowItWorks')}
-          />
+          <View style={styles.headerRight}>
+            <HowItWorksHint onPress={() => navigation.navigate('MealPlanHowItWorks')} />
+            <IconButton
+              accessibilityLabel="How meal plans work"
+              icon="info"
+              onPress={() => navigation.navigate('MealPlanHowItWorks')}
+            />
+          </View>
         }
       />
       <UnderlineTabs
@@ -650,15 +638,7 @@ const styles = StyleSheet.create({
   grow: {flex: 1, minWidth: 0},
   pressed: {opacity: 0.7},
   disabled: {opacity: 0.48},
-  howCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: 14,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.lg,
-    backgroundColor: colors.cream,
-  },
+  headerRight: {flexDirection: 'row', alignItems: 'center'},
   howTitle: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.bold},
   chips: {flexDirection: 'row', gap: spacing.xs},
   // Bottom margin, not list gap: a card hidden by search must not leave a gap behind.

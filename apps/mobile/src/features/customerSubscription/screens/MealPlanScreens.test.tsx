@@ -56,6 +56,13 @@ jest.mock('../state/useSubscriptionCheckout', () => ({
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn(),
 }));
+// The capsule runs a 3 second timer and has its own test; a plain button here keeps these tests free of timers.
+jest.mock('../components/HowItWorksHint', () => ({
+  HowItWorksHint: ({onPress}: {onPress: () => void}) => {
+    const {Pressable} = require('react-native');
+    return <Pressable accessibilityLabel="How it works" accessibilityRole="button" onPress={onPress} />;
+  },
+}));
 jest.mock('../state/MealPlanCheckoutContext', () => ({
   useMealPlanCheckout: jest.fn(),
   useSelectedDeliveryAddress: jest.fn(),
@@ -584,13 +591,14 @@ describe('MealPlansScreen', () => {
     expect(texts(root)).not.toContain('Make your own plan');
   });
 
-  it('opens How meal plans work from the header and the Explore card', () => {
+  it('opens How meal plans work from the header icon and its capsule; the Explore card is gone', () => {
     given();
     const root = renderList();
     act(() => byLabel(root, 'How meal plans work').props.onPress());
-    act(() => byLabel(root, 'How meal plans work. Pause, skip, cancel and chef timings').props.onPress());
+    act(() => byLabel(root, 'How it works').props.onPress());
     expect(navigation.navigate).toHaveBeenCalledTimes(2);
     expect(navigation.navigate).toHaveBeenLastCalledWith('MealPlanHowItWorks');
+    expect(texts(root)).not.toContain('Pause, skip, cancel and chef timings');
   });
 
   it('leaves the meal-plan flow from the back button', () => {
@@ -650,7 +658,20 @@ describe('MealPlanHistoryScreen', () => {
 });
 
 describe('MealPlanHowItWorksScreen', () => {
+  it('explains making your own plan only while that feature is on', () => {
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    const off = texts(render(<MealPlanHowItWorksScreen navigation={navigation as never} route={route()} />));
+    expect(off).not.toContain('Make your own plan');
+    expect(off).toContain('Homemade meals on the days you pick, paid once per bill.');
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    const on = texts(render(<MealPlanHowItWorksScreen navigation={navigation as never} route={route()} />));
+    expect(on).toEqual(
+      expect.arrayContaining(['Make your own plan', 'Pick a chef and a dish', 'Chefs answer', 'If a chef says no', 'Pay after everyone accepts']),
+    );
+  });
+
   it('shows the meal plan rules and goes back', () => {
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
     const root = render(<MealPlanHowItWorksScreen navigation={navigation as never} route={route()} />);
     expect(texts(root)).toEqual(
       expect.arrayContaining([

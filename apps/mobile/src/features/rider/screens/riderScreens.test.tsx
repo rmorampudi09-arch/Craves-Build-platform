@@ -267,17 +267,14 @@ describe('Offer', () => {
     expect(allText()).toContain('Taken by another rider');
   });
 
-  it('expires on its own and closes', async () => {
+  it('closes on its own when time runs out, with no message', async () => {
     jest.useFakeTimers();
     await render(<OfferScreen route={route()} navigation={mockNavigation as never} />, []);
     await act(async () => {
       jest.advanceTimersByTime(40_500);
     });
-    expect(allText()).toContain('Offer expired');
-    await act(async () => {
-      jest.advanceTimersByTime(2_100);
-    });
-    expect(mockNavigation.goBack).toHaveBeenCalled();
+    expect(allText()).not.toContain('Offer expired');
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -311,7 +308,8 @@ describe('Trip', () => {
   it('shows a big order code at the kitchen', async () => {
     await render(<TripScreen {...props} />, [[riderKeys.activeTrip, {...trip, step: 'AT_KITCHEN'}], [riderKeys.me, me], [riderKeys.home, home]]);
     expect(tree.root.findByProps({testID: 'rider-order-code'}).props.children).toBe('CR-4107');
-    expect(allText()).toContain('Free waiting starts when the food is ready'); // no chefReadyAt yet
+    expect(allText()).toContain("Food ready | the chef hasn't said yet"); // no chefReadyAt yet
+    expect(allText()).not.toMatch(/[Ww]ait/);
   });
 });
 

@@ -611,7 +611,7 @@ tokens.ts `elevation.card` and `elevation.primaryAction` exist for other app sur
 
 **`attention-card`.** A card with a 1 dp `{colors.textPrimary}` line at `{rounded.md}`. Marks a step still waiting on the rider in a checklist (phone setup).
 
-**`timer-card`.** A card with a clock icon 24 and a live title in `{typography.heading}` ("Free waiting ends in 5:42"), then a 6 dp `timer-bar-fill` on a `{colors.muted}` track showing elapsed time, then one line of `{typography.body}` `{colors.textSecondary}` saying what happens when it ends. The ticking text and bar live in a leaf component.
+**`timer-card`.** A card with a clock icon 24 and a live title in `{typography.heading}`, then a 6 dp `timer-bar-fill` on a `{colors.muted}` track showing elapsed time, then one line of `{typography.body}` `{colors.textSecondary}` saying what happens when it ends. The ticking text and bar live in a leaf component.
 
 **Banners.** All banners have a soft fill, no line, and `{rounded.md}`.
 
@@ -798,7 +798,7 @@ There is no tablet layout; the rider app is phone-only.
 - Edge-to-edge with safe-area insets: no fixed top or bottom constants.
 - System Back always works. It never cancels a trip silently: it leaves the trip screen, and the trip stays active.
 - One exception: on a live offer Back does nothing, like an incoming call. The offer can't be opened again, so only Accept or Decline decide; once it has ended, Back closes it.
-- Going offline asks first ("Go offline?", Stay online / Go offline), and on a trip says the trip stays yours. Break and Head home are hidden during a trip.
+- Going offline asks first ("Go offline?", Stay online / Go offline), and on a trip says the trip stays yours. A break is hidden during a trip. Home has no Head home; one already running from an older version can still be stopped.
 - While ops checks an application, a card asks for notifications if they are off ("we'll tell you the moment ops decides"), so the decision can arrive as a notice; refused for good, its button opens the app's settings. Accepting the first pay terms opens Phone setup by itself.
 - A check the rider asks for (Check now, Check again) that finds nothing new still answers, in `{typography.small}` under the button: "Checked at 4:09 pm. …"; one that couldn't check says why instead (`riderMessage`), never that nothing changed.
 

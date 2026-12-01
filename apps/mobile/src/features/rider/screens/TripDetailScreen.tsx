@@ -104,6 +104,9 @@ export function TripDetailScreen({route}: RiderScreenProps<'TripDetail'>) {
   const e = strings.earnings;
   const trip = useTripEarning(route.params.tripId);
   const data = trip.data;
+  // One amount: the parts that make up the pay (base, distance, kitchen wait, rain, tip) are never listed. What was taken
+  // off (TDS, a correction) still is, each in the server's words: the rider must see every deduction with its reason.
+  const deductions = data ? data.lines.filter(line => line.amountPaise < 0) : [];
   const withWeekday = (value: string) => `${e.weekdays[new Date(value).getDay()]} ${formatDay(value)}`;
 
   return (
@@ -130,18 +133,20 @@ export function TripDetailScreen({route}: RiderScreenProps<'TripDetail'>) {
               testID="rider-hold"
             />
           ) : null}
-          <Card>
-            {/* Labels can repeat (two adjustments with one reason, TDS on each), so rows are keyed by place too. */}
-            {data.lines.map((line, index) => (
-              <RateRow
-                key={`${index}-${line.label}`}
-                label={payLabel(line, strings.pay.final, language)}
-                value={formatRupees(line.amountPaise)}
-              />
-            ))}
-            {/* The server's total, never a sum made on the phone. */}
-            <RateRow label={e.total} value={formatRupees(data.amountPaise)} total />
-          </Card>
+          {deductions.length ? (
+            <Card>
+              {/* Labels can repeat (two adjustments with one reason, TDS on each), so rows are keyed by place too. */}
+              {deductions.map((line, index) => (
+                <RateRow
+                  key={`${index}-${line.label}`}
+                  label={payLabel(line, strings.pay.final, language)}
+                  value={formatRupees(line.amountPaise)}
+                />
+              ))}
+              {/* The server's total, never a sum made on the phone. */}
+              <RateRow label={e.total} value={formatRupees(data.amountPaise)} total />
+            </Card>
+          ) : null}
           <Card>
             <RateRow label={e.toKitchen} value={formatKm(data.pickupDistanceM)} />
             <RateRow label={e.toCustomer} value={e.byRoad(formatKm(data.dropDistanceM))} />

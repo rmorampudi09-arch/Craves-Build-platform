@@ -8,7 +8,7 @@ import {RiderHeader} from '../../components/RiderHeader';
 import {RiderBadge} from '../../components/StatusBadge';
 import {StepBar} from '../../components/StepBar';
 import {Card, RateRow} from '../../components/ui';
-import {distanceMeters, formatKm, formatRupees, minutesFor} from '../../domain/format';
+import {distanceMeters, formatKm, minutesFor} from '../../domain/format';
 import {riderOnlineService} from '../../native/riderOnlineService';
 import {useStrings} from '../../strings/StringsProvider';
 
@@ -100,18 +100,6 @@ export function distanceLine(offerM: number | undefined, to: Place, t: {kmAbout:
   const fix = riderOnlineService.lastFix();
   const metres = offerM ?? (fix ? distanceMeters(fix, to) : null);
   return metres === null ? null : t.kmAbout(formatKm(metres), minutesFor(metres));
-}
-
-/** Order code, items and (on the way to the kitchen) the locked pay, as key–value rows. */
-export function OrderCard({trip, withPay}: {trip: Trip; withPay?: boolean}) {
-  const t = useStrings().strings.trip;
-  return (
-    <Card style={styles.rows}>
-      <RateRow label={t.orderCode} value={trip.orderCode} />
-      <RateRow label={t.itemsLabel} value={t.items(trip.itemsCount, trip.sealed)} />
-      {withPay ? <RateRow label={t.payLocked} value={formatRupees(trip.payPaise)} /> : null}
-    </Card>
-  );
 }
 
 export const text = themedStyles(c => ({

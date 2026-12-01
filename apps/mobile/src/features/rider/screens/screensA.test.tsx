@@ -1156,12 +1156,11 @@ describe('Home', () => {
     expect(riderApi.endShift).toHaveBeenCalled();
   });
 
-  it('starts no break or heading home during a trip, and the trip is one tap away', async () => {
+  it('starts no break during a trip, and the trip is one tap away', async () => {
     const choosing = {...me, features: {...me.features, riderChoices: true}};
     const trip = {tripId: 't1', step: 'AT_KITCHEN'};
     await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, trip]]);
     expect(press('rider-break-start')).toBeUndefined();
-    expect(press('rider-head-home')).toBeUndefined();
     // Going offline on a trip says the trip stays theirs; the safe answer is named, like the one with no trip.
     await act(async () => press('rider-go-offline').props.onPress());
     const [title, body, buttons] = (Alert.alert as jest.Mock).mock.calls[0];
@@ -1169,10 +1168,9 @@ describe('Home', () => {
     expect(buttons.map((b: {text: string}) => b.text)).toEqual(['Stay online', 'Go offline']);
     await act(async () => press('rider-resume-trip').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Trip');
-    // Between trips both start again.
+    // Between trips a break starts again.
     await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, null]]);
     expect(press('rider-break-start')).toBeDefined();
-    expect(press('rider-head-home')).toBeDefined();
   });
 
   it('takes a break of the chosen minutes, only when rider choices are on', async () => {
@@ -1201,20 +1199,15 @@ describe('Home', () => {
     expect(allText()).not.toContain('On a break');
   });
 
-  it('heads home for an hour only with rider choices on and a home spot saved', async () => {
+  it('never offers Head home on Home online, even with rider choices on and a home spot saved', async () => {
     const choosing = {...me, features: {...me.features, riderChoices: true}};
-    await render(<HomeScreen />, seed({...onlineHome, homeSaved: false}, choosing));
-    expect(press('rider-head-home')).toBeUndefined();
-    await render(<HomeScreen />, seed({...onlineHome, homeSaved: true}));
-    expect(press('rider-head-home')).toBeUndefined();
-    (riderApi.headHome as jest.Mock).mockResolvedValueOnce({until: at(23)});
     await render(<HomeScreen />, seed({...onlineHome, homeSaved: true}, choosing));
-    expect(allText()).toContain('For an hour you hear only of orders that take you nearer home.');
-    await act(async () => press('rider-head-home').props.onPress());
-    expect(riderApi.headHome).toHaveBeenCalled();
+    expect(press('rider-head-home')).toBeUndefined();
+    expect(allText()).not.toMatch(/[Hh]ead(ing)? home/);
+    expect(riderApi.headHome).not.toHaveBeenCalled();
   });
 
-  it('shows heading home while it is on and stops it, even with rider choices off', async () => {
+  it('still shows a heading home started before this version, and stops it', async () => {
     const until = new Date(Date.now() + 40 * 60_000);
     (riderApi.stopHeadingHome as jest.Mock).mockResolvedValueOnce(undefined);
     await render(<HomeScreen />, seed({...onlineHome, headingHomeUntil: until.toISOString()}));
@@ -1426,14 +1419,16 @@ describe('Offer', () => {
     navigation: mockNavigation as never,
   });
 
-  it('puts the locked pay first, in one sentence with its parts, then distances and the route', async () => {
+  it('puts the locked pay first as one amount, then distances and the route', async () => {
     // Fake timers hold the clock, so a slow render cannot take seconds off the 40 s countdown.
     jest.useFakeTimers();
     await render(<OfferScreen {...props()} />);
     const text = allText();
     // A slow first render under load can take a second or two off the 40 s countdown.
     expect(text).toMatch(/New order · Madhapur \| (40|39|38)s left \| ₹67 \| You get at least this, plus any tip\. Pay is locked before you accept\./);
-    expect(text).toContain('₹40 base + ₹18 drop distance + ₹9 ride to the kitchen | To the kitchen | 2.0 km | Kitchen to customer | 4.0 km · Kondapur | Whole trip | about 28 min | Accept | Not this one');
+    expect(text).toContain('Pay is locked before you accept. | To the kitchen | 2.0 km | Kitchen to customer | 4.0 km · Kondapur | Whole trip | about 28 min | Accept | Not this one');
+    // One amount: the parts the server sends are never listed.
+    expect(text).not.toContain('base');
     expect(text).toContain('Saying no is free. Nothing is counted.');
     const pay = tree.root.findByProps({testID: 'rider-offer-pay'});
     expect(StyleSheet.flatten(pay.props.style)).toMatchObject({fontSize: 84, fontFamily: 'BarlowCondensed-ExtraBold'});
@@ -1466,15 +1461,20 @@ describe('Offer', () => {
     expect(allText()).toContain('To the kitchen | 2.0 km · 5 min | Kitchen to customer | 4.0 km · Kondapur | Food ready in | about 8 min | Whole trip');
   });
 
-  it('declines for free and closes', async () => {
+  it('declines for free and closes, once', async () => {
+    jest.useFakeTimers();
     (riderApi.declineOffer as jest.Mock).mockResolvedValueOnce(undefined);
     await render(<OfferScreen {...props()} />);
     await act(async () => press('rider-offer-decline').props.onPress());
     expect(riderApi.declineOffer).toHaveBeenCalledWith('o1', 'rider-decline-o1-r1');
-    expect(mockNavigation.goBack).toHaveBeenCalled();
+    // The offer's time running out afterwards never closes a second screen.
+    await act(async () => {
+      jest.advanceTimersByTime(41_000);
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 
-  it("holds the phone's Back while the offer is live, like an incoming call, and lets go once it ends", async () => {
+  it("holds the phone's Back while the offer is live, like an incoming call, and closes quietly when time runs out", async () => {
     jest.useFakeTimers();
     const remove = jest.fn();
     const backPress = jest.spyOn(BackHandler, 'addEventListener').mockImplementation(() => ({remove}));
@@ -1490,9 +1490,12 @@ describe('Offer', () => {
       await act(async () => {
         jest.advanceTimersByTime(41_000);
       });
-      expect(allText()).toContain('Offer expired');
-      expect(remove).toHaveBeenCalledTimes(1);
-      expect(backPress).toHaveBeenCalledTimes(1);
+      // No "Offer expired": the screen just closes, and its buttons go so a late tap can't answer.
+      expect(allText()).not.toContain('Offer expired');
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(press('rider-offer-accept')).toBeUndefined();
+      expect(press('rider-offer-decline')).toBeUndefined();
+      expect(riderApi.declineOffer).not.toHaveBeenCalled();
     } finally {
       backPress.mockRestore();
     }
@@ -1534,10 +1537,77 @@ describe('Offer', () => {
     expect(allText()).toContain('₹67 | You get at least this, plus any tip. Pay is locked before you accept. | To the kitchen');
   });
 
-  it("adds rain mode's top-up to the breakdown, in the server's total", async () => {
+  it("keeps rain mode's top-up inside the one amount, the server's total", async () => {
     const rainy = {...offer, payPaise: 8700, payLines: [...offer.payLines, {component: 'rain', label: 'rain top-up', amountPaise: 2000}]};
     await render(<OfferScreen {...props()} route={{key: 'Offer', name: 'Offer', params: {offer: rainy, receivedAtMs: Date.now()}}} />);
-    expect(allText()).toContain('₹87 | You get at least this, plus any tip. Pay is locked before you accept. | ₹40 base + ₹18 drop distance + ₹9 ride to the kitchen + ₹20 rain top-up | To the kitchen');
+    expect(allText()).toContain('₹87 | You get at least this, plus any tip. Pay is locked before you accept. | To the kitchen');
+    expect(allText()).not.toContain('rain top-up');
+  });
+
+  it('says why when an Accept on its way fails after time ran out, then closes once', async () => {
+    jest.useFakeTimers();
+    let fail: (error: unknown) => void = () => undefined;
+    (riderApi.acceptOffer as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+    await render(<OfferScreen {...props()} />);
+    await act(async () => {
+      press('rider-offer-accept').props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(41_000);
+    });
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    await act(async () => fail(new AppApiError('NETWORK', 'Offline', undefined, undefined, true)));
+    // No retry once the offer is over: the reason shows, then the screen closes.
+    expect(allText()).toContain('No internet. Check your connection and try again.');
+    expect(press('rider-offer-accept')).toBeUndefined();
+    await act(async () => {
+      jest.advanceTimersByTime(2_100);
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("never closes a newer offer on the same screen with the old one's timer", async () => {
+    jest.useFakeTimers();
+    const client = await render(<OfferScreen {...props()} />);
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    const newer = {key: 'Offer', name: 'Offer' as const, params: {offer: {...offer, offerId: 'o2'}, receivedAtMs: Date.now()}};
+    await act(async () =>
+      tree.update(
+        <QueryClientProvider client={client}>
+          <RiderShellContext.Provider value={{riderId: 'r1', signOut}}>
+            <OfferScreen {...props()} route={newer} />
+          </RiderShellContext.Provider>
+        </QueryClientProvider>,
+      ),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(15_000);
+    });
+    // The first offer's 40 s are over; the newer one still has 25 s.
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(26_000);
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets an Accept already on its way finish when time runs out', async () => {
+    jest.useFakeTimers();
+    let answer: (trip: unknown) => void = () => undefined;
+    (riderApi.acceptOffer as jest.Mock).mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    await render(<OfferScreen {...props()} />);
+    await act(async () => {
+      press('rider-offer-accept').props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(41_000);
+    });
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    await act(async () => answer({tripId: 't1'}));
+    expect(mockNavigation.replace).toHaveBeenCalledWith('Trip');
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
   });
 
   it('stops the ring and holds Decline while Accept is on its way; with no answer, the offer stays and both come back', async () => {

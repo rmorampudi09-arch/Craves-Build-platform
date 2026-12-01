@@ -39,6 +39,9 @@ env:
   ENV_NAME: prodlow
   ACR_NAME: cravesrm09prodlow6bf632
   TEMPLATE_FILE: infra/main.bicep
+  # Typed inputs reach the shell as variables, never spliced into the script text.
+  RESOURCE_GROUP: ${{ github.event.inputs.resource_group }}
+  AZURE_LOCATION: ${{ github.event.inputs.azure_location }}
 
 jobs:
   foundation:
@@ -69,23 +72,23 @@ jobs:
       - name: Create resource group if missing
         run: |
           az group create \
-            --name "${{ github.event.inputs.resource_group }}" \
-            --location "${{ github.event.inputs.azure_location }}"
+            --name "$RESOURCE_GROUP" \
+            --location "$AZURE_LOCATION"
 
       - name: Check PostgreSQL Flexible Server SKU availability
         run: |
-          echo "Checking PostgreSQL Flexible Server SKUs in ${{ github.event.inputs.azure_location }}"
+          echo "Checking PostgreSQL Flexible Server SKUs in $AZURE_LOCATION"
           az postgres flexible-server list-skus \
-            --location "${{ github.event.inputs.azure_location }}" \
+            --location "$AZURE_LOCATION" \
             -o table | head -40
 
       - name: Validate Bicep deployment
         if: ${{ github.event.inputs.action == 'validate' || github.event.inputs.action == 'what-if' || github.event.inputs.action == 'deploy' }}
         run: |
           az deployment group validate \
-            --resource-group "${{ github.event.inputs.resource_group }}" \
+            --resource-group "$RESOURCE_GROUP" \
             --template-file "$TEMPLATE_FILE" \
-            --parameters location="${{ github.event.inputs.azure_location }}" \
+            --parameters location="$AZURE_LOCATION" \
                          environmentName="$ENV_NAME" \
                          projectName="$PROJECT" \
                          acrName="$ACR_NAME" \
@@ -95,9 +98,9 @@ jobs:
         if: ${{ github.event.inputs.action == 'what-if' || github.event.inputs.action == 'deploy' }}
         run: |
           az deployment group what-if \
-            --resource-group "${{ github.event.inputs.resource_group }}" \
+            --resource-group "$RESOURCE_GROUP" \
             --template-file "$TEMPLATE_FILE" \
-            --parameters location="${{ github.event.inputs.azure_location }}" \
+            --parameters location="$AZURE_LOCATION" \
                          environmentName="$ENV_NAME" \
                          projectName="$PROJECT" \
                          acrName="$ACR_NAME" \
@@ -108,9 +111,9 @@ jobs:
         run: |
           az deployment group create \
             --name craves-foundation-001 \
-            --resource-group "${{ github.event.inputs.resource_group }}" \
+            --resource-group "$RESOURCE_GROUP" \
             --template-file "$TEMPLATE_FILE" \
-            --parameters location="${{ github.event.inputs.azure_location }}" \
+            --parameters location="$AZURE_LOCATION" \
                          environmentName="$ENV_NAME" \
                          projectName="$PROJECT" \
                          acrName="$ACR_NAME" \
@@ -122,6 +125,6 @@ jobs:
         if: ${{ github.event.inputs.action == 'deploy' }}
         run: |
           az resource list \
-            --resource-group "${{ github.event.inputs.resource_group }}" \
+            --resource-group "$RESOURCE_GROUP" \
             --query "[].{Name:name, Type:type, Location:location}" \
             -o table

@@ -130,7 +130,8 @@ export function CustomerOrderTrackingScreen() {
 
   const openProviderTracking = useCallback(async () => {
     const url = projection?.trackingUrl;
-    if (!url) {
+    // The link comes from the courier's system: only ever hand a web address to the OS, never another app scheme.
+    if (!url || !/^https?:\/\//i.test(url)) {
       return;
     }
     setLinkMessage(null);

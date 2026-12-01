@@ -8,7 +8,7 @@ WEB_APP="${WEB_CONTAINER_APP:-ca-craves-web-prodlow}"
 PROFILE="${FRONT_DOOR_PROFILE:-afd-craves-prodlow}"
 KV="${KEY_VAULT_NAME:-kvcravesprodlowkmqgfy}"
 CERT="${CERTIFICATE_SECRET_NAME:-craves-web-tls}"
-WAF_MODE="${WAF_MODE:-Detection}"
+WAF_MODE="${WAF_MODE:-}"
 CONFIRM_PREMIUM="${CONFIRM_PREMIUM:-DO_NOT_PROVISION_PREMIUM}"
 CONFIRM_DOMAINS="${CONFIRM_DOMAINS:-DO_NOT_PREPARE_DOMAINS}"
 CONFIRM_ASSOCIATE="${CONFIRM_ASSOCIATE:-DO_NOT_ASSOCIATE_DOMAINS}"
@@ -19,7 +19,7 @@ mkdir -p "$OUT"
 fail(){ echo "ERROR: $*" >&2; exit 1; }
 info(){ echo "INFO: $*"; }
 case "$ACTION" in discover|deploy|validate|prepareDomains|associateDomains|cacheLanding) ;; *) fail "Unsupported action $ACTION";; esac
-case "$WAF_MODE" in Detection|Prevention) ;; *) fail "WAF_MODE must be Detection or Prevention";; esac
+case "$WAF_MODE" in ""|Detection|Prevention) ;; *) fail "WAF_MODE must be Detection or Prevention";; esac
 for c in az jq curl; do command -v "$c" >/dev/null || fail "$c is required"; done
 
 az account show >/dev/null
@@ -254,6 +254,9 @@ ensure_edge(){
 }
 
 ensure_waf(){
+  # Unset WAF_MODE keeps the live policy's mode (a rerun must never quietly turn blocking off); a new policy starts in Prevention.
+  [[ -n "$WAF_MODE" ]] || WAF_MODE="$(az network front-door waf-policy show -g "$RG" -n "$WAF" --query policySettings.mode -o tsv 2>/dev/null || true)"
+  [[ "$WAF_MODE" == Detection || "$WAF_MODE" == Prevention ]] || WAF_MODE=Prevention
   az network front-door waf-policy show -g "$RG" -n "$WAF" >/dev/null 2>&1 || az network front-door waf-policy create -g "$RG" -n "$WAF" --sku Premium_AzureFrontDoor --disabled false --mode "$WAF_MODE" --only-show-errors >/dev/null
   az network front-door waf-policy update -g "$RG" -n "$WAF" --disabled false --mode "$WAF_MODE" --only-show-errors >/dev/null
   local raw sets

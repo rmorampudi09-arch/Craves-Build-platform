@@ -33,6 +33,7 @@ class ChefPayoutDatabaseTest {
     final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
     final CravesPrincipal chef=new CravesPrincipal(UUID.randomUUID(),"",Set.of("CHEF"));
     final CravesPrincipal admin=new CravesPrincipal(UUID.randomUUID(),"",Set.of("PAYMENTS_ADMIN"));
+    final CravesPrincipal reviewer=new CravesPrincipal(UUID.randomUUID(),"",Set.of("PAYMENTS_ADMIN"));
     final FinancePolicy policy=new FinancePolicy(LocalDate.of(2026,9,14),true,true,true,48,0,60,"7","5","18","18","18",FinancePolicy.FeeTaxTreatment.INCLUSIVE,"0",true,"TEST-TAX-CONTEXT");
     @BeforeEach void setup() {
         String url=System.getenv("LEDGER_TEST_JDBC_URL");assertTrue(url.matches("jdbc:postgresql://localhost:[0-9]+/chef_ledger_test"));
@@ -43,7 +44,7 @@ class ChefPayoutDatabaseTest {
         policies=mock(FinancePolicyService.class);provider=mock(RazorpayXPayoutClient.class);when(provider.ready()).thenReturn(true);
         when(policies.current()).thenReturn(new FinancePolicyService.View(1,UUID.randomUUID(),policy,List.of(),"TEST_ONLY",1));
         ledger=new LedgerPostingService(jdbc,json,true);service=new ChefPayoutService(jdbc,json,policies,ledger,provider);
-        tx.execute(s->{service.bindVerifiedBeneficiary(admin,chef.identityId(),new ChefPayoutService.Binding("fa_testchef","cont_testchef","TEST_BANK_OWNERSHIP","Test beneficiary"));service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(false,"Test release"));return null;});
+        tx.execute(s->{service.bindVerifiedBeneficiary(admin,chef.identityId(),new ChefPayoutService.Binding("fa_testchef","cont_testchef","TEST_BANK_OWNERSHIP","Test beneficiary"));service.hold(reviewer,chef.identityId(),new ChefPayoutService.Hold(false,"Test release"));return null;});
     }
     UUID earning(Instant delivered) {
         UUID order=UUID.randomUUID();
@@ -137,6 +138,13 @@ class ChefPayoutDatabaseTest {
         var other=new CravesPrincipal(UUID.randomUUID(),"",Set.of("CHEF"));assertEquals("0.00",service.balance(other).available());assertTrue(service.balance(other).recentPayouts().isEmpty());
         assertThrows(RuntimeException.class,()->tx.execute(s->service.withdraw(other,new ChefPayoutService.Withdrawal(key,"343.17"))));
         assertThrows(RuntimeException.class,()->service.balance(new CravesPrincipal(chef.identityId(),"",Set.of("CUSTOMER"))));
+    }
+    @Test void whoeverBoundTheBeneficiaryCannotReleaseItsHoldAlone() {
+        tx.execute(s->{service.bindVerifiedBeneficiary(admin,chef.identityId(),new ChefPayoutService.Binding("fa_newchef","cont_newchef","TEST_UPDATED_BANK","Test change"));return null;});
+        var refused=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->tx.execute(s->{service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(false,"Test self release"));return null;}));
+        assertEquals(409,refused.getStatusCode().value());assertTrue(service.balance(chef).onHold());
+        tx.execute(s->{service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(true,"Test hold again"));return null;});
+        tx.execute(s->{service.hold(reviewer,chef.identityId(),new ChefPayoutService.Hold(false,"Test second admin"));return null;});assertFalse(service.balance(chef).onHold());
     }
     @Test void crashedSubmissionIsHeldInsteadOfRepeatingPost() {
         earning(Instant.now().minusSeconds(30));withdraw(UUID.randomUUID(),"343.17");var work=claim();

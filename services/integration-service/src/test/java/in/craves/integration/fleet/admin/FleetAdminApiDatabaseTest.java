@@ -178,6 +178,11 @@ class FleetAdminApiDatabaseTest {
         assertThat(stored).doesNotContain(number);
         assertThat(db.queryForObject("SELECT summary FROM fleet_schema.admin_audit WHERE rider_id = ? AND action = 'PAYOUT_ACCOUNT_SET'",
             String.class, ravi)).doesNotContain(number);
+
+        // Only an account ops confirmed and still pays to belongs to its rider: one no longer in use blocks nobody.
+        db.update("UPDATE fleet_schema.rider_payout_account SET state = 'REPLACED' WHERE rider_id = ?", ravi);
+        send(put(FLEET + "/riders/" + sita + "/payout-account"), "payments", UUID.randomUUID(), account.formatted("Sita Devi"))
+            .andExpect(status().isOk());
     }
 
     @Test

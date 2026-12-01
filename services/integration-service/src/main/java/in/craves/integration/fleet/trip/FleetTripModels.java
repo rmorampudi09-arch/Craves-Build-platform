@@ -78,7 +78,7 @@ public final class FleetTripModels {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Customer(String area, String address, String landmark, double lat, double lng, String firstName, String phone) {
+    public record Customer(String area, String address, String landmark, Double lat, Double lng, String firstName, String phone) {
     }
 
     /** Never carries the customer's promised time. */

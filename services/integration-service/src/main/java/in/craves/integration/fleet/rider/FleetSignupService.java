@@ -186,7 +186,7 @@ public class FleetSignupService {
         String fingerprint = cipher.accountFingerprint(FleetRules.payoutAccountKey(input.method(), account, ifsc));
         jdbc.queryForObject("SELECT id FROM fleet_schema.rider WHERE id = ? FOR UPDATE", UUID.class, rider.id());
         if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.rider_payout_account "
-            + "WHERE fingerprint = ? AND rider_id <> ? AND state IN ('ACTIVE', 'SUBMITTED'))", Boolean.class, fingerprint, rider.id()))) {
+            + "WHERE fingerprint = ? AND rider_id <> ? AND state = 'ACTIVE')", Boolean.class, fingerprint, rider.id()))) {
             throw FleetApiException.conflict("PAYOUT_ACCOUNT_NOT_UNIQUE", "This UPI ID or bank account belongs to another rider.");
         }
         UUID id = UUID.randomUUID();

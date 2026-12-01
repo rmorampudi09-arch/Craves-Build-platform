@@ -403,11 +403,14 @@ class FleetRiderApiDatabaseTest {
         assertThat(db.queryForObject("SELECT string_agg(a.encrypted_details || a.masked_account, '') " + accounts, String.class, ravi))
             .doesNotContain(number).doesNotContain(upi);
 
-        // The same account typed by another rider, even at another branch, is refused.
+        // An account another rider only typed says nothing and blocks nobody; once ops confirmed it, even at another branch, it is refused.
         when(verifier.verify("sita")).thenReturn(new CravesPrincipal(UUID.randomUUID(), phone(), Set.of("CUSTOMER")));
         apply("sita", "{\"name\":\"Sita Devi\",\"language\":\"en\",\"vehicleKind\":\"BICYCLE\",\"adult\":true}").andExpect(status().isOk());
-        payoutAccount("sita", "{\"method\":\"BANK\",\"holderName\":\"Sita Devi\",\"accountNumber\":\"" + number + "\",\"ifsc\":\"SBIN0009999\"}")
-            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYOUT_ACCOUNT_NOT_UNIQUE"));
+        String same = "{\"method\":\"BANK\",\"holderName\":\"Sita Devi\",\"accountNumber\":\"" + number + "\",\"ifsc\":\"SBIN0009999\"}";
+        payoutAccount("sita", same).andExpect(status().isNoContent());
+        db.update("UPDATE fleet_schema.rider_payout_account a SET state = 'ACTIVE' FROM fleet_schema.rider r WHERE r.id = a.rider_id "
+            + "AND r.identity_id = ? AND a.state = 'SUBMITTED'", ravi);
+        payoutAccount("sita", same).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYOUT_ACCOUNT_NOT_UNIQUE"));
 
         when(verifier.verify("stranger")).thenReturn(new CravesPrincipal(UUID.randomUUID(), phone(), Set.of("CUSTOMER")));
         payoutAccount("stranger", "{\"method\":\"UPI\",\"holderName\":\"Ravi Kumar\",\"upiId\":\"x1@okaxis\"}")

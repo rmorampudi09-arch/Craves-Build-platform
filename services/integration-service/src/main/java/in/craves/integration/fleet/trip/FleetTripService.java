@@ -60,7 +60,8 @@ public class FleetTripService {
     static final String ACTIVE_STATES = "('ASSIGNED', 'AT_PICKUP', 'PICKED_UP', 'AT_DROP')";
     private static final String VIEW = """
         SELECT t.*, o.pay_lines::text AS offer_lines, o.pay_paise AS offer_pay_paise, t.final_pay_lines::text AS final_lines,
-               rc.wait_free_minutes, rc.unreachable_wait_minutes, rc.wait_per_minute_paise
+               rc.wait_free_minutes, rc.unreachable_wait_minutes, rc.wait_per_minute_paise,
+               COALESCE(t.finished_at < now() - INTERVAL '30 minutes', false) AS customer_hidden
         FROM fleet_schema.trip t
         LEFT JOIN fleet_schema.trip_offer o ON o.trip_id = t.id AND o.state = 'ACCEPTED'
         LEFT JOIN fleet_schema.rate_card rc ON rc.version = t.rate_card_version
@@ -627,12 +628,15 @@ public class FleetTripService {
         Long lockedPay = (Long) row.getObject("pay_paise");
         Integer freeMinutes = (Integer) row.getObject("wait_free_minutes");
         Integer unreachableMinutes = (Integer) row.getObject("unreachable_wait_minutes");
+        // A retry soon after the end still gets the customer; later the rider has no more use for who and where they were.
+        boolean hidden = row.getBoolean("customer_hidden");
         return new Trip(row.getObject("id", UUID.class).toString(), row.getInt("version"), FleetTripModels.step(row.getString("state")),
             row.getString("order_code"), row.getInt("items_count"), finalPay != null ? finalPay : lockedPay != null ? lockedPay : 0,
             new Kitchen(row.getString("kitchen_area"), row.getString("kitchen_address"), row.getString("kitchen_landmark"),
                 row.getDouble("kitchen_lat"), row.getDouble("kitchen_lng"), row.getString("kitchen_name"), row.getString("chef_phone")),
-            new Customer(row.getString("drop_area"), row.getString("drop_address"), row.getString("drop_landmark"), row.getDouble("drop_lat"),
-                row.getDouble("drop_lng"), row.getString("customer_first_name"), row.getString("customer_phone")),
+            hidden ? new Customer(row.getString("drop_area"), null, null, null, null, null, null)
+                : new Customer(row.getString("drop_area"), row.getString("drop_address"), row.getString("drop_landmark"),
+                    row.getDouble("drop_lat"), row.getDouble("drop_lng"), row.getString("customer_first_name"), row.getString("customer_phone")),
             instant(row.getTimestamp("arrived_kitchen_at")), freeMinutes == null ? 0 : freeMinutes * 60L,
             unreachableMinutes == null ? 0 : unreachableMinutes * 60L, (Long) row.getObject("wait_per_minute_paise"),
             row.getString("cancel_reason"), lines, row.getBoolean("sealed"), instant(row.getTimestamp("chef_ready_at")),

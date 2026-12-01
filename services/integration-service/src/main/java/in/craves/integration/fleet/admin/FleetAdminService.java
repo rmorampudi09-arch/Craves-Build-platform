@@ -476,7 +476,7 @@ public class FleetAdminService {
                 throw FleetApiException.unprocessable("HOLDER_NAME_MISMATCH", "The account holder's name differs from the rider's KYC name.");
             }
             if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.rider_payout_account "
-                + "WHERE fingerprint = ? AND rider_id <> ?)", Boolean.class, fingerprint, riderId))) {
+                + "WHERE fingerprint = ? AND rider_id <> ? AND state = 'ACTIVE')", Boolean.class, fingerprint, riderId))) {
                 throw notUnique();
             }
             UUID id = UUID.randomUUID();

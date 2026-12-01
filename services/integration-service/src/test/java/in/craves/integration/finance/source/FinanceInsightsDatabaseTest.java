@@ -47,7 +47,7 @@ class FinanceInsightsDatabaseTest {
     UUID deliver() { UUID payment = f.payment(f.quote.total(), "PAID", f.customer); assertEquals("POSTED", f.accept(f.event(f.snapshot, "DELIVERED")).result()); return payment; }
     void releaseBank() {
         f.tx.execute(s -> { f.payouts.bindVerifiedBeneficiary(f.admin, f.chef, new ChefPayoutService.Binding("fa_test", "cont_test", "TEST_BANK_OWNERSHIP", "Test review"));
-            f.payouts.hold(f.admin, f.chef, new ChefPayoutService.Hold(false, "Test reviewed release")); return null; });
+            f.payouts.hold(new CravesPrincipal(UUID.randomUUID(),"",Set.of("PAYMENTS_ADMIN")), f.chef, new ChefPayoutService.Hold(false, "Test reviewed release")); return null; });
     }
     UUID payChef() {
         UUID payout = f.tx.execute(s -> f.payouts.withdraw(chef(), new ChefPayoutService.Withdrawal(UUID.randomUUID(), "338.52"))).id();

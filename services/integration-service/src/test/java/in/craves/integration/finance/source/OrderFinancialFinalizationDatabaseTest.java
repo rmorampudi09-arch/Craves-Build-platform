@@ -86,7 +86,7 @@ class OrderFinancialFinalizationDatabaseTest {
         payment(quote.total(),"PAID",customer);assertEquals("POSTED",accept(event(snapshot,"DELIVERED")).result());
         assertEquals(2,count("ledger_transaction"));assertEquals(1,count("finance_earning_projection"));assertEquals(1,count("finance_payable"));
         var actor=new CravesPrincipal(chef,"",Set.of("CHEF"));assertEquals("338.52",payouts.balance(actor).outstanding());assertTrue(payouts.balance(actor).onHold());
-        tx.execute(s->{payouts.bindVerifiedBeneficiary(admin,chef,new ChefPayoutService.Binding("fa_test","cont_test","TEST_BANK_OWNERSHIP","Test beneficiary"));payouts.hold(admin,chef,new ChefPayoutService.Hold(false,"Test verified beneficiary"));return null;});
+        tx.execute(s->{payouts.bindVerifiedBeneficiary(admin,chef,new ChefPayoutService.Binding("fa_test","cont_test","TEST_BANK_OWNERSHIP","Test beneficiary"));payouts.hold(new CravesPrincipal(UUID.randomUUID(),"",Set.of("PAYMENTS_ADMIN")),chef,new ChefPayoutService.Hold(false,"Test verified beneficiary"));return null;});
         assertEquals("338.52",payouts.balance(actor).available());assertTrue(payouts.dueChefs().isEmpty());
         var withdrawal=tx.execute(s->payouts.withdraw(actor,new ChefPayoutService.Withdrawal(UUID.randomUUID(),"338.52")));
         assertEquals("RESERVED",withdrawal.status());assertEquals("0.00",payouts.balance(actor).available());

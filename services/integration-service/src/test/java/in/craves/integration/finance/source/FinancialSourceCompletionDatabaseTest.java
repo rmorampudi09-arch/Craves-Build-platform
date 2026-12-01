@@ -20,7 +20,7 @@ class FinancialSourceCompletionDatabaseTest {
     @BeforeEach void setup(){f=new OrderFinancialFinalizationDatabaseTest();f.setup();}
     CravesPrincipal chef(){return new CravesPrincipal(f.chef,"",Set.of("CHEF"));}
     void delivered(){f.payment(f.quote.total(),"PAID",f.customer);f.accept(f.event(f.snapshot,"DELIVERED"));}
-    void beneficiary(){f.tx.execute(s->{f.payouts.bindVerifiedBeneficiary(f.admin,f.chef,new ChefPayoutService.Binding("fa_test","cont_test","TEST_BANK_OWNERSHIP","Test review"));f.payouts.hold(f.admin,f.chef,new ChefPayoutService.Hold(false,"Test reviewed release"));return null;});}
+    void beneficiary(){f.tx.execute(s->{f.payouts.bindVerifiedBeneficiary(f.admin,f.chef,new ChefPayoutService.Binding("fa_test","cont_test","TEST_BANK_OWNERSHIP","Test review"));f.payouts.hold(new CravesPrincipal(UUID.randomUUID(),"",Set.of("PAYMENTS_ADMIN")),f.chef,new ChefPayoutService.Hold(false,"Test reviewed release"));return null;});}
     @Test void replayAliasCannotBeReusedForAnotherFinancialContext(){
         f.payment(f.quote.total(),"PAID",f.customer);var event=f.event(f.snapshot,"DELIVERED");f.accept(event);
         UUID alias=UUID.randomUUID();f.accept(event.deepCopy().put("eventId",alias.toString()));
@@ -53,7 +53,7 @@ class FinancialSourceCompletionDatabaseTest {
         f.tx.execute(s->f.payouts.withdraw(chef(),new ChefPayoutService.Withdrawal(UUID.randomUUID(),"338.52")));
         f.jdbc.update("INSERT INTO payment_schema.refund(id,payment_order_id,refund_ref,amount,currency,status,chef_sub_order_id) VALUES (?,?,?,?,'INR','REQUESTED',?)",UUID.randomUUID(),payment,"new-refund",new BigDecimal("100.00"),f.order);
         assertTrue(f.payouts.balance(chef()).onHold());
-        f.tx.execute(s->{f.payouts.hold(f.admin,f.chef,new ChefPayoutService.Hold(false,"This does not approve a refund adjustment"));return null;});
+        f.tx.execute(s->{f.payouts.hold(new CravesPrincipal(UUID.randomUUID(),"",Set.of("PAYMENTS_ADMIN")),f.chef,new ChefPayoutService.Hold(false,"This does not approve a refund adjustment"));return null;});
         assertThrows(RuntimeException.class,()->f.tx.execute(s->f.payouts.claim()));assertEquals("RESERVED",f.payouts.balance(chef()).recentPayouts().getFirst().status());
     }
     @Test void earningsPdfSourceIncludesFeeTaxAndReconciledLiability(){

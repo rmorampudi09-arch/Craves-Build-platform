@@ -256,6 +256,19 @@ class FleetTripStepsDatabaseTest {
         refused(() -> trips.step(identity, tripId, "arrived-drop", "k9"), 409, "TRIP_NOT_ACTIVE");
     }
 
+    /** A retry soon after the end gets the whole trip; half an hour on, the customer's name, phone and address are gone from it. */
+    @Test
+    void aTripLongOverNoLongerShowsTheCustomer() {
+        toDrop();
+        trips.deliveredByOtp(identity, tripId, "4821", "d1");
+        assertThat(trips.deliveredByOtp(identity, tripId, "4821", "d1").customer().phone()).isNotNull();
+        fleet.db.update("UPDATE fleet_schema.trip SET finished_at = now() - INTERVAL '31 minutes' WHERE id = ?", tripId);
+        Trip late = trips.deliveredByOtp(identity, tripId, "4821", "d1");
+        assertThat(late.step()).isEqualTo("DELIVERED");
+        assertThat(late.customer().area()).isNotNull();
+        assertThat(late.customer()).extracting("address", "landmark", "lat", "lng", "firstName", "phone").containsOnlyNulls();
+    }
+
     @Test
     void anUnreachableCustomerMeansFullPayAfterTheWait() {
         toDrop();

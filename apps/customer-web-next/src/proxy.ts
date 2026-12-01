@@ -45,6 +45,10 @@ export async function proxy(request: NextRequest) {
       response.headers.set("Cache-Control", "private, no-store, max-age=0");
       return response;
     }
+    // The admin API belongs to the admin portal only; its handlers must not be reachable on the customer site.
+    if (process.env.NODE_ENV === "production" && (path === "/api/admin" || path.startsWith("/api/admin/"))) {
+      return NextResponse.json({ code: "ADMIN_PORTAL_ROUTE_NOT_AVAILABLE" }, { status: 404 });
+    }
     // Customer sessions cannot satisfy the dedicated administrator session policy.
     // Send old admin bookmarks to the owning portal before any OTP is requested.
     if (process.env.NODE_ENV === "production" && ["GET", "HEAD"].includes(request.method)) {

@@ -52,7 +52,7 @@ export function TripEnd({
       }>
       <View style={[styles.top, delivered ? styles.done : styles.notDone]}>
         <Text accessibilityRole="header" style={[text.body, delivered ? styles.onGreen : text.secondary]}>
-          {delivered ? (otpWaiting ? t.deliverySavedTitle : t.deliveredToAt(trip.customer.firstName, endClock)) : step === 'FAILED' ? t.failedTitle : t.cancelledTitle}
+          {delivered ? (otpWaiting || !trip.customer.firstName ? t.deliverySavedTitle : t.deliveredToAt(trip.customer.firstName, endClock)) : step === 'FAILED' ? t.failedTitle : t.cancelledTitle}
         </Text>
         {step === 'CANCELLED' ? null : (
           <Text style={[styles.pay, delivered && styles.onGreenStrong]} testID="rider-earned" {...{paise: trip.payPaise}}>

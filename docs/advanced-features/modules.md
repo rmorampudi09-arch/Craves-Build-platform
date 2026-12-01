@@ -159,7 +159,7 @@ Decisions made while building (the owner asked for no questions; each choice is 
 - Each replica keeps the active version of each policy for up to 30 seconds; the replica that switches a version on drops its copy after the commit, others see it within that time. Not built (no owner decision yet): wiring order-service, integration-service and notification-service to call these (M24/M25), road distance instead of straight line, and per-kitchen exceptions.
 
 ## M22 Private taste data (E40)
-- `GET /api/v1/advanced/my-taste-data/export` returns everything the advanced modules hold about the caller; `DELETE /api/v1/advanced/my-taste-data` with `X-Confirm-Erase: ERASE` erases it and keeps only a receipt (count and modules, no content).
+- `GET /api/v1/advanced/my-taste-data/export` returns everything the advanced modules hold about the caller; `DELETE /api/v1/advanced/my-taste-data` with `X-Confirm-Erase: ERASE` erases it and keeps only a receipt (count and modules, no content). A second erase within 24 hours answers 429 `ERASE_RECENTLY_DONE`, so it cannot be looped to reset per-person limits.
 - Consent switches (`personalization`, `productAnalytics`) default to off; later modules (personalized ranking, product analytics) must read them.
 - Erasing also deletes the stored replies of the person's keyed requests (`Idempotency-Key`, otherwise kept up to 48 hours); they are caches, so the receipt does not count them.
 ## M24a Promotion codes at checkout (E23) — rules decided 5 Nov 2026, built in slices

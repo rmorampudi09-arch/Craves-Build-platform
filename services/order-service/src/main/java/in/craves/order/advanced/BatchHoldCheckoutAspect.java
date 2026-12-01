@@ -3,8 +3,6 @@ package in.craves.order.advanced;
 import in.craves.order.exception.OrderApiException;
 import in.craves.order.web.ApiDtos.CheckoutRequest;
 import in.craves.order.web.ApiDtos.CheckoutResponse;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -28,8 +26,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class BatchHoldCheckoutAspect {
     private final ObjectProvider<BatchHoldCheckout> services;
     private final TransactionTemplate tx;
-    // The confirm calls hold a pooled connection (pool of 3): at most one such checkout at a time per replica.
-    private final Semaphore oneAtATime = new Semaphore(1);
+    // The confirm calls hold a pooled connection (pool of 3): at most one such checkout at a time per replica, one attempt per customer.
+    private final CheckoutGate oneAtATime = new CheckoutGate();
 
     public BatchHoldCheckoutAspect(ObjectProvider<BatchHoldCheckout> services, PlatformTransactionManager manager) {
         this.services = services;
@@ -45,13 +43,13 @@ public class BatchHoldCheckoutAspect {
         var holds = BatchHoldCheckout.parse(request.batchHolds());
         String authorization = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
             ? web.getRequest().getHeader(HttpHeaders.AUTHORIZATION) : null;
-        if (!oneAtATime.tryAcquire(2, TimeUnit.SECONDS)) {
+        if (!oneAtATime.enter(call.getArgs()[0])) {
             throw OrderApiException.serviceUnavailable("BATCH_HOLDS_BUSY", "Checkout with batch holds is busy. Please try again.");
         }
         try {
             return runConfirmed(call, service, holds, authorization);
         } finally {
-            oneAtATime.release();
+            oneAtATime.leave(call.getArgs()[0]);
         }
     }
 

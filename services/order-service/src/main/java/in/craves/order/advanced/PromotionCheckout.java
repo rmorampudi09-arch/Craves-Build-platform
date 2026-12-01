@@ -60,7 +60,7 @@ public class PromotionCheckout {
             secret, db, json, new TransactionTemplate(manager));
     }
 
-    /** Minutes after which an unpaid checkout's reservation stops counting against the person's limit (a technical window, 5-1440). */
+    /** Minutes after which an unpaid checkout's reservation is given back when the person uses the offer again (a technical window, 5-1440). */
     @Autowired
     void unpaidMinutes(@Value("${CRAVES_ADVANCED_CHECKOUT_PROMOTION_UNPAID_MINUTES:30}") int minutes) {
         this.unpaidMinutes = Math.max(5, Math.min(1440, minutes));
@@ -143,11 +143,14 @@ public class PromotionCheckout {
                 throw OrderApiException.conflict("PROMOTION_AMOUNT_INVALID", "This offer cannot be used for this order");
             }
             db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "promotion-checkout/" + customer);
-            // A checkout left unpaid past the payment window stops counting (its row stays RESERVED, so a late payment still confirms).
-            int used = db.queryForObject("SELECT count(*) FROM order_schema.promotion_checkout_benefit b JOIN order_schema.checkout c ON c.id = b.checkout_id "
-                + "WHERE b.customer_id = ? AND b.promotion_id = ? AND b.state <> 'RELEASED' "
-                + "AND NOT (b.state = 'RESERVED' AND c.status <> 'PAID' AND b.created_at < now() - (? * interval '1 minute'))",
-                Integer.class, customer, promotion, unpaidMinutes);
+            // A checkout left unpaid past the payment window is given back, so it stops counting and can no longer be paid at the discounted price.
+            db.update("UPDATE order_schema.promotion_checkout_benefit b SET state = 'RELEASING', attempts = 0, next_attempt_at = now(), updated_at = now() "
+                + "FROM order_schema.checkout c WHERE c.id = b.checkout_id AND b.customer_id = ? AND b.promotion_id = ? "
+                + "AND b.state = 'RESERVED' AND c.status <> 'PAID' AND b.created_at < now() - (? * interval '1 minute')",
+                customer, promotion, unpaidMinutes);
+            int used = db.queryForObject("SELECT count(*) FROM order_schema.promotion_checkout_benefit b "
+                + "WHERE b.customer_id = ? AND b.promotion_id = ? AND b.state NOT IN ('RELEASED','RELEASING')",
+                Integer.class, customer, promotion);
             int limit = terms.path("perPersonLimit").asInt(0);
             if (limit < 1 || used >= limit) throw OrderApiException.conflict("PROMO_PERSON_LIMIT", "You have already used this offer");
             db.update("INSERT INTO order_schema.promotion_checkout_benefit(checkout_id, customer_id, redemption_id, promotion_id, discount_paise, gross_paise) VALUES (?,?,?,?,?,?)",

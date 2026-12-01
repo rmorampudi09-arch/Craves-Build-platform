@@ -6,8 +6,6 @@ import in.craves.order.security.CravesPrincipal;
 import in.craves.order.service.OrderService;
 import in.craves.order.web.ApiDtos.CheckoutRequest;
 import in.craves.order.web.ApiDtos.CheckoutResponse;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -31,8 +29,8 @@ public class MenuOptionCheckoutAspect {
     private final ObjectProvider<OrderService> orders;
     private final TransactionTemplate tx;
     private final ObjectProvider<FinancialCheckoutTransactionAspect> finance;
-    // The M05 call holds a pooled connection (pool of 3): at most one options checkout at a time per replica.
-    private final Semaphore oneAtATime = new Semaphore(1);
+    // The M05 call holds a pooled connection (pool of 3): at most one options checkout at a time per replica, one attempt per customer.
+    private final CheckoutGate oneAtATime = new CheckoutGate();
 
     public MenuOptionCheckoutAspect(ObjectProvider<MenuOptionCheckout> services, ObjectProvider<OrderService> orders, PlatformTransactionManager manager,
                                     ObjectProvider<FinancialCheckoutTransactionAspect> finance) {
@@ -54,7 +52,7 @@ public class MenuOptionCheckoutAspect {
             throw OrderApiException.conflict("MENU_OPTIONS_WITH_BENEFIT", "Options cannot be combined with an offer or referral benefits yet");
         }
         var picks = MenuOptionCheckout.parse(request.menuOptions());
-        if (!oneAtATime.tryAcquire(2, TimeUnit.SECONDS)) {
+        if (!oneAtATime.enter(call.getArgs()[0])) {
             throw OrderApiException.serviceUnavailable("MENU_OPTIONS_BUSY", "Checkout with options is busy. Please try again.");
         }
         try {
@@ -71,7 +69,7 @@ public class MenuOptionCheckoutAspect {
                 return orders.getObject().getCheckout((CravesPrincipal) call.getArgs()[0], created.id());
             });
         } finally {
-            oneAtATime.release();
+            oneAtATime.leave(call.getArgs()[0]);
         }
     }
 }

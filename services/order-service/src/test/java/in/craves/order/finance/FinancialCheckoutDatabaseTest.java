@@ -118,6 +118,12 @@ class FinancialCheckoutDatabaseTest {
         assertThrows(RuntimeException.class,()->jdbc.execute("UPDATE order_schema.order_item SET quantity=2"));
         assertThrows(RuntimeException.class,()->jdbc.execute("DELETE FROM order_schema.order_item"));
     }
+    @Test void cartValidationAsksCatalogForEachKitchenOnce(){
+        UUID second=UUID.randomUUID();
+        when(catalog.getActiveMenuItem(second)).thenReturn(new CatalogMenuItem(second,kitchen,"Second meal","Second meal","MEAL","VEG",new BigDecimal("100.00"),"INR",1,20,"MILD",500,false,true,"ACTIVE"));
+        orders.addCartItem(actor,new AddCartItemRequest(second,1));clearInvocations(catalog);
+        assertEquals(2,orders.validateCart(actor).items().size());verify(catalog,times(1)).getKitchen(kitchen);
+    }
     EventEnvelope<DeliveryStatusChangedData> delivered(CheckoutResponse checkout){
         UUID job=UUID.randomUUID(),id=checkout.orders().getFirst().id();Instant now=Instant.now();
         return new EventEnvelope<>(UUID.randomUUID(),"DELIVERY_STATUS_CHANGED","1.0",now,checkout.id(),null,"integration-service","delivery-job/"+job,

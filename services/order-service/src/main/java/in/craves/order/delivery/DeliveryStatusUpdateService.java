@@ -711,13 +711,15 @@ public class DeliveryStatusUpdateService {
     }
 
     static String commercialStatusForDelivery(String currentOrderStatus, String deliveryStatus) {
+        // The courier can collect and deliver before the chef taps "ready": those orders must still complete.
+        boolean beforeHandover = "CHEF_ACCEPTED".equals(currentOrderStatus)
+            || "PREPARING".equals(currentOrderStatus)
+            || "READY_FOR_PICKUP".equals(currentOrderStatus);
         if ("DELIVERED".equals(deliveryStatus)
-            && ("READY_FOR_PICKUP".equals(currentOrderStatus)
-                || "OUT_FOR_DELIVERY".equals(currentOrderStatus))) {
+            && (beforeHandover || "OUT_FOR_DELIVERY".equals(currentOrderStatus))) {
             return "DELIVERED";
         }
-        if ("READY_FOR_PICKUP".equals(currentOrderStatus)
-            && OUT_FOR_DELIVERY_STATUSES.contains(deliveryStatus)) {
+        if (beforeHandover && OUT_FOR_DELIVERY_STATUSES.contains(deliveryStatus)) {
             return "OUT_FOR_DELIVERY";
         }
         return currentOrderStatus;

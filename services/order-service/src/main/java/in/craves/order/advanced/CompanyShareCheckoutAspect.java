@@ -4,8 +4,6 @@ import in.craves.order.exception.OrderApiException;
 import in.craves.order.web.ApiDtos.CheckoutRequest;
 import in.craves.order.web.ApiDtos.CheckoutResponse;
 import java.util.UUID;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -32,8 +30,8 @@ public class CompanyShareCheckoutAspect {
     private final ObjectProvider<CompanyShareCheckout> services;
     private final TransactionTemplate tx;
     private final JdbcTemplate db;
-    // The M10 calls hold a pooled connection (pool of 3): at most one company-share checkout at a time per replica.
-    private final Semaphore oneAtATime = new Semaphore(1);
+    // The M10 calls hold a pooled connection (pool of 3): at most one company-share checkout at a time per replica, one attempt per customer.
+    private final CheckoutGate oneAtATime = new CheckoutGate();
 
     public CompanyShareCheckoutAspect(ObjectProvider<CompanyShareCheckout> services, PlatformTransactionManager manager, JdbcTemplate db) {
         this.services = services;
@@ -56,7 +54,7 @@ public class CompanyShareCheckoutAspect {
         var charge = CompanyShareCheckout.parse(request.companyCharge());
         String authorization = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
             ? web.getRequest().getHeader(HttpHeaders.AUTHORIZATION) : null;
-        if (!oneAtATime.tryAcquire(2, TimeUnit.SECONDS)) {
+        if (!oneAtATime.enter(call.getArgs()[0])) {
             throw OrderApiException.serviceUnavailable("COMPANY_SHARE_BUSY", "Checkout with a company payment is busy. Please try again.");
         }
         try {
@@ -73,7 +71,7 @@ public class CompanyShareCheckoutAspect {
                 return result;
             });
         } finally {
-            oneAtATime.release();
+            oneAtATime.leave(call.getArgs()[0]);
         }
     }
 

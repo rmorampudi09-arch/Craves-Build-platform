@@ -72,4 +72,16 @@ class DeliveryCommercialOrderStatusProjectionTest {
             "DELIVERED"
         )).isEqualTo("REFUNDED");
     }
+
+    @Test
+    void completesAnOrderCollectedBeforeTheChefMarkedItReady() {
+        for (String cooking : new String[] {"CHEF_ACCEPTED", "PREPARING"}) {
+            assertThat(DeliveryStatusUpdateService.commercialStatusForDelivery(cooking, "PICKED_UP"))
+                .isEqualTo("OUT_FOR_DELIVERY");
+            assertThat(DeliveryStatusUpdateService.commercialStatusForDelivery(cooking, "DELIVERED"))
+                .isEqualTo("DELIVERED");
+            assertThat(DeliveryStatusUpdateService.commercialStatusForDelivery(cooking, "AT_PICKUP"))
+                .isEqualTo(cooking);
+        }
+    }
 }

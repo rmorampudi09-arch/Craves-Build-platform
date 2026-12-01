@@ -4,8 +4,6 @@ import in.craves.order.exception.OrderApiException;
 import in.craves.order.web.ApiDtos.CheckoutRequest;
 import in.craves.order.web.ApiDtos.CheckoutResponse;
 import java.util.UUID;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -31,8 +29,8 @@ public class PromotionCheckoutAspect {
     private final ObjectProvider<PromotionCheckout> services;
     private final TransactionTemplate tx;
     private final JdbcTemplate db;
-    // The M08 calls hold a pooled connection (pool of 3): at most one promotion checkout at a time per replica.
-    private final Semaphore oneAtATime = new Semaphore(1);
+    // The M08 calls hold a pooled connection (pool of 3): at most one promotion checkout at a time per replica, one attempt per customer.
+    private final CheckoutGate oneAtATime = new CheckoutGate();
 
     public PromotionCheckoutAspect(ObjectProvider<PromotionCheckout> services, PlatformTransactionManager manager, JdbcTemplate db) {
         this.services = services;
@@ -52,7 +50,7 @@ public class PromotionCheckoutAspect {
         String code = PromotionCheckout.parse(request.promotion());
         String authorization = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
             ? web.getRequest().getHeader(HttpHeaders.AUTHORIZATION) : null;
-        if (!oneAtATime.tryAcquire(2, TimeUnit.SECONDS)) {
+        if (!oneAtATime.enter(call.getArgs()[0])) {
             throw OrderApiException.serviceUnavailable("PROMOTIONS_BUSY", "Checkout with an offer is busy. Please try again.");
         }
         try {
@@ -69,7 +67,7 @@ public class PromotionCheckoutAspect {
                 return result;
             });
         } finally {
-            oneAtATime.release();
+            oneAtATime.leave(call.getArgs()[0]);
         }
     }
 

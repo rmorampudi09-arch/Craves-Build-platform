@@ -265,9 +265,12 @@ public class OrderService {
         UUID cartId = getOrCreateCartId(principal.identityId());
         lockCart(cartId);
         List<CartItemResponse> current = listCartItems(cartId);
+        // The cart row lock and a pooled connection are held across these calls: ask Catalog for each kitchen once, not once per line.
+        Map<UUID, CatalogKitchen> kitchens = new LinkedHashMap<>();
         for (CartItemResponse cartItem : current) {
             CatalogMenuItem item = catalogClient.getActiveMenuItem(cartItem.menuItemId());
-            CatalogKitchen kitchen = catalogClient.getKitchen(item.kitchenId());
+            CatalogKitchen kitchen = kitchens.get(item.kitchenId());
+            if (kitchen == null) kitchens.put(item.kitchenId(), kitchen = catalogClient.getKitchen(item.kitchenId()));
             jdbcTemplate.update(
                 "UPDATE order_schema.cart_item SET kitchen_id = ?, item_name_snapshot = ?, kitchen_name_snapshot = ?, unit_price_snapshot = ?, currency_snapshot = ?, updated_at = now() WHERE id = ?",
                 item.kitchenId(), item.itemName(), displayKitchenName(kitchen), item.price(), currency(item.currency()), cartItem.id()

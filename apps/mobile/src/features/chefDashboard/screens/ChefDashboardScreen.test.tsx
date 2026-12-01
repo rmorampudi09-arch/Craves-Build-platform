@@ -3,7 +3,7 @@ import renderer, {act, type ReactTestInstance} from 'react-test-renderer';
 import {Modal, RefreshControl, StyleSheet, Text} from 'react-native';
 import {AppApiError} from '../../../core/http/apiError';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
-import {ChefToastProvider, StatTile} from '../../chefShell/components/ui';
+import {ChefToastProvider, OrderCard, StatTile} from '../../chefShell/components/ui';
 import type {KitchenOpenState} from '../../chefProfile/state/useKitchenOpenState';
 import {ChefDashboardScreen} from './ChefDashboardScreen';
 
@@ -38,6 +38,10 @@ jest.mock('../../chefProfile/state/useKitchenOpenState', () => ({useKitchenOpenS
 jest.mock('../../reviews/query/useChefReviewPreview', () => ({useChefReviewPreview: () => mockReviews}));
 jest.mock('../../chefOrders/state/useChefNewOrderActions', () => ({useChefNewOrderActions: () => mockNewActions}));
 jest.mock('../../chefOrders/state/useChefPreparingOrderActions', () => ({useChefPreparingOrderActions: () => mockPrepActions}));
+const mockDismiss = jest.fn(async (..._args: unknown[]) => undefined);
+jest.mock('../state/missedOrderDismissals', () => ({
+  missedOrderDismissals: {load: async () => new Set<string>(), dismiss: (...args: unknown[]) => mockDismiss(...args)},
+}));
 jest.mock('../../chefBankOnboarding/state/useChefBankStatus', () => ({useChefBankStatus: () => ({bank: null})}));
 
 const NEW_ID = '000df94b-0000-4000-8000-0000000df94b';
@@ -71,6 +75,7 @@ function baseModel(overrides: Record<string, unknown> = {}) {
     data: {menu: {totalItems: 16, activeItems: 16, sellableItems: 12, activeItemsWithPublicImage: 10}},
     sources: {orders: 'success', earnings: 'success', menu: 'success', notifications: 'success', balance: 'success'},
     pendingOrders: [pendingOrder],
+    allOrders: [],
     kitchenOrders: [cookingOrder, readyOrder],
     menuItems: [menuItem('Chicken curry', 20), menuItem('Lemon rice', 10)],
     today: {earned: 1240, delivered: 8},
@@ -275,6 +280,48 @@ describe('Home: new orders', () => {
     await mount();
     expect(hasText(/^Respond in 4:\d\d$/)).toBe(true);
     expect(hasText('“Less spicy please”')).toBe(true);
+  });
+});
+
+describe('Home: accept countdown phases', () => {
+  const at = (base: number, ms: number) => new Date(base + ms).toISOString();
+  const waiting = (base: number) => ({
+    ...pendingOrder,
+    chefAcceptanceExpiresAt: at(base, 330_000),
+    chefAcceptance: {
+      requestedAt: at(base, 0),
+      expiresAt: at(base, 330_000),
+      lastChanceAt: at(base, 300_000),
+      rejectionCode: null,
+      clockOffsetMs: 0,
+    },
+  });
+  const urgentCard = () =>
+    tree.root.findByType(OrderCard).props.urgent === true;
+  afterEach(() => jest.useRealTimers());
+
+  it('shows the urgent card and the ring hint in the last chance', async () => {
+    jest.useFakeTimers();
+    const base = Date.now() - 310_000;
+    mockModel = baseModel({pendingOrders: [waiting(base)]});
+    await mount();
+    expect(hasText('Last 30 seconds')).toBe(true);
+    expect(hasText('The phone rings and vibrates until you answer.')).toBe(true);
+    expect(urgentCard()).toBe(true);
+  });
+
+  it('moves the card from the window to the last chance without any refetch', async () => {
+    jest.useFakeTimers();
+    const base = Date.now() - 290_000;
+    mockModel = baseModel({pendingOrders: [waiting(base)]});
+    await mount();
+    expect(hasText(/^No answer in 5 minutes: you get a last 30 seconds/)).toBe(true);
+    expect(urgentCard()).toBe(false);
+    await act(async () => {
+      jest.advanceTimersByTime(11_000);
+    });
+    expect(hasText('The phone rings and vibrates until you answer.')).toBe(true);
+    expect(urgentCard()).toBe(true);
   });
 });
 
@@ -622,5 +669,38 @@ describe('Home: kitchen, today and balance', () => {
     await mount();
     await press('Notifications, 3 unread');
     expect(mockNavigate).toHaveBeenCalledWith('ChefNotifications');
+  });
+});
+
+describe('Home: missed order notice', () => {
+  const MISSED_ID = '00aa11bb-0000-4000-8000-0000000aa11b';
+  const missedOrder: ChefOperationalOrder = {
+    id: MISSED_ID,
+    checkoutId: '00000000-0000-4000-8000-00000000c001',
+    status: 'CHEF_REJECTED',
+    updatedAt: new Date().toISOString(),
+    chefAcceptance: {
+      requestedAt: new Date(Date.now() - 330_000).toISOString(),
+      expiresAt: new Date(Date.now() - 1_000).toISOString(),
+      lastChanceAt: null,
+      rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT',
+      clockOffsetMs: 0,
+    },
+  };
+
+  it('shows the notice, hides it on Dismiss and tells the store', async () => {
+    mockModel = baseModel({allOrders: [missedOrder]});
+    await mount();
+    expect(hasText('You missed order #00AA11BB')).toBe(true);
+    await press('Dismiss missed order #00AA11BB');
+    expect(hasText('You missed order #00AA11BB')).toBe(false);
+    expect(mockDismiss).toHaveBeenCalledWith(MISSED_ID);
+  });
+
+  it('opens the order from See it in Orders', async () => {
+    mockModel = baseModel({allOrders: [missedOrder]});
+    await mount();
+    await press('See order #00AA11BB in Orders');
+    expect(mockNavigate).toHaveBeenCalledWith('ChefOrderDetail', {orderId: MISSED_ID});
   });
 });

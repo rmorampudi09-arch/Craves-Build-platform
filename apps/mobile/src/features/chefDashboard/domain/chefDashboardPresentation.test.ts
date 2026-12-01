@@ -1,6 +1,6 @@
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
 import type {ChefDashboardEarning, ChefDashboardMenuItem} from '../api/chefDashboardApi';
-import {acceptReadyMinutes, deliveredToday, earnedToday, splitHomeOrders} from './chefDashboardPresentation';
+import {acceptReadyMinutes, deliveredToday, earnedToday, latestMissedOrder, splitHomeOrders} from './chefDashboardPresentation';
 
 const now = new Date(2026, 9, 14, 15, 0);
 const at = (...parts: [number, number, number, number, number]) => new Date(...parts).toISOString();
@@ -93,5 +93,36 @@ describe('acceptReadyMinutes', () => {
     const noTime = [{id: id(1), itemName: 'Raita', quantity: 1, menuItemId: id(9)}];
     expect(acceptReadyMinutes(order(1, 'CHEF_ACCEPTANCE_PENDING', {items: noTime}), menu)).toBe(15);
     expect(acceptReadyMinutes(order(1, 'CHEF_ACCEPTANCE_PENDING'), menu)).toBe(15);
+  });
+});
+
+describe('latestMissedOrder', () => {
+  const NOW = new Date('2026-12-01T12:00:00Z');
+  const missed = (orderId: string, updatedAt: string | null): ChefOperationalOrder => ({
+    id: orderId,
+    status: 'CHEF_REJECTED',
+    updatedAt,
+    checkoutId: id(1),
+    chefAcceptance: {requestedAt: null, expiresAt: null, lastChanceAt: null, rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT', clockOffsetMs: 0},
+  });
+
+  it('picks the newest timed-out order from the last 24 hours that is not dismissed', () => {
+    const orders = [
+      missed('old', '2026-11-30T10:00:00Z'),
+      missed('a', '2026-12-01T08:00:00Z'),
+      missed('b', '2026-12-01T09:00:00Z'),
+      {...missed('declined', '2026-12-01T11:00:00Z'), chefAcceptance: undefined},
+      missed('none', null),
+    ];
+    expect(latestMissedOrder(orders, new Set(), NOW)?.id).toBe('b');
+    expect(latestMissedOrder(orders, new Set(['b']), NOW)?.id).toBe('a');
+    expect(latestMissedOrder([orders[0], orders[4]], new Set(), NOW)).toBeNull();
+  });
+
+  it('mealPlanOrdersGetNoMissedNotice', () => {
+    const plan = {...missed('plan', '2026-12-01T09:00:00Z'), checkoutId: undefined};
+    const shop = {...missed('shop', '2026-12-01T08:00:00Z'), checkoutId: id(1)};
+    expect(latestMissedOrder([plan], new Set(), NOW)).toBeNull();
+    expect(latestMissedOrder([plan, shop], new Set(), NOW)?.id).toBe('shop');
   });
 });

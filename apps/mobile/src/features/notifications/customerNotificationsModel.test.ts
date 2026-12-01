@@ -117,6 +117,30 @@ describe('customerNotificationsModel', () => {
     ).toBeNull();
   });
 
+  it('aPlanRequestNoticeOpensTheRequest', () => {
+    const requestId = '22222222-2222-4222-8222-222222222222';
+    expect(resolveCustomerNotificationDestination(notice({targetType: 'PLAN_REQUEST'}))).toEqual({
+      route: 'CustomPlanRequest',
+      requestId,
+    });
+    expect(resolveCustomerNotificationDestination(notice({targetType: ' plan_request '}))).toEqual({
+      route: 'CustomPlanRequest',
+      requestId,
+    });
+    expect(
+      resolveCustomerNotificationDestination(notice({targetType: 'PLAN_REQUEST', targetId: 'nope'})),
+    ).toBeNull();
+    expect(
+      resolveCustomerNotificationDestination(notice({targetType: 'PLAN_REQUEST', targetId: null})),
+    ).toBeNull();
+    expect(
+      filterCustomerNotifications(
+        [notice({targetType: 'PLAN_REQUEST', noticeType: 'PLAN_REQUEST_UPDATE'})],
+        'UPDATES',
+      ),
+    ).toHaveLength(1);
+  });
+
   it('applies a successful read exactly once and preserves an existing server read time', () => {
     const firstReadAt = '2026-08-09T10:00:00.000Z';
     const secondReadAt = '2026-08-09T10:05:00.000Z';

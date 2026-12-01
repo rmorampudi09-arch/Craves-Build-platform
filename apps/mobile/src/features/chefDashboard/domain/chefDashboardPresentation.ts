@@ -1,3 +1,4 @@
+import {isTimedOut} from '../../../shared/chefAcceptance/chefAcceptance';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
 import {isNotPickedUp} from '../../chefOrders/domain/chefOrderFilters';
 import {DEFAULT_PREPARATION_MINUTES} from '../../chefOrders/domain/chefOrderPreparation';
@@ -60,4 +61,20 @@ export function acceptReadyMinutes(order: ChefOperationalOrder, menuItems: reado
       DEFAULT_PREPARATION_MINUTES,
   );
   return minutes.length === 0 ? DEFAULT_PREPARATION_MINUTES : Math.max(...minutes);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Newest timed-out checkout order (never a meal plan order) updated in the last 24 hours that the chef has not dismissed. No time on the order means not recent. */
+export function latestMissedOrder(
+  orders: readonly ChefOperationalOrder[],
+  dismissed: ReadonlySet<string>,
+  now: Date = new Date(),
+): ChefOperationalOrder | null {
+  const stamp = (order: ChefOperationalOrder) => timeOf(order.updatedAt ?? order.createdAt);
+  return (
+    orders
+      .filter(order => Boolean(order.checkoutId) && isTimedOut(order.chefAcceptance) && !dismissed.has(order.id) && stamp(order) > now.getTime() - DAY_MS)
+      .sort((a, b) => stamp(b) - stamp(a))[0] ?? null
+  );
 }

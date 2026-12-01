@@ -199,6 +199,16 @@ export function CustomerNotificationsScreen() {
           return;
         }
 
+        if (destination.route === 'CustomPlanRequest') {
+          // The inbox is mounted in all four tabs but the meal plan stack only in Home and Profile, so go
+          // through the tab navigator; initial: false keeps the plan list under the request.
+          navigation.getParent<NavigationProp<CustomerTabParamList>>()?.navigate('Home', {
+            screen: 'CustomerSettingsSubscription',
+            params: {screen: 'CustomPlanRequest', params: {requestId: destination.requestId}, initial: false},
+          });
+          return;
+        }
+
         let inboundDestination: InboundRouteDestination;
         if (destination.route === 'CustomerOrderTracking') {
           inboundDestination = {

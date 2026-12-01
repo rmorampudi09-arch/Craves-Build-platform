@@ -3,6 +3,7 @@ import {
   parseOptionalOrderFields,
   type ChefOperationalDeliveryPartner,
 } from '../../chefShell/api/chefOperationalApi';
+import type {ChefAcceptance} from '../../../shared/chefAcceptance/chefAcceptance';
 
 // Manifest marker for the APIM coverage check; screens fall back to Coming soon at runtime.
 export const CHEF_ORDER_HANDED_OVER_AVAILABLE = false;
@@ -79,6 +80,7 @@ export interface ChefOrderDetail {
   updatedAt: string;
   /** The fields below arrive as the server adds them; each is absent until then. */
   chefAcceptanceExpiresAt?: string;
+  chefAcceptance?: ChefAcceptance;
   customerNote?: string;
   statusHistory?: ChefOrderStatusHistoryEntry[];
   deliveryPartner?: ChefOperationalDeliveryPartner;
@@ -310,7 +312,7 @@ export function parseChefOrderDetail(value: unknown): ChefOrderDetail | null {
     return null;
   }
 
-  const {chefAcceptanceExpiresAt, customerNote, deliveryPartner, chefHandedOverAt} = parseOptionalOrderFields(raw);
+  const {chefAcceptanceExpiresAt, chefAcceptance, customerNote, deliveryPartner, chefHandedOverAt} = parseOptionalOrderFields(raw);
   const statusHistory = parseStatusHistory(raw.statusHistory);
 
   return {
@@ -332,6 +334,7 @@ export function parseChefOrderDetail(value: unknown): ChefOrderDetail | null {
     createdAt,
     updatedAt,
     ...(chefAcceptanceExpiresAt ? {chefAcceptanceExpiresAt} : {}),
+    ...(chefAcceptance ? {chefAcceptance} : {}),
     ...(customerNote ? {customerNote} : {}),
     ...(statusHistory.length > 0 ? {statusHistory} : {}),
     ...(deliveryPartner ? {deliveryPartner} : {}),

@@ -15,6 +15,8 @@ export interface CustomerDeliveryStatusPresentation {
 }
 
 export const CUSTOMER_DELIVERY_POLL_INTERVAL_MS = 30_000;
+/** Faster polling while the chef accept countdown runs. */
+export const CUSTOMER_ACCEPTANCE_POLL_INTERVAL_MS = 5_000;
 
 export function isTerminalCustomerDeliveryStatus(
   status: CustomerDeliveryStatus,

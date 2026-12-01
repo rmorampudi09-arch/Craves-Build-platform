@@ -9,6 +9,8 @@ import type {
   PublicSubscriptionPolicy,
 } from '../api/customerSubscriptionApi';
 import {formatMealPlanDate, occurrenceTimeLabel, todayIso, upcomingStartDates} from '../domain/mealPlanPresentation';
+import {useFocusEffect} from '@react-navigation/native';
+import * as customPlanQueries from '../../customPlans/query/customPlanQueries';
 import * as queries from '../query/mealPlanQueries';
 import * as checkout from '../state/MealPlanCheckoutContext';
 import * as subscriptionCheckout from '../state/useSubscriptionCheckout';
@@ -42,6 +44,10 @@ jest.mock('../query/mealPlanQueries', () => ({
   useSubscriptionOccurrencesQuery: jest.fn(),
   useSubscriptionActions: jest.fn(),
 }));
+jest.mock('../../customPlans/query/customPlanQueries', () => ({
+  useCustomPlansConfig: jest.fn(() => ({enabled: false, config: null})),
+  useMyPlanRequestsQuery: jest.fn(() => ({data: undefined, isError: false})),
+}));
 jest.mock('../state/useSubscriptionCheckout', () => ({
   useSubscriptionCheckout: jest.fn(),
   useInterruptedPaymentRecovery: jest.fn(() => ({pending: null, resume: jest.fn()})),
@@ -49,6 +55,13 @@ jest.mock('../state/useSubscriptionCheckout', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn(),
+}));
+// The capsule runs a 3 second timer and has its own test; a plain button here keeps these tests free of timers.
+jest.mock('../components/HowItWorksHint', () => ({
+  HowItWorksHint: ({onPress}: {onPress: () => void}) => {
+    const {Pressable} = require('react-native');
+    return <Pressable accessibilityLabel="How it works" accessibilityRole="button" onPress={onPress} />;
+  },
 }));
 jest.mock('../state/MealPlanCheckoutContext', () => ({
   useMealPlanCheckout: jest.fn(),
@@ -452,13 +465,140 @@ describe('MealPlansScreen', () => {
     expect(cards(root)).toEqual([weekly.id, monthly.id]);
   });
 
-  it('opens How meal plans work from the header and the Explore card', () => {
+  it('exploreShowsTheCardWhenTheFeatureIsOn', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    const root = renderList();
+    const t = texts(root);
+    expect(t).toContain('Make your own plan');
+    expect(t).not.toContain('New');
+    expect(t).toContain('Pick a chef and a dish for each day, Monday to Saturday. Chefs accept, then you pay.');
+    act(() => byLabel(root, 'Start making your own plan').props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanBuilder');
+  });
+
+  it('anOpenRequestShowsOnMyPlansWithItsProgress', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    const m = (id: string, chef: string, status: string, answerBy: string | null = null) => ({
+      id,
+      chefIdentityId: chef,
+      status,
+      answerBy,
+      suggestion: null,
+    });
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({
+      data: [
+        {
+          id: 'req-1',
+          status: 'WAITING',
+          closeReason: null,
+          billingPeriod: 'WEEKLY',
+          payBy: null,
+          meals: [
+            m('a', 'c1', 'ACCEPTED'),
+            m('b', 'c1', 'REJECTED', '2026-12-02T06:00:00Z'),
+            m('c', 'c2', 'WAITING_CHEF'),
+          ],
+        },
+        {id: 'req-2', status: 'CANCELLED', closeReason: 'CUSTOMER_CANCELLED', billingPeriod: 'WEEKLY', payBy: null, meals: []},
+      ],
+      isError: false,
+    } as never);
+    const root = renderList();
+    // Open request is the default tab and replaces the empty state.
+    const t = texts(root);
+    expect(t).toContain('Your own plan');
+    expect(t).toContain('Waiting for chefs');
+    expect(t).toContain('1 week ' + String.fromCharCode(183) + ' 3 meals a week ' + String.fromCharCode(183) + ' 2 chefs');
+    expect(t).toContain('1 of 3 meals accepted');
+    expect(t).toContain('1 chef needs your answer');
+    expect(t.some(x => x.startsWith('Answer by '))).toBe(true);
+    expect(t).not.toContain('No meal plans yet');
+    expect(root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith('plan-request-card-'))
+      .map(n => n.props.testID).filter((id, i, a) => a.indexOf(id) === i)).toEqual(['plan-request-card-req-1']);
+    act(() => byLabel(root, 'View request').props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'req-1'});
+  });
+
+  it('startOpensTheOpenRequest', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({
+      data: [{id: 'req-9', status: 'READY_TO_PAY', closeReason: null, billingPeriod: 'WEEKLY', payBy: null, meals: []}],
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+    const root = renderList();
+    act(() => root.find(n => n.props.accessibilityLabel === 'Meal plan sections').props.onSelect('explore'));
+    expect(byLabel(root, 'Start making your own plan')).toBeUndefined();
+    act(() => byLabel(root, 'View your request').props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanRequest', {requestId: 'req-9'});
+    expect(navigation.navigate).not.toHaveBeenCalledWith('CustomPlanBuilder');
+  });
+
+  it('myPlansRefetchesRequestsOnFocusWhenTheFeatureIsOn', () => {
+    given();
+    const refetch = jest.fn();
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({data: [], isError: false, refetch} as never);
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    renderList();
+    jest.mocked(useFocusEffect).mock.calls.at(-1)![0]();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    act(() => tree?.unmount());
+    renderList();
+    refetch.mockClear();
+    jest.mocked(useFocusEffect).mock.calls.at(-1)![0]();
+    expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it('aOneMealRequestSaysMealNotMeals', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({
+      data: [
+        {
+          id: 'req-1',
+          status: 'WAITING',
+          closeReason: null,
+          billingPeriod: 'WEEKLY',
+          payBy: null,
+          meals: [{id: 'a', chefIdentityId: 'c1', status: 'WAITING_CHEF', answerBy: null, suggestion: null}],
+        },
+      ],
+      isError: false,
+      refetch: jest.fn(),
+    } as never);
+    const t = texts(renderList());
+    expect(t).toContain('1 week ' + String.fromCharCode(183) + ' 1 meal a week ' + String.fromCharCode(183) + ' 1 chef');
+    expect(t).toContain('0 of 1 meal accepted');
+  });
+
+  it('noRequestCardWhenTheFeatureIsOff', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    jest.mocked(customPlanQueries.useMyPlanRequestsQuery).mockReturnValue({data: undefined, isError: false} as never);
+    const root = renderList();
+    expect(texts(root)).not.toContain('Your own plan');
+    expect(texts(root)).not.toContain('View request');
+  });
+
+  it('exploreHasNoCardWhenTheFeatureIsOff', () => {
+    given();
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    const root = renderList();
+    expect(texts(root)).not.toContain('Make your own plan');
+  });
+
+  it('opens How meal plans work from the header icon and its capsule; the Explore card is gone', () => {
     given();
     const root = renderList();
     act(() => byLabel(root, 'How meal plans work').props.onPress());
-    act(() => byLabel(root, 'How meal plans work. Pause, skip, cancel and chef timings').props.onPress());
+    act(() => byLabel(root, 'How it works').props.onPress());
     expect(navigation.navigate).toHaveBeenCalledTimes(2);
     expect(navigation.navigate).toHaveBeenLastCalledWith('MealPlanHowItWorks');
+    expect(texts(root)).not.toContain('Pause, skip, cancel and chef timings');
   });
 
   it('leaves the meal-plan flow from the back button', () => {
@@ -518,7 +658,20 @@ describe('MealPlanHistoryScreen', () => {
 });
 
 describe('MealPlanHowItWorksScreen', () => {
+  it('explains making your own plan only while that feature is on', () => {
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
+    const off = texts(render(<MealPlanHowItWorksScreen navigation={navigation as never} route={route()} />));
+    expect(off).not.toContain('Make your own plan');
+    expect(off).toContain('Homemade meals on the days you pick, paid once per bill.');
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: true, config: null});
+    const on = texts(render(<MealPlanHowItWorksScreen navigation={navigation as never} route={route()} />));
+    expect(on).toEqual(
+      expect.arrayContaining(['Make your own plan', 'Pick a chef and a dish', 'Chefs answer', 'If a chef says no', 'Pay after everyone accepts']),
+    );
+  });
+
   it('shows the meal plan rules and goes back', () => {
+    jest.mocked(customPlanQueries.useCustomPlansConfig).mockReturnValue({enabled: false, config: null});
     const root = render(<MealPlanHowItWorksScreen navigation={navigation as never} route={route()} />);
     expect(texts(root)).toEqual(
       expect.arrayContaining([

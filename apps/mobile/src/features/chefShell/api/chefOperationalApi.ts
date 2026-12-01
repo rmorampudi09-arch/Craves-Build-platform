@@ -1,5 +1,6 @@
 import {httpClient} from '../../../core/http/httpClient';
 import {shortCustomerName} from '../domain/chefFormat';
+import {type ChefAcceptance, parseChefAcceptance} from '../../../shared/chefAcceptance/chefAcceptance';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -72,6 +73,8 @@ export interface ChefOperationalOrder {
   foodSubtotal?: number;
   /** Deadline to accept or reject. Absent until the server sends it. */
   chefAcceptanceExpiresAt?: string;
+  /** Acceptance times and clock offset. Absent on older servers or when malformed. */
+  chefAcceptance?: ChefAcceptance;
   /** What the customer wrote at checkout. */
   customerNote?: string;
   deliveryPartner?: ChefOperationalDeliveryPartner;
@@ -219,6 +222,7 @@ function optionalMoney(value: unknown): number | null {
 export function parseOptionalOrderFields(order: Record<string, unknown>): Partial<ChefOperationalOrder> {
   const foodSubtotal = optionalMoney(order.foodSubtotal);
   const chefAcceptanceExpiresAt = validTimestamp(order.chefAcceptanceExpiresAt, true);
+  const chefAcceptance = parseChefAcceptance(order.chefAcceptance, Date.now());
   const customerNote = optionalString(order.customerNote, 500);
   const deliveryPartner = parseDeliveryPartner(order.deliveryPartner);
   const customerName = shortCustomerName(boundedString(asRecord(order.deliveryAddress)?.recipientName, 160));
@@ -229,6 +233,7 @@ export function parseOptionalOrderFields(order: Record<string, unknown>): Partia
   return {
     ...(foodSubtotal !== null ? {foodSubtotal} : {}),
     ...(chefAcceptanceExpiresAt ? {chefAcceptanceExpiresAt} : {}),
+    ...(chefAcceptance ? {chefAcceptance} : {}),
     ...(customerNote ? {customerNote} : {}),
     ...(deliveryPartner ? {deliveryPartner} : {}),
     ...(customerName ? {customerName} : {}),

@@ -14,6 +14,8 @@ import {
   textDefaults,
   typography,
 } from '../../../design/tokens';
+import {MissedOrderNotice} from '../components/MissedOrderNotice';
+import {missedOrderDismissals} from '../state/missedOrderDismissals';
 import {Icon} from '../../../shared/components/Icon';
 import {useKitchenOpenState, type KitchenOpenState} from '../../chefProfile/state/useKitchenOpenState';
 import {RejectOrderSheet} from '../../chefOrders/components/RejectOrderSheet';
@@ -42,9 +44,9 @@ import {useChefOperationalState} from '../../chefShell/state/ChefOperationalProv
 import {useChefBankStatus} from '../../chefBankOnboarding/state/useChefBankStatus';
 import {needsBankAccount} from '../../chefPayout/domain/chefPayoutPresentation';
 import {useChefReviewPreview} from '../../reviews/query/useChefReviewPreview';
-import {RespondTimer} from '../components/RespondTimer';
+import {RespondTimer, hintForCountdown, useAcceptanceCountdown} from '../components/RespondTimer';
 import {useKitchenStatusControl} from '../components/useKitchenStatusControl';
-import {acceptReadyMinutes} from '../domain/chefDashboardPresentation';
+import {acceptReadyMinutes, latestMissedOrder} from '../domain/chefDashboardPresentation';
 import {useChefDashboardModel} from '../state/useChefDashboardModel';
 
 type HomeNavigation = CompositeNavigationProp<
@@ -178,6 +180,7 @@ export function ChefDashboardScreen() {
   const prepActions = useChefPreparingOrderActions();
   const {orderTabs} = useChefOperationalState();
 
+  const [dismissedMissed, setDismissedMissed] = React.useState<ReadonlySet<string>>(new Set());
   const [readyTarget, setReadyTarget] = React.useState<ChefOperationalOrder | null>(null);
   const [rejectTarget, setRejectTarget] = React.useState<ChefOperationalOrder | null>(null);
   // Orders being cooked now (accepted or preparing), by the same rule as the Preparing list; packed ones are not cooking.
@@ -235,8 +238,15 @@ export function ChefDashboardScreen() {
       });
   };
 
+  React.useEffect(() => {
+    // Merge, never overwrite: a dismissal made before the stored list arrived must survive.
+    missedOrderDismissals.load().then(stored => setDismissedMissed(prev => new Set([...stored, ...prev])));
+  }, []);
+  const missed = latestMissedOrder(model.allOrders, dismissedMissed);
   const pending = model.pendingOrders;
   const firstPending = pending[0];
+  const pendingCountdown = useAcceptanceCountdown(firstPending?.chefAcceptance);
+  const pendingHint = hintForCountdown(pendingCountdown);
   const kitchenRows = model.kitchenOrders.slice(0, KITCHEN_ROWS);
   const menu = model.data.menu;
   const ordersFailed = model.sources.orders === 'error' && model.pendingOrders.length === 0 && model.kitchenOrders.length === 0;
@@ -447,6 +457,17 @@ export function ChefDashboardScreen() {
         </ChefCard>
       ) : null}
 
+      {missed ? (
+        <MissedOrderNotice
+          onDismiss={() => {
+            setDismissedMissed(previous => new Set(previous).add(missed.id));
+            missedOrderDismissals.dismiss(missed.id).catch(() => undefined);
+          }}
+          onOpen={() => navigation.navigate('ChefOrderDetail', {orderId: missed.id})}
+          order={missed}
+        />
+      ) : null}
+
       {firstPending ? (
         <>
           <SectionHeader
@@ -458,7 +479,11 @@ export function ChefDashboardScreen() {
             actions={
               <>
                 {firstPending.chefAcceptanceExpiresAt ? (
-                  <RespondTimer createdAt={firstPending.createdAt} expiresAt={firstPending.chefAcceptanceExpiresAt} />
+                  <RespondTimer
+                    acceptance={firstPending.chefAcceptance}
+                    createdAt={firstPending.createdAt}
+                    expiresAt={firstPending.chefAcceptanceExpiresAt}
+                  />
                 ) : null}
                 <View style={styles.buttons}>
                   <ChefActionButton
@@ -478,9 +503,15 @@ export function ChefDashboardScreen() {
                     style={styles.acceptButton}
                   />
                 </View>
+                {pendingHint ? (
+                  <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.hint}>
+                    {pendingHint}
+                  </Text>
+                ) : null}
               </>
             }
             highlighted
+            urgent={pendingCountdown?.phase === 'LAST_CHANCE'}
             onPress={() => navigation.navigate('ChefOrderDetail', {orderId: firstPending.id})}
             order={toOrderCardOrder(firstPending)}
           />
@@ -649,6 +680,7 @@ const styles = StyleSheet.create({
   cardTitle: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.bold},
   cardMessage: {color: colors.textSecondary, fontSize: typography.small},
   buttons: {flexDirection: 'row', gap: spacing.sm},
+  hint: {color: colors.textSecondary, fontSize: typography.small},
   rejectButton: {flex: 1},
   acceptButton: {flex: 2},
   stats: {flexDirection: 'row', gap: spacing.sm},

@@ -79,6 +79,7 @@ function toOperationalOrder(value: unknown): ChefOperationalOrder | null {
       : null,
     ...(customerName ? {customerName} : {}),
     ...(order.checkoutId ? {checkoutId: order.checkoutId} : {}),
+    ...(order.chefAcceptance ? {chefAcceptance: order.chefAcceptance} : {}),
     foodSubtotal: order.foodSubtotal,
     prepTimeMinutes: order.prepTimeMinutes,
     createdAt: order.createdAt,

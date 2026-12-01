@@ -33,6 +33,9 @@ import {ChefNotificationsScreen} from '../../features/chefShell/screens/ChefNoti
 import {isolateChefRole} from '../../features/chefShell/state/chefRoleIsolation';
 import {ChefOperationalProvider} from '../../features/chefShell/state/ChefOperationalProvider';
 import {ChefMealPlanEditorScreen} from '../../features/chefSubscription/screens/ChefMealPlanEditorScreen';
+import {ChefPlanRequestsScreen} from '../../features/chefPlanRequests/screens/ChefPlanRequestsScreen';
+import {ChefPlanRequestScreen} from '../../features/chefPlanRequests/screens/ChefPlanRequestScreen';
+import {ChefPlanSwapQuestionScreen} from '../../features/chefPlanRequests/screens/ChefPlanSwapQuestionScreen';
 import {ChefDailyLimitsScreen} from '../../features/chefSubscription/screens/ChefDailyLimitsScreen';
 import {ChefSupportScreen} from '../../features/chefSupport/screens/ChefSupportScreen';
 import {ChefSupportTicketScreen} from '../../features/chefSupport/screens/ChefSupportTicketScreen';
@@ -200,6 +203,9 @@ function ChefProductNavigator() {
         />
         <Stack.Screen name="ChefNotifications" component={ChefNotificationsScreen} />
         <Stack.Screen name="ChefDailyLimits" component={ChefDailyLimitsScreen} />
+        <Stack.Screen name="ChefPlanRequests" component={ChefPlanRequestsScreen} />
+        <Stack.Screen name="ChefPlanRequest" component={ChefPlanRequestScreen} />
+        <Stack.Screen name="ChefPlanSwapQuestion" component={ChefPlanSwapQuestionScreen} />
         <Stack.Screen name="ChefSupportTicket" component={ChefSupportTicketScreen} />
         <Stack.Screen name="ChefSupportChat" component={ChefSupportChatRouteScreen} />
       </Stack.Navigator>

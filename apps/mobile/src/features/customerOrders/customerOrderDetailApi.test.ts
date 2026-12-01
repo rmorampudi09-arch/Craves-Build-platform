@@ -101,6 +101,57 @@ describe('P55 customer order detail API', () => {
     expect(parsed?.grandTotal).toEqual({amount: '229', currency: 'INR'});
   });
 
+  it('orderWithoutChefAcceptanceParsesAsBefore', () => {
+    const parsed = parseCustomerOrderResponse(order());
+
+    expect(parsed?.chefAcceptance).toBeNull();
+    expect(parsed?.status).toBe('PREPARING');
+    expect(parsed?.grandTotal).toEqual({amount: '229', currency: 'INR'});
+  });
+
+  it('pendingOrderCarriesItsAcceptanceTimes', () => {
+    const parsed = parseCustomerOrderResponse(
+      order({
+        chefAcceptance: {
+          requestedAt: '2026-12-01T10:00:00Z',
+          expiresAt: '2026-12-01T10:05:30Z',
+          lastChanceAt: '2026-12-01T10:05:00Z',
+          serverTime: '2026-12-01T10:00:28.123Z',
+        },
+      }),
+    );
+
+    expect(parsed?.chefAcceptance).toMatchObject({
+      requestedAt: '2026-12-01T10:00:00Z',
+      expiresAt: '2026-12-01T10:05:30Z',
+      lastChanceAt: '2026-12-01T10:05:00Z',
+      rejectionCode: null,
+    });
+  });
+
+  it('timedOutOrderCarriesItsCode', () => {
+    const parsed = parseCustomerOrderResponse(
+      order({
+        chefAcceptance: {
+          requestedAt: '2026-12-01T10:00:00Z',
+          expiresAt: '2026-12-01T10:05:30Z',
+          rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT',
+        },
+      }),
+    );
+
+    expect(parsed?.chefAcceptance?.rejectionCode).toBe('CHEF_ACCEPTANCE_TIMEOUT');
+  });
+
+  it('malformedChefAcceptanceDoesNotDropTheOrder', () => {
+    for (const bad of ['x', {expiresAt: 5}]) {
+      const parsed = parseCustomerOrderResponse(order({chefAcceptance: bad}));
+
+      expect(parsed).not.toBeNull();
+      expect(parsed?.chefAcceptance).toBeNull();
+    }
+  });
+
   it('fails closed if the response belongs to a different order ID', async () => {
     getMock.mockResolvedValueOnce(
       order({id: '88888888-8888-4888-8888-888888888888'}),

@@ -130,6 +130,19 @@ describe('ChefNotificationsScreen', () => {
     expect(mockNavigate).toHaveBeenCalledWith('ChefTabs', {screen: 'Menu', params: {segment: 'plans'}});
   });
 
+  it('aPlanRequestNoticeOpensThatRequest', async () => {
+    mockState.notices = [
+      notice(5, {title: 'New plan request', noticeType: 'CHEF_PLAN_REQUEST', targetType: 'PLAN_REQUEST', targetId: id(9)}),
+      notice(6, {title: 'Odd plan request', noticeType: 'CHEF_PLAN_REQUEST', targetType: 'PLAN_REQUEST', targetId: 'not-an-id'}),
+    ];
+    await mount();
+    await press(label => label.startsWith('New plan request'));
+    expect(mockNavigate).toHaveBeenCalledWith('ChefPlanRequest', {requestId: id(9)});
+    mockNavigate.mockClear();
+    await press(label => label.startsWith('Odd plan request'));
+    expect(mockNavigate).toHaveBeenCalledWith('ChefTabs', {screen: 'Menu', params: {segment: 'plans'}});
+  });
+
   it.each(['ACCOUNT_DELETION', 'account_deletion'])(
     'opens Delete my account on the Profile tab for a %s notice, and marks it read',
     async targetType => {

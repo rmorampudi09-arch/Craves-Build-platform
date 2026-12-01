@@ -1,6 +1,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useNavigation, type NavigationProp} from '@react-navigation/native';
+import {isInboundResourceId} from '../../../app/navigation/inboundRouting';
 import type {ChefProductStackParamList} from '../../../app/navigation/types';
 import {
   borderWidth,
@@ -88,6 +89,8 @@ export function ChefNotificationsScreen() {
     // Checked first: the notice type can carry words like PAYOUT that categoryOf would send elsewhere.
     if (notice.targetType?.trim().toUpperCase() === 'ACCOUNT_DELETION') {
       navigation.navigate('ChefTabs', {screen: 'Profile', params: {screen: 'ChefDeleteAccount', initial: false}});
+    } else if (notice.targetType?.trim().toUpperCase() === 'PLAN_REQUEST' && isInboundResourceId(notice.targetId)) {
+      navigation.navigate('ChefPlanRequest', {requestId: notice.targetId});
     } else if (category === 'orders' && notice.targetId) {
       navigation.navigate('ChefOrderDetail', {orderId: notice.targetId});
     } else if (category === 'money') {

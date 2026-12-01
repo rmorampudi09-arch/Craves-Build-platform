@@ -1,6 +1,7 @@
 param(
   [switch]$SkipNpmCi,
-  [switch]$PhoneOnly
+  [switch]$PhoneOnly,
+  [switch]$Bundle
 )
 
 $ErrorActionPreference = "Stop"
@@ -37,6 +38,26 @@ $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $env:NODE_ENV = "production"
 $env:Path = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
 
+if ($Bundle) {
+  if ($PhoneOnly) {
+    throw "-PhoneOnly is for test APKs. A Play bundle needs every phone CPU type."
+  }
+  if (-not $env:CRAVES_ANDROID_KEYSTORE_PATH) { $env:CRAVES_ANDROID_KEYSTORE_PATH = "C:\craves-keys\craves-upload.jks" }
+  if (-not $env:CRAVES_ANDROID_KEY_ALIAS) { $env:CRAVES_ANDROID_KEY_ALIAS = "craves-upload" }
+  if (-not (Test-Path -LiteralPath $env:CRAVES_ANDROID_KEYSTORE_PATH)) {
+    throw "Upload keystore not found: $env:CRAVES_ANDROID_KEYSTORE_PATH"
+  }
+  if (-not $env:CRAVES_ANDROID_KEYSTORE_PASSWORD) {
+    # Prompt so the password never lands in shell history. PKCS12 keys share the store password.
+    $securePassword = Read-Host "Upload keystore password" -AsSecureString
+    $env:CRAVES_ANDROID_KEYSTORE_PASSWORD = [Net.NetworkCredential]::new("", $securePassword).Password
+  }
+  if (-not $env:CRAVES_ANDROID_KEY_PASSWORD) { $env:CRAVES_ANDROID_KEY_PASSWORD = $env:CRAVES_ANDROID_KEYSTORE_PASSWORD }
+} else {
+  # Test APKs are debug-signed below. A release key in the env would make Gradle skip app-release-unsigned.apk.
+  Remove-Item Env:CRAVES_ANDROID_* -ErrorAction SilentlyContinue
+}
+
 if (-not $SkipNpmCi) {
   Push-Location $mobileRoot
   try {
@@ -48,7 +69,8 @@ if (-not $SkipNpmCi) {
 
 Push-Location $androidRoot
 try {
-  $gradleArgs = @("assembleRelease", "--no-daemon")
+  $gradleTask = if ($Bundle) { "bundleRelease" } else { "assembleRelease" }
+  $gradleArgs = @($gradleTask, "--no-daemon")
   if ($PhoneOnly) {
     $gradleArgs += "-PreactNativeArchitectures=arm64-v8a"
   }
@@ -58,6 +80,18 @@ try {
   }
 } finally {
   Pop-Location
+  Remove-Item Env:CRAVES_ANDROID_KEYSTORE_PASSWORD, Env:CRAVES_ANDROID_KEY_PASSWORD -ErrorAction SilentlyContinue
+}
+
+if ($Bundle) {
+  $aab = Join-Path $appRoot "build\outputs\bundle\release\app-release.aab"
+  $certificate = (& keytool -printcert -jarfile $aab) -join "`n"
+  if ($certificate -notmatch "Owner:" -or $certificate -match "CN=Android Debug") {
+    throw "app-release.aab is not signed with the upload key:`n$certificate"
+  }
+  Write-Host $certificate
+  Write-Host "Play bundle ready: $aab"
+  return
 }
 
 $buildToolsRoot = Join-Path $env:ANDROID_HOME "build-tools"

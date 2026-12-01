@@ -147,6 +147,24 @@ export type CustomerMealPlanStackParamList = {
   MealPlanMeal: {subscriptionId: string; occurrenceId: string};
   MealPlanHistory: undefined;
   MealPlanHowItWorks: undefined;
+  CustomPlanBuilder: undefined;
+  CustomPlanPickChef: {
+    isoDayOfWeek: number;
+    replace?: {requestId: string; mealId: string; mealSlotCode: 'BREAKFAST' | 'LUNCH' | 'DINNER'};
+  };
+  CustomPlanPickDish: {
+    isoDayOfWeek: number;
+    mealSlotCode: 'BREAKFAST' | 'LUNCH' | 'DINNER';
+    chefIdentityId: string;
+    kitchenId: string;
+    kitchenName: string;
+    blockedMenuItemIds: string[];
+    replace?: {requestId: string; mealId: string};
+  };
+  CustomPlanReview: undefined;
+  CustomPlanRequest: {requestId: string};
+  CustomPlanMealAnswer: {requestId: string; mealId: string};
+  CustomPlanPay: {requestId: string};
 };
 
 export type CustomerTabParamList = {
@@ -219,6 +237,9 @@ export type ChefProductStackParamList = {
   ChefMealPlanEditor: {planId?: string; step?: 2};
   ChefNotifications: undefined;
   ChefDailyLimits: {planId?: string};
+  ChefPlanRequests: undefined;
+  ChefPlanRequest: {requestId: string};
+  ChefPlanSwapQuestion: {requestId: string; suggestionId: string};
   ChefSupportTicket: {caseId?: string; orderId?: string; topic?: string};
   /** `orderId`: opened from an order page ("Problem with this order?"). */
   ChefSupportChat: {orderId?: string} | undefined;

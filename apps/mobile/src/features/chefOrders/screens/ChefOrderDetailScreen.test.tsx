@@ -249,6 +249,54 @@ describe('Order page: content', () => {
     expect(hasText('Accept or reject before the timer runs out.')).toBe(true);
   });
 
+  it('shows the ring hint in the last chance', async () => {
+    mockOrder = order('CHEF_ACCEPTANCE_PENDING', {
+      chefAcceptanceExpiresAt: new Date(NOW + 20_000).toISOString(),
+      chefAcceptance: {
+        requestedAt: new Date(NOW - 310_000).toISOString(),
+        expiresAt: new Date(NOW + 20_000).toISOString(),
+        lastChanceAt: new Date(NOW - 10_000).toISOString(),
+        rejectionCode: null,
+        clockOffsetMs: 0,
+      },
+    });
+    await mount();
+    expect(hasText('The phone rings and vibrates until you answer.')).toBe(true);
+    expect(hasText('Accept or reject before the timer runs out.')).toBe(false);
+  });
+
+  it('refreshesTheOrderWhileCheckingAndStopsAfterTheGrace', async () => {
+    jest.useFakeTimers({now: NOW});
+    try {
+      mockOrder = order('CHEF_ACCEPTANCE_PENDING', {
+        chefAcceptanceExpiresAt: new Date(NOW - 1_000).toISOString(),
+        chefAcceptance: {
+          requestedAt: new Date(NOW - 331_000).toISOString(),
+          expiresAt: new Date(NOW - 1_000).toISOString(),
+          lastChanceAt: new Date(NOW - 31_000).toISOString(),
+          rejectionCode: null,
+          clockOffsetMs: 0,
+        },
+      });
+      await mount();
+      expect(mockRefresh).not.toHaveBeenCalled();
+      await act(async () => {
+        jest.advanceTimersByTime(5_000);
+      });
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        jest.advanceTimersByTime(50_000);
+      });
+      expect(mockRefresh).toHaveBeenCalledTimes(11);
+      await act(async () => {
+        jest.advanceTimersByTime(30_000);
+      });
+      expect(mockRefresh).toHaveBeenCalledTimes(11);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('shows the customer with a short name, call, message and the address', async () => {
     await mount();
     expect(hasText('Priya S.')).toBe(true);

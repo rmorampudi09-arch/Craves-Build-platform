@@ -1,4 +1,5 @@
 import {formatTimeOfDay} from '../../chefShell/domain/chefFormat';
+import {isTimedOut} from '../../../shared/chefAcceptance/chefAcceptance';
 import type {ChefOrderDetail, ChefOrderDetailStatus} from '../api/chefOrderDetailApi';
 
 export interface ChefOrderTimelineStep {
@@ -41,7 +42,12 @@ export function buildChefOrderTimeline(order: ChefOrderDetail): ChefOrderTimelin
     return [
       {label: 'Order placed', state: 'done', detail: clock(placedAt)},
       {
-        label: order.status === 'CHEF_REJECTED' ? 'You rejected the order' : 'Order cancelled',
+        label:
+          order.status === 'CHEF_REJECTED'
+            ? isTimedOut(order.chefAcceptance)
+              ? 'No answer in time'
+              : 'You rejected the order'
+            : 'Order cancelled',
         state: 'done',
         detail: clock(order.updatedAt),
       },

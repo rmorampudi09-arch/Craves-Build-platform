@@ -30,6 +30,7 @@ function order(status: CustomerOrder['status'], id = '12345678-1111-4111-8111-11
     prepTimeMinutes: 25,
     deliveryAddress: null,
     items: [],
+    chefAcceptance: null,
     createdAt: '2026-08-08T12:00:00Z',
     updatedAt: '2026-08-08T12:00:00Z',
   };

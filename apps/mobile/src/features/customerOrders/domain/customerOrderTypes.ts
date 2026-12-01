@@ -1,3 +1,5 @@
+import type {ChefAcceptance} from '../../../shared/chefAcceptance/chefAcceptance';
+
 export const CUSTOMER_ORDERS_SERVER_WINDOW_LIMIT = 50;
 
 export const CUSTOMER_ORDER_STATUSES = [
@@ -64,6 +66,7 @@ export interface CustomerOrder {
   prepTimeMinutes: number | null;
   deliveryAddress: CustomerOrderDeliveryAddress | null;
   items: readonly CustomerOrderItem[];
+  chefAcceptance: ChefAcceptance | null;
   createdAt: string;
   updatedAt: string;
 }

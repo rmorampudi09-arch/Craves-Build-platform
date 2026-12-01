@@ -1,7 +1,9 @@
 import {
+  CHEF_ORDER_DECISION_INTERVAL_MS,
   CHEF_ORDER_NEAR_REALTIME_BASE_INTERVAL_MS,
   CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS,
   getChefOrderNearRealtimeIntervalMs,
+  hasTimedDecision,
   reconcileChefOperationalOrderSnapshots,
 } from './chefOrderEventReconciliation';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
@@ -61,6 +63,58 @@ describe('chefOrderEventReconciliation', () => {
         failureCount: 20,
       }),
     ).toBe(CHEF_ORDER_NEAR_REALTIME_MAX_INTERVAL_MS);
+  });
+
+  it('pollsEveryFiveSecondsWhileATimedDecisionWaits', () => {
+    const base = {hasIdentity: true, isAppActive: true, hasTimedDecision: true};
+    expect(getChefOrderNearRealtimeIntervalMs({...base, failureCount: 0})).toBe(5_000);
+    expect(CHEF_ORDER_DECISION_INTERVAL_MS).toBe(5_000);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, failureCount: 2})).toBe(20_000);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, isAppActive: false, failureCount: 0})).toBe(false);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, hasIdentity: false, failureCount: 0})).toBe(false);
+  });
+
+  it('hasTimedDecisionIsTrueOnlyForAWaitingOrderWithALastChance', () => {
+    const accept = (lastChanceAt: string | null) => ({
+      requestedAt: null,
+      expiresAt: '2026-12-01T10:05:30Z',
+      lastChanceAt,
+      rejectionCode: null,
+      clockOffsetMs: 0,
+    });
+    const waiting = (lastChanceAt: string | null) => ({
+      ...order('a', 'CHEF_ACCEPTANCE_PENDING', null),
+      chefAcceptance: accept(lastChanceAt),
+    });
+    const now = Date.parse('2026-12-01T10:05:00Z');
+    expect(hasTimedDecision(undefined, now)).toBe(false);
+    expect(hasTimedDecision([waiting(null)], now)).toBe(false);
+    expect(hasTimedDecision([waiting('2026-12-01T10:05:00Z')], now)).toBe(true);
+    expect(
+      hasTimedDecision([{...waiting('2026-12-01T10:05:00Z'), status: 'PREPARING' as const}], now),
+    ).toBe(false);
+  });
+
+  it('hasTimedDecisionIsFalseLongAfterTheDeadline', () => {
+    const waiting = {
+      ...order('a', 'CHEF_ACCEPTANCE_PENDING', null),
+      chefAcceptance: {
+        requestedAt: null,
+        expiresAt: '2026-12-01T10:05:30Z',
+        lastChanceAt: '2026-12-01T10:05:00Z',
+        rejectionCode: null,
+        clockOffsetMs: 0,
+      },
+    };
+    const end = Date.parse('2026-12-01T10:05:30Z');
+    expect(hasTimedDecision([waiting], end + 60_000)).toBe(true);
+    expect(hasTimedDecision([waiting], end + 60_001)).toBe(false);
+  });
+
+  it('keepsThirtySecondsOtherwise', () => {
+    const base = {hasIdentity: true, isAppActive: true, failureCount: 0};
+    expect(getChefOrderNearRealtimeIntervalMs(base)).toBe(30_000);
+    expect(getChefOrderNearRealtimeIntervalMs({...base, hasTimedDecision: false})).toBe(30_000);
   });
 
   it('keeps a newer cached lifecycle when an older snapshot arrives', () => {

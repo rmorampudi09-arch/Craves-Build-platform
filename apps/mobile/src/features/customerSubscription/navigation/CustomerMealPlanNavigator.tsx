@@ -3,6 +3,14 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import type {CustomerMealPlanStackParamList} from '../../../app/navigation/types';
 import {resolveReducedMotionAnimation} from '../../../design/motion';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
+import {CustomPlanBuilderScreen} from '../../customPlans/screens/CustomPlanBuilderScreen';
+import {CustomPlanPickChefScreen} from '../../customPlans/screens/CustomPlanPickChefScreen';
+import {CustomPlanMealAnswerScreen} from '../../customPlans/screens/CustomPlanMealAnswerScreen';
+import {CustomPlanPayScreen} from '../../customPlans/screens/CustomPlanPayScreen';
+import {CustomPlanRequestScreen} from '../../customPlans/screens/CustomPlanRequestScreen';
+import {CustomPlanReviewScreen} from '../../customPlans/screens/CustomPlanReviewScreen';
+import {CustomPlanPickDishScreen} from '../../customPlans/screens/CustomPlanPickDishScreen';
+import {CustomPlanDraftProvider} from '../../customPlans/state/CustomPlanDraftContext';
 import {MealPlanActivatedScreen} from '../screens/MealPlanActivatedScreen';
 import {MealPlanAddressScreen} from '../screens/MealPlanAddressScreen';
 import {MealPlanDetailScreen} from '../screens/MealPlanDetailScreen';
@@ -41,6 +49,7 @@ export function CustomerMealPlanNavigator() {
   const screenOptions = useMealPlanStackScreenOptions();
   return (
     <MealPlanCheckoutProvider>
+      <CustomPlanDraftProvider>
       <Stack.Navigator initialRouteName="MealPlans" screenOptions={screenOptions}>
         <Stack.Screen name="MealPlans" component={MealPlansScreen} />
         <Stack.Screen name="MealPlanDetail" component={MealPlanDetailScreen} />
@@ -57,7 +66,15 @@ export function CustomerMealPlanNavigator() {
         <Stack.Screen name="MealPlanMeal" component={MealPlanMealScreen} />
         <Stack.Screen name="MealPlanHistory" component={MealPlanHistoryScreen} />
         <Stack.Screen name="MealPlanHowItWorks" component={MealPlanHowItWorksScreen} />
+        <Stack.Screen name="CustomPlanBuilder" component={CustomPlanBuilderScreen} />
+        <Stack.Screen name="CustomPlanPickChef" component={CustomPlanPickChefScreen} />
+        <Stack.Screen name="CustomPlanPickDish" component={CustomPlanPickDishScreen} />
+        <Stack.Screen name="CustomPlanReview" component={CustomPlanReviewScreen} />
+        <Stack.Screen name="CustomPlanRequest" component={CustomPlanRequestScreen} />
+        <Stack.Screen name="CustomPlanMealAnswer" component={CustomPlanMealAnswerScreen} />
+        <Stack.Screen name="CustomPlanPay" component={CustomPlanPayScreen} />
       </Stack.Navigator>
+      </CustomPlanDraftProvider>
     </MealPlanCheckoutProvider>
   );
 }

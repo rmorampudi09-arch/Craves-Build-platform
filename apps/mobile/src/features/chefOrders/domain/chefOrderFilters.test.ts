@@ -190,3 +190,18 @@ describe('Past orders', () => {
     expect(merged.find(item => item.id === 'a')?.status).toBe('DELIVERED');
   });
 });
+
+describe('missed orders', () => {
+  const rejected = (rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT' | 'CHEF_DECLINED'): ChefOperationalOrder => ({
+    ...order('m', 'CHEF_REJECTED'),
+    chefAcceptance: {requestedAt: null, expiresAt: null, lastChanceAt: null, rejectionCode, clockOffsetMs: 0},
+  });
+
+  it('aTimedOutOrderIsLabelledMissed', () => {
+    expect(chefOrderChip(rejected('CHEF_ACCEPTANCE_TIMEOUT'))).toEqual({label: 'Missed', tone: 'cancelled'});
+  });
+
+  it('aDeclinedOrderStaysRejected', () => {
+    expect(chefOrderChip(rejected('CHEF_DECLINED'))).toEqual({label: 'Rejected', tone: 'done'});
+  });
+});

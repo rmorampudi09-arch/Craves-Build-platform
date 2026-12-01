@@ -66,6 +66,20 @@ function order(overrides: Record<string, unknown> = {}) {
 }
 
 describe('chefOrderHistoryApi contract', () => {
+  it('historyRowKeepsTheRejectionCode', () => {
+    const parsed = parseChefOrderHistoryPage({
+      orders: [
+        order({
+          status: 'CHEF_REJECTED',
+          chefAcceptance: {requestedAt: '2026-12-01T10:00:00Z', expiresAt: '2026-12-01T10:05:30Z', rejectionCode: 'CHEF_ACCEPTANCE_TIMEOUT'},
+        }),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    });
+    expect(parsed?.orders[0].chefAcceptance?.rejectionCode).toBe('CHEF_ACCEPTANCE_TIMEOUT');
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });

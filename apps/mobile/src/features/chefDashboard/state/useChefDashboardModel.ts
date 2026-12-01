@@ -32,6 +32,8 @@ export interface ChefDashboardQueryModel {
   pendingOrders: ChefOperationalOrder[];
   /** Accepted, preparing and ready orders. */
   kitchenOrders: ChefOperationalOrder[];
+  /** Every order the server list holds, for the missed-order notice. */
+  allOrders: readonly ChefOperationalOrder[];
   menuItems: ChefDashboardMenuItem[];
   /** Today's numbers: rupees earned (earnings entries) and orders delivered. */
   today: {earned: number; delivered: number};
@@ -142,6 +144,7 @@ export function useChefDashboardModel(): ChefDashboardQueryModel {
     },
     pendingOrders: homeOrders.pending,
     kitchenOrders: homeOrders.inKitchen,
+    allOrders: operational.orders,
     menuItems: menuQuery.data ?? EMPTY_MENU,
     today,
     balance: balanceQuery.data ?? null,

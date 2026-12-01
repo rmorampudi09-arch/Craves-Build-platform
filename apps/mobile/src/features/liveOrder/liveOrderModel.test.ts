@@ -22,6 +22,7 @@ function order(
     prepTimeMinutes: 20,
     deliveryAddress: null,
     items: [],
+    chefAcceptance: null,
     createdAt,
     updatedAt: createdAt,
   };

@@ -1,5 +1,6 @@
 import React from 'react';
 import {Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {
   borderWidth,
@@ -10,6 +11,7 @@ import {
   radius,
   spacing,
   textDefaults,
+  touchTarget,
   typography,
 } from '../../../design/tokens';
 import {
@@ -35,6 +37,10 @@ import {
   type BillingUnit,
   type PlanScheduleSummary,
 } from '../../mealPlans/domain/mealPlanSchedule';
+import {HowItWorksHint} from '../components/HowItWorksHint';
+import {MakeYourOwnPlanCard} from '../../customPlans/components/MakeYourOwnPlanCard';
+import {PlanRequestCard} from '../../customPlans/components/PlanRequestCard';
+import {useCustomPlansConfig, useMyPlanRequestsQuery} from '../../customPlans/query/customPlanQueries';
 import type {
   CustomerSubscription,
   CustomerSubscriptionOccurrence,
@@ -329,6 +335,21 @@ export function MealPlansScreen({navigation}: Props) {
   const plansQuery = useNearbyMealPlansQuery();
   const hasLocation = useHasMealPlanLocation();
   const subscriptionsQuery = useMySubscriptionsQuery();
+  const customPlansOn = useCustomPlansConfig().enabled;
+  // A failed or loading request list never blocks the plans: no card then.
+  const myRequests = useMyPlanRequestsQuery();
+  const {refetch: refetchRequests} = myRequests;
+  const openRequests = (myRequests.data ?? []).filter(
+    request => request.status === 'WAITING' || request.status === 'READY_TO_PAY',
+  );
+  // Answers arrive while the customer is elsewhere: refresh each time this screen is shown again.
+  useFocusEffect(
+    React.useCallback(() => {
+      if (customPlansOn) {
+        refetchRequests();
+      }
+    }, [customPlansOn, refetchRequests]),
+  );
   const [chosenTab, setTab] = React.useState<Tab | null>(null);
   const [filter, setFilter] = React.useState<Filter>('all');
   const [searchText, setSearchText] = React.useState('');
@@ -362,7 +383,8 @@ export function MealPlansScreen({navigation}: Props) {
   // Until the customer picks a tab: My plans when a plan is running, else Explore.
   const tab =
     chosenTab ??
-    (subscriptions.some(subscription => subscription.status === 'ACTIVE' || subscription.status === 'PAUSED')
+    (openRequests.length > 0 ||
+    subscriptions.some(subscription => subscription.status === 'ACTIVE' || subscription.status === 'PAUSED')
       ? 'mine'
       : 'explore');
   const openMyPlan = (subscription: CustomerSubscription) =>
@@ -432,22 +454,16 @@ export function MealPlansScreen({navigation}: Props) {
   const header = (
     <View style={styles.listHeader}>
       {notices}
-      <Pressable
-        accessibilityLabel="How meal plans work. Pause, skip, cancel and chef timings"
-        accessibilityRole="button"
-        onPress={() => navigation.navigate('MealPlanHowItWorks')}
-        style={({pressed}) => [styles.howCard, pressed && styles.pressed]}>
-        <IconTile icon="clock" square background={colors.white} />
-        <View style={styles.grow}>
-          <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.howTitle}>
-            How meal plans work
-          </Text>
-          <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.secondary}>
-            Pause, skip, cancel and chef timings
-          </Text>
-        </View>
-        <Icon name="chevron-right" size={iconSize.sm} color={colors.flameRed} surface={false} />
-      </Pressable>
+      {customPlansOn ? (
+        <MakeYourOwnPlanCard
+          onStart={() =>
+            openRequests[0]
+              ? navigation.navigate('CustomPlanRequest', {requestId: openRequests[0].id})
+              : navigation.navigate('CustomPlanBuilder')
+          }
+          startLabel={openRequests[0] ? 'View your request' : undefined}
+        />
+      ) : null}
       <InputField
         accessibilityLabel="Search meal plans or chefs"
         autoCapitalize="none"
@@ -482,6 +498,13 @@ export function MealPlansScreen({navigation}: Props) {
   const mine = (
     <ScrollView contentContainerStyle={styles.mineContent} showsVerticalScrollIndicator={false}>
       {notices}
+      {openRequests.map(request => (
+        <PlanRequestCard
+          key={request.id}
+          request={request}
+          onView={() => navigation.navigate('CustomPlanRequest', {requestId: request.id})}
+        />
+      ))}
       {subscriptionsQuery.isLoading ? (
         <ListSkeleton count={2} />
       ) : subscriptionsQuery.isError ? (
@@ -491,7 +514,7 @@ export function MealPlansScreen({navigation}: Props) {
             subscriptionsQuery.refetch();
           }}
         />
-      ) : current.length === 0 ? (
+      ) : current.length === 0 && openRequests.length === 0 ? (
         <TerminalState
           illustration="mealPlans"
           title="No meal plans yet"
@@ -529,17 +552,23 @@ export function MealPlansScreen({navigation}: Props) {
 
   return (
     <ScreenShell edges={['top', 'bottom']} keyboardAvoiding={false} testID="meal-plans">
-      <MealPlanPageHeader
-        title="Meal plans"
-        onBack={() => navigation.getParent()?.goBack()}
-        right={
-          <IconButton
-            accessibilityLabel="How meal plans work"
-            icon="info"
-            onPress={() => navigation.navigate('MealPlanHowItWorks')}
-          />
-        }
-      />
+      <View>
+        <MealPlanPageHeader
+          title="Meal plans"
+          onBack={() => navigation.getParent()?.goBack()}
+          right={
+            <IconButton
+              accessibilityLabel="How meal plans work"
+              icon="info"
+              onPress={() => navigation.navigate('MealPlanHowItWorks')}
+            />
+          }
+        />
+        {/* Floats over the header, left of the info icon: in the row it squeezed the title onto two lines. */}
+        <View pointerEvents="box-none" style={styles.hintOverlay}>
+          <HowItWorksHint onPress={() => navigation.navigate('MealPlanHowItWorks')} />
+        </View>
+      </View>
       <UnderlineTabs
         accessibilityLabel="Meal plan sections"
         fill
@@ -613,14 +642,12 @@ const styles = StyleSheet.create({
   grow: {flex: 1, minWidth: 0},
   pressed: {opacity: 0.7},
   disabled: {opacity: 0.48},
-  howCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: 14,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.lg,
-    backgroundColor: colors.cream,
+  hintOverlay: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: spacing.md + touchTarget.minimum,
+    justifyContent: 'center',
   },
   howTitle: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.bold},
   chips: {flexDirection: 'row', gap: spacing.xs},

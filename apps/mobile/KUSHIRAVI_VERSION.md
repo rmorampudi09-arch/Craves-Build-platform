@@ -19,6 +19,38 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.25 - "How it works" capsule on Meal plans, 1 Dec 2026
+
+- Owner's design (design-review/meal-plans-how-capsule, look A): the "How meal plans work" card under "Make your own plan" is removed; a small dark "How it works" capsule shows beside the info icon when Meal plans opens and fades after 3 seconds. Tapping it opens the page, like the icon.
+- "How meal plans work" gains a "Make your own plan" section (4 steps), shown only while that feature is on; the first line no longer says "from one chef".
+
+### Version 1.36.24 - own meal plan card is a plain white card, 1 Dec 2026
+
+- Owner's call after seeing it on the phone: the "Make your own plan" card has no "New" label and no red background. White card with the usual border.
+
+### Version 1.36.23 - own meal plan card colours, 1 Dec 2026
+
+- Found on the phone after the server switch went on: the "Make your own plan" card was strong red with grey text (the `flameRedSoft` token is a strong red). It now uses the soft red background.
+- Same token on the chef "Suggest a change" sheet (selected choice, dish and day cell): soft red background.
+- Wording on the check screen: "1 chef gets 24 hours to answer".
+
+### Version 1.36.22 - make your own meal plan, 1 Dec 2026
+
+- Customer: a "Make your own plan" card on Meal plans; pick a chef and a dish for each day Monday to Saturday; check and send the request (no payment yet); the request shows on My plans with a status screen; answer a chef's suggestion or swap, or pick another chef once after a rejection.
+- Chef: a "Plan requests" row on Meal plans; a list of requests; accept, reject or suggest another dish, day or time for each meal; answer another chef's swap question.
+- Hidden unless the server says the feature is on (`GET /config` answers `enabled: true`).
+- Needs subscription-service with PR #721 deployed and its 15 routes published on the gateway.
+- Payment for a custom plan is not open yet (server release 2), so a request stops at "Ready to start".
+- versionCode 122; commits `3dfd1bdd9..90932793d` (the feature and its version commit), then the `fix(app):` commits of the final review on the same branch.
+
+### Version 1.36.21 - chef accept countdown, 1 Dec 2026
+
+- Customer: Order details shows a countdown while the chef decides, a "Still waiting" last-chance state, and after a time-out an "Order cancelled / the chef did not accept in time" panel with the refund state and "Find another kitchen".
+- Chef: the accept timer shows time left, turns red with a "Last N seconds" badge, the phone rings and vibrates in the last chance, and timed-out orders are labelled "Missed" with a notice on Home.
+- Needs order-service with PR #722 deployed and the new timing switched on.
+- On older servers nothing changes: without `chefAcceptance` in the order response every screen behaves as in 1.36.20.
+- versionCode 121; commits `ccb38224b..fcbcd90dc` plus the version commit.
+
 ### Version 1.34.4 - Meal plans: choose a refund or an extra day, 2026-10-15
 
 - My Meal Plan shows a card for each chef-declined day ("Your chef couldn't make Lunch on Wed, 14 Oct") and for paused

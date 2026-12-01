@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -45,7 +45,10 @@ import {razorpayGateway} from '../../payment/gateway/razorpayGateway';
 import {pendingPaymentAttemptStore} from '../../payment/storage/pendingPaymentAttemptStore';
 import {CUSTOMER_REVIEWS_AVAILABLE} from '../../reviews/api/customerReviewsApi';
 import {CustomerOrderMenuItemImage} from '../components/CustomerOrderMenuItemImage';
+import {AcceptanceCountdownRow} from '../components/AcceptanceCountdownRow';
 import {OrderMap} from '../components/OrderMap';
+import {TimedOutPanel} from '../components/TimedOutPanel';
+import {decodePolyline} from '../presentation/orderRoute';
 import {getProductionCustomerOrderMutationDecision} from '../domain/customerOrderActionEligibility';
 import type {CustomerOrder, CustomerOrderMoney} from '../domain/customerOrderTypes';
 import {
@@ -53,7 +56,10 @@ import {
   KITCHEN_STEPS,
   type CustomerOrderJourney,
 } from '../presentation/customerOrderJourney';
-import {CUSTOMER_DELIVERY_POLL_INTERVAL_MS} from '../presentation/customerOrderTrackingPresentation';
+import {
+  CUSTOMER_ACCEPTANCE_POLL_INTERVAL_MS,
+  CUSTOMER_DELIVERY_POLL_INTERVAL_MS,
+} from '../presentation/customerOrderTrackingPresentation';
 import {
   formatCustomerOrderCreatedAt,
   formatCustomerOrderMoney,
@@ -66,6 +72,7 @@ import {
 } from '../query/customerOrdersQueries';
 import {fetchOrderReceiptPdf, shareOrderReceipt} from '../api/customerOrderReceiptApi';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
+import {withinPollGrace, type AcceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
 import {appSounds} from '../../../shared/sound/appSounds';
 
 type DetailRoute = RouteProp<CustomerOrdersStackParamList, 'CustomerOrderDetail'>;
@@ -140,7 +147,12 @@ function paymentStatusForOrder(order: CustomerOrder): {label: string; color: str
 }
 
 /** The three kitchen steps, laid over the blurred map. */
-function KitchenSteps({step}: {step: -1 | 0 | 1 | 2}) {
+function KitchenSteps({step, countdown}: {step: -1 | 0 | 1 | 2; countdown?: AcceptanceCountdown | null}) {
+  const pillText = !countdown
+    ? 'Live map opens once your order is picked up'
+    : countdown.phase === 'LAST_CHANCE'
+      ? 'No answer: the order is cancelled and fully refunded.'
+      : 'No answer in time? You get a full refund.';
   return (
     <View style={styles.stepsOverlay}>
       <View
@@ -149,6 +161,7 @@ function KitchenSteps({step}: {step: -1 | 0 | 1 | 2}) {
           step === -1 ? 'not started' : `${KITCHEN_STEPS[step]}, step ${step + 1} of 3`
         }`}
         style={styles.stepsPanel}>
+        <View style={styles.stepsRow}>
         {KITCHEN_STEPS.map((label, index) => {
           const done = index < step;
           const current = index === step;
@@ -184,11 +197,13 @@ function KitchenSteps({step}: {step: -1 | 0 | 1 | 2}) {
             </View>
           );
         })}
+        </View>
+        {countdown ? <AcceptanceCountdownRow countdown={countdown} /> : null}
       </View>
       <View style={styles.lockedNote}>
         <MaterialDesignIcons name="map-marker-path" size={iconSize.xs} color={colors.textPrimary} />
         <Text style={[iosType.caption1, iosWeight.semibold, styles.primaryText]}>
-          Live map opens once your order is picked up
+          {pillText}
         </Text>
       </View>
     </View>
@@ -244,6 +259,14 @@ export function CustomerOrderDetailScreen() {
   const live = order ? LIVE_STATUSES.has(order.status) : false;
   const refetchDetail = detail.refetch;
   const refetchTracking = tracking.refetch;
+  const [, setTick] = useState(0); // re-renders each second so the journey reads a fresh clock
+  const journey: CustomerOrderJourney | null = order
+    ? getCustomerOrderJourney(order, tracking.data?.status ?? null, Date.now())
+    : null;
+  const counting = journey?.kind === 'KITCHEN' && journey.countdown !== null;
+  // Fast polling only while a last chance can still end the wait, and never for long past the deadline.
+  const pollFast =
+    counting && !!order?.chefAcceptance?.lastChanceAt && withinPollGrace(order.chefAcceptance, Date.now());
 
   const orderStatus = order?.status;
   const deliveryStatus = tracking.data?.status;
@@ -258,9 +281,19 @@ export function CustomerOrderDetailScreen() {
     const intervalId = setInterval(() => {
       void refetchDetail();
       if (afterKitchen) void refetchTracking();
-    }, CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
+    }, pollFast ? CUSTOMER_ACCEPTANCE_POLL_INTERVAL_MS : CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
     return () => clearInterval(intervalId);
-  }, [afterKitchen, focused, live, refetchDetail, refetchTracking]);
+  }, [pollFast, afterKitchen, focused, live, refetchDetail, refetchTracking]);
+
+  // One tick a second, only while a countdown is on screen and the screen is focused.
+  useEffect(() => {
+    if (!counting || !focused) return undefined;
+    const tickId = setInterval(() => setTick(tick => tick + 1), 1000);
+    return () => clearInterval(tickId);
+  }, [counting, focused]);
+
+  const encodedRoute = tracking.data?.routePath;
+  const routePath = useMemo(() => (encodedRoute ? decodePolyline(encodedRoute) : null), [encodedRoute]);
 
   if (detail.invalidOrderId) {
     return (
@@ -296,7 +329,7 @@ export function CustomerOrderDetailScreen() {
     );
   }
 
-  if (!order) {
+  if (!order || !journey) {
     const unavailable = queryError?.status === 404;
     const forbidden = queryError?.status === 403;
     return (
@@ -328,10 +361,6 @@ export function CustomerOrderDetailScreen() {
     );
   }
 
-  const journey: CustomerOrderJourney = getCustomerOrderJourney(
-    order,
-    tracking.data?.status ?? null,
-  );
   const paymentStatus = paymentStatusForOrder(order);
   const address = order.deliveryAddress;
   const home =
@@ -359,6 +388,10 @@ export function CustomerOrderDetailScreen() {
   const openHelp = () => {
     const tabs = navigation.getParent<NavigationProp<CustomerTabParamList>>();
     tabs?.navigate('Profile', {screen: 'CustomerSupportChat', params: {orderId: order.id}});
+  };
+
+  const findAnotherKitchen = () => {
+    navigation.getParent<NavigationProp<CustomerTabParamList>>()?.navigate('Home');
   };
 
   const openTracking = () => {
@@ -546,7 +579,15 @@ export function CustomerOrderDetailScreen() {
           ) : null}
         </View>
 
-        {journey.kind === 'CLOSED' ? null : (
+        {journey.kind === 'CLOSED' ? (
+          journey.timedOut ? (
+            <TimedOutPanel
+              status={order.status}
+              total={formatCustomerOrderMoney(order.grandTotal)}
+              onFindKitchen={findAnotherKitchen}
+            />
+          ) : null
+        ) : (
           <Pressable
             accessibilityLabel={journey.kind === 'DELIVERY' ? 'Open the delivery map' : undefined}
             accessibilityRole={journey.kind === 'DELIVERY' ? 'button' : undefined}
@@ -560,10 +601,11 @@ export function CustomerOrderDetailScreen() {
               }
               blurred={journey.kind === 'KITCHEN'}
               courier={courier}
+              routePath={routePath}
               home={home}
               style={[styles.map, journey.kind === 'KITCHEN' ? styles.mapKitchen : styles.mapDelivery]}>
               {journey.kind === 'KITCHEN' ? (
-                <KitchenSteps step={journey.step} />
+                <KitchenSteps step={journey.step} countdown={journey.countdown} />
               ) : (
                 <View pointerEvents="none" style={styles.mapChip}>
                   <View style={[styles.liveDot, journey.delivered && styles.liveDotDone]} />
@@ -678,7 +720,7 @@ export function CustomerOrderDetailScreen() {
           </View>
         </View>
 
-        {order.chefResponseNote ? (
+        {order.chefResponseNote && !(journey.kind === 'CLOSED' && journey.timedOut) ? (
           <View style={styles.card}>
             <Text style={[iosType.footnote, styles.secondaryText]}>Note from the chef</Text>
             <Text style={[iosType.subheadline, styles.primaryText, styles.noteText]}>
@@ -810,7 +852,6 @@ const styles = StyleSheet.create({
   },
   stepsPanel: {
     alignSelf: 'stretch',
-    flexDirection: 'row',
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
     paddingHorizontal: spacing.xxs,
@@ -822,6 +863,7 @@ const styles = StyleSheet.create({
     shadowOffset: {width: 0, height: 6},
     elevation: 6,
   },
+  stepsRow: {flexDirection: 'row'},
   stepColumn: {flex: 1, alignItems: 'center', gap: spacing.xs},
   stepLine: {
     position: 'absolute',

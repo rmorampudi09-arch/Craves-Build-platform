@@ -22,6 +22,7 @@ import {
   type ChefOperationalOrder,
   type ChefOperationalOrderStatus,
 } from '../api/chefOperationalApi';
+import {useLastChanceAlarm} from './useLastChanceAlarm';
 import {isChefAudienceNotice} from '../domain/chefNoticeAudience';
 import {
   deriveChefOperationalCounters,
@@ -46,6 +47,7 @@ import {
 } from '../../chefOrders/domain/chefOrderTabs';
 import {
   getChefOrderNearRealtimeIntervalMs,
+  hasTimedDecision,
   reconcileChefOperationalOrderSnapshots,
 } from '../../chefOrders/domain/chefOrderEventReconciliation';
 
@@ -160,6 +162,7 @@ export function ChefOperationalProvider({children}: React.PropsWithChildren) {
         hasIdentity: identityId !== null,
         isAppActive: appState === 'active',
         failureCount: query.state.fetchFailureCount,
+        hasTimedDecision: hasTimedDecision(query.state.data),
       }),
     refetchIntervalInBackground: false,
   });
@@ -248,6 +251,7 @@ export function ChefOperationalProvider({children}: React.PropsWithChildren) {
   });
 
   const orders = React.useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
+  useLastChanceAlarm(orders, appState === 'active');
   React.useEffect(() => {
     if (identityId && ordersQuery.data) void appSounds.chefOrdersSeen(identityId, ordersQuery.data);
   }, [identityId, ordersQuery.data]);

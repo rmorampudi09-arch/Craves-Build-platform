@@ -1,6 +1,6 @@
 {
   "name": "CravesMobile",
-  "displayName": "CravesMobile",
+  "displayName": "Craves",
   "plugins": [
     "expo-secure-store"
   ]

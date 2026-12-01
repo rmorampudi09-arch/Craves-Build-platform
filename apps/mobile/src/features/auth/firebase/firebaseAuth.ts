@@ -10,6 +10,8 @@ import {
   signOut,
   updatePassword,
 } from '@react-native-firebase/auth';
+import {authApi} from '../api/authApi';
+import {sessionManager} from '../api/sessionManager';
 
 let phoneConfirmation: Awaited<ReturnType<typeof signInWithPhoneNumber>> | null = null;
 
@@ -48,7 +50,13 @@ export const firebaseAuth = {
     const credential = EmailAuthProvider.credential(user.email, currentPassword);
     await reauthenticateWithCredential(user, credential);
     await updatePassword(user, newPassword);
-    await getIdToken(user, true);
+    const firebaseIdToken = await getIdToken(user, true);
+    // A new Craves session, as at sign-in, so this device stays signed in when sessions older than the change are refused.
+    try {
+      await sessionManager.acceptTokenPair(await authApi.exchangeFirebaseToken(firebaseIdToken));
+    } catch {
+      // The password is already saved: a failed exchange keeps the current session and is not reported as a failed change.
+    }
   },
   async signOut(): Promise<void> {
     phoneConfirmation = null;

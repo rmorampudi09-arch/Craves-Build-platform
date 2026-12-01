@@ -32,6 +32,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -42,6 +45,7 @@ public class AuthService {
     private static final String ROLE_CHEF = "CHEF";
     private static final String ROLE_RIDER = "RIDER";
     private static final String STATUS_ACTIVE = "ACTIVE";
+    private static final Logger LOGGER = LoggerFactory.getLogger(AuthService.class);
 
     private final FirebaseApp firebaseApp;
     private final JwtProperties jwtProperties;
@@ -58,6 +62,9 @@ public class AuthService {
     private final AccountDeletionService accountDeletions;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private in.craves.auth.referrals.ReferralEnrollment referralEnrollment;
+    /** Off by default. When on, a refresh session older than the Firebase user's last revocation (password change or reset) is refused. */
+    @Value("${CRAVES_AUTH_REFRESH_FIREBASE_REVOCATION_CHECK_ENABLED:false}")
+    private boolean refreshFirebaseRevocationCheckEnabled;
 
     public AuthService(
         FirebaseApp firebaseApp,
@@ -149,6 +156,13 @@ public class AuthService {
         AuthIdentity identity = identityRepository.findById(session.getIdentityId())
             .orElseThrow(() -> AuthException.unauthorized("IDENTITY_NOT_FOUND", "Identity was not found"));
         assertActive(identity);
+        if (refreshFirebaseRevocationCheckEnabled && firebaseRevokedSince(identity, session)) {
+            session.setRevokedAt(now);
+            session.setRevokeReason("FIREBASE_REVOKED");
+            refreshSessionRepository.save(session);
+            // Answered as an expired token, which clients treat as terminal; REFRESH_TOKEN_REVOKED means "another tab rotated it".
+            throw AuthException.unauthorized("REFRESH_TOKEN_EXPIRED", "Refresh token has expired");
+        }
 
         String ipAddress = clientIp(httpRequest);
         String userAgent = truncate(httpRequest.getHeader("User-Agent"), 512);
@@ -348,6 +362,18 @@ public class AuthService {
             identity.getLastLoginAt(),
             pendingDeletion
         );
+    }
+
+    // shortcut: fails open and calls Firebase inside the refresh transaction, so a stolen token still refreshes during a Firebase
+    // outage; upgrade to a locally stored revocation time (written at password change/reset) if that window matters.
+    private boolean firebaseRevokedSince(AuthIdentity identity, RefreshSession session) {
+        try {
+            long validAfterMillis = FirebaseAuth.getInstance(firebaseApp).getUser(identity.getFirebaseUid()).getTokensValidAfterTimestamp();
+            return session.getCreatedAt() != null && session.getCreatedAt().isBefore(Instant.ofEpochMilli(validAfterMillis));
+        } catch (Exception ex) {
+            LOGGER.warn("Firebase revocation check failed for identity {}; refresh continues: {}", identity.getId(), ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private void assertActive(AuthIdentity identity) {

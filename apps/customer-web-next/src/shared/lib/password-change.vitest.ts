@@ -17,6 +17,8 @@ vi.mock("firebase/auth", () => ({
   updatePassword: mocks.update,
 }));
 vi.mock("@/shared/lib/firebase-client", () => ({ getFirebaseBrowserClient: () => ({ auth: mocks.auth }) }));
+const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+vi.stubGlobal("fetch", fetchMock);
 
 const emailUser = (patch: Record<string, unknown> = {}) => ({
   email: "asha@example.com",
@@ -31,6 +33,7 @@ afterEach(() => {
   mocks.auth.currentUser = null;
   mocks.reauthenticate.mockReset();
   mocks.update.mockReset();
+  fetchMock.mockClear();
 });
 
 describe("password change rules", () => {
@@ -63,6 +66,8 @@ describe("password change rules", () => {
     await changePassword("+919876543210", "old-password", "new-password");
     expect(mocks.reauthenticate).toHaveBeenCalledExactlyOnceWith(user, { email: "asha@example.com", password: "old-password" });
     expect(mocks.update).toHaveBeenCalledExactlyOnceWith(user, "new-password");
+    // The fresh ID token is exchanged for a new Craves session, as at sign-in.
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/auth/session", expect.objectContaining({ method: "POST", body: JSON.stringify({ firebaseIdToken: "token" }) }));
 
     mocks.reauthenticate.mockRejectedValueOnce(Object.assign(new Error("Firebase"), { code: "auth/wrong-password" }));
     await expect(changePassword("+919876543210", "wrong", "new-password")).rejects.toThrow(
@@ -75,6 +80,12 @@ describe("password change rules", () => {
       "You can change a password only when you sign in with email and password.",
     );
   });
+});
+
+it("reports the change as saved even when the session exchange cannot be reached", async () => {
+  mocks.auth.currentUser = emailUser();
+  fetchMock.mockRejectedValueOnce(new Error("offline"));
+  await expect(changePassword("+919876543210", "old-password", "new-password")).resolves.toBeUndefined();
 });
 
 describe("Change password sheet", () => {

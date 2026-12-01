@@ -7,6 +7,7 @@ import in.craves.advanced.platform.web.ApiProblem;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -79,8 +80,13 @@ public class TasteDataController {
     public ResponseEntity<ErasureReceipt> erase(@RequestHeader(value = "X-Confirm-Erase", required = false) String confirm) {
         if (!"ERASE".equals(confirm)) throw ApiProblem.badRequest("CONFIRMATION_REQUIRED", "Send X-Confirm-Erase: ERASE to erase your data");
         UUID person = CurrentUser.id();
-        PersonalDataEraser.Erased erased = eraser.erase(person);
         Instant now = clock.instant();
+        // An erase re-labels or deletes the rows the per-person limits count, so repeating it would reset every limit.
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM adv_taste_data.erasure_receipt WHERE person_id = ? AND created_at > ?)",
+                Boolean.class, person, Sql.ts(now.minus(Duration.ofHours(24)))))) {
+            throw new ApiProblem(429, "ERASE_RECENTLY_DONE", "Your data was erased in the last 24 hours; try again tomorrow");
+        }
+        PersonalDataEraser.Erased erased = eraser.erase(person);
         UUID receipt = UUID.randomUUID();
         jdbc.update("INSERT INTO adv_taste_data.erasure_receipt (id, person_id, records, modules, created_at) VALUES (?,?,?,?,?)",
                 receipt, person, erased.records(), erased.modules().toArray(String[]::new), Sql.ts(now));

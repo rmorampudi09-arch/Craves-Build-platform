@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class CorporateMealsCheckoutSwitchTest {
     @Test
     void confirmAndReleaseAreLeftToCheckoutWhileTheSwitchIsOn() {
-        var controller = new CorporateMealsController(null, null, true); // never reaches the service
+        var controller = new CorporateMealsController(null, null, null, true); // never reaches the service
         UUID charge = UUID.randomUUID();
         var release = assertThrows(ApiProblem.class, () -> controller.releaseCompanyMeal(charge));
         assertEquals(409, release.status());

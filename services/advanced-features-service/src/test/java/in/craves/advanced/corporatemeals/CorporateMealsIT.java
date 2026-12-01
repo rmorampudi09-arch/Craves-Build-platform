@@ -141,6 +141,10 @@ class CorporateMealsIT extends IntegrationTestBase {
         return send(post(BASE + "/charges"), auth, cart);
     }
 
+    UUID order(UUID customer) {
+        return ORDERS.place(customer, UUID.randomUUID(), "PAID").id();
+    }
+
     ResultActions confirm(String auth, String chargeId, UUID orderId) throws Exception {
         return send(post(BASE + "/charges/" + chargeId + "/confirm"), auth, Map.of("orderId", orderId));
     }
@@ -286,12 +290,15 @@ class CorporateMealsIT extends IntegrationTestBase {
                 .andExpect(header().string("Idempotent-Replayed", "true")).andExpect(jsonPath("$.id").value(charge));
         reserve(alice, body).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHARGE_RESERVATION_EXISTS"))
                 .andExpect(jsonPath("$.details[0]").value(charge));
-        UUID order = UUID.randomUUID();
-        confirm(bob, charge, order).andExpect(status().isNotFound());
+        UUID order = order(aliceId);
+        // An order that does not exist, or is someone else's, is never billed to the company.
+        confirm(alice, charge, UUID.randomUUID()).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+        confirm(alice, charge, order(bobId)).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+        confirm(bob, charge, order(bobId)).andExpect(status().isNotFound());
         confirm(alice, charge, order).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
                 .andExpect(jsonPath("$.orderId").value(order.toString()));
         confirm(alice, charge, order).andExpect(status().isOk());
-        confirm(alice, charge, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHARGE_CONFIRMED"));
+        confirm(alice, charge, order(aliceId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHARGE_CONFIRMED"));
         mvc.perform(delete(BASE + "/charges/" + charge).header("Authorization", alice)).andExpect(status().isConflict());
         reserve(alice, body).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DAILY_MEALS_USED"));
         mvc.perform(get(BASE + "/me").header("Authorization", alice)).andExpect(jsonPath("$.mealsLeftToday").value(0))
@@ -304,10 +311,10 @@ class CorporateMealsIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.memberSharePaise").value(27000)));
         mvc.perform(delete(BASE + "/charges/" + tuesday).header("Authorization", alice)).andExpect(status().isNoContent());
         mvc.perform(delete(BASE + "/charges/" + tuesday).header("Authorization", alice)).andExpect(status().isNoContent());
-        confirm(alice, tuesday, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHARGE_RELEASED"));
+        confirm(alice, tuesday, order(aliceId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHARGE_RELEASED"));
         String lapsing = id(reserve(alice, body).andExpect(status().isCreated()));
         CLOCK.advance(Duration.ofMinutes(11));
-        confirm(alice, lapsing, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHARGE_EXPIRED"));
+        confirm(alice, lapsing, order(aliceId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHARGE_EXPIRED"));
         CLOCK.advance(Duration.ofHours(3));
         send(post(BASE + "/quote"), alice, body).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("OUTSIDE_MEAL_HOURS"));
 
@@ -316,7 +323,7 @@ class CorporateMealsIT extends IntegrationTestBase {
         tokens();
         String waiting = id(reserve(alice, body).andExpect(status().isCreated()));
         mvc.perform(delete(BASE + "/me").header("Authorization", alice)).andExpect(status().isNoContent());
-        confirm(alice, waiting, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COMPANY_NOT_PAYING"));
+        confirm(alice, waiting, order(aliceId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("COMPANY_NOT_PAYING"));
     }
 
     @Test
@@ -377,9 +384,9 @@ class CorporateMealsIT extends IntegrationTestBase {
     void statementsBillConfirmedMealsAndTasteDataCoversThem() throws Exception {
         UUID companyId = company(10, terms(50, 15000, 2, 1_000_000, null));
         join(alice, invite(5), "Alice").andExpect(status().isOk());
-        confirm(alice, id(reserve(alice, cart("MEAL", null, biryani, 1)).andExpect(status().isCreated())), UUID.randomUUID()).andExpect(status().isOk());
-        confirm(alice, id(reserve(alice, cart("MEAL", null, idli, 1)).andExpect(status().isCreated())), UUID.randomUUID()).andExpect(status().isOk());
-        confirm(manager, id(reserve(manager, cart("TEAM_MEAL", 4, biryani, 4)).andExpect(status().isCreated())), UUID.randomUUID())
+        confirm(alice, id(reserve(alice, cart("MEAL", null, biryani, 1)).andExpect(status().isCreated())), order(aliceId)).andExpect(status().isOk());
+        confirm(alice, id(reserve(alice, cart("MEAL", null, idli, 1)).andExpect(status().isCreated())), order(aliceId)).andExpect(status().isOk());
+        confirm(manager, id(reserve(manager, cart("TEAM_MEAL", 4, biryani, 4)).andExpect(status().isCreated())), order(managerId))
                 .andExpect(status().isOk());
         reserve(alice, cart("MEAL", null, idli, 1)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DAILY_MEALS_USED"));
 

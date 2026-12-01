@@ -1,5 +1,6 @@
 package in.craves.advanced.promotions;
 
+import in.craves.advanced.platform.clients.OrderGateway;
 import in.craves.advanced.platform.data.Idempotency;
 import in.craves.advanced.platform.security.CurrentUser;
 import in.craves.advanced.promotions.PromotionsDtos.PromotionCartRequest;
@@ -32,12 +33,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class PromotionsController {
     private final PromotionsService service;
     private final Idempotency idempotency;
+    private final OrderGateway orders;
     private final boolean checkoutHoldsRedemptions;
 
-    public PromotionsController(PromotionsService service, Idempotency idempotency,
+    public PromotionsController(PromotionsService service, Idempotency idempotency, OrderGateway orders,
                                 @Value("${CRAVES_ADVANCED_CHECKOUT_PROMOTIONS_ENABLED:false}") boolean checkoutHoldsRedemptions) {
         this.service = service;
         this.idempotency = idempotency;
+        this.orders = orders;
         this.checkoutHoldsRedemptions = checkoutHoldsRedemptions;
     }
 
@@ -66,7 +69,11 @@ public class PromotionsController {
                                                                           @Valid @RequestBody PromotionRedemptionConfirm request) {
         // M24a: once checkout applies offers, order-service confirms them after payment; a customer could otherwise bind one to another order.
         if (checkoutHoldsRedemptions) throw ApiProblem.conflict("PROMO_CONFIRMED_BY_CHECKOUT", "Offers are confirmed by checkout after payment");
-        return ok(service.confirm(CurrentUser.id(), redemptionId, request.orderId()));
+        UUID person = CurrentUser.id();
+        // Without this the offer's budget would be spent on an order that never existed or is someone else's.
+        orders.customerOrder(CurrentUser.bearerToken(), request.orderId()).filter(order -> person.equals(order.customerId()))
+                .orElseThrow(() -> ApiProblem.notFound("ORDER_NOT_FOUND", "No such order"));
+        return ok(service.confirm(person, redemptionId, request.orderId()));
     }
 
     @DeleteMapping("/redemptions/{redemptionId}")

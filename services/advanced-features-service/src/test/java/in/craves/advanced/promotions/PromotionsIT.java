@@ -49,6 +49,8 @@ class PromotionsIT extends IntegrationTestBase {
     MenuItem idli;
     MenuItem cake;
     String admin;
+    UUID aliceId;
+    UUID bobId;
     String alice;
     String bob;
 
@@ -62,8 +64,10 @@ class PromotionsIT extends IntegrationTestBase {
         idli = CATALOG.add(kitchen, "Idli sambar", 9000);
         cake = CATALOG.add(otherKitchen, "Plum cake", 50000);
         admin = bearer(UUID.randomUUID(), "PAYMENTS_ADMIN");
-        alice = bearer(UUID.randomUUID(), "CUSTOMER");
-        bob = bearer(UUID.randomUUID(), "CUSTOMER");
+        aliceId = UUID.randomUUID();
+        bobId = UUID.randomUUID();
+        alice = bearer(aliceId, "CUSTOMER");
+        bob = bearer(bobId, "CUSTOMER");
     }
 
     NewPromotion terms(String code, DiscountKind kind, Integer percentOff, Long flatPaise, Long cap, long minOrder, List<UUID> kitchens,
@@ -119,6 +123,10 @@ class PromotionsIT extends IntegrationTestBase {
 
     ResultActions reserve(String auth, String cart) throws Exception {
         return mvc.perform(post(BASE + "/redemptions").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content(cart));
+    }
+
+    UUID order(UUID customer) {
+        return ORDERS.place(customer, UUID.randomUUID(), "PAID").id();
     }
 
     ResultActions confirm(String auth, String redemptionId, UUID orderId) throws Exception {
@@ -219,12 +227,15 @@ class PromotionsIT extends IntegrationTestBase {
         reserve(alice, body).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_RESERVATION_EXISTS"))
                 .andExpect(jsonPath("$.details[0]").value(redemption));
 
-        UUID order = UUID.randomUUID();
-        confirm(bob, redemption, order).andExpect(status().isNotFound());
+        UUID order = order(aliceId);
+        // An order that does not exist, or is someone else's, never spends the offer.
+        confirm(alice, redemption, UUID.randomUUID()).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+        confirm(alice, redemption, order(bobId)).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+        confirm(bob, redemption, order(bobId)).andExpect(status().isNotFound());
         confirm(alice, redemption, order).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
                 .andExpect(jsonPath("$.orderId").value(order.toString()));
         confirm(alice, redemption, order).andExpect(status().isOk());
-        confirm(alice, redemption, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_CONFIRMED"));
+        confirm(alice, redemption, order(aliceId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_CONFIRMED"));
         mvc.perform(delete(BASE + "/redemptions/" + redemption).header("Authorization", alice)).andExpect(status().isConflict());
         reserve(alice, body).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_PERSON_LIMIT"));
         assertThat(adminView(feast).get("confirmed").asInt()).isEqualTo(1);
@@ -234,25 +245,27 @@ class PromotionsIT extends IntegrationTestBase {
         String bobs = id(reserve(bob, body).andExpect(status().isCreated()));
         mvc.perform(delete(BASE + "/redemptions/" + bobs).header("Authorization", bob)).andExpect(status().isNoContent());
         mvc.perform(delete(BASE + "/redemptions/" + bobs).header("Authorization", bob)).andExpect(status().isNoContent());
-        confirm(bob, bobs, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_RELEASED"));
+        confirm(bob, bobs, order(bobId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_RELEASED"));
         String again = id(reserve(bob, body).andExpect(status().isCreated()));
         assertThat(adminView(feast).get("reserved").asInt()).isEqualTo(1);
         CLOCK.advance(Duration.ofMinutes(11));
-        confirm(bob, again, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_EXPIRED"));
+        confirm(bob, again, order(bobId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_EXPIRED"));
         assertThat(adminView(feast).get("reserved").asInt()).isZero();
         String third = id(reserve(bob, body).andExpect(status().isCreated()));
 
         // Promotions never stack: an order carries at most one.
         live(flat("TREAT", 2000, 0, 1, 100_000, null));
         String treat = id(reserve(bob, cart("TREAT", biryani, 1)).andExpect(status().isCreated()));
-        confirm(bob, third, order).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_HAS_PROMOTION"));
-        confirm(bob, treat, UUID.randomUUID()).andExpect(status().isOk());
+        UUID bobsOrder = order(bobId);
+        confirm(bob, treat, bobsOrder).andExpect(status().isOk());
+        confirm(bob, third, bobsOrder).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_HAS_PROMOTION"));
     }
 
     @Test
     void budgetsAndCapsAreNeverOverspent() throws Exception {
         UUID hundred = live(flat("HUNDRED", 10000, 0, 5, 25000, null));
-        String carol = bearer(UUID.randomUUID(), "CUSTOMER");
+        UUID carolId = UUID.randomUUID();
+        String carol = bearer(carolId, "CUSTOMER");
         String first = id(reserve(carol, cart("HUNDRED", biryani, 1)).andExpect(status().isCreated()));
         reserve(alice, cart("HUNDRED", idli, 2)).andExpect(status().isCreated());
         reserve(bob, cart("HUNDRED", biryani, 1)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_EXHAUSTED"));
@@ -269,7 +282,7 @@ class PromotionsIT extends IntegrationTestBase {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOIDED"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM adv_platform.audit_event WHERE module = 'promotions' AND action = 'REDEMPTION_VOIDED' "
                 + "AND entity_id = ?", Integer.class, first)).isEqualTo(1);
-        confirm(carol, first, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_RELEASED"));
+        confirm(carol, first, order(carolId)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REDEMPTION_RELEASED"));
         reserve(bob, cart("HUNDRED", biryani, 1)).andExpect(status().isCreated());
 
         live(flat("ONCE", 1000, 0, 1, 1_000_000, 1));
@@ -323,7 +336,7 @@ class PromotionsIT extends IntegrationTestBase {
     void staffPageRedemptionsAndTasteDataCoversThem() throws Exception {
         UUID feast = live(flat("FEAST", 5000, 0, 2, 1_000_000, null));
         String alices = id(reserve(alice, cart("FEAST", biryani, 1)).andExpect(status().isCreated()));
-        confirm(alice, alices, UUID.randomUUID()).andExpect(status().isOk());
+        confirm(alice, alices, order(aliceId)).andExpect(status().isOk());
         CLOCK.advance(Duration.ofSeconds(1));
         String bobs = id(reserve(bob, cart("FEAST", biryani, 1)).andExpect(status().isCreated()));
 

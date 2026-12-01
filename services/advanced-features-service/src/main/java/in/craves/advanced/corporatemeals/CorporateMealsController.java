@@ -11,6 +11,7 @@ import in.craves.advanced.corporatemeals.CorporateMealsDtos.CompanyStatement;
 import in.craves.advanced.corporatemeals.CorporateMealsDtos.CompanyView;
 import in.craves.advanced.corporatemeals.CorporateMealsDtos.JoinCompany;
 import in.craves.advanced.corporatemeals.CorporateMealsDtos.NewCompanyInvite;
+import in.craves.advanced.platform.clients.OrderGateway;
 import in.craves.advanced.platform.data.Cursor;
 import in.craves.advanced.platform.data.Idempotency;
 import in.craves.advanced.platform.security.CurrentUser;
@@ -38,13 +39,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class CorporateMealsController {
     private final CorporateMealsService service;
     private final Idempotency idempotency;
+    private final OrderGateway orders;
 
     private final boolean checkoutHoldsCharges;
 
-    public CorporateMealsController(CorporateMealsService service, Idempotency idempotency,
+    public CorporateMealsController(CorporateMealsService service, Idempotency idempotency, OrderGateway orders,
                                     @Value("${CRAVES_ADVANCED_CHECKOUT_COMPANY_SHARE_ENABLED:false}") boolean checkoutHoldsCharges) {
         this.service = service;
         this.idempotency = idempotency;
+        this.orders = orders;
         this.checkoutHoldsCharges = checkoutHoldsCharges;
     }
 
@@ -82,7 +85,11 @@ public class CorporateMealsController {
     public ResponseEntity<CompanyCharge> confirmCompanyMeal(@PathVariable UUID chargeId, @Valid @RequestBody CompanyChargeConfirm request) {
         // M24d: once checkout applies company shares, order-service confirms them after payment; a person could otherwise bind one to another order.
         if (checkoutHoldsCharges) throw ApiProblem.conflict("COMPANY_SHARE_CONFIRMED_BY_CHECKOUT", "Company payments are confirmed by checkout after payment");
-        return ok(service.confirm(CurrentUser.id(), chargeId, request.orderId()));
+        UUID person = CurrentUser.id();
+        // Without this the company would be billed for an order that never existed or is someone else's.
+        orders.customerOrder(CurrentUser.bearerToken(), request.orderId()).filter(order -> person.equals(order.customerId()))
+                .orElseThrow(() -> ApiProblem.notFound("ORDER_NOT_FOUND", "No such order"));
+        return ok(service.confirm(person, chargeId, request.orderId()));
     }
 
     @DeleteMapping("/charges/{chargeId}")

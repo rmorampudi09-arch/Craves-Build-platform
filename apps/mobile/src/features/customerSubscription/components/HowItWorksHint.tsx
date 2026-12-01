@@ -1,6 +1,6 @@
 import React from 'react';
 import {Animated, Pressable, StyleSheet, Text, View} from 'react-native';
-import {colors, fontWeight, radius, spacing, textDefaults, typography} from '../../../design/tokens';
+import {colors, fontWeight, radius, textDefaults} from '../../../design/tokens';
 
 export const HOW_HINT_VISIBLE_MS = 3000;
 const FADE_MS = 300;
@@ -47,13 +47,14 @@ export function HowItWorksHint({onPress}: {onPress: () => void}) {
 const styles = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center'},
   capsule: {
-    minHeight: 34,
+    minHeight: 30,
     justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: 11,
     borderRadius: radius.pill,
     backgroundColor: colors.textPrimary,
   },
-  text: {color: colors.white, fontSize: typography.small, fontWeight: fontWeight.semibold},
+  // 13, as on the approved design: at 15 the capsule touched the end of the page title.
+  text: {color: colors.white, fontSize: 13, fontWeight: fontWeight.semibold},
   // A triangle pointing at the info icon.
   pointer: {
     width: 0,

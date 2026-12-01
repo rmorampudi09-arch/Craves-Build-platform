@@ -194,6 +194,24 @@ public class CapacityService {
         }
     }
 
+    /** Read-only: would one more weekly demand fit? Same arithmetic as the WEEKLY branch of validateRecurringCapacity. A null menuItemId checks the slot only. */
+    public boolean hasWeeklyRoom(UUID chefIdentityId, UUID menuItemId, int isoDayOfWeek, String mealSlotCode, int units) {
+        if (repository.getControl(chefIdentityId).frozen()) return false;
+        Optional<SlotRuleRow> slot = repository.findSlotRule(chefIdentityId, isoDayOfWeek, mealSlotCode);
+        if (slot.isEmpty() || !slot.get().salesEnabled()) return false;
+        SlotRuleRow rule = slot.get();
+        int reserved = repository.activeWeeklyUnits(chefIdentityId, isoDayOfWeek, rule.mealSlotCode())
+            + repository.maxActiveMonthlyUnits(chefIdentityId, rule.mealSlotCode()) + units;
+        if (reserved > rule.subscriptionCapacityUnits()) return false;
+        if (menuItemId == null) return true;
+        Optional<MenuRuleRow> item = repository.findMenuRule(chefIdentityId, menuItemId, isoDayOfWeek, mealSlotCode);
+        if (item.isEmpty()) return true;
+        if (!item.get().salesEnabled()) return false;
+        int itemReserved = repository.activeWeeklyItemUnits(chefIdentityId, menuItemId, isoDayOfWeek, mealSlotCode)
+            + repository.maxActiveMonthlyItemUnits(chefIdentityId, menuItemId, mealSlotCode) + units;
+        return itemReserved <= item.get().maxSubscriptionUnits();
+    }
+
     @Transactional
     public void acquireEnrollmentHold(SubscriptionResponse subscription) {
         Objects.requireNonNull(subscription, "subscription");

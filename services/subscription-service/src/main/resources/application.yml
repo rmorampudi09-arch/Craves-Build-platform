@@ -44,6 +44,9 @@ craves:
     caller-keys: ${CRAVES_INTERNAL_AUTH_CALLER_KEYS:}
     enforced-paths: ${CRAVES_INTERNAL_AUTH_ENFORCED_PATHS:}
     allowed-callers: ${CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS:/internal/v1/subscription-occurrences/**=order;/internal/v1/account-erasure/**=auth}
+  notification:
+    base-url: ${CRAVES_NOTIFICATION_INTERNAL_BASE_URL:}
+    access-value: ${CRAVES_NOTIFICATION_INTERNAL_KEY:}
   http-client:
     connect-timeout: ${CRAVES_HTTP_CLIENT_CONNECT_TIMEOUT:2s}
     read-timeout: ${CRAVES_HTTP_CLIENT_READ_TIMEOUT:30s}
@@ -72,6 +75,14 @@ craves:
       enabled: ${CRAVES_SUBSCRIPTION_REFUND_CHOICE_ENABLED:false}
       # On by default, switch on or off: a choice left unanswered for 48 hours is settled (days at the end, else a refund request).
       deadline-sweep-enabled: ${CRAVES_SUBSCRIPTION_DAY_CREDIT_SWEEP_ENABLED:true}
+    custom-plans:
+      # Off until the app release that uses it is out: customer-made plans with a chef per meal.
+      enabled: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_ENABLED:false}
+      chef-answer-hours: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CHEF_ANSWER_HOURS:24}
+      customer-answer-hours: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_CUSTOMER_ANSWER_HOURS:24}
+      pay-hours: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_PAY_HOURS:24}
+      # Runs only while enabled is true too; set false only to stop deadline handling in an emergency.
+      deadline-sweep-enabled: ${CRAVES_SUBSCRIPTION_CUSTOM_PLANS_SWEEP_ENABLED:true}
     occurrence-generator:
       enabled: ${CRAVES_SUBSCRIPTION_OCCURRENCE_GENERATOR_ENABLED:false}
       batch-size: ${CRAVES_SUBSCRIPTION_OCCURRENCE_BATCH_SIZE:50}

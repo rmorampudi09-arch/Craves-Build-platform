@@ -464,7 +464,7 @@ describe('MealPlansScreen', () => {
     const root = renderList();
     const t = texts(root);
     expect(t).toContain('Make your own plan');
-    expect(t).toContain('New');
+    expect(t).not.toContain('New');
     expect(t).toContain('Pick a chef and a dish for each day, Monday to Saturday. Chefs accept, then you pay.');
     act(() => byLabel(root, 'Start making your own plan').props.onPress());
     expect(navigation.navigate).toHaveBeenCalledWith('CustomPlanBuilder');

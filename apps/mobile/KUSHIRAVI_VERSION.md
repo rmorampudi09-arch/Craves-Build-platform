@@ -19,6 +19,10 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.24 - own meal plan card is a plain white card, 1 Dec 2026
+
+- Owner's call after seeing it on the phone: the "Make your own plan" card has no "New" label and no red background. White card with the usual border.
+
 ### Version 1.36.23 - own meal plan card colours, 1 Dec 2026
 
 - Found on the phone after the server switch went on: the "Make your own plan" card was strong red with grey text (the `flameRedSoft` token is a strong red). It now uses the soft red background.

@@ -9,7 +9,7 @@ import {
   textDefaults,
   typography,
 } from '../../../design/tokens';
-import {Badge, Button} from '../../../shared/components';
+import {Button} from '../../../shared/components';
 
 export function MakeYourOwnPlanCard({
   onStart,
@@ -20,12 +20,9 @@ export function MakeYourOwnPlanCard({
 }) {
   return (
     <View style={styles.card} testID="make-your-own-plan-card">
-      <View style={styles.titleRow}>
-        <Badge label="New" tone="error" />
-        <Text accessibilityRole="header" allowFontScaling={textDefaults.allowFontScaling} style={styles.title}>
-          Make your own plan
-        </Text>
-      </View>
+      <Text accessibilityRole="header" allowFontScaling={textDefaults.allowFontScaling} style={styles.title}>
+        Make your own plan
+      </Text>
       <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.body}>
         Pick a chef and a dish for each day, Monday to Saturday. Chefs accept, then you pay.
       </Text>
@@ -44,13 +41,11 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radius.lg,
     borderWidth: borderWidth.standard,
-    // flameRedSoft is a strong red despite its name: grey text on it was unreadable on a phone.
-    borderColor: colors.errorSoft,
-    backgroundColor: colors.errorSoft,
+    // Owner, 1 Dec 2026: plain white card, no "New" label, no red background.
+    borderColor: colors.border,
+    backgroundColor: colors.white,
   },
-  titleRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   title: {
-    flex: 1,
     color: colors.textPrimary,
     fontSize: typography.heading,
     fontWeight: fontWeight.bold,

@@ -31,7 +31,8 @@ export function ToCustomer({trip, run, syncing}: StepProps) {
   const distance = distanceLine(trip.dropDistanceM, trip.customer, t);
   const rows: [string, string][] = [
     [t.handOver, t.codeFromCustomer],
-    [t.payForTrip, t.payPlusWait(formatRupees(trip.payPaise))],
+    // One amount: any kitchen wait is already in the final pay, never shown apart.
+    [t.payForTrip, formatRupees(trip.payPaise)],
   ];
   return (
     <RiderScreen

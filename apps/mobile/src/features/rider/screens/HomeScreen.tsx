@@ -178,10 +178,10 @@ function BreakCard({home, choices, onChange}: {home: HomeSummary; choices: boole
 }
 
 /**
- * Phase 5: heading home. While it's on the rider can stop it (always); with rider choices on and a home spot saved they can
- * turn it on for an hour. Ending it near home is the server's job.
+ * Phase 5: heading home. The app no longer starts it (Home online stays simple); one already running, started before this
+ * version, can still be stopped here. Ending it near home is the server's job.
  */
-function HeadingHomeCard({home, choices, onChange}: {home: HomeSummary; choices: boolean; onChange: () => void}) {
+function HeadingHomeCard({home, onChange}: {home: HomeSummary; onChange: () => void}) {
   const {strings, language} = useStrings();
   const h = strings.home;
 
@@ -213,15 +213,7 @@ function HeadingHomeCard({home, choices, onChange}: {home: HomeSummary; choices:
       </Card>
     );
   }
-  if (!choices || !home.homeSaved) {
-    return null;
-  }
-  return (
-    <View style={styles.tight}>
-      <BottomAction label={h.headHome} variant="outline" size="compact" onPress={() => run(() => riderApi.headHome())} testID="rider-head-home" />
-      <Text style={[styles.small, styles.center]}>{h.headHomeNote}</Text>
-    </View>
-  );
+  return null;
 }
 
 /** Online (07-HomeOnline.png): the shift, today, where to rest, and that offers ring with the screen off. */
@@ -237,12 +229,12 @@ function OnlineCards({
   onChange: () => void;
 }) {
   const h = useStrings().strings.home;
-  // A break or heading home starts between trips; one already running can always be ended (choices off hides the starts).
+  // A break starts between trips; one already running (or heading home, from before) can always be ended.
   const startable = choices && !onTrip;
   return (
     <>
       <BreakCard home={home} choices={startable} onChange={onChange} />
-      <HeadingHomeCard home={home} choices={startable} onChange={onChange} />
+      <HeadingHomeCard home={home} onChange={onChange} />
       <Card style={styles.card}>
         <View style={styles.tight}>
           <View style={styles.spread}>

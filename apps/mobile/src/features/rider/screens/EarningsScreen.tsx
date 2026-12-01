@@ -20,13 +20,6 @@ import {LoadFailed} from './TripDetailScreen';
 
 type EarningsStrings = ReturnType<typeof useStrings>['strings']['earnings'];
 
-/** "wait ₹6 · tip ₹8.90": the server's extra lines, by component, after the distance. */
-function extras(item: TripEarning, e: EarningsStrings): string[] {
-  return item.lines
-    .filter(line => line.component && line.component in e.lineShort)
-    .map(line => `${e.lineShort[line.component as keyof typeof e.lineShort]} ${formatRupees(line.amountPaise)}`);
-}
-
 /** One trip, as drawn: time and route, then distance and extras, the server's amount on the right. Memoised for 200-row lists. */
 const TripRow = memo(function TripRowView({
   item,
@@ -43,7 +36,8 @@ const TripRow = memo(function TripRowView({
   const route = e.route(item.kitchenArea, item.customerLocality);
   const time = formatClock(item.completedAt);
   const when = withDay ? `${e.weekdays[new Date(item.completedAt).getDay()]} ${formatDay(item.completedAt)}, ${time}` : time;
-  const sub = [formatKm(item.dropDistanceM), ...extras(item, e), ...(item.status === 'HELD' ? [e.seeWhy] : [])].join(' · ');
+  // One amount per trip, on the right: its parts (wait, tip, rain) are never listed.
+  const sub = [formatKm(item.dropDistanceM), ...(item.status === 'HELD' ? [e.seeWhy] : [])].join(' · ');
   const amount = formatRupees(item.amountPaise);
   const status = e.status[item.status];
   return (

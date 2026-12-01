@@ -67,12 +67,13 @@ export function TripEnd({
       <RefusalNotices tripId={trip.tripId} />
       {step !== 'CANCELLED' || lines.length > 0 ? (
         <View style={styles.lines}>
-          {lines.map((line, i) => (
-            <RateRow key={`${i}-${line.label}`} label={payLabel(line, strings.pay.final, language)} value={formatRupees(line.amountPaise)} />
-          ))}
-          {/* A cancelled trip shows only the lines the server paid; the app never adds them up. */}
-          {step === 'CANCELLED' ? null : <RateRow label={t.yourPay} value={formatRupees(trip.payPaise)} total />}
-          {trip.payLines === undefined ? <Text style={text.small}>{t.linesPending}</Text> : null}
+          {/* One amount, in the header, for a finished trip: its parts are never listed. A cancelled trip has no total, so it
+              shows only the lines the server paid; the app never adds them up. */}
+          {step === 'CANCELLED'
+            ? lines.map((line, i) => (
+                <RateRow key={`${i}-${line.label}`} label={payLabel(line, strings.pay.final, language)} value={formatRupees(line.amountPaise)} />
+              ))
+            : null}
           {trip.rateCardVersion || trip.offerPayPaise !== undefined ? (
             <Text style={text.small}>
               {[trip.rateCardVersion ? t.rateCardNote(trip.rateCardVersion) : null, trip.offerPayPaise !== undefined ? t.offerSaid(formatRupees(trip.offerPayPaise)) : null]

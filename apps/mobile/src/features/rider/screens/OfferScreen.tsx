@@ -1,4 +1,4 @@
-import React, {memo, useEffect, useRef, useState} from 'react';
+import React, {memo, useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, BackHandler, ScrollView, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useQueryClient} from '@tanstack/react-query';
@@ -8,7 +8,6 @@ import {idempotencyKey, riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
 import {BottomAction} from '../components/BottomAction';
 import {CountdownBar} from '../components/CountdownBar';
-import {OfferMap} from '../components/OfferMap';
 import {OfflineBanner} from '../components/OfflineBanner';
 import {PhasePanel} from '../components/PhasePanel';
 import {RateRow} from '../components/ui';
@@ -17,7 +16,6 @@ import {whyHome, whyOffer} from '../domain/offerRules';
 import {offerDeadlineMs, secondsLeft} from '../domain/offerTiming';
 import {problemOf, riderMessage} from '../domain/problem';
 import {riderOnlineService} from '../native/riderOnlineService';
-import {payLabel} from './TripDetailScreen';
 import {useRiderShell, type RiderScreenProps} from '../navigation';
 import {riderKeys} from '../state/riderQueries';
 import {useStrings} from '../strings/StringsProvider';
@@ -46,8 +44,9 @@ const SecondsLeft = memo(function SecondsLeftView({deadline, label}: {deadline: 
 });
 
 /**
- * The ringing offer (REDESIGN.md, Offer and OfferNext): locked pay first, the trip in rows, why it came, and a free decline.
- * A next-order offer (afterTrip) shows the current trip on top and starts after its drop.
+ * The ringing offer (REDESIGN.md, Offer and OfferNext): one locked amount first, the trip in rows, why it came, and a free
+ * decline. A next-order offer (afterTrip) shows the current trip on top and starts after its drop. An offer that runs out
+ * unanswered closes without a message; only an Accept the server refuses says why.
  */
 export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
   const {strings, language} = useStrings();
@@ -61,12 +60,15 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
   const [answering, setAnswering] = useState<'accept' | 'decline' | null>(null);
   // An accept that got no answer: the offer stays open and both buttons come back (a repeated accept gets the same trip).
   const [failed, setFailed] = useState<string | null>(null);
+  // Set once the screen has been asked to leave (see close below).
+  const left = useRef(false);
 
   // A newer offer can replace this one on the same screen; start it fresh.
   useEffect(() => {
     setEnded(null);
     setAnswering(null);
     setFailed(null);
+    left.current = false;
   }, [offer.offerId]);
 
   // The phone rings until the rider answers; the screen closing (accepted, declined, ended) stops it too.
@@ -82,19 +84,40 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
     return () => subscription.remove();
   }, [ended]);
 
+  // The offer whose time ran out. Keyed by id, so a newer offer on this screen is never closed by the old one's timer.
+  const [lapsed, setLapsed] = useState<string | null>(null);
   useEffect(() => {
-    const expiry = setTimeout(() => setEnded(o.expired), Math.max(0, deadline - Date.now()));
+    const id = offer.offerId;
+    const expiry = setTimeout(() => setLapsed(id), Math.max(0, deadline - Date.now()));
     return () => clearTimeout(expiry);
-  }, [deadline, o.expired]);
+  }, [deadline, offer.offerId]);
+
+  // The screen leaves once (Decline, time up, an ended offer, or the trip opening): a second goBack would pop the screen
+  // under it, such as the trip a next-order offer came over.
+  const close = useCallback(() => {
+    if (!left.current) {
+      left.current = true;
+      navigation.goBack();
+    }
+  }, [navigation]);
+
+  // Unanswered when time ran out: close at once, with no "expired" message. An Accept still on its way decides instead
+  // (the trip opens, or why not shows); a Decline has already closed the screen.
+  const timeUp = lapsed === offer.offerId && answering === null && !ended;
+  useEffect(() => {
+    if (timeUp) {
+      close();
+    }
+  }, [timeUp, close]);
 
   useEffect(() => {
     if (!ended) {
       return;
     }
     AccessibilityInfo.announceForAccessibility(ended);
-    const close = setTimeout(() => navigation.goBack(), CLOSE_AFTER_MS);
-    return () => clearTimeout(close);
-  }, [ended, navigation]);
+    const timer = setTimeout(close, CLOSE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [ended, close]);
 
   async function accept() {
     if (secondsLeft(route.params, Date.now()) <= 0) {
@@ -108,6 +131,7 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
       const trip = await riderApi.acceptOffer(offer.offerId, idempotencyKey('accept', offer.offerId, riderId));
       queryClient.setQueryData(riderKeys.activeTrip, trip);
       queryClient.invalidateQueries({queryKey: riderKeys.home});
+      left.current = true;
       navigation.replace('Trip');
     } catch (error) {
       setAnswering(null);
@@ -122,7 +146,8 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
         queryClient.invalidateQueries({queryKey: riderKeys.activeTrip});
         queryClient.invalidateQueries({queryKey: riderKeys.home});
         const problem = problemOf(error);
-        if (problem === 'offline' || problem === 'unavailable') {
+        // A retry only helps while the offer lasts; once its time is up, the reason is shown and the offer ends.
+        if ((problem === 'offline' || problem === 'unavailable') && secondsLeft(route.params, Date.now()) > 0) {
           setFailed(riderMessage(error, strings, language));
         } else {
           setEnded(riderMessage(error, strings, language));
@@ -134,12 +159,11 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
   function decline() {
     setAnswering('decline');
     riderApi.declineOffer(offer.offerId, idempotencyKey('decline', offer.offerId, riderId)).catch(() => undefined);
-    navigation.goBack();
+    close();
   }
 
+  // One amount, never its parts: the server's locked total.
   const pay = formatRupees(offer.payPaise);
-  // The server's own breakdown, joined into one sentence; the app adds nothing up.
-  const parts = offer.payLines.map(line => `${formatRupees(line.amountPaise)} ${payLabel(line, strings.pay.offer, language)}`).join(' + ');
   const next = offer.afterTrip;
   const kitchen = offer.kitchenName ?? offer.kitchenArea;
   const pickupKm = formatKm(offer.pickupDistanceM);
@@ -172,22 +196,20 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
           <Text accessibilityRole="header" style={[styles.secondary, styles.flex]}>
             {next ? o.nextTitle : o.titleFor(kitchen)}
           </Text>
-          {ended ? null : <SecondsLeft deadline={deadline} label={o.secondsLeft} />}
+          {ended || timeUp ? null : <SecondsLeft deadline={deadline} label={o.secondsLeft} />}
         </View>
         <CountdownBar deadlineMs={deadline} totalMs={offer.expiresInSec * 1000} testID="rider-offer-countdown" />
         {ended ? <Banner tone="info" text={ended} testID="rider-offer-ended" /> : null}
-        <View accessible accessibilityLabel={`${o.atLeast} ${pay}. ${o.locked} ${parts}`} style={styles.pay}>
+        <View accessible accessibilityLabel={`${o.atLeast} ${pay}. ${o.locked}`} style={styles.pay}>
           <Text style={styles.payHero} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} testID="rider-offer-pay">
             {pay}
           </Text>
           <Text style={styles.secondary}>{next ? o.fromDrop(kitchen, pickupKm) : o.locked}</Text>
-          {parts ? <Text style={styles.small}>{parts}</Text> : null}
         </View>
         <View style={styles.legs}>
           <PhasePanel phase="kitchen" verb={next ? o.fromDropToKitchen : o.toKitchen} name={toKitchen} testID="rider-offer-kitchen" />
           <PhasePanel phase="customer" verb={o.toCustomer} name={toCustomer} testID="rider-offer-customer" />
         </View>
-        <OfferMap key={offer.offerId} kitchen={offer.kitchenAt} customerArea={offer.customerAreaAt} label={o.mapLabel} />
         {rows.length ? (
           <View style={styles.rows}>
             {rows.map(([label, value]) => (
@@ -209,7 +231,8 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
         ) : null}
         <View style={styles.push} />
       </ScrollView>
-      {ended ? null : (
+      {/* Gone while the screen closes, so a late tap can't answer an offer that has ended. */}
+      {ended || timeUp ? null : (
         <View style={styles.footer}>
           {failed ? <Banner tone="warning" text={failed} testID="rider-offer-failed" /> : null}
           <BottomAction
@@ -252,7 +275,6 @@ const styles = themedStyles(c => ({
   push: {flexGrow: 1},
   heading: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary, fontVariant: ['tabular-nums']},
   secondary: {fontFamily: font.regular, fontSize: typography.body, color: c.textSecondary},
-  small: {fontFamily: font.regular, fontSize: typography.small, color: c.textSecondary},
   note: {fontFamily: font.regular, fontSize: typography.small, color: c.textSecondary, textAlign: 'center'},
   footer: {
     padding: spacing.md,

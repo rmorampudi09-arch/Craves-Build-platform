@@ -374,8 +374,9 @@ describe('Trip: "Reached the kitchen?" (R-03)', () => {
     await act(async () => mockReached.listener?.(prompt));
     const text = allText();
     expect(text).toContain("Reached Lakshmi's Kitchen?");
-    expect(text).toContain('Your phone looks about 30 m from the gate. Confirming starts the kitchen wait.');
-    expect(text).toContain('The first 8 minutes are free for the chef; after that you are paid ₹1.50 a minute.');
+    expect(text).toContain('Your phone looks about 30 m from the gate.');
+    // No waiting time anywhere: no "kitchen wait", no free minutes, no rate a minute.
+    expect(text).not.toMatch(/wait|a minute/);
     expect(text).toContain('If you tap Not yet, the question comes back once you stop moving.');
     await press('rider-reached-yes');
     expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'arrived-pickup', tripId: 't1'}));
@@ -434,7 +435,6 @@ describe('Trip: at the kitchen (step 2)', () => {
     arrivedKitchenAt: new Date(NOW - 60_000).toISOString(),
     chefReadyAt: new Date(NOW - 120_000).toISOString(),
   };
-  const freeWait = () => tree.root.findByProps({testID: 'rider-free-wait'});
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -456,66 +456,24 @@ describe('Trip: at the kitchen (step 2)', () => {
     expect(tree.root.findByProps({testID: 'rider-step-bar'}).props.accessibilityLabel).toBe('Trip step 2 of 4');
   });
 
-  it('shows the sealed tick only when the chef sealed the bag', async () => {
+  it('shows only the code, when the food is ready and Call chef: no wait timer, seal, checklist or Food not ready', async () => {
     await render(atKitchen);
-    expect(allText()).toContain('Chef marked the bag sealed');
-    act(() => tree.unmount());
-    await render({...atKitchen, sealed: false});
-    expect(has('rider-sealed')).toBe(false);
+    for (const gone of ['rider-free-wait', 'rider-sealed', 'rider-check-bag', 'rider-check-count', 'rider-food-not-ready']) {
+      expect(has(gone)).toBe(false);
+    }
+    const text = allText();
+    expect(text).toMatch(/Food ready \| about \d/);
+    expect(text).not.toMatch(/[Ww]ait|sealed|a minute|Ops and the chef know/);
+    expect(has('rider-call-chef')).toBe(true);
   });
 
-  it('counts the free wait from arrival, then says waiting is paid at the server rate', async () => {
-    await render(atKitchen);
-    expect(freeWait().props.children).toBe('Free waiting ends in 7:00');
-    expect(freeWait().props.accessibilityLabel).toBe('Free waiting ends in about 7 minutes');
-    expect(allText()).toContain(
-      'Then you get ₹1.50 a minute until the chef hands over. The timer started when you arrived.',
-    );
-    act(() => jest.advanceTimersByTime(61_000));
-    expect(freeWait().props.children).toBe('Free waiting ends in 5:59');
-    act(() => jest.advanceTimersByTime(6 * 60_000));
-    expect(freeWait().props.children).toBe('Waiting pay has started');
-    expect(allText()).toContain('You get ₹1.50 a minute until the chef hands over.');
-  });
-
-  it('starts the free wait when the food is ready if that came after arrival', async () => {
-    await render({...atKitchen, chefReadyAt: new Date(NOW).toISOString(), waitPayPerMinutePaise: undefined});
-    expect(freeWait().props.children).toBe('Free waiting ends in 8:00');
-    expect(allText()).toContain('Then waiting is paid until the chef hands over. The timer started when the food was ready.');
-  });
-
-  it('waits for the chef before the free wait starts', async () => {
+  it("says the chef hasn't given a ready time yet", async () => {
     await render({...atKitchen, chefReadyAt: undefined});
-    expect(freeWait().props.children).toBe('Free waiting starts when the food is ready');
+    expect(allText()).toContain("Food ready | the chef hasn't said yet");
   });
 
-  it('tells ops the food is late once, and moves on with Picked up', async () => {
+  it('moves on with Picked up', async () => {
     await render(atKitchen);
-    await press('rider-food-not-ready');
-    expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'food-not-ready'}));
-    expect(byId('rider-food-not-ready').props.disabled).toBe(true);
-    expect(allText()).toContain('Ops and the chef know.');
-    await press('rider-picked-up');
-    expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'picked-up'}));
-  });
-
-  it('keeps Food not ready available when the server refused it', async () => {
-    (tripQueue.enqueue as jest.Mock).mockResolvedValueOnce({kind: 'rejected', code: 'STEP_CONFLICT', message: 'Moved on'});
-    await render(atKitchen);
-    await press('rider-food-not-ready');
-    expect(byId('rider-food-not-ready').props.disabled).toBeFalsy();
-  });
-});
-
-describe('Trip: the two checks at the kitchen (R-05)', () => {
-  it('lets the rider tick the bag and the count, and never holds up Picked up', async () => {
-    await render({...trip, step: 'AT_KITCHEN', arrivedKitchenAt: new Date(Date.now() - 60_000).toISOString()});
-    expect(allText()).toContain('Bag is sealed and the name on it is Anil | 2 packets, as on the order');
-    expect(byId('rider-check-bag').props.accessibilityState).toEqual({checked: false});
-    expect(byId('rider-picked-up').props.disabled).toBeFalsy();
-    await press('rider-check-bag');
-    expect(byId('rider-check-bag').props.accessibilityState).toEqual({checked: true});
-    expect(byId('rider-check-count').props.accessibilityState).toEqual({checked: false});
     await press('rider-picked-up');
     expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'picked-up', tripId: 't1'}));
   });
@@ -529,7 +487,7 @@ describe('Trip: to the customer (step 3)', () => {
     const text = allText();
     expect(text).toContain('Order #CR-4107 | Trip · step 3 of 4');
     expect(text).toContain('₹67 locked | Deliver to | Anil | Flat 302, Sai Residency, Kothaguda, Kondapur | Landmark: opposite Botanical Garden gate');
-    expect(text).toContain('Hand over | Customer tells you a 4-digit code | Pay for this trip | ₹67, plus kitchen wait if any | Navigate | Call Anil');
+    expect(text).toContain('Hand over | Customer tells you a 4-digit code | Pay for this trip | ₹67 | Navigate | Call Anil');
     expect(text).toContain("I'm at the door | No delivery deadline. Ride safely; your pay does not depend on speed.");
     expect(text).not.toMatch(/\d{1,2}:\d{2}\s?(am|pm)/); // no promised time anywhere
     // Calls go through Craves only when the server says the relay is on.
@@ -855,12 +813,14 @@ describe('Trip: complete, failed and cancelled', () => {
   ];
   const delivered: Trip = {...trip, step: 'DELIVERED', payLines: lines};
 
-  it('shows what was earned, with the lines from the server, and today so far', async () => {
+  it('shows what was earned as one amount, and today so far', async () => {
     await render(delivered);
     const text = allText();
     expect(text).toMatch(/Delivered to Anil · \d{1,2}:\d{2} (am|pm) \| ₹67 \| Added to today's earnings\. Paid on Monday\./);
     expect(tree.root.findByProps({testID: 'rider-earned'}).props.paise).toBe(6700);
-    expect(text).toContain('Base pay, first 2 km | ₹40 | Drop distance, 2.0 km more at ₹9 | ₹18 | Ride to the kitchen, 1.0 km at ₹9 | ₹9 | Your pay | ₹67');
+    // The server sends the parts (base, distance, kitchen ride); the rider sees only the one amount.
+    expect(delivered.payLines?.length).toBeGreaterThan(0);
+    expect(text).not.toMatch(/Base pay|Drop distance|Ride to the kitchen|Your pay/);
     expect(text).toContain('Today | 6 trips | ₹414 | Ready for the next order | Report a problem with this trip');
     expect(has('rider-step-bar')).toBe(false);
   });
@@ -872,7 +832,7 @@ describe('Trip: complete, failed and cancelled', () => {
     );
     const text = allText();
     expect(text).toContain('Delivered to Anil · 8:31 pm | ₹67');
-    expect(text).toContain('Your pay | ₹67 | Rate card 2026-11-v1. Distances are the ones on the offer, not the route you rode. Offer said at least ₹61.');
+    expect(text).toContain('Paid on Monday. | Rate card 2026-11-v1. Distances are the ones on the offer, not the route you rode. Offer said at least ₹61.');
     expect(text).toContain('Today | 5 trips · 2 h 36 min online | ₹414');
   });
 
@@ -898,7 +858,7 @@ describe('Trip: complete, failed and cancelled', () => {
     const text = allText();
     expect(text).toContain('Delivery saved');
     expect(text).toContain('Saved · will sync');
-    expect(text).toContain('Pay details appear once this syncs.');
+    expect(text).toContain("We'll check the code when you're back online. You can go.");
     expect(text).not.toContain('Credited now');
     expect(text).not.toContain('₹414');
   });
@@ -942,5 +902,11 @@ describe('Trip: complete, failed and cancelled', () => {
     expect(text).toContain('The chef cancelled this order.');
     expect(has('rider-earned')).toBe(false);
     expect(text).not.toContain('You earned');
+  });
+
+  it('still lists what the server paid for a cancelled trip, as it has no total', async () => {
+    await render({...trip, step: 'CANCELLED', payLines: [{component: 'cancellation', label: 'Cancellation fee', amountPaise: 2000}]});
+    expect(allText()).toContain('Cancellation fee | ₹20');
+    expect(has('rider-earned')).toBe(false);
   });
 });

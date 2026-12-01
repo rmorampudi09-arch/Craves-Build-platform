@@ -259,13 +259,26 @@ describe('Trip pay (16)', () => {
   const route = (tripId: string) => ({key: 'TripDetail', name: 'TripDetail' as const, params: {tripId}});
   const screen = (tripId: string) => <TripDetailScreen route={route(tripId)} navigation={mockNavigation as never} />;
 
+  it('lists only what was taken off, in the server’s words, above the server’s total', async () => {
+    const taxed: TripEarning = {
+      ...credited,
+      amountPaise: 6600,
+      lines: [...credited.lines, {label: 'Waiting at the kitchen', amountPaise: 600}, {label: 'TDS, section 194-O', amountPaise: -100}],
+    };
+    await render(screen('t1'), [[riderKeys.tripEarning('t1'), taxed]]);
+    const text = allText();
+    expect(text).toContain('TDS, section 194-O | -₹1 | Total | ₹66');
+    expect(text).not.toMatch(/Base pay|Waiting/);
+  });
+
   it('explains a hold with its decision date and the 7-day limit', async () => {
     await render(screen('t4'), [[riderKeys.tripEarning('t4'), held]]);
     const text = allText();
     expect(text).toContain('Ameerpet to Kukatpally | Completed Wed 21 Oct, 1:24 pm | ₹58 | On hold');
     expect(text).toContain("Why it's on hold");
     expect(text).toContain('Decision by Mon 26 Oct. A hold never lasts more than 7 days.');
-    expect(text).toContain('Drop distance, 2.0 km more at ₹9 | ₹18 | Total | ₹58');
+    // One amount: the server's parts (base, distance) are never listed.
+    expect(text).not.toMatch(/Base pay|Drop distance/);
     expect(text).toContain('To the kitchen | 0.8 km | Kitchen to customer | 4.0 km by road');
     expect(text).toContain('Rate card 2026-10-v1, locked when you accepted');
     expect(text).toContain('Support replies within 24 hours. Missing pay is fixed within 72 hours.');
@@ -288,18 +301,17 @@ describe('Trip pay (16)', () => {
     expect(allText()).toContain('Sent. Support replies within 24 hours.');
   });
 
-  // Offer lines carry a component; trip-pay lines only the server's English label (FleetPay.FINAL_LABELS).
+  // Trip lines carry a component; trip-pay lines from Earnings only the server's English label (FleetPay.FINAL_LABELS).
   it('names each pay line in the rider’s language when the app knows it, otherwise in the server’s words', () => {
     expect(payLabel({component: 'base', label: 'Base pay', amountPaise: 4000}, te.pay.final, 'te')).toBe(te.pay.final.base);
     expect(payLabel({label: en.pay.final.waiting, amountPaise: 300}, te.pay.final, 'te')).toBe(te.pay.final.waiting);
     expect(payLabel({label: 'TDS, section 194-O', amountPaise: -100}, te.pay.final, 'te')).toBe('TDS, section 194-O');
     expect(payLabel({component: 'base', label: 'Base pay, first 2 km', amountPaise: 4000}, en.pay.final, 'en')).toBe('Base pay, first 2 km');
-    // Rain mode's top-up (FleetPay "rain"): on the offer and on the finished trip, in every language.
+    // Rain mode's top-up (FleetPay "rain"), as a cancelled trip lists it, in every language.
     for (const [language, strings] of [['te', te], ['hi', hi], ['kn', kn]] as const) {
-      expect(payLabel({component: 'rain', label: 'rain top-up', amountPaise: 2000}, strings.pay.offer, language)).toBe(strings.pay.offer.rain);
       expect(payLabel({component: 'rain', label: 'Rain top-up', amountPaise: 2000}, strings.pay.final, language)).toBe(strings.pay.final.rain);
     }
-    expect([en.pay.offer.rain, en.pay.final.rain]).toEqual(['rain top-up', 'Rain top-up']);
+    expect(en.pay.final.rain).toBe('Rain top-up');
   });
 
   it('keeps the report open when sending fails', async () => {
@@ -786,11 +798,13 @@ describe('Help (21)', () => {
 
   it('opens one answer at a time and says which is expanded', async () => {
     await render(<HelpScreen />, [[riderKeys.me, me], [riderKeys.earnings('week'), week([])]]);
-    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([true, false, false, false, false]);
-    await act(async () => questions()[3].props.onPress());
-    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([false, false, false, true, false]);
+    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([true, false, false, false]);
+    // No waiting-pay question: waiting is never shown apart from the trip's pay.
+    expect(allText()).not.toContain('waiting pay');
+    await act(async () => questions()[2].props.onPress());
+    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([false, false, true, false]);
     expect(allText()).toContain('Every Monday by 3 pm');
-    await act(async () => questions()[3].props.onPress());
+    await act(async () => questions()[2].props.onPress());
     expect(questions().every(node => !node.props.accessibilityState.expanded)).toBe(true);
     expect(allText()).toContain('No recent trips');
   });

@@ -111,6 +111,10 @@ const TWO = [
 const SEND = 'Send request to 2 chefs';
 
 describe('CustomPlanReviewScreen', () => {
+  it('oneChefGetsNotGet', () => {
+    expect(texts(render([meal()])).join('|')).toContain('1 chef gets 12 hours to answer.');
+  });
+
   it('listsMealsInDayAndSlotOrder', () => {
     const t = texts(render(TWO));
     const rows = t.filter(x => x.includes(' · ') && /Idli|Veg Thali|Roti/.test(x));

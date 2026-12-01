@@ -177,7 +177,7 @@ export function CustomPlanReviewScreen({navigation}: Props) {
           <InfoRow label="You pay later" value={total} />
         </CardSection>
         <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.info}>
-          {`You do not pay now. ${chefCount} ${chefWord} get ${hours} hours to answer. You pay only after every chef accepts. If one chef says no, you can pick another chef once.`}
+          {`You do not pay now. ${chefCount} ${chefWord} ${chefCount === 1 ? 'gets' : 'get'} ${hours} hours to answer. You pay only after every chef accepts. If one chef says no, you can pick another chef once.`}
         </Text>
       </ScrollView>
       <View style={styles.footer}>

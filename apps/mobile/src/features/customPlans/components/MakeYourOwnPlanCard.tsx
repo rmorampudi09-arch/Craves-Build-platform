@@ -44,8 +44,9 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderRadius: radius.lg,
     borderWidth: borderWidth.standard,
-    borderColor: colors.flameRed,
-    backgroundColor: colors.flameRedSoft,
+    // flameRedSoft is a strong red despite its name: grey text on it was unreadable on a phone.
+    borderColor: colors.errorSoft,
+    backgroundColor: colors.errorSoft,
   },
   titleRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   title: {

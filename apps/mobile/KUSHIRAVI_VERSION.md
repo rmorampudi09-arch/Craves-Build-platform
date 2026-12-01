@@ -19,6 +19,12 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.23 - own meal plan card colours, 1 Dec 2026
+
+- Found on the phone after the server switch went on: the "Make your own plan" card was strong red with grey text (the `flameRedSoft` token is a strong red). It now uses the soft red background.
+- Same token on the chef "Suggest a change" sheet (selected choice, dish and day cell): soft red background.
+- Wording on the check screen: "1 chef gets 24 hours to answer".
+
 ### Version 1.36.22 - make your own meal plan, 1 Dec 2026
 
 - Customer: a "Make your own plan" card on Meal plans; pick a chef and a dish for each day Monday to Saturday; check and send the request (no payment yet); the request shows on My plans with a status screen; answer a chef's suggestion or swap, or pick another chef once after a rejection.

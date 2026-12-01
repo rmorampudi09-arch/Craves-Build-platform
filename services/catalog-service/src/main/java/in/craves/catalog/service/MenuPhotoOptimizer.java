@@ -62,6 +62,10 @@ final class MenuPhotoOptimizer {
             try {
                 reader.setInput(in, true, true);
                 int longEdge = Math.max(reader.getWidth(0), reader.getHeight(0));
+                // A tiny file can declare a huge canvas; decoding it costs memory and CPU even when subsampled.
+                if (longEdge > 16_384 || (long) reader.getWidth(0) * reader.getHeight(0) > 64_000_000L) {
+                    throw new IllegalArgumentException("photo dimensions too large");
+                }
                 if (longEdge <= MAX_EDGE && data.length <= REENCODE_ABOVE_BYTES) return null;
                 ImageReadParam param = reader.getDefaultReadParam();
                 int step = Math.max(1, longEdge / MAX_EDGE); // bounds memory for 20+ MP originals

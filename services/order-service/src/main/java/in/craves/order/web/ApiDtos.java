@@ -404,7 +404,7 @@ public final class ApiDtos {
     public record DeliveryPartnerResponse(String name, String phone, String photoUrl, Instant pickupEtaAt) {
     }
 
-    public record ChefAcceptRequest(@NotNull @Min(1) Integer prepTimeMinutes, String note) {
+    public record ChefAcceptRequest(@NotNull @Min(1) @jakarta.validation.constraints.Max(1440) Integer prepTimeMinutes, String note) {
     }
 
     public record ChefRejectRequest(String reason) {

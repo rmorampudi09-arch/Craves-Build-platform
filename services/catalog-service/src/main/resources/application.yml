@@ -55,7 +55,8 @@ craves:
   internal:
     access-value: ${CRAVES_INTERNAL_SERVICE_SECRET:}
   public-catalog:
-    privacy-enforcement-enabled: ${CRAVES_PUBLIC_CATALOG_PRIVACY_ENFORCEMENT_ENABLED:false}
+    # Fails closed: unset, public kitchen pages must not carry the chef's phone, email, home address or exact pin.
+    privacy-enforcement-enabled: ${CRAVES_PUBLIC_CATALOG_PRIVACY_ENFORCEMENT_ENABLED:true}
   storage:
     endpoint-value: ${CRAVES_STORAGE_ENDPOINT_VALUE:}
     media-container: ${CRAVES_STORAGE_MEDIA_CONTAINER:media}

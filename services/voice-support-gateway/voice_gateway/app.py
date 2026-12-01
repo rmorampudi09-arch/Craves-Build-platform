@@ -425,7 +425,7 @@ class Server:
         self.missing = settings.missing()
 
     def authorized(self, request: Any) -> bool:
-        """Exotel sends the password from the applet URL as Basic auth; ?key= is accepted for manual tests."""
+        """Exotel sends the password from the applet URL as Basic auth."""
         expected = self.settings.exotel_password.encode()
         if not expected:
             return False
@@ -436,11 +436,7 @@ class Server:
             except (binascii.Error, UnicodeDecodeError):
                 return False
             return hmac.compare_digest(password.encode(), expected)
-        query = request.path.partition("?")[2]
-        for pair in query.split("&"):
-            name, _, value = pair.partition("=")
-            if name == "key":
-                return hmac.compare_digest(value.encode(), expected)
+        # No ?key= fallback: a password in the URL ends up in proxy and ingress logs.
         return False
 
     async def process_request(self, connection: ServerConnection, request: Any) -> Any:

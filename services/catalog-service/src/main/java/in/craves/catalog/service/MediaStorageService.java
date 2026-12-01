@@ -170,6 +170,11 @@ public class MediaStorageService {
                 && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P')) {
             throw ApiException.badRequest("PHOTO_UNREADABLE", "This photo could not be read. Please try another photo.");
         }
+        // WebP is never re-encoded here, so its camera metadata (GPS) would be published as sent: refuse files that declare any.
+        if ("image/webp".equals(contentType) && data.length > 20 && data[12] == 'V' && data[13] == 'P' && data[14] == '8'
+                && data[15] == 'X' && (data[20] & 0x0C) != 0) {
+            throw ApiException.badRequest("PHOTO_UNREADABLE", "This photo could not be read. Please try a JPG or PNG photo.");
+        }
         try {
             return PhotoMetadata.clean(data, contentType);
         } catch (IllegalArgumentException ex) {

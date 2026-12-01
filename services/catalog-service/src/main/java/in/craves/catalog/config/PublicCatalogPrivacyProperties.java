@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConfigurationProperties(prefix = "craves.public-catalog")
 public class PublicCatalogPrivacyProperties {
-    private boolean privacyEnforcementEnabled = false;
+    private boolean privacyEnforcementEnabled = true;
 
     public boolean isPrivacyEnforcementEnabled() {
         return privacyEnforcementEnabled;

@@ -120,5 +120,8 @@ class MediaStorageServiceTest {
 
         byte[] webp = "RIFF\0\0\0\0WEBPVP8 ".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
         assertEquals("image/webp", MediaStorageService.publishable(webp, "image/webp").contentType());
+        // Extended WebP whose flags declare EXIF: it would be published with the camera's GPS, so it is refused.
+        byte[] withExif = "RIFF\0\0\0\0WEBPVP8X\n\0\0\0\u0008\0\0\0".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertThrows(in.craves.catalog.exception.ApiException.class, () -> MediaStorageService.publishable(withExif, "image/webp"));
     }
 }

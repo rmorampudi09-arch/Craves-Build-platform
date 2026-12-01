@@ -27,6 +27,8 @@ public class SecurityConfig {
                 .requestMatchers("/error").permitAll()
                 // Private calls from the auth-service deletion coordinator: InternalCatalogAuthorizer checks the key in the controller.
                 .requestMatchers("/internal/v1/account-erasure/**").permitAll()
+                // Signed-in callers only, so an anonymous upload is refused before its multipart body is spooled to disk.
+                .requestMatchers("/api/v1/catalog/admin/**").authenticated()
                 .requestMatchers(
                     "/actuator/health",
                     "/actuator/health/**",

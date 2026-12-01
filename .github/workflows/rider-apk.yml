@@ -35,7 +35,6 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  issues: write
 
 concurrency:
   # A mock and a live build of the same branch can run side by side.
@@ -185,9 +184,10 @@ jobs:
       - name: Prepare the signing key
         shell: bash
         env:
-          RIDER_KEYSTORE_BASE64: ${{ secrets.RIDER_KEYSTORE_BASE64 }}
-          RIDER_KEYSTORE_PASSWORD: ${{ secrets.RIDER_KEYSTORE_PASSWORD }}
-          RIDER_KEY_ALIAS: ${{ secrets.RIDER_KEY_ALIAS }}
+          # The real key only reaches a manual run on main: a pull request's Gradle code must never see it.
+          RIDER_KEYSTORE_BASE64: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.RIDER_KEYSTORE_BASE64 || '' }}
+          RIDER_KEYSTORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.RIDER_KEYSTORE_PASSWORD || '' }}
+          RIDER_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.RIDER_KEY_ALIAS || '' }}
           MODE: ${{ steps.mode.outputs.mode }}
         run: |
           set -euo pipefail
@@ -195,7 +195,7 @@ jobs:
           password="${RIDER_KEYSTORE_PASSWORD:-craves-rider-pilot}"
           if [[ "$MODE" == live && -z "${RIDER_KEYSTORE_BASE64:-}" ]]; then
             # The phone binding uses ANDROID_ID, which changes with the signing key: live builds need the one fixed key.
-            echo 'ERROR: a live build needs the RIDER_KEYSTORE_BASE64 secret (the fixed rider signing key).' >&2
+            echo 'ERROR: a live build needs the RIDER_KEYSTORE_BASE64 secret (the fixed rider signing key), which only a manual run on main gets; pull requests build mock.' >&2
             exit 1
           fi
           if [[ -n "${RIDER_KEYSTORE_BASE64:-}" ]]; then
@@ -446,7 +446,7 @@ jobs:
       - name: Sign in to Google for Play (keyless, Workload Identity Federation)
         id: google
         if: vars.RIDER_PLAY_WIF_PROVIDER != '' && vars.RIDER_PLAY_SERVICE_ACCOUNT != ''
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.RIDER_PLAY_WIF_PROVIDER }}
           service_account: ${{ vars.RIDER_PLAY_SERVICE_ACCOUNT }}

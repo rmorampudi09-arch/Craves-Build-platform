@@ -9,6 +9,7 @@ permissions:
   id-token: write
 jobs:
   preflight:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,7 +30,7 @@ jobs:
             echo '{"runtimeAcceptance":"NOT_PERFORMED","reason":"EXISTING_GITHUB_OIDC_BINDING_INCOMPLETE","changes":false}' > /tmp/pdf-runtime-audit/status.json
             echo 'Existing GitHub OIDC bindings are incomplete; Azure was not accessed or changed.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: azure/login@v2
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
         if: steps.binding.outputs.configured == 'true'
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}

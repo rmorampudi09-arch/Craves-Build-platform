@@ -1,0 +1,5 @@
+# A merge to main deploys to production, so the release gate (workflows and the launch/release scripts)
+# needs the repository owner's review. Takes effect once branch protection requires code-owner review.
+/.github/ @rmorampudi09-arch
+/scripts/launch/ @rmorampudi09-arch
+/scripts/release/ @rmorampudi09-arch

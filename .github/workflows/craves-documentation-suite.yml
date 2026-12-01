@@ -27,7 +27,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install PDF dependencies
-        run: python -m pip install --disable-pip-version-check reportlab pypdf
+        run: python -m pip install --disable-pip-version-check -r documentation/tools/requirements.txt
 
       - name: Generate documentation PDFs
         run: python documentation/tools/generate_docs.py

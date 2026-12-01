@@ -12,6 +12,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 /** Runs after authentication: routes a request to its module, refuses it while the module is off or failed, and caps its concurrency. */
 @Component
@@ -25,7 +26,8 @@ public class ModuleGateFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<FeatureModule> module = runtime.moduleFor(request.getRequestURI());
+        // Decoded like the router decodes it: on the raw URI a percent-encoded letter skipped the module switch and the bulkhead.
+        Optional<FeatureModule> module = runtime.moduleFor(UrlPathHelper.defaultInstance.getPathWithinApplication(request));
         if (module.isEmpty()) {
             chain.doFilter(request, response);
             return;

@@ -59,4 +59,10 @@ class ReferralAuthStateClientTest {
         new ReferralRevocationFilter(mock(ReferralSettings.class),redis,true,true,client).doFilter(new MockHttpServletRequest("GET","/api/v1/referrals/me"),response,(req,res)->fail("Revoked request reached handler"));
         assertEquals(401,response.getStatus());verifyNoInteractions(redis);
     }
+    @Test void percentEncodedPathStillRunsTheFilter() throws Exception {
+        var response=new MockHttpServletResponse();
+        new ReferralRevocationFilter(mock(ReferralSettings.class),mock(org.springframework.data.redis.core.StringRedisTemplate.class),false,true)
+            .doFilter(new MockHttpServletRequest("GET","/api/v1/%72eferrals/me"),response,(req,res)->fail("Encoded path skipped the filter"));
+        assertEquals(503,response.getStatus());
+    }
 }

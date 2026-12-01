@@ -32,7 +32,9 @@ public final class ReferralRevocationFilter extends OncePerRequestFilter {
         this.absenceContractConfirmed=absenceContractConfirmed;
         this.authState=authState;
     }
-    @Override protected boolean shouldNotFilter(HttpServletRequest request) { return !request.getRequestURI().startsWith("/api/v1/referrals/"); }
+    // Decoded like the router decodes it: on the raw URI "/api/v1/%72eferrals/..." skipped this filter and still reached the controllers.
+    private static String path(HttpServletRequest request) { return org.springframework.web.util.UrlPathHelper.defaultInstance.getPathWithinApplication(request); }
+    @Override protected boolean shouldNotFilter(HttpServletRequest request) { return !path(request).startsWith("/api/v1/referrals/"); }
     @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws IOException,ServletException {
         try {
             settings.requireEnabled();
@@ -47,7 +49,7 @@ public final class ReferralRevocationFilter extends OncePerRequestFilter {
                 chain.doFilter(request,response);
                 return;
             }
-            require(!request.getRequestURI().startsWith("/api/v1/referrals/admin/"),503,"AUTH_SESSION_VERIFICATION_REQUIRED");
+            require(!path(request).startsWith("/api/v1/referrals/admin/"),503,"AUTH_SESSION_VERIFICATION_REQUIRED");
             UUID id=UUID.fromString(jwt.getSubject());
             String projection;
             try { projection=redis.opsForValue().get("craves:auth:revocation:"+id); }

@@ -27,4 +27,11 @@ class ScheduledOrderCursorCodecTest {
         assertThatThrownBy(() -> ScheduledOrderCursorCodec.decode("broken"))
             .isInstanceOf(OrderApiException.class);
     }
+
+    @Test
+    void outOfRangeYearFailsAsBadRequest() {
+        String raw = "+300000000-01-01T00:00:00Z|11111111-2222-3333-4444-555555555555|aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        assertThatThrownBy(() -> ScheduledOrderCursorCodec.decode(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+            .isInstanceOf(OrderApiException.class);
+    }
 }

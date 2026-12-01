@@ -29,4 +29,13 @@ class OrderHistoryCursorCodecTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Cursor is invalid");
     }
+
+    @Test
+    void rejectsOutOfRangeYear() {
+        String raw = "+300000000-01-01T00:00:00Z|11111111-2222-3333-4444-555555555555";
+        String encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> OrderHistoryCursorCodec.decode(encoded))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
 }

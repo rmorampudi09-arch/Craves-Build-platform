@@ -141,7 +141,7 @@ public class RefundRequestService {
                 SELECT id, amount, currency, status, provider, provider_order_id, provider_payment_id
                 FROM payment_schema.payment_order
                 WHERE checkout_id = ?
-                ORDER BY created_at DESC
+                ORDER BY (status = 'PAID') DESC, created_at DESC
                 LIMIT 1
                 FOR UPDATE
                 """,

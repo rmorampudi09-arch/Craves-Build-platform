@@ -234,6 +234,16 @@ class RazorpayWebhookDeduplicationDatabaseTest {
     }
 
     @Test
+    void capturedStatusOnAnotherEventTypeStillRequiresTheOrderAmount() {
+        ObjectNode payload = envelope("captured").put("event", "payment.authorized");
+        ((ObjectNode) payload.at("/payload/payment/entity")).put("amount", 1);
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+            () -> deliver("underpaid", payload.toString())).getStatusCode());
+        assertEquals("CREATED", row().get("status"));
+        assertEquals(0, callbackRequests.get());
+    }
+
+    @Test
     void concurrentSignedDuplicatesBothAcknowledgeAndCommitOnce() throws Exception {
         String raw = envelope("captured").toString();
         overlap(() -> deliver("same-event", raw), () -> deliver("same-event", raw), false);

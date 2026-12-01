@@ -136,7 +136,12 @@ public class BorzoWebhookNormalizer implements DeliveryWebhookNormalizer {
             throw new IllegalArgumentException("Borzo webhook is missing an observation timestamp");
         }
         try {
-            return OffsetDateTime.parse(value).toInstant();
+            Instant observedAt = OffsetDateTime.parse(value).toInstant();
+            // Same bound as Pidge: a far-future time would make every later update look stale.
+            if (observedAt.isAfter(Instant.now().plusSeconds(300))) {
+                throw new IllegalArgumentException("Borzo webhook timestamp is in the future");
+            }
+            return observedAt;
         } catch (DateTimeParseException ex) {
             throw new IllegalArgumentException("Borzo webhook timestamp is invalid", ex);
         }

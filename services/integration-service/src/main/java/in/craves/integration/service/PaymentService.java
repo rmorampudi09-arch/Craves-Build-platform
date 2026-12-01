@@ -26,7 +26,6 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -156,10 +155,15 @@ public class PaymentService {
         PaymentOrderStatus status = "PAID".equalsIgnoreCase(providerStatus)
             ? PaymentOrderStatus.PAID
             : existing.status();
-        jdbcTemplate.update(
-            "UPDATE payment_schema.payment_order SET status = ?, provider_status = ?, response_payload = ?::jsonb, updated_at = now() WHERE id = ?",
-            status.name(), providerStatus, json(response), paymentOrderId
+        int updated = jdbcTemplate.update(
+            "UPDATE payment_schema.payment_order SET status = ?, provider_status = ?, response_payload = ?::jsonb, updated_at = now() WHERE id = ? AND (status <> 'PAID' OR ? = 'PAID')",
+            status.name(), providerStatus, json(response), paymentOrderId, status.name()
         );
+        if (updated == 0) {
+            // A webhook committed PAID after the unlocked read above; this stale provider answer must not replace it.
+            PaymentOrderResponse current = loadPaymentOrder(paymentOrderId);
+            return new VerifyPaymentResponse(paymentOrderId, current.status(), current.providerStatus(), current.providerPaymentId());
+        }
         if (paidTransition) {
             notifyOrderPaid(existing.checkoutId(), existing, null);
         }
@@ -229,7 +233,9 @@ public class PaymentService {
             }
             PaymentOrderResponse order = findByProviderOrderId("RAZORPAY", orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment order was not found"));
-            if ("payment.captured".equalsIgnoreCase(eventType) || "order.paid".equalsIgnoreCase(eventType)) {
+            if ("captured".equalsIgnoreCase(status)
+                || "payment.captured".equalsIgnoreCase(eventType)
+                || "order.paid".equalsIgnoreCase(eventType)) {
                 RazorpayRequestSafety.requireMoney(
                     order.amount(), order.currency(), longValue(payment, "amount"), text(payment, "currency"),
                     "Razorpay success webhook"
@@ -329,16 +335,17 @@ public class PaymentService {
                     order.amount(), order.currency(), amount, currency, "Cashfree success webhook"
                 );
             }
+            // One cf_payment_id carries several statuses (e.g. FAILED, then SUCCESS); each is its own event.
             String eventIdentity = StringUtils.hasText(cfPaymentId)
-                ? cfPaymentId
+                ? cfPaymentId + ":" + paymentStatus
                 : orderId + ":" + paymentStatus + ":" + hash(rawBody);
-            try {
-                jdbcTemplate.update(
-                    "INSERT INTO payment_schema.payment_event (id, payment_order_id, provider_event_id, event_type, payment_status, raw_payload, created_at) VALUES (?, ?, ?, ?, ?, ?::jsonb, now())",
-                    UUID.randomUUID(), order.paymentOrderId(), eventIdentity,
-                    firstText(payload, "/type", "/event_type"), paymentStatus, rawBody
-                );
-            } catch (DuplicateKeyException duplicate) {
+            // A unique-violation exception would abort this PostgreSQL transaction before it can record the duplicate.
+            int inserted = jdbcTemplate.update(
+                "INSERT INTO payment_schema.payment_event (id, payment_order_id, provider_event_id, event_type, payment_status, raw_payload, created_at) VALUES (?, ?, ?, ?, ?, ?::jsonb, now()) ON CONFLICT (provider_event_id) DO NOTHING",
+                UUID.randomUUID(), order.paymentOrderId(), eventIdentity,
+                firstText(payload, "/type", "/event_type"), paymentStatus, rawBody
+            );
+            if (inserted == 0) {
                 jdbcTemplate.update(
                     "UPDATE payment_schema.webhook_inbox SET event_identity = ?, processing_status = ?, processed_at = now() WHERE id = ?",
                     eventIdentity, "DUPLICATE", inboxId
@@ -361,7 +368,8 @@ public class PaymentService {
                 }
             } else {
                 jdbcTemplate.update(
-                    "UPDATE payment_schema.payment_order SET provider_status = ?, updated_at = now() WHERE id = ?",
+                    // A paid order is terminal; later attempts remain in the event/attempt tables.
+                    "UPDATE payment_schema.payment_order SET provider_status = ?, updated_at = now() WHERE id = ? AND status <> 'PAID'",
                     paymentStatus, order.paymentOrderId()
                 );
             }

@@ -72,6 +72,21 @@ class BorzoWebhookNormalizerTest {
     }
 
     @Test
+    void rejectsCallbacksObservedMoreThanFiveMinutesAhead() {
+        var payload = objectMapper.createObjectNode().put("event_type", "delivery_changed");
+        payload.putObject("delivery").put("order_id", 1250032).put("status", "finished")
+            .put("status_datetime", Instant.now().plusSeconds(600).toString());
+
+        assertThatThrownBy(() -> normalizer.normalize(payload))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("future");
+
+        ((com.fasterxml.jackson.databind.node.ObjectNode) payload.path("delivery"))
+            .put("status_datetime", Instant.now().plusSeconds(60).toString());
+        assertThat(normalizer.normalize(payload).providerOrderId()).isEqualTo("1250032");
+    }
+
+    @Test
     void rejectsCallbacksWithoutProviderOrderId() throws Exception {
         var payload = objectMapper.readTree("""
             {

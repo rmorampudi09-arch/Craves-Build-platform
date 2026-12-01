@@ -18,7 +18,7 @@
   </inbound>
   <backend>
     <!-- The Consumption gateway has no keyed rate limit (docs/admin/explorer/README.md): at most 2 uploads in flight per rider. -->
-    <limit-concurrency key="@(&quot;rider-upload-&quot; + (context.Request.Headers.GetValueOrDefault(&quot;Authorization&quot;, &quot;&quot;).Split(' ').Last().AsJwt()?.Subject ?? context.Request.IpAddress))" max-count="2">
+    <limit-concurrency key="@(&quot;rider-upload-&quot; + (context.Request.Headers.GetValueOrDefault(&quot;Authorization&quot;, &quot;&quot;).Split(' ').Last().AsJwt()?.Subject + &quot;-&quot; + context.Request.IpAddress))" max-count="2">
       <forward-request timeout="60" />
     </limit-concurrency>
   </backend>

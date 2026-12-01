@@ -25,7 +25,7 @@
     <limit-concurrency key="@{
       var credential = context.Request.Headers.GetValueOrDefault(&quot;X-Craves-Shift-Credential&quot;, &quot;&quot;).Trim();
       if (credential.Length > 0) { return &quot;rider-shift-&quot; + credential.Substring(0, Math.Min(12, credential.Length)); }
-      return &quot;rider-&quot; + (context.Request.Headers.GetValueOrDefault(&quot;Authorization&quot;, &quot;&quot;).Split(' ').Last().AsJwt()?.Subject ?? context.Request.IpAddress);
+      return &quot;rider-&quot; + (context.Request.Headers.GetValueOrDefault(&quot;Authorization&quot;, &quot;&quot;).Split(' ').Last().AsJwt()?.Subject + &quot;-&quot; + context.Request.IpAddress);
     }" max-count="2">
       <forward-request timeout="20" />
     </limit-concurrency>

@@ -19,7 +19,7 @@
   </inbound>
   <backend>
     <!-- The Consumption gateway has no keyed rate limit (docs/admin/explorer/README.md): at most 4 calls in flight per rider. -->
-    <limit-concurrency key="@(&quot;rider-&quot; + (context.Request.Headers.GetValueOrDefault(&quot;Authorization&quot;, &quot;&quot;).Split(' ').Last().AsJwt()?.Subject ?? context.Request.IpAddress))" max-count="4">
+    <limit-concurrency key="@(&quot;rider-&quot; + (context.Request.Headers.GetValueOrDefault(&quot;Authorization&quot;, &quot;&quot;).Split(' ').Last().AsJwt()?.Subject + &quot;-&quot; + context.Request.IpAddress))" max-count="4">
       <forward-request timeout="30" />
     </limit-concurrency>
   </backend>

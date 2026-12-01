@@ -401,6 +401,9 @@ public class ChefOnboardingService {
     }
     /** chef_application stores NUMERIC(9,6); map pins carry 7+ decimals, which made submit fail to confirm the saved kitchen. */
     static java.math.BigDecimal coordinate(java.math.BigDecimal value) {
+        // A huge scale ("1E-999999999") is in range but costs minutes of CPU to round.
+        if (value!=null && value.scale()>20)
+            throw ApiException.badRequest("KITCHEN_COORDINATES_INVALID","Choose a valid kitchen location.");
         return value==null || value.scale()<=6 ? value : value.setScale(6,java.math.RoundingMode.HALF_UP);
     }
     static boolean sameCoordinate(java.math.BigDecimal left,java.math.BigDecimal right) {

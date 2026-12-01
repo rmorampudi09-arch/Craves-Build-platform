@@ -10,6 +10,7 @@ import in.craves.userchef.web.ApiDtos.CustomerProfileResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.math.BigDecimal;
@@ -66,8 +67,8 @@ public class CustomerProfileController {
     @GetMapping("/addresses/recommendation")
     public CustomerLocationRecommendationResponse recommendLocation(
         @AuthenticationPrincipal CurrentUser user,
-        @RequestParam @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal latitude,
-        @RequestParam @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal longitude,
+        @RequestParam @DecimalMin("-90.0") @DecimalMax("90.0") @Digits(integer = 3, fraction = 20) BigDecimal latitude,
+        @RequestParam @DecimalMin("-180.0") @DecimalMax("180.0") @Digits(integer = 3, fraction = 20) BigDecimal longitude,
         @RequestParam @Min(1) @Max(100000) int matchRadiusMeters
     ) {
         return service.recommendLocation(user, latitude, longitude, matchRadiusMeters);

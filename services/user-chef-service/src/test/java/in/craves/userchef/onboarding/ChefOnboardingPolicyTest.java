@@ -82,4 +82,8 @@ class ChefOnboardingPolicyTest {
         assertThrows(ApiException.class,()->ChefOnboardingService.requireEditor(
             new in.craves.userchef.security.CurrentUser(UUID.randomUUID(),"test","9000000000",List.of("CUSTOMER"))));
     }
+    @Test void coordinateWithAHugeScaleIsRejectedBeforeRounding() {
+        assertThrows(ApiException.class,()->ChefOnboardingService.coordinate(new BigDecimal("1E-999999999")));
+        assertEquals(new BigDecimal("17.385044"),ChefOnboardingService.coordinate(new BigDecimal("17.3850441")));
+    }
 }

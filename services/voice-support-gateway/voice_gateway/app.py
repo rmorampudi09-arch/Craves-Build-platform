@@ -479,5 +479,7 @@ class Server:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # httpx logs each request URL at INFO, and the context call carries the caller's phone number in it.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = Settings.from_env()
     asyncio.run(Server(settings, Backend(settings.backend_base_url, settings.internal_secret)).serve_forever())

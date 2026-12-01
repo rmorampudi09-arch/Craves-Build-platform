@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -72,15 +73,15 @@ public class CustomerAddressGeocodingController {
     }
 
     public record ReverseGeocodeRequest(
-        @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal latitude,
-        @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal longitude
+        @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") @Digits(integer = 3, fraction = 20) BigDecimal latitude,
+        @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") @Digits(integer = 3, fraction = 20) BigDecimal longitude
     ) {
     }
 
     public record LocationSearchRequest(
         @NotNull @Size(min = 2, max = 160) String query,
-        @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal latitude,
-        @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal longitude
+        @DecimalMin("-90.0") @DecimalMax("90.0") @Digits(integer = 3, fraction = 20) BigDecimal latitude,
+        @DecimalMin("-180.0") @DecimalMax("180.0") @Digits(integer = 3, fraction = 20) BigDecimal longitude
     ) {
         @AssertTrue(message = "latitude and longitude must be sent together")
         public boolean isBiasPairComplete() {

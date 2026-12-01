@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.util.UrlPathHelper;
 
 @Component
 public class PaymentExecutionInterceptor implements HandlerInterceptor {
@@ -36,7 +37,8 @@ public class PaymentExecutionInterceptor implements HandlerInterceptor {
             return true;
         }
         String method = request.getMethod();
-        String uri = request.getRequestURI();
+        // Decoded like the router decodes it: the raw URI lets "/payments/%6Frders" reach the handler and skip this switch.
+        String uri = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         boolean createsCheckoutOrder = "POST".equalsIgnoreCase(method)
             && "/api/v1/payments/orders".equals(uri);
         boolean verifiesCheckoutOrder = "POST".equalsIgnoreCase(method)

@@ -6,6 +6,7 @@ import in.craves.userchef.security.InternalRequestAuthorizer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -60,8 +61,8 @@ public class InternalRoadDistanceController {
     }
 
     public record Point(
-        @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal lat,
-        @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal lng
+        @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") @Digits(integer = 3, fraction = 20) BigDecimal lat,
+        @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") @Digits(integer = 3, fraction = 20) BigDecimal lng
     ) {
     }
 }

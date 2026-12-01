@@ -246,6 +246,68 @@ class DeliveryCommandWorkerTest {
         return retry;
     }
 
+    /** Without the journal, a booking whose recording failed goes to reconciliation, never to a retry that books again. */
+    @Test
+    void bookingThatCouldNotBeRecordedIsReconciledNotBookedAgain() {
+        DeliveryCommandRepository commands = mock(DeliveryCommandRepository.class);
+        DeliveryJobRepository deliveryJobs = mock(DeliveryJobRepository.class);
+        DeliveryProviderRouter router = mock(DeliveryProviderRouter.class);
+        DeliveryCommandCompletionService completion = mock(DeliveryCommandCompletionService.class);
+        DeliveryCommandProperties properties = new DeliveryCommandProperties();
+        properties.setMaxDeliveryAttempts(5);
+        DeliveryCommandWorker worker = new DeliveryCommandWorker(
+            commands, deliveryJobs, router, completion, properties, retryProperties()
+        );
+
+        DeliveryCommandMessage message = command();
+        String clientReference = "CRV-1234567890123456789012345678";
+        var booked = new DeliveryCommandModels.RoutingResult("borzo",
+            new in.craves.integration.delivery.provider.DeliveryProviderAdapter.ProviderDelivery("borzo", "1250032", "1250032",
+                in.craves.integration.delivery.provider.DeliveryProviderAdapter.DeliveryStatus.SEARCHING, "new",
+                null, null, null, null, Instant.now()),
+            null, null, java.util.List.of(), java.util.List.of(), clientReference);
+        when(commands.claim(message.commandId(), 5)).thenReturn(Optional.of(commandRecord(message, "PROCESSING")));
+        when(deliveryJobs.findIdByChefSubOrderId(message.chefSubOrderId())).thenReturn(Optional.empty());
+        when(router.route(message)).thenReturn(booked);
+        when(completion.complete(message, booked)).thenThrow(new IllegalStateException("database unavailable"));
+        when(commands.markReconciliationPending(
+            org.mockito.ArgumentMatchers.eq(message.commandId()),
+            org.mockito.ArgumentMatchers.eq("borzo"),
+            org.mockito.ArgumentMatchers.eq(clientReference),
+            any(Instant.class),
+            any()
+        )).thenReturn(true);
+
+        var receipt = worker.process(message);
+
+        assertThat(receipt.providerId()).isEqualTo("RECONCILIATION_PENDING");
+        verify(commands, never()).markFailed(any(), any());
+    }
+
+    /** Without the journal, a second copy must not dead-letter the command while its last pass is still inside its lease. */
+    @Test
+    void unclaimedCopyLeavesARunningLastPassAlone() {
+        DeliveryCommandRepository commands = mock(DeliveryCommandRepository.class);
+        DeliveryJobRepository deliveryJobs = mock(DeliveryJobRepository.class);
+        DeliveryProviderRouter router = mock(DeliveryProviderRouter.class);
+        DeliveryCommandCompletionService completion = mock(DeliveryCommandCompletionService.class);
+        DeliveryCommandProperties properties = new DeliveryCommandProperties();
+        properties.setMaxDeliveryAttempts(5);
+        DeliveryCommandWorker worker = new DeliveryCommandWorker(
+            commands, deliveryJobs, router, completion, properties, retryProperties()
+        );
+
+        DeliveryCommandMessage message = command();
+        CommandRecord running = new CommandRecord(message.commandId(), message.chefSubOrderId(), message.orderId(), "PROCESSING", 5,
+            message, 7001L, "delivery-command:test", null, null, null, 0, 0, null, null, Instant.now().minusSeconds(60));
+        when(commands.claim(message.commandId(), 5)).thenReturn(Optional.empty());
+        when(commands.findById(message.commandId())).thenReturn(Optional.of(running));
+
+        assertThatThrownBy(() -> worker.process(message))
+            .isInstanceOf(DeliveryCommandWorker.DeliveryCommandTransientException.class);
+        verify(commands, never()).markDeadLetter(any(), any());
+    }
+
     private static CommandRecord commandRecord(DeliveryCommandMessage message, String status) {
         return new CommandRecord(
             message.commandId(),

@@ -171,9 +171,12 @@ public class DeliveryCommandRepository {
         ) == 1;
     }
 
+    /** How long a pass keeps the command when the booking journal is off. */
+    public static final int DEFAULT_LEASE_MINUTES = 10;
+
     @Transactional
     public Optional<CommandRecord> claim(UUID commandId, int maximumAttempts) {
-        return claim(commandId, maximumAttempts, 10);
+        return claim(commandId, maximumAttempts, DEFAULT_LEASE_MINUTES);
     }
 
     /**

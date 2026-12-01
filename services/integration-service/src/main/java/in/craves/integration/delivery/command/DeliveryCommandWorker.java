@@ -98,6 +98,7 @@ public class DeliveryCommandWorker {
         // Until the fleet stage answers, a provider wait is Craves riders deciding: it must not lengthen the courier back-off.
         boolean ridersDeciding = true;
         RoutingResult booked = null;
+        Instant routeStartedAt = null;
         try {
             // Craves riders first (off unless the fleet and dispatch_policy say so); Borzo's window starts only after.
             Optional<UUID> fleetJob = router.fleetStage(command.message());
@@ -106,6 +107,7 @@ public class DeliveryCommandWorker {
                 commands.markCompleted(message.commandId());
                 return new WorkerReceipt(fleetJob.get(), true, "craves_fleet");
             }
+            routeStartedAt = Instant.now();
             RoutingResult routingResult = router.borzoTimedPolicyReady()
                 ? router.route(command.message(), commands.startBorzoWindow(command.id()))
                 : router.route(command.message());
@@ -172,9 +174,15 @@ public class DeliveryCommandWorker {
                 command.id(), command.chefSubOrderId(), command.orderId(), safeMessage(ex));
             return new WorkerReceipt(null, false, DeliveryProviderRouter.NO_CAPABLE_COURIER);
         } catch (DeliveryRoutingException ex) {
+            if (!journalOn && keepBookingForReconciliation(command, booked, routeStartedAt, ex)) {
+                return new WorkerReceipt(null, false, "RECONCILIATION_PENDING");
+            }
             handleFailure(command, ex, lease);
             throw transientRetry(command, ex.getMessage(), ex);
         } catch (RuntimeException ex) {
+            if (!journalOn && keepBookingForReconciliation(command, booked, routeStartedAt, ex)) {
+                return new WorkerReceipt(null, false, "RECONCILIATION_PENDING");
+            }
             handleFailure(command, ex, lease);
             throw transientRetry(command, "Delivery command processing failed", ex);
         }
@@ -205,6 +213,25 @@ public class DeliveryCommandWorker {
         }
         return new DeliveryCommandTransientException("Another pass has taken over this delivery command",
             Instant.now().plus(retryProperties.claimContentionDelay()), "superseded-" + command.id() + "-" + UUID.randomUUID());
+    }
+
+    /**
+     * Without the journal nothing remembers a booking whose recording failed, so a plain retry would book the courier again.
+     * The command goes to reconciliation instead, which looks the booking up under its reference and adopts it.
+     */
+    private boolean keepBookingForReconciliation(CommandRecord command, RoutingResult booked, Instant routeStartedAt,
+                                                 RuntimeException error) {
+        if (booked == null || booked.clientReference() == null || routeStartedAt == null) {
+            return false;
+        }
+        log.error("Delivery command booked a courier but could not record it; reconciling commandId={} chefSubOrderId={} provider={} "
+            + "clientRef={} providerRef={}", command.id(), command.chefSubOrderId(), booked.providerId(), booked.clientReference(),
+            booked.delivery() == null ? null : booked.delivery().providerDeliveryId(), error);
+        if (!commands.markReconciliationPending(command.id(), booked.providerId(), booked.clientReference(), routeStartedAt,
+            safeMessage(error))) {
+            throw transientRetry(command, "Recorded booking could not be moved to reconciliation", error);
+        }
+        return true;
     }
 
     private WorkerReceipt handleUnclaimed(UUID commandId, UUID chefSubOrderId) {
@@ -268,11 +295,14 @@ public class DeliveryCommandWorker {
                     : "provider-wait-" + command.id() + "-" + command.providerWaitAttemptCount()
             );
         }
-        // With the journal on, a pass in its last attempt is left to finish: its completion is refused once the command is
-        // no longer its own. After its lease the command is given up as before.
-        boolean lastPassRunning = journal != null && journal.enabled() && "PROCESSING".equals(command.status())
+        // A pass in its last attempt is left to finish: with the journal on, its completion is refused once the command is no
+        // longer its own; with it off, ending the command under it would leave an uncertain booking it then cannot hand to
+        // reconciliation. After its lease the command is given up as before.
+        boolean journalOn = journal != null && journal.enabled();
+        int leaseMinutes = journalOn ? ProviderCreateAttemptRepository.COMMAND_LEASE_MINUTES : DeliveryCommandRepository.DEFAULT_LEASE_MINUTES;
+        boolean lastPassRunning = "PROCESSING".equals(command.status())
             && command.processingStartedAt() != null && command.processingStartedAt().isAfter(
-                Instant.now().minus(Duration.ofMinutes(ProviderCreateAttemptRepository.COMMAND_LEASE_MINUTES)));
+                Instant.now().minus(Duration.ofMinutes(leaseMinutes)));
         if ("DEAD_LETTER".equals(command.status())
             || (command.attemptCount() >= properties.getMaxDeliveryAttempts() && !lastPassRunning)) {
             commands.markDeadLetter(commandId, "Delivery command attempt limit exhausted");

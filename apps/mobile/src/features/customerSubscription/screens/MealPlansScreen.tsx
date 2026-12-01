@@ -11,6 +11,7 @@ import {
   radius,
   spacing,
   textDefaults,
+  touchTarget,
   typography,
 } from '../../../design/tokens';
 import {
@@ -551,20 +552,23 @@ export function MealPlansScreen({navigation}: Props) {
 
   return (
     <ScreenShell edges={['top', 'bottom']} keyboardAvoiding={false} testID="meal-plans">
-      <MealPlanPageHeader
-        title="Meal plans"
-        onBack={() => navigation.getParent()?.goBack()}
-        right={
-          <View style={styles.headerRight}>
-            <HowItWorksHint onPress={() => navigation.navigate('MealPlanHowItWorks')} />
+      <View>
+        <MealPlanPageHeader
+          title="Meal plans"
+          onBack={() => navigation.getParent()?.goBack()}
+          right={
             <IconButton
               accessibilityLabel="How meal plans work"
               icon="info"
               onPress={() => navigation.navigate('MealPlanHowItWorks')}
             />
-          </View>
-        }
-      />
+          }
+        />
+        {/* Floats over the header, left of the info icon: in the row it squeezed the title onto two lines. */}
+        <View pointerEvents="box-none" style={styles.hintOverlay}>
+          <HowItWorksHint onPress={() => navigation.navigate('MealPlanHowItWorks')} />
+        </View>
+      </View>
       <UnderlineTabs
         accessibilityLabel="Meal plan sections"
         fill
@@ -638,7 +642,13 @@ const styles = StyleSheet.create({
   grow: {flex: 1, minWidth: 0},
   pressed: {opacity: 0.7},
   disabled: {opacity: 0.48},
-  headerRight: {flexDirection: 'row', alignItems: 'center'},
+  hintOverlay: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: spacing.md + touchTarget.minimum,
+    justifyContent: 'center',
+  },
   howTitle: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.bold},
   chips: {flexDirection: 'row', gap: spacing.xs},
   // Bottom margin, not list gap: a card hidden by search must not leave a gap behind.

@@ -148,6 +148,11 @@ public class SubscriptionLifecycleService {
         if (!"PAUSED".equals(subscription.status())) {
             throw ApiException.conflict("SUBSCRIPTION_NOT_PAUSED", "Only a paused subscription can be resumed");
         }
+        // A pause with no recorded actor (older rows, system pauses) stays resumable, as before.
+        UUID pausedBy = lifecycleRepository.lastPauseActor(subscriptionId);
+        if (pausedBy != null && !pausedBy.equals(user.identityId())) {
+            throw ApiException.conflict("SUBSCRIPTION_PAUSED_BY_ADMIN", "This plan was paused by Craves support. Contact support to restart it.");
+        }
         SubscriptionPolicyResponse policy = activePolicy(subscription.planId());
         if (!policy.customerResumeEnabled()) {
             throw ApiException.forbidden("SUBSCRIPTION_RESUME_DISABLED", "Resume is disabled by the active admin policy");

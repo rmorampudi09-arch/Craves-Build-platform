@@ -20,8 +20,19 @@ class PauseCreditTest {
         String pausedOn, String resumeOn, List<Cycle> paidCycles, int carriedDays, String keptThrough,
         String creditStart, int creditDays, String nextBillingDate
     ) {
-        PauseCredit credit = PauseCredit.plan(d(pausedOn), d(resumeOn), paidCycles, carriedDays, d(keptThrough));
+        PauseCredit credit = PauseCredit.plan(d(pausedOn), d(resumeOn), paidCycles, carriedDays, d(keptThrough), day -> true);
         assertThat(credit).isEqualTo(new PauseCredit(d(creditStart), creditDays, d(nextBillingDate)));
+    }
+
+    @Test
+    void pausedDaysWithNoScheduledMealAreNotCredited() {
+        // Sat 10 and Sun 11 October sit inside the pause, but a weekday-only plan serves nothing on them.
+        PauseCredit credit = PauseCredit.plan(
+            d("10-09"), d("10-13"), List.of(paid("10-05", "10-19")), 0, d("10-19"),
+            day -> day.getDayOfWeek().getValue() <= 5
+        );
+
+        assertThat(credit).isEqualTo(new PauseCredit(d("10-19"), 2, d("10-21")));
     }
 
     @Test

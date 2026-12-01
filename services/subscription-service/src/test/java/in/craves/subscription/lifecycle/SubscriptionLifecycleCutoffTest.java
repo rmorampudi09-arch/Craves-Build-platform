@@ -64,6 +64,7 @@ class SubscriptionLifecycleCutoffTest {
         when(lifecycle.findActiveScheduleClock(PLAN_ID)).thenReturn(Optional.of(new ScheduleClock("Asia/Kolkata", LocalTime.NOON)));
         when(lifecycle.findOccurrenceServiceAt(any(), any())).thenReturn(Optional.empty());
         when(lifecycle.pause(eq(SUBSCRIPTION_ID), eq(CUSTOMER_ID), any(), any(), any(), anyInt(), any())).thenReturn(true);
+        when(lifecycle.lastPauseActor(SUBSCRIPTION_ID)).thenReturn(CUSTOMER_ID);
         when(lifecycle.pauseUsage(SUBSCRIPTION_ID)).thenReturn(new PauseUsage(null, 0, null, null));
         when(lifecycle.firstUnservedDate(eq(SUBSCRIPTION_ID), any())).thenReturn(LocalDate.parse("2026-10-11"));
         when(lifecycle.currentBillStart(eq(SUBSCRIPTION_ID), any())).thenReturn(LocalDate.parse("2026-10-04"));
@@ -109,7 +110,7 @@ class SubscriptionLifecycleCutoffTest {
 
         service.resume(SUBSCRIPTION_ID, new ResumeSubscriptionRequest(resumeOn, null), CUSTOMER);
 
-        verify(billingRepository).applyPauseCredit(SUBSCRIPTION_ID, resumeOn);
+        verify(billingRepository).applyPauseCredit(eq(SUBSCRIPTION_ID), eq(resumeOn), any());
     }
 
     @Test
@@ -120,7 +121,7 @@ class SubscriptionLifecycleCutoffTest {
 
         assertThatThrownBy(() -> service.resume(SUBSCRIPTION_ID, new ResumeSubscriptionRequest(resumeOn, null), CUSTOMER))
             .isInstanceOf(ApiException.class);
-        verify(billingRepository, never()).applyPauseCredit(any(), any());
+        verify(billingRepository, never()).applyPauseCredit(any(), any(), any());
     }
 
     private void pausedSubscription() {

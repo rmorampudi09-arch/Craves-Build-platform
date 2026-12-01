@@ -71,6 +71,21 @@ class SubscriptionLifecyclePauseAllowanceTest {
         when(lifecycle.currentBillStart(eq(SUBSCRIPTION_ID), any())).thenReturn(d("10-04"));
         when(lifecycle.pause(eq(SUBSCRIPTION_ID), eq(CUSTOMER_ID), any(), any(), any(), anyInt(), any())).thenReturn(true);
         when(lifecycle.resume(eq(SUBSCRIPTION_ID), eq(CUSTOMER_ID), any(), any())).thenReturn(true);
+        when(lifecycle.lastPauseActor(SUBSCRIPTION_ID)).thenReturn(CUSTOMER_ID);
+    }
+
+    @Test
+    void customerCannotResumeAPauseAnAdministratorMade() {
+        owned("PAUSED");
+        when(lifecycle.pauseUsage(SUBSCRIPTION_ID)).thenReturn(new PauseUsage(null, 0, null, null));
+        when(lifecycle.lastPauseActor(SUBSCRIPTION_ID)).thenReturn(UUID.fromString("22222222-2222-4222-8222-222222222222"));
+
+        assertThatThrownBy(() -> service.resume(SUBSCRIPTION_ID, new ResumeSubscriptionRequest(d("10-14"), null), CUSTOMER))
+            .isInstanceOfSatisfying(ApiException.class, error -> {
+                assertThat(error.getStatus()).isEqualTo(409);
+                assertThat(error.getCode()).isEqualTo("SUBSCRIPTION_PAUSED_BY_ADMIN");
+            });
+        verify(lifecycle, never()).resume(any(), any(), any(), any());
     }
 
     @Test
@@ -141,7 +156,7 @@ class SubscriptionLifecyclePauseAllowanceTest {
 
         verify(capacity, never()).reacquireForResume(any(), any());
         verify(lifecycle).closePause(SUBSCRIPTION_ID, d("10-14"));
-        verify(billingRepository).applyPauseCredit(SUBSCRIPTION_ID, d("10-14"));
+        verify(billingRepository).applyPauseCredit(eq(SUBSCRIPTION_ID), eq(d("10-14")), any());
     }
 
     @Test

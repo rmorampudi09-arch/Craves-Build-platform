@@ -16,6 +16,8 @@ import in.craves.subscription.web.ApiDtos.CustomerSubscriptionResponse;
 import in.craves.subscription.web.ApiDtos.PlanResponse;
 import in.craves.subscription.web.ApiDtos.PublicPlanResponse;
 import in.craves.subscription.web.ApiDtos.SubscriptionResponse;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -36,6 +38,7 @@ public class SubscriptionService {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Kolkata");
     /** Meal plans are offered within this distance of the chef's kitchen, the same radius the app uses for dishes. */
     static final int PLAN_RADIUS_METERS = 10_000;
+    static final int MAX_START_DAYS_AHEAD = 60;
 
     private final SubscriptionRepository repository;
     private final CapacityService capacityService;
@@ -134,8 +137,10 @@ public class SubscriptionService {
             .orElse(null);
         if (existing != null) {
             ensureSameEnrollment(existing, request);
-            if ("PENDING_PAYMENT".equals(existing.status())) {
-                capacityService.acquireEnrollmentHold(existing);
+            // An abandoned sign-up must not keep taking the chef's spot back on every replay.
+            if ("PENDING_PAYMENT".equals(existing.status())
+                && existing.createdAt().isAfter(Instant.now().minus(Duration.ofHours(24)))) {
+                holdForEnrollment(existing);
             }
             return toCustomerSubscription(existing);
         }
@@ -150,6 +155,9 @@ public class SubscriptionService {
         }
         if (request.startDate().isBefore(LocalDate.now(BUSINESS_ZONE))) {
             throw ApiException.badRequest("INVALID_START_DATE", "startDate cannot be in the past");
+        }
+        if (request.startDate().isAfter(LocalDate.now(BUSINESS_ZONE).plusDays(MAX_START_DAYS_AHEAD))) {
+            throw ApiException.badRequest("INVALID_START_DATE", "startDate cannot be more than " + MAX_START_DAYS_AHEAD + " days ahead");
         }
         if (request.deliveryAddressId() == null) {
             throw ApiException.badRequest("DELIVERY_ADDRESS_REQUIRED", "deliveryAddressId is required for meal subscriptions");
@@ -169,8 +177,19 @@ public class SubscriptionService {
             normalizedKey
         );
         ensureSameEnrollment(stored, request);
-        capacityService.acquireEnrollmentHold(stored);
+        holdForEnrollment(stored);
         return toCustomerSubscription(stored);
+    }
+
+    /** One unpaid sign-up per customer and chef holds a spot: the customer's other unpaid sign-ups with that chef give theirs back first. */
+    private void holdForEnrollment(SubscriptionResponse subscription) {
+        for (SubscriptionResponse other : repository.listCustomerSubscriptions(subscription.customerIdentityId())) {
+            if ("PENDING_PAYMENT".equals(other.status()) && !other.id().equals(subscription.id())
+                && java.util.Objects.equals(other.chefIdentityId(), subscription.chefIdentityId())) {
+                capacityService.releaseForPauseOrTerminal(other, LocalDate.now(BUSINESS_ZONE), "Customer started another sign-up with this chef");
+            }
+        }
+        capacityService.acquireEnrollmentHold(subscription);
     }
 
     public List<CustomerSubscriptionResponse> listMine(CurrentUser user) {

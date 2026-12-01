@@ -159,6 +159,48 @@ class SubscriptionServiceOwnershipTest {
     }
 
     @Test
+    void aNewSignUpGivesBackTheCustomersOtherUnpaidHoldWithTheSameChef() {
+        SubscriptionResponse fresh = enrollment(SUBSCRIPTION_ID, Instant.now());
+        SubscriptionResponse older = enrollment(UUID.fromString("77777777-7777-4777-8777-777777777777"), Instant.now());
+        when(repository.findSubscriptionByEnrollmentKey(CUSTOMER_ID, "enroll-key-0002")).thenReturn(Optional.of(fresh));
+        when(repository.listCustomerSubscriptions(CUSTOMER_ID)).thenReturn(List.of(fresh, older));
+        stubCustomerView();
+
+        service.createSubscription(enrollmentRequest(TODAY.plusDays(1)), "enroll-key-0002", CUSTOMER);
+
+        verify(capacityService).releaseForPauseOrTerminal(eq(older), any(), any());
+        verify(capacityService, never()).releaseForPauseOrTerminal(eq(fresh), any(), any());
+        verify(capacityService).acquireEnrollmentHold(fresh);
+    }
+
+    @Test
+    void replayingADayOldUnpaidSignUpDoesNotTakeTheHoldAgain() {
+        SubscriptionResponse stale = enrollment(SUBSCRIPTION_ID, Instant.now().minusSeconds(25 * 3600));
+        when(repository.findSubscriptionByEnrollmentKey(CUSTOMER_ID, "enroll-key-0003")).thenReturn(Optional.of(stale));
+        stubCustomerView();
+
+        service.createSubscription(enrollmentRequest(TODAY.plusDays(1)), "enroll-key-0003", CUSTOMER);
+
+        verify(capacityService, never()).acquireEnrollmentHold(any());
+    }
+
+    @Test
+    void startDateMoreThanSixtyDaysAheadIsRejected() {
+        UUID planId = UUID.fromString("44444444-4444-4444-8444-444444444444");
+        PlanResponse stored = plan(CHEF_ID, "ACTIVE");
+        when(repository.findActivePlanById(planId)).thenReturn(Optional.of(stored));
+        when(repository.isPlanAcceptingSubscribers(planId)).thenReturn(true);
+        when(capacityService.isPlanBookable(stored)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.createSubscription(enrollmentRequest(TODAY.plusDays(61)), "enroll-key-0004", CUSTOMER))
+            .isInstanceOfSatisfying(ApiException.class, error -> {
+                assertThat(error.getStatus()).isEqualTo(400);
+                assertThat(error.getCode()).isEqualTo("INVALID_START_DATE");
+            });
+        verify(repository, never()).createSubscription(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void soldOutPlanIsHiddenFromPublicDetail() {
         UUID planId = UUID.fromString("44444444-4444-4444-8444-444444444444");
         PlanResponse stored = plan(CHEF_ID, "ACTIVE");
@@ -231,7 +273,7 @@ class SubscriptionServiceOwnershipTest {
         service.adminChangeStatus(SUBSCRIPTION_ID, "ACTIVE", "Customer asked by phone", ADMIN);
 
         // With no next service date the admin resume starts today.
-        verify(billingRepository).applyPauseCredit(SUBSCRIPTION_ID, TODAY);
+        verify(billingRepository).applyPauseCredit(eq(SUBSCRIPTION_ID), eq(TODAY), any());
         // The status change only applies if nobody changed the plan since it was read.
         verify(repository).updateSubscriptionStatus(SUBSCRIPTION_ID, "PAUSED", "ACTIVE", "Customer asked by phone", ADMIN.identityId());
     }
@@ -242,7 +284,7 @@ class SubscriptionServiceOwnershipTest {
 
         service.adminChangeStatus(SUBSCRIPTION_ID, "ACTIVE", "Paid by bank transfer", ADMIN);
 
-        verify(billingRepository, never()).applyPauseCredit(any(), any());
+        verify(billingRepository, never()).applyPauseCredit(any(), any(), any());
     }
 
     @Test
@@ -286,6 +328,27 @@ class SubscriptionServiceOwnershipTest {
         service.adminChangeStatus(SUBSCRIPTION_ID, target, "Customer asked by phone", ADMIN);
 
         verify(lifecycleRepository).cancelUndispatchedOccurrences(SUBSCRIPTION_ID, ADMIN.identityId(), "ADMIN_STATUS_CHANGE");
+    }
+
+    private static final CurrentUser CUSTOMER = new CurrentUser(CUSTOMER_ID, "firebase-customer", "+918888888888", List.of("CUSTOMER"));
+
+    private static CreateSubscriptionRequest enrollmentRequest(LocalDate startDate) {
+        return new CreateSubscriptionRequest(
+            UUID.fromString("44444444-4444-4444-8444-444444444444"), startDate, UUID.fromString("66666666-6666-4666-8666-666666666666"), null
+        );
+    }
+
+    private static SubscriptionResponse enrollment(UUID id, Instant createdAt) {
+        return new SubscriptionResponse(
+            id, CUSTOMER_ID, UUID.fromString("44444444-4444-4444-8444-444444444444"), CHEF_ID, "PENDING_PAYMENT",
+            TODAY.plusDays(1), null, null, UUID.fromString("66666666-6666-4666-8666-666666666666"), null,
+            createdAt, createdAt, "Weekly meals", "WEEKLY", new BigDecimal("1200.00"), "INR", null, null
+        );
+    }
+
+    private void stubCustomerView() {
+        when(lifecycleRepository.currentBillStart(any(), any())).thenReturn(TODAY);
+        when(lifecycleRepository.pauseUsage(any())).thenReturn(new PauseUsage(null, 0, null, null));
     }
 
     private static SubscriptionResponse subscription(String status, LocalDate nextServiceDate) {

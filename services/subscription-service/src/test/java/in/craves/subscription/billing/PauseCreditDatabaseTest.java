@@ -45,7 +45,7 @@ class PauseCreditDatabaseTest {
     void invoice(UUID id,LocalDate start,LocalDate end,String state) {
         db.update("INSERT INTO subscription_schema.subscription_invoice(id,subscription_id,plan_id,customer_identity_id,chef_identity_id,cycle_start,cycle_end,amount,currency,status) VALUES (?,?,?,?,?,?,?,300,'INR',?)",id,subscription,plan,customer,chef,start,end,state);
     }
-    PauseCredit resume(LocalDate on){return tx.execute(s->repository.applyPauseCredit(subscription,on));}
+    PauseCredit resume(LocalDate on){return tx.execute(s->repository.applyPauseCredit(subscription,on,day->true));}
     Map<String,Object> invoiceRow(UUID id){return db.queryForMap("SELECT status,failure_code FROM subscription_schema.subscription_invoice WHERE id=?",id);}
     List<Map<String,Object>> creditRows(){return db.queryForList("SELECT amount,status,cycle_start,cycle_end,paid_at IS NOT NULL AS paid FROM subscription_schema.subscription_invoice WHERE provider_reference='PAUSE_CREDIT'");}
     LocalDate nextBilling(){return db.queryForObject("SELECT next_billing_date FROM subscription_schema.customer_subscription WHERE id=?",LocalDate.class,subscription);}
@@ -173,7 +173,7 @@ class PauseCreditDatabaseTest {
 
     @Test void deferringLeavesPausedDaysOutAndReturnsThem() {
         assertEquals(new SubscriptionBillingRepository.DeferredPause(d("10-07"),5),
-            tx.execute(s->repository.applyPauseCreditDeferringPausedDays(subscription,d("10-25"))));
+            tx.execute(s->repository.applyPauseCreditDeferringPausedDays(subscription,d("10-25"),day->true)));
 
         assertEquals("PAUSED_CYCLE_VOIDED",invoiceRow(open).get("failure_code"));
         assertEquals(List.of(),creditRows());
@@ -187,7 +187,7 @@ class PauseCreditDatabaseTest {
         pausedAgainAt("2026-10-13T04:00:00Z");
 
         assertEquals(new SubscriptionBillingRepository.DeferredPause(d("10-13"),0),
-            tx.execute(s->repository.applyPauseCreditDeferringPausedDays(subscription,d("10-16"))));
+            tx.execute(s->repository.applyPauseCreditDeferringPausedDays(subscription,d("10-16"),day->true)));
 
         assertEquals("PAUSED_CYCLE_VOIDED",invoiceRow(open).get("failure_code"));
         assertEquals(List.of(Map.of("id",earlier,"cycle_start",java.sql.Date.valueOf(d("10-16")),"cycle_end",java.sql.Date.valueOf(d("10-18")))),

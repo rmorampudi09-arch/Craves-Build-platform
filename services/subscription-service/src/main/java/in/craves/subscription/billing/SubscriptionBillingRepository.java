@@ -140,8 +140,8 @@ public class SubscriptionBillingRepository {
      * Standing invoices end at or before the credit start and voided ones start before the resume, so neither the credit
      * nor later billing cycles can collide on (subscription_id, cycle_start).
      */
-    public PauseCredit applyPauseCredit(UUID subscriptionId, LocalDate resumeOn) {
-        return resumeCredit(subscriptionId, resumeOn, false).credit();
+    public PauseCredit applyPauseCredit(UUID subscriptionId, LocalDate resumeOn, Predicate<LocalDate> servesMeal) {
+        return resumeCredit(subscriptionId, resumeOn, false, servesMeal).credit();
     }
 
     /** The paid days a pause stopped, left out of the resume credit for the customer to choose a refund or days at the end. */
@@ -152,15 +152,15 @@ public class SubscriptionBillingRepository {
      * Everything {@link #applyPauseCredit} does (void unpaid cycles, lay out unstarted credits, move next_billing_date),
      * except that the newly paused paid days are not carried forward: they are returned for a refund-or-extend choice.
      */
-    public DeferredPause applyPauseCreditDeferringPausedDays(UUID subscriptionId, LocalDate resumeOn) {
-        Resumed resumed = resumeCredit(subscriptionId, resumeOn, true);
+    public DeferredPause applyPauseCreditDeferringPausedDays(UUID subscriptionId, LocalDate resumeOn, Predicate<LocalDate> servesMeal) {
+        Resumed resumed = resumeCredit(subscriptionId, resumeOn, true, servesMeal);
         return new DeferredPause(resumed.pausedOn(), resumed.pausedPaidDays());
     }
 
     private record Resumed(PauseCredit credit, LocalDate pausedOn, int pausedPaidDays) {
     }
 
-    private Resumed resumeCredit(UUID subscriptionId, LocalDate resumeOn, boolean deferPausedDays) {
+    private Resumed resumeCredit(UUID subscriptionId, LocalDate resumeOn, boolean deferPausedDays, Predicate<LocalDate> servesMeal) {
         LocalDate pauseDate = jdbcTemplate.query(
             "SELECT (created_at AT TIME ZONE 'Asia/Kolkata')::date FROM subscription_schema.subscription_status_history " +
                 "WHERE subscription_id = ? AND new_status = 'PAUSED' ORDER BY created_at DESC LIMIT 1",
@@ -254,9 +254,9 @@ public class SubscriptionBillingRepository {
                 "ELSE cs.next_billing_date END FROM subscription_schema.customer_subscription cs WHERE cs.id = ?",
             LocalDate.class, unstartedFrom, unstartedFrom, subscriptionId
         );
-        int pausedPaidDays = PauseCredit.plan(pausedOn, resumeOn, paidCycles, 0, keptThrough).creditDays();
+        int pausedPaidDays = PauseCredit.plan(pausedOn, resumeOn, paidCycles, 0, keptThrough, servesMeal).creditDays();
         // Deferred: plan without the paid cycles, so only the carried credits are laid out again.
-        PauseCredit credit = PauseCredit.plan(pausedOn, resumeOn, deferPausedDays ? List.of() : paidCycles, carriedDays, keptThrough);
+        PauseCredit credit = PauseCredit.plan(pausedOn, resumeOn, deferPausedDays ? List.of() : paidCycles, carriedDays, keptThrough, servesMeal);
 
         if (!unstarted.isEmpty()) {
             // Park the rows far ahead first: laying them out one by one could briefly reuse another row's cycle_start.

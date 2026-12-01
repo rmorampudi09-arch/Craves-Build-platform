@@ -159,6 +159,16 @@ public class SubscriptionLifecycleRepository {
         return true;
     }
 
+    /** Who last paused the plan, or null when no pause was recorded with an actor. */
+    public UUID lastPauseActor(UUID subscriptionId) {
+        List<UUID> actors = jdbcTemplate.query(
+            "SELECT actor_identity_id FROM subscription_schema.subscription_status_history " +
+                "WHERE subscription_id = ? AND new_status = 'PAUSED' ORDER BY created_at DESC LIMIT 1",
+            (rs, rowNum) -> rs.getObject(1, UUID.class), subscriptionId
+        );
+        return actors.isEmpty() ? null : actors.getFirst();
+    }
+
     public PauseUsage pauseUsage(UUID subscriptionId) {
         return jdbcTemplate.queryForObject(
             "SELECT pause_bill_start, pause_days_used, paused_from, pause_auto_resume_date " +

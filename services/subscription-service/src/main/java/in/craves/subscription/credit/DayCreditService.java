@@ -100,11 +100,12 @@ public class DayCreditService {
 
     /** Inside the caller's resume transaction (customer, automatic or admin), after the pause is closed. */
     public void creditPausedDays(UUID subscriptionId, LocalDate resumeOn) {
+        Predicate<LocalDate> servesMeal = servesAnyMeal(repository.planIdOf(subscriptionId));
         if (!enabled) {
-            billingRepository.applyPauseCredit(subscriptionId, resumeOn);
+            billingRepository.applyPauseCredit(subscriptionId, resumeOn, servesMeal);
             return;
         }
-        DeferredPause deferred = billingRepository.applyPauseCreditDeferringPausedDays(subscriptionId, resumeOn);
+        DeferredPause deferred = billingRepository.applyPauseCreditDeferringPausedDays(subscriptionId, resumeOn, servesMeal);
         int days = deferred.pausedPaidDays();
         if (days > 0 && repository.insertPending(
             subscriptionId, "PAUSE", deferred.pausedOn(), resumeOn.minusDays(1), null, days, deadline()
@@ -205,6 +206,12 @@ public class DayCreditService {
         ActiveSchedule schedule = occurrenceRepository.findActiveSchedule(planId).orElse(null);
         return date -> schedule != null && OccurrenceGeneratorService.matchingItems(schedule, date).stream()
             .anyMatch(item -> mealSlotCode.equals(item.mealSlotCode()));
+    }
+
+    /** A paused day counts only if the schedule serves a meal on it; with no active schedule every day counts, as before. */
+    Predicate<LocalDate> servesAnyMeal(UUID planId) {
+        ActiveSchedule schedule = occurrenceRepository.findActiveSchedule(planId).orElse(null);
+        return date -> schedule == null || !OccurrenceGeneratorService.matchingItems(schedule, date).isEmpty();
     }
 
     private DayCreditResponse response(DayCredit credit) {

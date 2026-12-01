@@ -130,7 +130,7 @@ class ChefDispatchAndDeclineDatabaseTest {
         db.update("INSERT INTO subscription_schema.subscription_status_history(subscription_id,old_status,new_status,reason,created_at) VALUES (?,'ACTIVE','PAUSED','Travelling',CAST('2026-10-08T03:30:00Z' AS timestamptz))",subscription);
         decline(lunch,order);
 
-        var credit=tx.execute(s->new SubscriptionBillingRepository(db).applyPauseCredit(subscription,d("10-09")));
+        var credit=tx.execute(s->new SubscriptionBillingRepository(db).applyPauseCredit(subscription,d("10-09"),day->true));
 
         // Nothing paused was owed (the declined lunch was already sent); only the declined day's 3 days carry, once.
         assertEquals(3,credit.creditDays());
@@ -151,7 +151,7 @@ class ChefDispatchAndDeclineDatabaseTest {
         db.update("UPDATE subscription_schema.customer_subscription SET status='PAUSED' WHERE id=?",subscription);
         db.update("INSERT INTO subscription_schema.subscription_status_history(subscription_id,old_status,new_status,reason,created_at) VALUES (?,'ACTIVE','PAUSED','Travelling',CAST('2026-10-09T03:30:00Z' AS timestamptz))",subscription);
 
-        tx.execute(s->new SubscriptionBillingRepository(db).applyPauseCredit(subscription,d("10-12")));
+        tx.execute(s->new SubscriptionBillingRepository(db).applyPauseCredit(subscription,d("10-12"),day->true));
 
         assertEquals("CANCELLED",db.queryForObject("SELECT status FROM subscription_schema.subscription_invoice WHERE id=?",String.class,open));
         // No gap after the resume: the paused Friday plus the declined credit's 3 days start on the resume date.

@@ -6,6 +6,7 @@ import {
 } from '../../../app/query/queryKeys';
 import {authActions} from './authSlice';
 import {authService} from './authService';
+import {pendingPaymentAttemptStore} from '../../payment/storage/pendingPaymentAttemptStore';
 import {completeLogout} from './logoutCoordinator';
 
 jest.mock('./authService', () => ({
@@ -14,12 +15,18 @@ jest.mock('./authService', () => ({
   },
 }));
 
+jest.mock('../../payment/storage/pendingPaymentAttemptStore', () => ({
+  pendingPaymentAttemptStore: {clear: jest.fn()},
+}));
+
 const logoutMock = authService.logout as jest.Mock;
+const clearPendingPaymentMock = pendingPaymentAttemptStore.clear as jest.Mock;
 
 describe('completeLogout', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     logoutMock.mockResolvedValue(undefined);
+    clearPendingPaymentMock.mockResolvedValue(undefined);
   });
 
   it('clears private queries and mutation state before returning to the anonymous auth root', async () => {
@@ -44,6 +51,7 @@ describe('completeLogout', () => {
     expect(client.getQueryData(publicKey)).toEqual(['public-dish']);
     expect(mutationClearSpy).toHaveBeenCalledTimes(1);
     expect(dispatch).toHaveBeenCalledWith(authActions.signedOut());
+    expect(clearPendingPaymentMock).toHaveBeenCalledTimes(1);
 
     client.clear();
   });

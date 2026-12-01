@@ -1,10 +1,12 @@
 package in.craves.userchef.web;
 
+import in.craves.userchef.exception.ApiException;
 import in.craves.userchef.exception.AppErrorHandler;
 import in.craves.userchef.security.CurrentUser;
 import in.craves.userchef.service.SupportCaseService;
 import in.craves.userchef.support.SupportCaseStatus;
 import in.craves.userchef.supportchat.SupportChatLimiter;
+import in.craves.userchef.supportchat.SupportOrderClient;
 import in.craves.userchef.web.SupportCaseDtos.AddSupportMessageRequest;
 import in.craves.userchef.web.SupportCaseDtos.CreateSupportCaseRequest;
 import in.craves.userchef.web.SupportCaseDtos.SupportCaseDetailResponse;
@@ -13,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -31,19 +35,30 @@ import org.springframework.web.bind.annotation.RestController;
 public class SupportCaseController {
     private final SupportCaseService supportCaseService;
     private final SupportChatLimiter limiter;
+    private final SupportOrderClient orders;
 
-    public SupportCaseController(SupportCaseService supportCaseService, SupportChatLimiter limiter) {
+    public SupportCaseController(SupportCaseService supportCaseService, SupportChatLimiter limiter, SupportOrderClient orders) {
         this.supportCaseService = supportCaseService;
         this.limiter = limiter;
+        this.orders = orders;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public SupportCaseDetailResponse create(
         @AuthenticationPrincipal CurrentUser user,
+        @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
         @RequestBody CreateSupportCaseRequest request
     ) {
         admit(user);
+        if (user != null && request != null && request.orderId() != null) {
+            // support_case.order_id is reference-only, so ownership is checked here, as the chat assistant does.
+            String role = request.contextRole() == null ? "" : request.contextRole().trim();
+            boolean chef = role.isEmpty() ? !user.hasRole("CUSTOMER") : role.equalsIgnoreCase("CHEF");
+            if (authorization == null || orders.order(authorization, chef, request.orderId()) == null) {
+                throw ApiException.notFound("ORDER_NOT_FOUND", "No order with that id on this account.");
+            }
+        }
         return RequesterSupportView.redact(supportCaseService.create(user, request));
     }
 

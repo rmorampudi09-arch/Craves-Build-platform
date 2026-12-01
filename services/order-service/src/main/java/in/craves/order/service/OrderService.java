@@ -322,6 +322,14 @@ public class OrderService {
         for (Map.Entry<UUID, List<CartItemResponse>> entry : byKitchen.entrySet()) {
             UUID kitchenId = entry.getKey();
             CatalogKitchen kitchen = catalogClient.getKitchen(kitchenId);
+            // A plain order from your own kitchen is a test order; one somebody else funds is self-dealing.
+            if (principal.identityId().equals(kitchen.identityId())
+                && (present(request.promotion()) || present(request.companyCharge()) || present(request.referralBenefits()))) {
+                throw OrderApiException.conflict(
+                    "OWN_KITCHEN_BENEFIT",
+                    "Offers, company-paid meals and referral benefits cannot be used on an order from your own kitchen."
+                );
+            }
             KitchenPickupSnapshotResponse pickup = checkoutSnapshotFactory.kitchenPickup(kitchen);
             BigDecimal foodSubtotal = entry.getValue().stream()
                 .map(CartItemResponse::lineTotal)
@@ -478,6 +486,10 @@ public class OrderService {
         CheckoutResponse response = getCheckout(principal, checkoutId);
         notifyOrderCreatedAfterCommit(response);
         return response;
+    }
+
+    private static boolean present(com.fasterxml.jackson.databind.JsonNode node) {
+        return node != null && !node.isNull();
     }
 
     public CheckoutResponse getCheckout(CravesPrincipal principal, UUID checkoutId) {

@@ -8,6 +8,8 @@ import in.craves.order.service.CatalogClient.CatalogKitchen;
 import in.craves.order.service.CustomerAddressClient;
 import in.craves.order.service.CustomerAddressClient.CustomerAddress;
 import in.craves.order.web.ApiDtos.CheckoutRequest;
+import in.craves.order.web.ApiDtos.CheckoutResponse;
+import in.craves.order.web.ApiDtos.OrderResponse;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +19,8 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Aspect
 @Component
@@ -28,17 +32,20 @@ public class LaunchPolicyCheckoutAspect {
     private final JdbcTemplate jdbcTemplate;
     private final CustomerAddressClient customerAddressClient;
     private final CatalogClient catalogClient;
+    private final TransactionTemplate tx;
 
     public LaunchPolicyCheckoutAspect(
         LaunchPolicyService launchPolicyService,
         JdbcTemplate jdbcTemplate,
         CustomerAddressClient customerAddressClient,
-        CatalogClient catalogClient
+        CatalogClient catalogClient,
+        PlatformTransactionManager transactionManager
     ) {
         this.launchPolicyService = launchPolicyService;
         this.jdbcTemplate = jdbcTemplate;
         this.customerAddressClient = customerAddressClient;
         this.catalogClient = catalogClient;
+        this.tx = new TransactionTemplate(transactionManager);
     }
 
     @Around("execution(* in.craves.order.service.OrderService.checkout(..)) && args(principal, request)")
@@ -61,12 +68,7 @@ public class LaunchPolicyCheckoutAspect {
             BigDecimal.class,
             principal.identityId()
         );
-        if (subtotal == null || subtotal.compareTo(policy.minimumOrderAmount()) < 0) {
-            throw OrderApiException.badRequest(
-                "MINIMUM_ORDER_NOT_MET",
-                "The cart does not meet the configured minimum order amount."
-            );
-        }
+        requireMinimum(policy, subtotal);
 
         CustomerAddress dropoff = customerAddressClient.getActiveOwnedAddress(
             principal.identityId(),
@@ -83,21 +85,64 @@ public class LaunchPolicyCheckoutAspect {
         );
         for (UUID kitchenId : kitchenIds) {
             CatalogKitchen kitchen = catalogClient.getKitchen(kitchenId);
-            requireCoordinates(kitchen.latitude(), kitchen.longitude(), "KITCHEN_COORDINATES_REQUIRED");
-            double distance = haversineMeters(
-                kitchen.latitude().doubleValue(),
-                kitchen.longitude().doubleValue(),
-                dropoff.latitude().doubleValue(),
-                dropoff.longitude().doubleValue()
-            );
-            if (distance > policy.maximumServiceabilityRadiusMeters()) {
-                throw OrderApiException.badRequest(
-                    "DELIVERY_ADDRESS_OUTSIDE_SERVICE_AREA",
-                    "The selected delivery address is outside the configured launch service area."
+            requireWithinRadius(policy, kitchen.latitude(), kitchen.longitude(), dropoff.latitude(), dropoff.longitude());
+        }
+        // The checks above read the cart and address before checkout re-reads them; what checkout actually stored is
+        // checked again here, inside its transaction, so a concurrent cart or address change is rolled back.
+        return tx.execute(status -> {
+            CheckoutResponse created;
+            try {
+                created = (CheckoutResponse) joinPoint.proceed();
+            } catch (RuntimeException | Error e) {
+                throw e;
+            } catch (Throwable e) {
+                throw new IllegalStateException("Checkout creation failed", e);
+            }
+            requireMinimum(policy, created.foodSubtotal());
+            for (OrderResponse order : created.orders()) {
+                var pickup = order.pickupAddress();
+                requireWithinRadius(
+                    policy,
+                    pickup == null ? null : pickup.latitude(),
+                    pickup == null ? null : pickup.longitude(),
+                    created.deliveryAddress().latitude(),
+                    created.deliveryAddress().longitude()
                 );
             }
+            return created;
+        });
+    }
+
+    private static void requireMinimum(LaunchPolicyResponse policy, BigDecimal subtotal) {
+        if (subtotal == null || subtotal.compareTo(policy.minimumOrderAmount()) < 0) {
+            throw OrderApiException.badRequest(
+                "MINIMUM_ORDER_NOT_MET",
+                "The cart does not meet the configured minimum order amount."
+            );
         }
-        return joinPoint.proceed();
+    }
+
+    private static void requireWithinRadius(
+        LaunchPolicyResponse policy,
+        BigDecimal kitchenLatitude,
+        BigDecimal kitchenLongitude,
+        BigDecimal dropoffLatitude,
+        BigDecimal dropoffLongitude
+    ) {
+        requireCoordinates(kitchenLatitude, kitchenLongitude, "KITCHEN_COORDINATES_REQUIRED");
+        requireCoordinates(dropoffLatitude, dropoffLongitude, "DELIVERY_ADDRESS_COORDINATES_REQUIRED");
+        double distance = haversineMeters(
+            kitchenLatitude.doubleValue(),
+            kitchenLongitude.doubleValue(),
+            dropoffLatitude.doubleValue(),
+            dropoffLongitude.doubleValue()
+        );
+        if (distance > policy.maximumServiceabilityRadiusMeters()) {
+            throw OrderApiException.badRequest(
+                "DELIVERY_ADDRESS_OUTSIDE_SERVICE_AREA",
+                "The selected delivery address is outside the configured launch service area."
+            );
+        }
     }
 
     private static void requireCoordinates(BigDecimal latitude, BigDecimal longitude, String code) {

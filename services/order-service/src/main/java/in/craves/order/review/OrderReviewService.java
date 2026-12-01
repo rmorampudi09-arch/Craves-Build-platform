@@ -72,6 +72,9 @@ public class OrderReviewService {
         requireRole(principal, "CUSTOMER");
         ValidatedReview review = ReviewValidation.validateSubmission(request, false);
         OrderOwnership order = lockDeliveredOrderForCustomer(principal, orderId);
+        if (principal.identityId().equals(order.chefIdentityId())) {
+            throw OrderApiException.conflict("OWN_KITCHEN_REVIEW", "You cannot review an order from your own kitchen");
+        }
         validateActiveTags(review.tagCodes());
         mediaAuthorizer.authorize(principal, review.mediaAssetIds());
 

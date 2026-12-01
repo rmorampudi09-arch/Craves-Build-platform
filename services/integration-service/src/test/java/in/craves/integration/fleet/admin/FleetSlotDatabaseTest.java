@@ -147,6 +147,21 @@ class FleetSlotDatabaseTest {
         assertThat(completed.topUpPaise()).isEqualTo(7000L);
     }
 
+    @Test
+    void settlementNeverPaysForMoreTimeThanTheSlotLasts() {
+        Instant start = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        UUID slot = UUID.randomUUID();
+        fleet.db.update("INSERT INTO fleet_schema.rider_slot (id, rider_id, zone_name, starts_at, ends_at, guaranteed_per_hour_paise, "
+            + "in_zone_seconds) VALUES (?, ?, 'Madhapur', ?, ?, 8000, 36000)", slot, rider, java.sql.Timestamp.from(start),
+            java.sql.Timestamp.from(start.plus(2, ChronoUnit.HOURS)));
+
+        assertThat(slots.settleDue()).isEqualTo(1);
+
+        var settlement = fleet.db.queryForMap("SELECT * FROM fleet_schema.rider_slot_settlement WHERE slot_id = ?", slot);
+        assertThat(settlement.get("online_in_zone_seconds")).as("ten hours reported in a two-hour slot").isEqualTo(7200);
+        assertThat(settlement.get("guaranteed_paise")).isEqualTo(16000L);
+    }
+
     private static void refused(Runnable call, int status, String code) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(FleetApiException.class, error -> {
             assertThat(error.status()).isEqualTo(status);

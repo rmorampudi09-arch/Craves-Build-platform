@@ -147,7 +147,10 @@ public class FleetSlotService {
             + "s.in_zone_seconds AS seconds FROM fleet_schema.rider_slot s WHERE s.status = 'BOOKED' AND s.ends_at <= now() "
             + "ORDER BY s.ends_at LIMIT 1 FOR UPDATE OF s SKIP LOCKED", (row, n) -> new Due(row.getObject("id", UUID.class),
             row.getObject("rider_id", UUID.class), row.getTimestamp("starts_at"), row.getTimestamp("ends_at"),
-            (Long) row.getObject("guaranteed_per_hour_paise"), row.getInt("seconds")));
+            (Long) row.getObject("guaranteed_per_hour_paise"),
+            // Never pay for more time than the slot lasts: the counter is fed by times the rider's phone reports.
+            (int) Math.min(row.getInt("seconds"),
+                Math.max(0, (row.getTimestamp("ends_at").getTime() - row.getTimestamp("starts_at").getTime()) / 1000))));
         if (due.isEmpty()) {
             return false;
         }

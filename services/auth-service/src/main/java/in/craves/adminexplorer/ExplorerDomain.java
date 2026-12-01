@@ -13,8 +13,9 @@ SELECT a.id, a.id AS identity_id, COALESCE(NULLIF(a.display_name,''),'Unnamed us
  NULL::uuid AS customer_id, NULL::uuid AS chef_id, NULL::uuid AS kitchen_id, NULL::uuid AS checkout_id
  FROM auth_identity a
         """;
-    static final String SEARCH="(lower(v.label) LIKE ? ESCAPE '!' OR lower(COALESCE(v.email,'')) LIKE ? ESCAPE '!' OR lower(COALESCE(v.phone,'')) LIKE ? ESCAPE '!' OR v.id::text = ?)";
+    // Email and phone match whole values only: rows show them masked, and a fragment search would recover them piece by piece.
+    static final String SEARCH="(lower(v.label) LIKE ? ESCAPE '!' OR lower(COALESCE(v.email,'')) = ? OR COALESCE(v.phone,'') = ? OR v.id::text = ?)";
     static final String FACET="EXISTS (SELECT 1 FROM auth_identity_role f WHERE f.identity_id=v.id AND f.role_code=?)";
-    static List<Object> searchArgs(String s) { return List.of(ExplorerQuery.like(s), ExplorerQuery.like(s), ExplorerQuery.like(s), s); }
+    static List<Object> searchArgs(String s) { return List.of(ExplorerQuery.like(s), s, s, s); }
     private ExplorerDomain() {}
 }

@@ -1,15 +1,22 @@
 package in.craves.userchef.web;
 
+import in.craves.userchef.exception.AppErrorHandler;
 import in.craves.userchef.security.CurrentUser;
 import in.craves.userchef.service.SupportCaseService;
 import in.craves.userchef.support.SupportCaseStatus;
+import in.craves.userchef.supportchat.SupportChatLimiter;
 import in.craves.userchef.web.SupportCaseDtos.AddSupportMessageRequest;
 import in.craves.userchef.web.SupportCaseDtos.CreateSupportCaseRequest;
 import in.craves.userchef.web.SupportCaseDtos.SupportCaseDetailResponse;
 import in.craves.userchef.web.SupportCaseDtos.SupportCasePageResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,9 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/support/cases")
 public class SupportCaseController {
     private final SupportCaseService supportCaseService;
+    private final SupportChatLimiter limiter;
 
-    public SupportCaseController(SupportCaseService supportCaseService) {
+    public SupportCaseController(SupportCaseService supportCaseService, SupportChatLimiter limiter) {
         this.supportCaseService = supportCaseService;
+        this.limiter = limiter;
     }
 
     @PostMapping
@@ -34,6 +43,7 @@ public class SupportCaseController {
         @AuthenticationPrincipal CurrentUser user,
         @RequestBody CreateSupportCaseRequest request
     ) {
+        admit(user);
         return RequesterSupportView.redact(supportCaseService.create(user, request));
     }
 
@@ -61,6 +71,28 @@ public class SupportCaseController {
         @PathVariable UUID caseId,
         @RequestBody AddSupportMessageRequest request
     ) {
+        admit(user);
         return RequesterSupportView.redact(supportCaseService.addRequesterMessage(user, caseId, request));
+    }
+
+    /** The chat's per-user caps, in a bucket of its own so chatting does not use up the form. No user: the service refuses. */
+    private void admit(CurrentUser user) {
+        if (user != null && user.identityId() != null) {
+            limiter.admit(UUID.nameUUIDFromBytes(("support-case:" + user.identityId()).getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
+    /** Same error body as {@link AppErrorHandler}, plus Retry-After, which that handler cannot set. */
+    @ExceptionHandler(SupportChatLimiter.Limited.class)
+    public ResponseEntity<AppErrorHandler.ErrorBody> rateLimited(SupportChatLimiter.Limited limited) {
+        return ResponseEntity.status(429)
+            .header("Retry-After", Integer.toString(limited.retryAfterSeconds()))
+            .body(new AppErrorHandler.ErrorBody(
+                "SUPPORT_CASE_RATE_LIMITED",
+                limited.daily()
+                    ? "You've reached today's limit. Please email support@craves.in."
+                    : "Too many support requests. Please wait a moment.",
+                Instant.now(),
+                List.of()));
     }
 }

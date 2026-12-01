@@ -83,7 +83,7 @@ public class AuthAccountEraser {
         }
         rows.put("auth_audit", jdbc.update("UPDATE auth_audit SET ip_address = NULL, user_agent = NULL "
             + "WHERE identity_id = ? AND (ip_address IS NOT NULL OR user_agent IS NOT NULL)", id));
-        rows.put("auth_identity_role", jdbc.update("DELETE FROM auth_identity_role WHERE identity_id = ? AND role_code IN ('CUSTOMER', 'CHEF', 'RIDER')", id));
+        rows.put("auth_identity_role", jdbc.update("DELETE FROM auth_identity_role WHERE identity_id = ?", id));
         // The row stays (immutable history references it); phone_number and firebase_uid are UNIQUE, so the tombstone frees them.
         rows.put("auth_identity", jdbc.update("UPDATE auth_identity SET phone_number = ?, firebase_uid = ?, email = NULL, display_name = NULL, "
                 + "email_verified = false, email_verified_at = NULL, status = 'SUSPENDED', token_version = token_version + 1, updated_at = now() "

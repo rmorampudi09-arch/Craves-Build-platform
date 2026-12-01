@@ -11,8 +11,9 @@ SELECT a.id, a.identity_id, trim(a.first_name || ' ' || a.last_name) AS label,
  NULL::uuid AS customer_id, NULL::uuid AS chef_id, NULL::uuid AS kitchen_id, NULL::uuid AS checkout_id
  FROM chef_application a
         """;
-    static final String SEARCH="(lower(v.label) LIKE ? ESCAPE '!' OR lower(COALESCE(v.email,'')) LIKE ? ESCAPE '!' OR lower(COALESCE(v.phone,'')) LIKE ? ESCAPE '!' OR v.id::text = ?)";
+    // Email and phone match whole values only: rows show them masked, and a fragment search would recover them piece by piece.
+    static final String SEARCH="(lower(v.label) LIKE ? ESCAPE '!' OR lower(COALESCE(v.email,'')) = ? OR COALESCE(v.phone,'') = ? OR v.id::text = ?)";
     static final String FACET="lower(v.city)=lower(?)";
-    static List<Object> searchArgs(String s) { return List.of(ExplorerQuery.like(s), ExplorerQuery.like(s), ExplorerQuery.like(s), s); }
+    static List<Object> searchArgs(String s) { return List.of(ExplorerQuery.like(s), s, s, s); }
     private ExplorerDomain() {}
 }

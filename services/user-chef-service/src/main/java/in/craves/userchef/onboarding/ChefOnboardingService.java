@@ -96,7 +96,8 @@ public class ChefOnboardingService {
             throw ApiException.conflict("ONBOARDING_VERSION_CHANGED","Your application changed in another tab. Reload it.");
         if(existing!=null && existing.submitted() && !"MORE_INFORMATION_REQUIRED".equals(existing.reviewStatus()))
             return addFssaiAfterSubmit(user,existing,application,trim(request.details().fssaiNumber()));
-        if(application.status()==ChefApplicationStatus.REJECTED && existing!=null && !"MORE_INFORMATION_REQUIRED".equals(existing.reviewStatus()))
+        // No draft (rejected in the old flow) is refused too: otherwise a new draft and submit put the application back to PENDING.
+        if(application.status()==ChefApplicationStatus.REJECTED && (existing==null || !"MORE_INFORMATION_REQUIRED".equals(existing.reviewStatus())))
             throw ApiException.conflict("APPLICATION_REAPPLY_NOT_ALLOWED","Contact support to reopen this application for correction.");
         Details input=request.details();
         String email=partial ? trim(input.email()) : auth.requireVerifiedEmail(user.identityId(),input.email());

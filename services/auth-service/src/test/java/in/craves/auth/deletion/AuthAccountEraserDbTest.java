@@ -97,6 +97,15 @@ class AuthAccountEraserDbTest {
         assertEquals(List.of(), jdbc.queryForList("SELECT role_code FROM auth_identity_role WHERE identity_id = ?", String.class, person.id()));
     }
 
+    @Test void wipeAllLeavesNoStaffRoleOnTheTombstone() throws Exception {
+        Person person = person(Scope.ALL);
+        jdbc.update("INSERT INTO auth_identity_role (identity_id, role_code) VALUES (?, 'ADMIN'), (?, 'PLATFORM_ADMIN')", person.id(), person.id());
+
+        eraser.erase(request(person.id(), Scope.ALL));
+
+        assertEquals(List.of(), jdbc.queryForList("SELECT role_code FROM auth_identity_role WHERE identity_id = ?", String.class, person.id()));
+    }
+
     @Test void samePhoneSignsUpAgainAfterWipe() throws Exception {
         Person person = person(Scope.ALL);
         eraser.erase(request(person.id(), Scope.ALL));

@@ -97,6 +97,16 @@ class CentralOtpTest {
         for (int i=0;i<5;i++) { var claim = store.verify(sent.challenge(), NOBODY); assertTrue(store.finish(claim, "ACTIVE")); }
         assertThrows(AuthException.class, () -> store.verify(sent.challenge(), NOBODY));
     }
+    @Test void aFreshCodeDoesNotResetThePhonesHourlyTries() {
+        for (int code=0;code<2;code++) {
+            var sent = sent();
+            for (int i=0;i<5;i++) { assertTrue(store.finish(store.verify(sent.challenge(), NOBODY), "ACTIVE")); }
+            cooldown();
+        }
+        var third = sent();
+        assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.verify(third.challenge(), NOBODY)).getCode());
+        assertEquals(0, db.queryForObject("SELECT attempts FROM auth_phone_otp", Integer.class), "the refused check uses no try");
+    }
     @Test void aResendKeepsTheFailedTriesAndCodesLiveTenMinutes() {
         var sent = sent();
         for (int i=0;i<4;i++) { var claim = store.verify(sent.challenge(), NOBODY); assertTrue(store.finish(claim, "ACTIVE")); }

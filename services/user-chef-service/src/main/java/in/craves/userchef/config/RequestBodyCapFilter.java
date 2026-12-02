@@ -1,9 +1,13 @@
 package in.craves.userchef.config;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -25,13 +29,52 @@ public class RequestBodyCapFilter extends OncePerRequestFilter {
         // The decoded path, as Spring MVC matches it: an encoded character must not step around the cap.
         Integer cap = CAPS.get(UrlPathHelper.defaultInstance.getPathWithinApplication(request));
         long length = request.getContentLengthLong();
-        // No Content-Length is a chunked body of unknown size: refused too.
-        if (cap != null && "POST".equals(request.getMethod()) && (length < 0 || length > cap)) {
-            response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"code\":\"REQUEST_TOO_LARGE\"}");
+        if (cap == null || !"POST".equals(request.getMethod()) || (length >= 0 && length <= cap)) {
+            chain.doFilter(request, response);
             return;
         }
-        chain.doFilter(request, response);
+        if (length > cap) {
+            tooLarge(response);
+            return;
+        }
+        // No declared length (a gateway may forward it chunked): read at most the cap rather than refuse it unread.
+        byte[] body = request.getInputStream().readNBytes(cap + 1);
+        if (body.length > cap) {
+            tooLarge(response);
+            return;
+        }
+        chain.doFilter(new HttpServletRequestWrapper(request) {
+            @Override
+            public ServletInputStream getInputStream() {
+                ByteArrayInputStream source = new ByteArrayInputStream(body);
+                return new ServletInputStream() {
+                    @Override
+                    public int read() {
+                        return source.read();
+                    }
+
+                    @Override
+                    public boolean isFinished() {
+                        return source.available() == 0;
+                    }
+
+                    @Override
+                    public boolean isReady() {
+                        return true;
+                    }
+
+                    @Override
+                    public void setReadListener(ReadListener listener) {
+                        throw new UnsupportedOperationException();
+                    }
+                };
+            }
+        }, response);
+    }
+
+    private static void tooLarge(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"code\":\"REQUEST_TOO_LARGE\"}");
     }
 }

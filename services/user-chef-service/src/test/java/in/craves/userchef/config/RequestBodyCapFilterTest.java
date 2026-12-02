@@ -24,9 +24,8 @@ class RequestBodyCapFilterTest {
     }
 
     @Test
-    void refusesAnOversizedOrUnsizedBodyBeforeItIsRead() throws Exception {
+    void refusesAnOversizedBody() throws Exception {
         assertEquals(413, post(GUEST, 256 * 1024 + 1));
-        assertEquals(413, post(GUEST, null), "chunked: no Content-Length");
         assertEquals(413, post("/api/v1/support/chat/%67uest", 256 * 1024 + 1), "an encoded path is the same route");
         assertEquals(413, post(BANK, 2049));
     }
@@ -36,5 +35,27 @@ class RequestBodyCapFilterTest {
         assertEquals(0, post(GUEST, 256 * 1024));
         assertEquals(0, post(BANK, 2048));
         assertEquals(0, post("/api/v1/support/chat", 1024 * 1024));
+    }
+
+    @Test
+    void aBodyWithNoDeclaredLengthIsReadUpToTheCap() throws Exception {
+        assertEquals(0, unsized(new byte[] {'{', '}'}), "a small chunked body still reaches the controller");
+        assertEquals(413, unsized(new byte[256 * 1024 + 1]));
+    }
+
+    private static int unsized(byte[] body) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", GUEST);
+        request.setContent(body);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        new RequestBodyCapFilter().doFilter(new jakarta.servlet.http.HttpServletRequestWrapper(request) {
+            @Override
+            public long getContentLengthLong() {
+                return -1;
+            }
+        }, response, chain);
+        if (chain.getRequest() == null) return response.getStatus();
+        assertEquals(body.length, chain.getRequest().getInputStream().readAllBytes().length);
+        return 0;
     }
 }

@@ -81,6 +81,9 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   checkoutWithPromotion();server.verify();server.reset();assertEquals(2,count("promotion_checkout_benefit"));
   // The first one is no longer payable at the discounted price (Finance refuses RELEASING), and a late payment does not confirm it.
   assertEquals("RELEASING",PromotionCheckout.read(jdbc,json,first.id()).path("state").asText());
+  // The old checkout is cancelled with its discount, so it cannot be paid at full price by surprise either.
+  assertEquals("CANCELLED",jdbc.queryForObject("SELECT status FROM order_schema.checkout WHERE id=?",String.class,first.id()));
+  assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM order_schema.customer_order WHERE checkout_id=? AND status<>'CANCELLED'",Integer.class,first.id()));
   jdbc.update("UPDATE order_schema.checkout SET status='PAID' WHERE id=?",first.id());expectFinish("release","RELEASED");
   assertTrue(promotions.runOne());server.verify();
   assertEquals("RELEASED",jdbc.queryForObject("SELECT state FROM order_schema.promotion_checkout_benefit WHERE checkout_id=?",String.class,first.id()));

@@ -60,6 +60,13 @@ public class PromotionCheckout {
             secret, db, json, new TransactionTemplate(manager));
     }
 
+    private in.craves.order.outbox.OrderCancelledEventWriter orderCancelled;
+
+    @Autowired(required = false)
+    void orderCancelled(in.craves.order.outbox.OrderCancelledEventWriter writer) {
+        this.orderCancelled = writer;
+    }
+
     /** Minutes after which an unpaid checkout's reservation is given back when the person uses the offer again (a technical window, 5-1440). */
     @Autowired
     void unpaidMinutes(@Value("${CRAVES_ADVANCED_CHECKOUT_PROMOTION_UNPAID_MINUTES:30}") int minutes) {
@@ -143,11 +150,17 @@ public class PromotionCheckout {
                 throw OrderApiException.conflict("PROMOTION_AMOUNT_INVALID", "This offer cannot be used for this order");
             }
             db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "promotion-checkout/" + customer);
-            // A checkout left unpaid past the payment window is given back, so it stops counting and can no longer be paid at the discounted price.
+            // An earlier checkout with this offer, left unpaid past the payment window, is cancelled so it can never be paid at the
+            // discounted price, and only then is its reservation given back. If its payment lands first, the cancel answers false:
+            // the reservation stays and still counts, so this new checkout is refused by the person's limit below.
+            for (UUID stale : db.queryForList("SELECT b.checkout_id FROM order_schema.promotion_checkout_benefit b JOIN order_schema.checkout c ON c.id = b.checkout_id "
+                + "WHERE b.customer_id = ? AND b.promotion_id = ? AND b.state = 'RESERVED' AND c.status IN ('CREATED','PAYMENT_PENDING') "
+                + "AND b.created_at < now() - (? * interval '1 minute')", UUID.class, customer, promotion, unpaidMinutes)) {
+                UnpaidCheckout.cancel(db, orderCancelled, stale, "Not paid in time; the offer was used on a newer checkout");
+            }
             db.update("UPDATE order_schema.promotion_checkout_benefit b SET state = 'RELEASING', attempts = 0, next_attempt_at = now(), updated_at = now() "
                 + "FROM order_schema.checkout c WHERE c.id = b.checkout_id AND b.customer_id = ? AND b.promotion_id = ? "
-                + "AND b.state = 'RESERVED' AND c.status <> 'PAID' AND b.created_at < now() - (? * interval '1 minute')",
-                customer, promotion, unpaidMinutes);
+                + "AND b.state = 'RESERVED' AND c.status = 'CANCELLED'", customer, promotion);
             int used = db.queryForObject("SELECT count(*) FROM order_schema.promotion_checkout_benefit b "
                 + "WHERE b.customer_id = ? AND b.promotion_id = ? AND b.state NOT IN ('RELEASED','RELEASING')",
                 Integer.class, customer, promotion);

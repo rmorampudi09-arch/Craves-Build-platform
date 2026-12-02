@@ -36,7 +36,7 @@ import org.springframework.web.client.RestClientException;
  */
 @Service
 @ConditionalOnProperty(name = "CRAVES_ADVANCED_CHECKOUT_OPTIONS_ENABLED", havingValue = "true")
-public class MenuOptionCheckout {
+public class MenuOptionCheckout implements in.craves.order.service.CheckoutPrecheck {
     static final int MAX_DISHES = 50, MAX_CHOICES = 50;
     private final RestClient internalApi;
     private final String secret;
@@ -152,25 +152,33 @@ public class MenuOptionCheckout {
     }
 
     /**
-     * A checkout sent without {@code menuOptions} chose nothing for any dish: M05 checks that against every dish's groups, so a dish
-     * with a required group is refused with M05's own code instead of being sold at the bare base price. Nothing is priced or written:
-     * a dish without options, or with only optional groups, stays exactly as the checkout made it.
+     * A checkout sent without {@code menuOptions} chose nothing for any dish. Before the checkout's transaction opens, M05 is asked
+     * about that: the checkout is refused only when M05 says a required group has no choice. Every other answer (the dish is not
+     * served now, M05 is slow, down or switched off) lets the checkout through exactly as before, so ordinary checkouts never
+     * depend on M05. Nothing is priced or written.
+     * shortcut: M05 stops at its first problem, so another refusal for the same cart can hide a missing required choice; ask M05
+     * for a required-groups-only answer if that is abused.
      */
-    public void requireNoRequiredOptions(CheckoutResponse checkout) {
-        if (internalApi == null || secret.isBlank()) throw unavailable();
-        Map<UUID, Integer> dishes = new LinkedHashMap<>();
-        for (var order : checkout.orders()) for (var item : order.items()) dishes.putIfAbsent(item.menuItemId(), item.quantity());
+    @Override
+    public void beforeCheckoutWithoutOptions(Map<UUID, Integer> dishes) {
+        if (internalApi == null || secret.isBlank()) return;
         var pending = new java.util.ArrayList<>(dishes.entrySet());
-        // The quote takes at most MAX_DISHES lines; a larger cart is asked in parts (nothing is priced, so parts are safe).
+        // The quote takes at most MAX_DISHES lines; a larger cart is asked in parts.
         for (int from = 0; from < pending.size(); from += MAX_DISHES) {
             var part = pending.subList(from, Math.min(pending.size(), from + MAX_DISHES));
-            ObjectNode body = json.createObjectNode().put("at", checkout.createdAt().toString());
+            ObjectNode body = json.createObjectNode().put("at", java.time.Instant.now().toString());
             var requested = body.putArray("lines");
             part.forEach(dish -> requested.addObject().put("menuItemId", dish.getKey().toString()).put("quantity", dish.getValue()).putArray("choiceIds"));
-            JsonNode quote = quote(body);
-            if (quote == null || !quote.path("lines").isArray() || quote.path("lines").size() != part.size()) throw mismatch();
-            for (JsonNode quoted : quote.path("lines")) {
-                if (!dishes.containsKey(answerId(quoted.path("menuItemId"))) || !quoted.path("choices").isArray() || !quoted.path("choices").isEmpty()) throw mismatch();
+            try {
+                internalApi.post().uri("/internal/v1/menu-options/checkout-quote").header("X-Craves-Internal-Secret", secret)
+                    .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
+            } catch (HttpClientErrorException e) {
+                if ("SELECTION_INVALID".equals(code(e))) {
+                    throw OrderApiException.conflict("MENU_OPTIONS_SELECTION_INVALID", "Choose the required options for these dishes before ordering");
+                }
+                return;
+            } catch (RestClientException e) {
+                return;
             }
         }
     }

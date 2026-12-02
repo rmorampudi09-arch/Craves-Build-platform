@@ -25,13 +25,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 /** M24c slice B: re-runs the checkout safety contract with the options aspect, then prices, freezes and refuses options on PostgreSQL. */
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="LEDGER_TEST_JDBC_URL",matches=".+")
 class MenuOptionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
- MockRestServiceServer server;int noChoiceQuotes;boolean requiredGroup;final UUID group=UUID.randomUUID(),choice=UUID.randomUUID();
+ MockRestServiceServer server;int noChoiceQuotes;boolean requiredGroup,optionsDown,otherRefusal;final UUID group=UUID.randomUUID(),choice=UUID.randomUUID();
  @Override void registerAdditionalOwners(){
   var builder=RestClient.builder().baseUrl("http://adv");server=MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();var client=builder.build();MenuOptionCheckout service;
   // A checkout without menuOptions is now quoted with no choices for every dish; M05 answers a dish without required groups untouched.
   server.expect(org.springframework.test.web.client.ExpectedCount.between(0,Integer.MAX_VALUE),request->{var sent=json.readTree(((org.springframework.mock.http.client.MockClientHttpRequest)request).getBodyAsString());
    assertEquals("s3cret",request.getHeaders().getFirst("X-Craves-Internal-Secret"));assertTrue(sent.path("lines").size()>0);for(JsonNode line:sent.path("lines"))assertTrue(line.path("choiceIds").isArray()&&line.path("choiceIds").isEmpty(),"not a no-choice quote");})
    .andRespond(request->{var sent=json.readTree(((org.springframework.mock.http.client.MockClientHttpRequest)request).getBodyAsString());noChoiceQuotes++;
+    if(optionsDown)return withServerError().createResponse(request);
+    if(otherRefusal)return withStatus(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"OUTSIDE_MEAL_PERIOD\"}").createResponse(request);
     if(requiredGroup)return withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"SELECTION_INVALID\"}").createResponse(request);
     var lines=json.createArrayNode();for(JsonNode line:sent.path("lines"))lines.addObject().put("menuItemId",line.path("menuItemId").asText()).put("basePricePaise",36900).put("unitPricePaise",36900)
      .put("quantity",line.path("quantity").asInt()).put("totalPaise",36900L*line.path("quantity").asInt()).put("optionsVersion",0).putArray("choices");
@@ -77,6 +79,13 @@ class MenuOptionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   requiredGroup=true;
   assertEquals("MENU_OPTIONS_SELECTION_INVALID",assertThrows(OrderApiException.class,()->orders.checkout(actor,new CheckoutRequest(address,"No options sent"))).code());
   assertEquals(1,noChoiceQuotes);assertRolledBack();
+ }
+ @Test void aCheckoutWithoutMenuOptionsStillWorksWhenTheOptionsServiceIsDownOrRefusesForAnotherReason(){
+  optionsDown=true;
+  var value=orders.checkout(actor,new CheckoutRequest(address,"No options sent"));
+  assertEquals(1,noChoiceQuotes);assertEquals(new BigDecimal("369.00"),value.foodSubtotal());assertEquals(0,count("menu_option_checkout_line"));
+  optionsDown=false;otherRefusal=true;orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));
+  assertEquals(new BigDecimal("369.00"),orders.checkout(actor,new CheckoutRequest(address,"No options sent")).foodSubtotal());assertEquals(2,noChoiceQuotes);
  }
  @Test void aCheckoutWithoutMenuOptionsForADishWithoutRequiredGroupsIsUntouched(){
   var value=orders.checkout(actor,new CheckoutRequest(address,"No options sent"));

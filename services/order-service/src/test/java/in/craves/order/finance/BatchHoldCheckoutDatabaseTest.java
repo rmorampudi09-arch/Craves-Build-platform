@@ -79,6 +79,9 @@ class BatchHoldCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   var value=bound();age("29 minutes");assertFalse(holds.runOne());assertEquals("RESERVED",state());
   age("31 minutes");expectFinish("release","RELEASED",value.orders().getFirst().id());
   assertTrue(holds.runOne());server.verify();assertEquals("RELEASED",state());assertFalse(holds.runOne());
+  // The checkout is cancelled with its hold, so no new payment can be started for portions that are gone.
+  assertEquals("CANCELLED",jdbc.queryForObject("SELECT status FROM order_schema.checkout WHERE id=?",String.class,value.id()));
+  assertEquals("CANCELLED",jdbc.queryForObject("SELECT status FROM order_schema.customer_order WHERE id=?",String.class,value.orders().getFirst().id()));
   assertThrows(Exception.class,()->jdbc.update("UPDATE order_schema.batch_hold_checkout SET state='RESERVED'"));
   assertThrows(Exception.class,()->jdbc.update("DELETE FROM order_schema.batch_hold_checkout"));
   // Paid after its portions went back: never confirmed silently, staff are told.

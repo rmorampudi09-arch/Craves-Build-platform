@@ -39,7 +39,6 @@ class MenuOptionCheckoutAspectTest {
         when(services.getIfAvailable()).thenReturn(service);
         aspect.checkout(call);
         verify(call, times(2)).proceed();
-        verify(service).requireNoRequiredOptions(any());
-        verify(service, never()).apply(any(), any());
+        verifyNoInteractions(service);
     }
 }

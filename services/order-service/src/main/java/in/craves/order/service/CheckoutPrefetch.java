@@ -109,6 +109,13 @@ public final class CheckoutPrefetch {
         return prefetch;
     }
 
+    /** The cart's dishes and their total quantities, as read before the transaction. */
+    public java.util.Map<UUID, Integer> dishes() {
+        java.util.Map<UUID, Integer> dishes = new java.util.LinkedHashMap<>();
+        lines.forEach(line -> dishes.merge(line.menuItemId(), line.quantity(), Integer::sum));
+        return dishes;
+    }
+
     /** Inside the transaction, with the cart row locked: the cart must be the one that was prefetched. */
     void requireSameCart(List<CartItemResponse> locked) {
         Comparator<Line> byId = Comparator.comparing(Line::id);

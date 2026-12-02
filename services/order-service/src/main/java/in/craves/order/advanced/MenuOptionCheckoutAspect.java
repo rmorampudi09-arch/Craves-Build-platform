@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * M24c: inside the finance aspect (50), so the raised lines exist before Finance binds them; it joins the outer checkout transaction.
- * While the runtime is on a checkout without {@code menuOptions} is checked as "nothing chosen", so a required group cannot be skipped.
+ * A checkout without {@code menuOptions} passes straight through here; its required groups are checked before the transaction opens.
  * A checkout with {@code menuOptions} while the runtime is off is refused (409), never sold at the base price silently. Without the
  * Finance source the fee and tax would stay those of the base price, so that is refused too; so are a promotion and referral benefits.
  */
@@ -47,12 +47,9 @@ public class MenuOptionCheckoutAspect {
         var service = services.getIfAvailable();
         boolean chosen = request != null && request.menuOptions() != null && !request.menuOptions().isNull();
         if (!chosen) {
-            if (service == null || request == null) return call.proceed();
-            // Runtime on and no menuOptions sent: "nothing chosen for any dish" is still checked, so a required group cannot be skipped.
-            return gated(call, created -> {
-                service.requireNoRequiredOptions(created);
-                return created;
-            });
+            // Nothing chosen: not gated and not tied to M05. A required group is checked before the transaction opens
+            // (MenuOptionCheckout.beforeCheckoutWithoutOptions, called by CheckoutPrefetchAspect).
+            return call.proceed();
         }
         if (service == null) throw OrderApiException.conflict("MENU_OPTIONS_NOT_ENABLED", "Choosing options at checkout is not enabled");
         // The Finance aspect itself, not the switch's text: only its bind re-prices fee and tax from the raised lines.

@@ -56,6 +56,13 @@ public class BatchHoldCheckout {
         this(internalBaseUrl.isBlank() ? null : builder.clone().baseUrl(internalBaseUrl).requestFactory(timeouts()).build(), secret, db, new TransactionTemplate(manager));
     }
 
+    private in.craves.order.outbox.OrderCancelledEventWriter orderCancelled;
+
+    @Autowired(required = false)
+    void orderCancelled(in.craves.order.outbox.OrderCancelledEventWriter writer) {
+        this.orderCancelled = writer;
+    }
+
     /** Minutes an unpaid checkout keeps its holds: the same technical window the promotion path uses (5-1440). */
     @Autowired
     void unpaidMinutes(@Value("${CRAVES_ADVANCED_CHECKOUT_PROMOTION_UNPAID_MINUTES:30}") int minutes) {
@@ -200,9 +207,15 @@ public class BatchHoldCheckout {
             db.update(start + "b.state = 'RESERVED' AND c.status = 'PAID'", "CONFIRMING");
             // Paid while its release was still waiting (not in flight): the payment wins.
             db.update(start + "b.state = 'RELEASING' AND c.status = 'PAID' AND (b.lease_until IS NULL OR b.lease_until <= now())", "CONFIRMING");
-            // A checkout cancelled before payment, or left unpaid past the window, gives its holds back.
-            db.update(start + "b.state = 'RESERVED' AND (c.status = 'CANCELLED' OR (c.status <> 'PAID' AND b.created_at < now() - (? * interval '1 minute')))",
-                "RELEASING", unpaidMinutes);
+            // Left unpaid past the window: the checkout is cancelled first, so it can never be paid for portions it no longer holds.
+            // A payment that lands at the same moment wins instead (cancel answers false), and its holds stay for the paid hook.
+            for (UUID unpaid : db.queryForList("SELECT DISTINCT b.checkout_id FROM order_schema.batch_hold_checkout b JOIN order_schema.checkout c ON c.id = b.checkout_id "
+                + "WHERE b.state = 'RESERVED' AND c.status IN ('CREATED','PAYMENT_PENDING') AND b.created_at < now() - (? * interval '1 minute') LIMIT 20",
+                UUID.class, unpaidMinutes)) {
+                UnpaidCheckout.cancel(db, orderCancelled, unpaid, "Not paid in time; the reserved batch portions were released");
+            }
+            // A checkout that can no longer be paid (cancelled here, by the customer, or failed) gives its holds back.
+            db.update(start + "b.state = 'RESERVED' AND c.status NOT IN ('PAID','CREATED','PAYMENT_PENDING')", "RELEASING");
             if (System.nanoTime() - nextLatePaymentSweep >= 0) {
                 nextLatePaymentSweep = System.nanoTime() + Duration.ofMinutes(1).toNanos();
                 // Paid after its holds were given back: the order exists without its batch portions, so staff must look.

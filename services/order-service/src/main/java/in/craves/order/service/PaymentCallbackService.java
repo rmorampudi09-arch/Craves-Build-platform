@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @Service
 public class PaymentCallbackService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PaymentCallbackService.class);
     private final JdbcTemplate jdbcTemplate;
     private final NotificationInternalClient notificationInternalClient;
     private final ChefAcceptanceWindowProperties chefAcceptanceProperties;
@@ -79,6 +80,10 @@ public class PaymentCallbackService {
         );
         if (checkoutUpdated > 0) {
             loadPaymentNotification(checkoutId).ifPresent(this::notifyPaymentSucceededAfterCommit);
+        } else if (Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM order_schema.checkout WHERE id = ? AND status = 'CANCELLED')", Boolean.class, checkoutId))) {
+            // Money arrived for a checkout that was cancelled while its payment was already open: nothing will be cooked, so staff must refund.
+            log.error("CRAVES_ALERT alert=PAID_AFTER_CHECKOUT_CANCELLED checkoutId={}", checkoutId);
         }
     }
 

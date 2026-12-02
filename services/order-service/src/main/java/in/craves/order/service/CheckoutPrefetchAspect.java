@@ -26,10 +26,14 @@ public class CheckoutPrefetchAspect {
     private final CatalogClient catalog;
     private final CustomerAddressClient addresses;
 
-    public CheckoutPrefetchAspect(JdbcTemplate jdbc, CatalogClient catalog, CustomerAddressClient addresses) {
+    private final org.springframework.beans.factory.ObjectProvider<CheckoutPrecheck> prechecks;
+
+    public CheckoutPrefetchAspect(JdbcTemplate jdbc, CatalogClient catalog, CustomerAddressClient addresses,
+                                  org.springframework.beans.factory.ObjectProvider<CheckoutPrecheck> prechecks) {
         this.jdbc = jdbc;
         this.catalog = catalog;
         this.addresses = addresses;
+        this.prechecks = prechecks;
     }
 
     @Around("execution(* in.craves.order.service.OrderService.checkout(..)) || execution(* in.craves.order.service.OrderService.validateCart(..)) "
@@ -39,14 +43,27 @@ public class CheckoutPrefetchAspect {
         if (CheckoutPrefetch.current() != null || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
         CravesPrincipal principal = null;
         UUID addressId = null;
+        // True for a checkout (not a cart validation) whose request chose no menu options.
+        boolean checkoutWithoutOptions = false;
         for (Object argument : call.getArgs()) {
             if (argument instanceof CravesPrincipal actor) principal = actor;
-            if (argument instanceof CheckoutRequest request) addressId = request.deliveryAddressId();
-            if (argument instanceof CheckoutOperationDtos.Request request) addressId = request.deliveryAddressId();
+            if (argument instanceof CheckoutRequest request) {
+                addressId = request.deliveryAddressId();
+                checkoutWithoutOptions = request.menuOptions() == null || request.menuOptions().isNull();
+            }
+            if (argument instanceof CheckoutOperationDtos.Request request) {
+                addressId = request.deliveryAddressId();
+                checkoutWithoutOptions = request.menuOptions() == null || request.menuOptions().isNull();
+            }
         }
         try {
             for (int attempt = 0; ; attempt++) {
-                CheckoutPrefetch.bind(CheckoutPrefetch.load(jdbc, catalog, addresses, principal, addressId));
+                CheckoutPrefetch prefetch = CheckoutPrefetch.load(jdbc, catalog, addresses, principal, addressId);
+                CheckoutPrefetch.bind(prefetch);
+                // Here no transaction is open and no checkout gate is held, so a slow answer delays only this request.
+                if (checkoutWithoutOptions && !prefetch.dishes().isEmpty()) {
+                    prechecks.orderedStream().forEach(precheck -> precheck.beforeCheckoutWithoutOptions(prefetch.dishes()));
+                }
                 try {
                     return call.proceed();
                 } catch (CheckoutPrefetch.CartChanged changed) {

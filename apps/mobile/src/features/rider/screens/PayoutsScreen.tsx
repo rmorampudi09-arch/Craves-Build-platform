@@ -10,7 +10,7 @@ import {BottomAction} from '../components/BottomAction';
 import {RiderHeader} from '../components/RiderHeader';
 import {CardsSkeleton, StateCard} from '../components/StateCard';
 import {StatusBadge} from '../components/StatusBadge';
-import {Card, HeroCard, Money, RiderScreen} from '../components/ui';
+import {Card, RiderScreen} from '../components/ui';
 import {formatClock, formatDay, formatRupees, istDay} from '../domain/format';
 import {riderMessage} from '../domain/problem';
 import {useRiderShell} from '../navigation';
@@ -70,29 +70,33 @@ export function PayoutsScreen() {
   const list = payouts.data?.payouts ?? [];
   const paid = list.filter(payout => payout.status === 'PAID');
   const onTheWay = list.filter(payout => payout.status !== 'PAID');
+  const canAsk = Boolean(payouts.data && features?.payoutsEnabled !== false && features?.withdrawEnabled && withdrawable > 0);
+  const done = Boolean(withdrawal && 'done' in withdrawal);
+
+  // As drawn, the withdrawal waits at the bottom: the button and how it works, or that it was asked for.
+  const footer = done ? (
+    <Banner tone="success" inset text={p.withdrawDone} testID="rider-withdraw-done" />
+  ) : canAsk ? (
+    <View style={styles.footer}>
+      {withdrawal && 'error' in withdrawal ? <Banner tone="warning" inset text={withdrawal.error} /> : null}
+      <BottomAction label={p.withdraw(formatRupees(withdrawable))} onPress={withdraw} testID="rider-withdraw" />
+      <Text style={[styles.meta, styles.centred]}>{p.withdrawFree}</Text>
+    </View>
+  ) : undefined;
 
   return (
-    <RiderScreen header={<RiderHeader title={p.title} back />} testID="rider-payouts">
+    <RiderScreen plain header={<RiderHeader title={p.title} back help />} footer={footer} testID="rider-payouts">
       {features && !features.payoutsEnabled ? (
         <StateCard icon="progress-clock" title={strings.states.notYetTitle} body={p.notStarted} testID="rider-payouts-off" />
       ) : payouts.data ? (
         <>
-          <HeroCard>
-            <Text style={styles.meta}>{p.canWithdraw}</Text>
-            <Money paise={withdrawable} testID="rider-withdrawable" />
-            <Text style={styles.note}>{p.withdrawNote(todayPaise ? formatRupees(todayPaise) : undefined)}</Text>
-            {!features?.withdrawEnabled ? (
-              <Banner tone="info" icon={null} inset text={p.withdrawOff} />
-            ) : withdrawal && 'done' in withdrawal ? (
-              <Banner tone="success" inset text={p.withdrawDone} testID="rider-withdraw-done" />
-            ) : withdrawable > 0 ? (
-              <>
-                {withdrawal ? <Banner tone="warning" inset text={withdrawal.error} /> : null}
-                <BottomAction label={p.withdraw(formatRupees(withdrawable))} onPress={withdraw} style={styles.withdraw} testID="rider-withdraw" />
-                <Text style={[styles.meta, styles.centred]}>{p.withdrawFree}</Text>
-              </>
-            ) : null}
-          </HeroCard>
+          <View style={styles.top}>
+            <Text accessibilityRole="header" style={styles.total} testID="rider-withdrawable">
+              {p.readyTotal(formatRupees(withdrawable))}
+            </Text>
+            <Text style={styles.sub}>{p.withdrawNote(todayPaise ? formatRupees(todayPaise) : undefined)}</Text>
+          </View>
+          {!features?.withdrawEnabled ? <Banner tone="info" icon={null} inset text={p.withdrawOff} /> : null}
           {payouts.data.nextPayoutOn ? (
             <Card style={styles.iconCard}>
               <Icon name="calendar-blank-outline" size={iconSize.lg} color={colors.textPrimary} surface={false} />
@@ -124,10 +128,15 @@ const styles = themedStyles(c => ({
   meta: {fontFamily: font.regular, fontSize: typography.small, color: c.textSecondary},
   note: {fontFamily: font.regular, fontSize: typography.body, color: c.textSecondary},
   centred: {textAlign: 'center'},
-  withdraw: {marginTop: spacing.xs},
+  // The title as drawn: the amount and what it is, then one plain line.
+  top: {gap: 6},
+  total: {fontSize: typography.hero, fontFamily: font.bold, color: c.textPrimary, fontVariant: ['tabular-nums']},
+  sub: {fontFamily: font.semibold, fontSize: 15, color: c.textSecondary},
+  footer: {gap: spacing.xs},
   iconCard: {flexDirection: 'row', alignItems: 'flex-start', gap: 10},
   iconText: {flex: 1, gap: spacing.xxs},
-  heading: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary, marginTop: spacing.xs},
+  // Section names as drawn: small, bold and quiet.
+  heading: {fontSize: typography.small, fontFamily: font.bold, color: c.textSecondary, marginTop: spacing.xs},
   titleRow: {flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm},
   strong: {fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
   grow: {flex: 1},

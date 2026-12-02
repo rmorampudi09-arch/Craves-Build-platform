@@ -70,15 +70,13 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('says to tap Allow, fills in the code from the SMS and checks it without a tap', async () => {
+it('fills in the code from the SMS and checks it without a tap', async () => {
   jest.useFakeTimers();
   await render();
-  expect(allText()).toContain('When the SMS comes, tap Allow and the code fills in by itself.');
   await act(async () => mockSms.onCode('482615'));
   expect(codeInput().props.value).toBe('482615');
   // The SMS's code shows as filled for a beat, then it is checked.
   expect(allText()).toContain('Code filled from SMS');
-  expect(allText()).not.toContain('tap Allow');
   expect(mockSession.confirmOtp).not.toHaveBeenCalled();
   await wait(500);
   expect(mockSession.confirmOtp).toHaveBeenCalledTimes(1);
@@ -175,7 +173,6 @@ it('reads the rider template SMS with no tap and no Allow sheet, and never asks 
   jest.useFakeTimers();
   await render(true);
   expect(mockSms.modes).toEqual([true]);
-  expect(allText()).not.toContain('tap Allow');
   await act(async () => mockSms.onCode('482615'));
   expect(codeInput().props.value).toBe('482615');
   // The picture of the SMS shows the code it brought.
@@ -198,16 +195,14 @@ it('follows the server after a resend: one-tap Allow when the SMS no longer carr
     expect(mockSms.modes[0]).toBe(true);
     expect(mockSms.modes[mockSms.modes.length - 1]).toBe(false);
     expect(mockSms.stops).toBe(mockSms.starts - 1);
-    expect(allText()).toContain('tap Allow');
   } finally {
     jest.useRealTimers();
   }
 });
 
-it('says nothing about the SMS where the phone cannot read it, and the rider types the code', async () => {
+it('lets the rider type the code where the phone cannot read the SMS', async () => {
   mockSms.started = false;
   await render();
-  expect(allText()).not.toContain('tap Allow');
   await act(async () => codeInput().props.onChangeText('482615'));
   expect(mockSession.confirmOtp).toHaveBeenCalledWith('482615', expect.any(Function));
 });

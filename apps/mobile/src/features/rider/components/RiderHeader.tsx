@@ -73,7 +73,13 @@ export function RiderHeader({
         <View style={styles.left}>
           {title ? (
             <View style={styles.titles}>
-              <Text accessibilityRole="header" style={[styles.title, sub ? styles.titleSmall : null]} numberOfLines={2}>
+              {/* A long word (Kannada's "Trip complete") shrinks to fit beside SOS and Help instead of being cut. */}
+              <Text
+                accessibilityRole="header"
+                style={[styles.title, sub ? styles.titleSmall : null]}
+                numberOfLines={2}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}>
                 {title}
               </Text>
               {sub ? (

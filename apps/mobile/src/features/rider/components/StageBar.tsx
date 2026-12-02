@@ -1,6 +1,6 @@
 import React from 'react';
 import {Text, View} from 'react-native';
-import {font, themedStyles} from '../theme';
+import {font, indicLine, themedStyles} from '../theme';
 import {useStrings} from '../strings/StringsProvider';
 
 export type StageMark = 'done' | 'now' | 'todo';
@@ -10,11 +10,12 @@ export type StageMark = 'done' | 'now' | 'todo';
  * segment per thing in it; done ones green, this one flame red and taller.
  */
 export function StageBar({name, marks}: {name: string; marks: StageMark[]}) {
-  const t = useStrings().strings.account.apply.three;
+  const {strings, language} = useStrings();
+  const t = strings.account.apply.three;
   const at = Math.max(0, marks.indexOf('now'));
   return (
     <View accessible accessibilityLabel={t.stageProgress(name, at + 1, marks.length)} style={styles.bar} testID="rider-stage-bar">
-      <Text numberOfLines={1} style={styles.name}>
+      <Text numberOfLines={1} style={[styles.name, language !== 'en' && styles.nameIndic]}>
         {name}
       </Text>
       <View style={styles.segments}>
@@ -30,6 +31,7 @@ export function StageBar({name, marks}: {name: string; marks: StageMark[]}) {
 const styles = themedStyles(c => ({
   bar: {maxWidth: 200, gap: 6},
   name: {fontFamily: font.bold, fontSize: 13, lineHeight: 16, color: c.textPrimary},
+  nameIndic: indicLine(13),
   segments: {height: 12, flexDirection: 'row', alignItems: 'center', gap: 4},
   segment: {flex: 1, height: 8, borderRadius: 4, backgroundColor: c.border},
   done: {backgroundColor: c.success},

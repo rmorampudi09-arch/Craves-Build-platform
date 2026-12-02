@@ -178,7 +178,12 @@ function SignedIn() {
           <>
             <Stack.Screen name="Tabs" component={RiderTabs} />
             <Stack.Screen name="Trip" component={TripScreen} options={{gestureEnabled: false}} />
-            <Stack.Screen name="Offer" component={OfferScreen} options={{presentation: 'fullScreenModal', gestureEnabled: false}} />
+            {/* The order alert is a card over Home (or over the trip, for a next-order offer), sliding up; no swipe closes it. */}
+            <Stack.Screen
+              name="Offer"
+              component={OfferScreen}
+              options={{presentation: 'transparentModal', animation: 'slide_from_bottom', gestureEnabled: false}}
+            />
             <Stack.Screen name="TripDetail" component={TripDetailScreen} />
             <Stack.Screen name="Payouts" component={PayoutsScreen} />
             <Stack.Screen name="PhoneSetup" component={PhoneSetupScreen} />

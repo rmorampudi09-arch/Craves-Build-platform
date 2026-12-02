@@ -236,19 +236,19 @@ describe('StatusBadge', () => {
 });
 
 describe('BottomAction', () => {
-  it('is 64 dp flame red with a white 19 sp bold label and no shadow, and 72 dp when tall', async () => {
+  it('is 56 dp flame red with a white 19 sp bold label and no shadow, and 72 dp when tall', async () => {
     await render(<BottomAction label="Go online" onPress={jest.fn()} testID="go" />);
-    expect(style('go')).toMatchObject({minHeight: 64, borderRadius: 18, backgroundColor: colors.flameRed});
+    expect(style('go')).toMatchObject({minHeight: 56, borderRadius: 16, backgroundColor: colors.flameRed});
     expect(style('go').elevation).toBeUndefined();
     expect(StyleSheet.flatten(tree.root.findByType(Text).props.style)).toMatchObject({color: colors.white, fontSize: 19, fontFamily: font.bold});
     await render(<BottomAction label="Accept" size="tall" onPress={jest.fn()} testID="go" />);
     expect(style('go').minHeight).toBe(72);
   });
 
-  it('draws the outline with a 2 dp grey line and a dark label', async () => {
+  it('draws the second action white, with a 2 dp flame red line and a red label', async () => {
     await render(<BottomAction label="Go offline" variant="outline" onPress={jest.fn()} testID="go" />);
-    expect(style('go')).toMatchObject({borderColor: colors.borderStrong, borderWidth: 2, backgroundColor: 'transparent'});
-    expect(StyleSheet.flatten(tree.root.findByType(Text).props.style).color).toBe(colors.textPrimary);
+    expect(style('go')).toMatchObject({borderColor: colors.flameRed, borderWidth: 2, backgroundColor: colors.surface});
+    expect(StyleSheet.flatten(tree.root.findByType(Text).props.style).color).toBe(colors.redText);
   });
 
   it('looks locked and ignores taps when disabled', async () => {

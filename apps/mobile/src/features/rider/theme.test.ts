@@ -36,6 +36,7 @@ const PAIRS: [keyof RiderPalette, keyof RiderPalette, number][] = [
   ['kitchenMark', 'kitchen', 3],
   ['dropMark', 'drop', 3],
   ['success', 'surface', 3],
+  ['borderInteractive', 'surface', 3],
 ];
 
 describe.each(['day', 'night'] as RiderThemeName[])('%s colours', theme => {

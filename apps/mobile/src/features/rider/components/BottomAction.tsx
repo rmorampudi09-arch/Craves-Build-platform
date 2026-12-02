@@ -5,15 +5,18 @@ import {borderWidth, colors, font, iconSize, spacing, themedStyles, touchTarget,
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
 
 /**
- * The rider button (DESIGN.md "Buttons"): radius 18, no shadow.
- * - variant: primary (64 dp, flame red, white bold label), outline (56 dp, 2 dp line, dark label), ghost (red text
- *   link), neutral (grey text link) or go (56 dp, deep green, white label: Navigate and the finish).
+ * The rider button (DESIGN.md "Buttons"; prototype v15): radius 16, no shadow.
+ * - variant: primary (56 dp, flame red, white bold label), outline (56 dp, white with a 2 dp flame red line and red
+ *   label: every second action), ghost (red text link), neutral (grey text link) or go (56 dp, deep green, white
+ *   label: Navigate and the finish).
  * - size: "tall" is the 72 dp Accept, "compact" the 48 dp in-card button.
  * - disabled shows the locked look (muted fill, grey label); pass leftIcon="lock-outline" when it unlocks later.
- * It ignores repeat taps until its async action settles, so a double tap never sends a trip step twice.
+ * It ignores repeat taps until its async action settles, so a double tap never sends a trip step twice; meanwhile it
+ * shows a spinner, with `busyLabel` beside it when given ("Sending code…").
  */
 export function BottomAction({
   label,
+  busyLabel,
   onPress,
   disabled,
   variant = 'primary',
@@ -24,6 +27,7 @@ export function BottomAction({
   testID,
 }: {
   label: string;
+  busyLabel?: string;
   onPress: () => Promise<unknown> | void;
   disabled?: boolean;
   variant?: 'primary' | 'outline' | 'ghost' | 'neutral' | 'go';
@@ -40,14 +44,14 @@ export function BottomAction({
     ? colors.textSecondary
     : variant === 'primary' || variant === 'go'
       ? colors.white
-      : variant === 'ghost'
+      : variant === 'ghost' || variant === 'outline'
         ? colors.redText
         : colors.textPrimary;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={busy && busyLabel ? busyLabel : label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{disabled: blocked, busy}}
       disabled={blocked}
@@ -71,7 +75,12 @@ export function BottomAction({
         pressed && !reduceMotion && styles.pressedMotion,
         style,
       ]}>
-      {busy ? (
+      {busy && busyLabel ? (
+        <View style={styles.row}>
+          <LoadingIndicator accessible={false} color={color} size="small" />
+          <Text style={[styles.label, size && labelSize[size], {color}]}>{busyLabel}</Text>
+        </View>
+      ) : busy ? (
         <LoadingIndicator accessible={false} color={color} size="small" />
       ) : (
         <View style={styles.row}>
@@ -93,11 +102,11 @@ const styles = themedStyles(c => ({
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xs,
-    borderRadius: 18,
+    borderRadius: 16,
   },
-  primary: {minHeight: 64, backgroundColor: c.flameRed},
+  primary: {backgroundColor: c.flameRed},
   primaryPressed: {backgroundColor: c.flameRedAccessible},
-  outline: {backgroundColor: 'transparent', borderWidth: borderWidth.strong, borderColor: c.borderStrong},
+  outline: {backgroundColor: c.surface, borderWidth: borderWidth.strong, borderColor: c.flameRed},
   // Go (Navigate, and Ready for the next order after a delivery): the deep green the finish uses, white words, Day or Night.
   go: {backgroundColor: c.doneHead},
   ghost: {minHeight: touchTarget.minimum, paddingHorizontal: spacing.xs},

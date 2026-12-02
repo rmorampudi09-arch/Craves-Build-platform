@@ -20,7 +20,7 @@ import {isDemo, RIDER_APP_VERSION} from '../../features/rider/riderConfig';
 import {useActiveTrip, useRiderHome, useRiderMe} from '../../features/rider/state/riderQueries';
 import {riderSnapshot} from '../../features/rider/state/riderSnapshot';
 import {tripQueue} from '../../features/rider/state/tripQueue';
-import {useStrings} from '../../features/rider/strings/StringsProvider';
+import {RIDER_LANGUAGES, useStrings} from '../../features/rider/strings/StringsProvider';
 import {AccountStatusScreen} from '../../features/rider/screens/AccountStatusScreen';
 import {DevPanelScreen} from '../../features/rider/screens/DevPanelScreen';
 import {EarningsScreen} from '../../features/rider/screens/EarningsScreen';
@@ -38,6 +38,7 @@ import {SosScreen} from '../../features/rider/screens/SosScreen';
 import {TermsScreen} from '../../features/rider/screens/TermsScreen';
 import {TripDetailScreen} from '../../features/rider/screens/TripDetailScreen';
 import {TripScreen} from '../../features/rider/screens/TripScreen';
+import {RiderLanguageScreen} from './signIn/RiderLanguageScreen';
 import {RiderOtpScreen} from './signIn/RiderOtpScreen';
 import {RiderPhoneScreen} from './signIn/RiderPhoneScreen';
 import {useRiderSession} from './useRiderSession';
@@ -246,7 +247,9 @@ export function RiderNavigator() {
           />
         </RiderScreen>
       ) : (
-        <Stack.Navigator screenOptions={{headerShown: false}}>
+        // Language first, as drawn, whenever there is more than one to choose (live builds: once they are switched on).
+        <Stack.Navigator screenOptions={{headerShown: false}} initialRouteName={RIDER_LANGUAGES.length > 1 ? 'Language' : 'Phone'}>
+          <Stack.Screen name="Language" component={RiderLanguageScreen} />
           <Stack.Screen name="Phone" component={RiderPhoneScreen} />
           <Stack.Screen name="Otp" component={RiderOtpScreen} />
         </Stack.Navigator>

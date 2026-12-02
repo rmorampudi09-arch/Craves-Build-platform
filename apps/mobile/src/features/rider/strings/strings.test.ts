@@ -33,6 +33,7 @@ const SAME = new Set([
   'account.payout.methods.UPI',
   'account.payout.upiId',
   'account.payout.ifsc',
+  'account.apply.three.upiApps',
   'languages.en',
   'languages.te',
   'languages.hi',

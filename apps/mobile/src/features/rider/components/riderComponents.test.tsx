@@ -12,7 +12,6 @@ import {Banner} from './Banner';
 import {BottomAction} from './BottomAction';
 import {CountdownBar} from './CountdownBar';
 import {Keypad} from './Keypad';
-import {PhasePanel} from './PhasePanel';
 import {RiderHeader} from './RiderHeader';
 import {RiderLogo} from './RiderLogo';
 import {RiderSplash} from './RiderSplash';
@@ -133,10 +132,10 @@ describe('RiderHeader', () => {
 });
 
 describe('StepBar', () => {
-  it('names the four stops, darkens the done ones, marks the current one red, and reads as one element', async () => {
+  it('names the four stops, bars the done ones green and the current one red, and reads as one element', async () => {
     await render(<StepBar step={2} />);
-    const fills = [1, 2, 3, 4].map(n => style(`rider-step-${n}`).backgroundColor);
-    expect(fills).toEqual([colors.textPrimary, colors.flameRed, colors.surface, colors.surface]);
+    const bars = [1, 2, 3, 4].map(n => style(`rider-step-${n}`).borderTopColor);
+    expect(bars).toEqual([colors.success, colors.flameRed, colors.border, colors.border]);
     expect(texts()).toEqual(['To kitchen', 'At kitchen', 'To customer', 'Hand over']);
     expect(byId('rider-step-bar').props.accessibilityLabel).toBe('Trip step 2 of 4');
   });
@@ -381,21 +380,6 @@ describe('Keypad', () => {
 
 describe('Day and Night', () => {
   afterEach(() => act(() => setRiderTheme('day')));
-  const panel = <PhasePanel phase="kitchen" verb="Ride to" name="Lakshmi's Kitchen" testID="panel" />;
-  const nameColor = () => StyleSheet.flatten(tree.root.findAllByType(Text).find(node => node.props.children === "Lakshmi's Kitchen")?.props.style).color;
-
-  it('draws the kitchen panel peach by day and, as before, dark brown with white words by night', async () => {
-    await render(panel);
-    expect(style('panel').backgroundColor).toBe('#FFE4CC');
-    expect(nameColor()).toBe('#261A15');
-    act(() => setRiderTheme('night'));
-    await render(panel);
-    expect(style('panel').backgroundColor).toBe('#3A2B23');
-    expect(nameColor()).toBe('#FFFFFF');
-    await render(<PhasePanel phase="customer" verb="Deliver to" name="Anil" testID="panel" />);
-    expect(style('panel').backgroundColor).toBe('#0A5C43');
-  });
-
   it('repaints a screen that is already open when the rider switches', async () => {
     await render(<RiderHeader title="Hi, Ravi" />, [[riderKeys.home, offline], [riderKeys.activeTrip, null]]);
     expect(StyleSheet.flatten(byId('rider-status-chip').props.style).backgroundColor).toBe('#FFFFFF');

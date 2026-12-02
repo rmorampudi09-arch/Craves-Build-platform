@@ -5,6 +5,7 @@ import {borderWidth, colors, font, spacing, themedStyles, typography} from '../t
 import {useStrings} from '../strings/StringsProvider';
 import {ErrorLine, useShake} from './ErrorLine';
 import {TopBar} from './TopBar';
+import {useKeyboardShown} from './ui';
 
 /**
  * The sign-in screens as the prototype draws them (v15 "Start"): a round Back on top, one question, and the action
@@ -14,17 +15,31 @@ import {TopBar} from './TopBar';
 export function SignInFrame({
   onBack,
   supportPhone,
+  bar,
   footer,
+  keyboardHidesFooter = false,
   testID,
   children,
-}: PropsWithChildren<{onBack?: () => void; supportPhone?: string; footer?: ReactNode; testID: string}>) {
+}: PropsWithChildren<{
+  onBack?: () => void;
+  supportPhone?: string;
+  /** Between Back and Help, like the step bar while applying. */
+  bar?: ReactNode;
+  footer?: ReactNode;
+  /** For a screen with forms under its first view: the footer makes room while typing. */
+  keyboardHidesFooter?: boolean;
+  testID: string;
+}>) {
+  const keyboardShown = useKeyboardShown(keyboardHidesFooter);
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen} testID={testID}>
-      <TopBar onBack={onBack} supportPhone={supportPhone} />
+      <TopBar onBack={onBack} supportPhone={supportPhone}>
+        {bar}
+      </TopBar>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      {footer && !keyboardShown ? <View style={styles.footer}>{footer}</View> : null}
     </SafeAreaView>
   );
 }

@@ -74,6 +74,9 @@ public class AuthAccountEraser {
         rows.put("refresh_session", jdbc.update("DELETE FROM refresh_session WHERE identity_id = ?", id));
         rows.put("login_attempt", jdbc.update("DELETE FROM login_attempt WHERE firebase_uid = ? OR phone_number = ?", uid, phone));
         rows.put("auth_phone_otp", jdbc.update("DELETE FROM auth_phone_otp WHERE phone_number = ?", phone));
+        // Keyed by the phone's SHA-256 only (CentralOtpStore.hash): the installs that signed in with this phone.
+        rows.put("auth_phone_otp_install", jdbc.update("DELETE FROM auth_phone_otp_install "
+            + "WHERE phone_hash = encode(sha256(convert_to(?::text, 'UTF8')), 'hex')", phone));
         // A resent challenge points at the one it replaced: children first.
         rows.put("auth_email_challenge",
             jdbc.update("DELETE FROM auth_email_challenge WHERE identity_id = ? AND parent_challenge_id IS NOT NULL", id)

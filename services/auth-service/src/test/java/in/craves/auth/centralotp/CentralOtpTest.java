@@ -49,13 +49,22 @@ class CentralOtpTest {
     @BeforeEach void setup() throws Exception {
         var source = new DriverManagerDataSource(SERVER + "/central_otp_test", USER, PASSWORD);
         db = new JdbcTemplate(source);
-        db.execute("DROP TABLE IF EXISTS auth_phone_otp, auth_phone_otp_limits");
+        db.execute("DROP TABLE IF EXISTS auth_phone_otp, auth_phone_otp_limits, auth_phone_otp_install");
         db.execute(Files.readString(Path.of("src/main/resources/db/migration/V19__centralized_phone_otp.sql")));
+        db.execute(Files.readString(Path.of("src/main/resources/db/migration/V22__central_otp_known_installs.sql")));
         store = new CentralOtpStore(db, new DataSourceTransactionManager(source));
     }
     void cooldown() { db.update("UPDATE auth_phone_otp SET resend_at=0"); }
     CentralOtpStore.Claim sent() {
         var claim = store.send(phone, null, NOBODY); assertTrue(store.finish(claim, "ACTIVE")); return claim;
+    }
+    /** An install that proved the phone the real way: its own send, then a right code. */
+    CentralOtpCaller.Caller known(String install) {
+        var caller = new CentralOtpCaller.Caller(null, false, install);
+        var claim = store.send(phone, null, caller); assertTrue(store.finish(claim, "ACTIVE"));
+        assertTrue(store.finish(store.verify(claim.challenge(), caller), "CONSUMED"));
+        db.update("DELETE FROM auth_phone_otp_limits"); cooldown();
+        return caller;
     }
     int count(String scope) {
         return db.queryForObject("SELECT coalesce(sum(count),0) FROM auth_phone_otp_limits WHERE scope=?", Integer.class, scope);
@@ -122,14 +131,99 @@ class CentralOtpTest {
         assertEquals("OTP_RESTART", assertThrows(AuthException.class, () -> store.send(phone, next.challenge(), NOBODY)).getCode());
     }
     @Test void twoResendsAndSharedPhoneHourlyLimitAreEnforced() {
-        var first = sent(); cooldown();
-        var second = store.send(phone, first.challenge(), NOBODY); store.finish(second, "ACTIVE"); cooldown();
-        var third = store.send(phone, second.challenge(), NOBODY); store.finish(third, "ACTIVE"); cooldown();
+        // The phone's 5 an hour is the lane of installs that verified it before; strangers have their own 3 (below).
+        var app = known("a1b2c3d4e5f60718");
+        var first = store.send(phone, null, app); store.finish(first, "ACTIVE"); cooldown();
+        var second = store.send(phone, first.challenge(), app); store.finish(second, "ACTIVE"); cooldown();
+        var third = store.send(phone, second.challenge(), app); store.finish(third, "ACTIVE"); cooldown();
         assertEquals("OTP_RESEND_LIMIT", assertThrows(AuthException.class,
-                () -> store.send(phone, third.challenge(), NOBODY)).getCode());
-        for(int i=0;i<2;i++) { cooldown(); var next=store.send(phone,null,NOBODY); store.finish(next,"ACTIVE"); }
+                () -> store.send(phone, third.challenge(), app)).getCode());
+        for(int i=0;i<2;i++) { cooldown(); var next=store.send(phone,null,app); store.finish(next,"ACTIVE"); }
         cooldown();
-        assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.send(phone,null,NOBODY)).getCode());
+        assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.send(phone,null,app)).getCode());
+    }
+    @Test void strangersHaveTheirOwnAllowanceAndCannotUseUpAKnownInstallsSends() {
+        var app = known("a1b2c3d4e5f60718");
+        // Any install ID a script picks, or none, is a stranger: one shared allowance an hour between all of them.
+        for (String id : new String[] {"attacker-install-1", "attacker-install-2", null, "attacker-install-4", null}) {
+            assertTrue(store.finish(store.send(phone, null, new CentralOtpCaller.Caller(null, false, id)), "ACTIVE")); cooldown();
+        }
+        for (String id : new String[] {"attacker-install-3", null}) {
+            assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class,
+                    () -> store.send(phone, null, new CentralOtpCaller.Caller(null, false, id))).getCode());
+        }
+        assertEquals(CentralOtpStore.STRANGER_SENDS_PER_HOUR, count("sphone:" + CentralOtpStore.hash(phone)));
+        assertEquals(0, count("phone:" + CentralOtpStore.hash(phone)));
+        // The returning user still has all five, and can verify.
+        for (int i = 0; i < 5; i++) { assertTrue(store.finish(store.send(phone, null, app), "ACTIVE")); cooldown(); }
+        assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.send(phone, null, app)).getCode());
+        // Known for this phone only: on another phone the same install is a stranger.
+        for (int i = 0; i < CentralOtpStore.STRANGER_SENDS_PER_HOUR; i++) { assertTrue(store.finish(store.send("+919000000001", null, app), "ACTIVE")); cooldown(); }
+        assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.send("+919000000001", null, app)).getCode());
+    }
+    @Test void aStrangerCannotReplaceAKnownInstallsLiveCodeAndGetsNoSms() {
+        var app = known("a1b2c3d4e5f60718");
+        var provider = mock(CentralOtpProvider.class); var identity = mock(CentralOtpIdentity.class);
+        when(identity.issue(phone)).thenReturn("custom-token");
+        var controller = new CentralOtpController(store, provider, identity, new CentralOtpCaller("", ""), true);
+        var request = new CentralOtpController.SendRequest("9876543210", "91", null);
+        var live = controller.send(request, from("X-Craves-Installation-Id", app.install())).getBody();
+        cooldown();
+        for (var stranger : List.of(from(), from("X-Craves-Installation-Id", "attacker-install-1"))) {
+            assertEquals("OTP_COOLDOWN", assertThrows(AuthException.class, () -> controller.send(request, stranger)).getCode());
+        }
+        verify(provider, times(1)).send(phone, false);
+        assertEquals(0, count("sphone:" + CentralOtpStore.hash(phone)) + count("install:" + CentralOtpStore.hash("attacker-install-1")),
+                "the refusal counts nowhere");
+        // The owner's resend keeps the guard, and the code still signs in; after that a stranger (a new device) can send.
+        var resent = controller.send(new CentralOtpController.SendRequest("9876543210", "91", live.challengeId()),
+                from("X-Craves-Installation-Id", app.install())).getBody();
+        cooldown();
+        assertEquals("OTP_COOLDOWN", assertThrows(AuthException.class, () -> controller.send(request, from())).getCode());
+        assertEquals("custom-token", controller.verify(new CentralOtpController.VerifyRequest(resent.challengeId(), "123456"),
+                from("X-Craves-Installation-Id", app.install())).getBody().firebaseCustomToken());
+        var newDevice = store.send(phone, null, NOBODY); assertTrue(store.finish(newDevice, "ACTIVE")); cooldown();
+        // A stranger's code is not guarded: the known install replaces it. Nor is a known install's expired or used-up one.
+        var mine = store.send(phone, null, app); assertTrue(store.finish(mine, "ACTIVE")); cooldown();
+        assertThrows(AuthException.class, () -> store.verify(newDevice.challenge(), NOBODY));
+        db.update("UPDATE auth_phone_otp SET expires_at=0");
+        assertTrue(store.finish(store.send(phone, null, NOBODY), "ACTIVE")); cooldown();
+        var spent = store.send(phone, null, app); assertTrue(store.finish(spent, "ACTIVE")); cooldown();
+        db.update("UPDATE auth_phone_otp SET attempts=5");
+        assertTrue(store.finish(store.send(phone, null, NOBODY), "ACTIVE"));
+    }
+    @Test void onlyARightCodeFromAWellFormedInstallMakesItKnownAndAPhoneKeepsItsFiveMostRecent() {
+        // A first-time user is a stranger, and can send and verify.
+        var first = new CentralOtpCaller.Caller(null, false, "first-time-install");
+        var claim = store.send(phone, null, first); assertTrue(store.finish(claim, "ACTIVE"));
+        assertEquals(1, count("sphone:" + CentralOtpStore.hash(phone)));
+        assertTrue(store.finish(store.verify(claim.challenge(), first), "ACTIVE"), "a wrong code");
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM auth_phone_otp_install", Integer.class));
+        assertTrue(store.finish(store.verify(claim.challenge(), first), "CONSUMED"));
+        assertEquals(CentralOtpStore.hash("first-time-install"),
+                db.queryForObject("SELECT install_hash FROM auth_phone_otp_install WHERE phone_hash=?", String.class, CentralOtpStore.hash(phone)));
+        cooldown();
+        store.finish(store.send(phone, null, first), "ACTIVE");
+        assertEquals(1, count("phone:" + CentralOtpStore.hash(phone)), "now in the known lane");
+        // No install ID, or a malformed one (the controller drops it), is never known.
+        var controller = new CentralOtpController(store, mock(CentralOtpProvider.class), mock(CentralOtpIdentity.class), new CentralOtpCaller("", ""), true);
+        for (var anonymous : List.of(from(), from("X-Craves-Installation-Id", "bad id"))) {
+            db.update("UPDATE auth_phone_otp SET resend_at=0,expires_at=0");
+            var sent = controller.send(new CentralOtpController.SendRequest("9876543210", "91", null), anonymous).getBody();
+            controller.verify(new CentralOtpController.VerifyRequest(sent.challengeId(), "123456"), anonymous);
+        }
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM auth_phone_otp_install", Integer.class));
+        // Six more installs verify: the five most recent stay; one not seen for 180 days is a stranger again.
+        db.update("DELETE FROM auth_phone_otp_limits"); cooldown();
+        for (int i = 0; i < 6; i++) { known("later-install-" + i); }
+        assertEquals(5, db.queryForObject("SELECT count(*) FROM auth_phone_otp_install", Integer.class));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM auth_phone_otp_install WHERE install_hash IN (?,?)", Integer.class,
+                CentralOtpStore.hash("first-time-install"), CentralOtpStore.hash("later-install-0")));
+        db.update("UPDATE auth_phone_otp_install SET last_verified_at=? WHERE install_hash=?",
+                System.currentTimeMillis() - 181L * 86_400_000, CentralOtpStore.hash("later-install-5"));
+        store.finish(store.send(phone, null, new CentralOtpCaller.Caller(null, false, "later-install-5")), "ACTIVE");
+        assertEquals(1, count("sphone:" + CentralOtpStore.hash(phone)));
+        assertEquals(4, db.queryForObject("SELECT count(*) FROM auth_phone_otp_install", Integer.class), "and the send's cleanup removed it");
     }
     @Test void rejectsExpiredUnknownAndDuplicateConcurrentVerification() throws Exception {
         var sent = sent();

@@ -18,11 +18,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class CentralOtpStore {
-    record Claim(String phone, String challenge, UUID operation, long expiresAt, long resendAt) {
+    /** install: the app install that checks the code, null from send() or when none was sent. */
+    record Claim(String phone, String challenge, UUID operation, long expiresAt, long resendAt, String install) {
         @Override public String toString() { return "Claim[redacted]"; }
     }
     /** How long a code works: 10 minutes (NIST SP 800-63B-4); MSG91 is told the same (CentralOtpProvider). */
     static final long CODE_LIFE_MS = 600_000;
+    /** Sends an hour to one phone from installs that have not proven it; a known install keeps its own 5 an hour. */
+    // Same allowance as before for an unknown device: the web and the customer app send no install id yet, so they are all strangers.
+    static final int STRANGER_SENDS_PER_HOUR = 5;
+    /** An install is known for a phone this long after its last successful verify there. */
+    static final int KNOWN_INSTALL_DAYS = 180;
+    static final int KNOWN_INSTALLS_PER_PHONE = 5;
     private static final Logger log = LoggerFactory.getLogger(CentralOtpStore.class);
     private final JdbcTemplate db;
     private final TransactionTemplate transaction;
@@ -42,10 +49,16 @@ public class CentralOtpStore {
                     + "ON CONFLICT(phone_hash) DO NOTHING", hash(phone), phone, now);
             var row = db.queryForMap("SELECT * FROM auth_phone_otp WHERE phone_hash=? FOR UPDATE", hash(phone));
             if ((long) row.get("lease_until") > now) { throw busy(); }
-            if ((long) row.get("resend_at") > now) {
-                throw new AuthException(HttpStatus.TOO_MANY_REQUESTS, "OTP_COOLDOWN",
-                        "Please wait before requesting another code.");
-            }
+            if ((long) row.get("resend_at") > now) { throw cooldown(); }
+            // Known: this install verified this phone before. The caller picks the install ID, but only a correct code
+            // puts one here, so a stranger cannot become known by choosing IDs.
+            boolean known = caller.install() != null && Objects.requireNonNull(db.queryForObject(
+                    "SELECT count(*) FROM auth_phone_otp_install WHERE phone_hash=? AND install_hash=? AND last_verified_at>?",
+                    Integer.class, hash(phone), hash(caller.install()), now - KNOWN_INSTALL_DAYS * 86_400_000L)) > 0;
+            // A known install's code that verify() would still accept.
+            boolean guarded = row.get("challenge_hash") != null && row.get("challenge_hash").equals(row.get("known_challenge_hash"))
+                    && ("ACTIVE".equals(row.get("state")) || "VERIFYING".equals(row.get("state")))
+                    && (long) row.get("expires_at") > now && (int) row.get("attempts") < 5;
             int resends = 0;
             if (previous != null) {
                 // A new code never resets the failed tries (NIST SP 800-63B-4): a resend after 5 starts again instead.
@@ -58,24 +71,33 @@ public class CentralOtpStore {
                 if (resends > 2) {
                     throw AuthException.badRequest("OTP_RESEND_LIMIT", "The resend limit was reached. Start again shortly.");
                 }
+            } else if (guarded && !known) {
+                // A stranger must not end a returning user's sign-in: the same answer as a send that came too soon, no
+                // SMS, and (it rolls back) nothing counted. A second device of the same person gets in once that code is
+                // used or expires.
+                throw cooldown();
             }
             // Per caller, so one script can't spend the shared minute budget and lock everyone out; checked first, so a
             // refused request never waits on that shared row (a refusal rolls back: it adds to no bucket).
             int ipSends = caller.ip() == null ? 0 : limit("ip:" + hash(caller.ip()), now / 3600000, 20);
             if (caller.install() != null) { limit("install:" + hash(caller.install()), now / 3600000, 10); }
             limit("global", now / 60000, 100);
-            limit("phone:" + hash(phone), now / 3600000, 5);
+            // Two lanes, so strangers cannot use up the sends of someone who signed in here before.
+            if (known) { limit("phone:" + hash(phone), now / 3600000, 5); }
+            else { limit("sphone:" + hash(phone), now / 3600000, STRANGER_SENDS_PER_HOUR); }
             // Holds no address, install or phone: only whether the limits apply, and this address's sends this hour (a
             // count that keeps climbing across different people means they share one address: docs/riders/GO-LIVE.md §11).
-            log.info("OTP_SEND ipKnown={} viaForwarder={} installKnown={} ipSendsThisHour={}",
-                    caller.ip() != null, caller.viaForwarder(), caller.install() != null, ipSends);
+            log.info("OTP_SEND ipKnown={} viaForwarder={} installKnown={} ipSendsThisHour={} verifiedInstall={}",
+                    caller.ip() != null, caller.viaForwarder(), caller.install() != null, ipSends, known);
             byte[] bytes = new byte[32]; random.nextBytes(bytes);
             String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
             UUID operation = UUID.randomUUID();
             // Codes live 10 minutes (NIST); a resend keeps the session's failed tries, a fresh start clears them.
-            db.update("UPDATE auth_phone_otp SET challenge_hash=?,state='SENDING',operation_id=?,lease_until=?,"
+            // A resend proves it holds the challenge it replaces, so it stays guarded when that one was.
+            db.update("UPDATE auth_phone_otp SET challenge_hash=?,known_challenge_hash=?,state='SENDING',operation_id=?,lease_until=?,"
                     + "expires_at=?,resend_at=?,attempts=CASE WHEN ? THEN attempts ELSE 0 END,resends=?,updated_at=? WHERE phone_hash=?",
-                    hash(challenge), operation, now + 30000, now + CODE_LIFE_MS, now + 30000, previous != null, resends, now, hash(phone));
+                    hash(challenge), known || (previous != null && guarded) ? hash(challenge) : null, operation, now + 30000,
+                    now + CODE_LIFE_MS, now + 30000, previous != null, resends, now, hash(phone));
             // Commit replacement before contacting MSG91: an ambiguous timeout must never revive an old challenge.
             db.update("DELETE FROM auth_phone_otp_limits WHERE (scope,bucket) IN "
                     + "(SELECT scope,bucket FROM auth_phone_otp_limits WHERE "
@@ -83,7 +105,10 @@ public class CentralOtpStore {
                     now / 60000 - 2880, now / 3600000 - 48);
             db.update("DELETE FROM auth_phone_otp WHERE phone_hash IN "
                     + "(SELECT phone_hash FROM auth_phone_otp WHERE updated_at < ? LIMIT 500)", now - 172800000);
-            return new Claim(phone, challenge, operation, now + CODE_LIFE_MS, now + 30000);
+            db.update("DELETE FROM auth_phone_otp_install WHERE (phone_hash,install_hash) IN "
+                    + "(SELECT phone_hash,install_hash FROM auth_phone_otp_install WHERE last_verified_at < ? LIMIT 500)",
+                    now - KNOWN_INSTALL_DAYS * 86_400_000L);
+            return new Claim(phone, challenge, operation, now + CODE_LIFE_MS, now + 30000, null);
         }));
     }
 
@@ -107,16 +132,33 @@ public class CentralOtpStore {
             db.update("UPDATE auth_phone_otp SET state='VERIFYING',operation_id=?,lease_until=?,attempts=attempts+1,"
                     + "updated_at=? WHERE challenge_hash=?", operation, now + 30000, now, hash(challenge));
             return new Claim((String) row.get("phone_number"), challenge, operation,
-                    (long) row.get("expires_at"), (long) row.get("resend_at"));
+                    (long) row.get("expires_at"), (long) row.get("resend_at"), caller.install());
         }));
     }
 
     boolean finish(Claim claim, String state) {
         long now = System.currentTimeMillis();
-        return db.update("UPDATE auth_phone_otp SET state=CASE WHEN attempts>=5 AND ?='ACTIVE' THEN 'FAILED' ELSE ? END,"
+        boolean done = db.update("UPDATE auth_phone_otp SET state=CASE WHEN attempts>=5 AND ?='ACTIVE' THEN 'FAILED' ELSE ? END,"
                 + "lease_until=0,updated_at=? WHERE challenge_hash=? AND operation_id=? AND lease_until>=? "
                 + "AND expires_at>? AND state IN ('SENDING','VERIFYING')",
                 state, state, now, hash(claim.challenge()), claim.operation(), now, now) == 1;
+        if (done && "CONSUMED".equals(state) && claim.install() != null) { remember(claim.phone(), claim.install(), now); }
+        return done;
+    }
+
+    /** The code was right: this install has proven the phone. Only the phone's most recent few are kept. */
+    private void remember(String phone, String install, long now) {
+        try {
+            db.update("INSERT INTO auth_phone_otp_install(phone_hash,install_hash,last_verified_at) VALUES (?,?,?) "
+                    + "ON CONFLICT(phone_hash,install_hash) DO UPDATE SET last_verified_at=excluded.last_verified_at",
+                    hash(phone), hash(install), now);
+            db.update("DELETE FROM auth_phone_otp_install WHERE phone_hash=? AND install_hash NOT IN (SELECT install_hash "
+                    + "FROM auth_phone_otp_install WHERE phone_hash=? ORDER BY last_verified_at DESC, install_hash LIMIT ?)",
+                    hash(phone), hash(phone), KNOWN_INSTALLS_PER_PHONE);
+        } catch (org.springframework.dao.DataAccessException failure) {
+            // The sign-in itself succeeded and must not fail here: the install only stays a stranger until next time.
+            log.warn("OTP known-install record failed category={}", failure.getClass().getSimpleName());
+        }
     }
 
     // Every scope but "global" counts hours: the cleanup in send() removes only those older than 48 of them.
@@ -138,6 +180,9 @@ public class CentralOtpStore {
     }
     static AuthException restart() {
         return AuthException.badRequest("OTP_RESTART", "This verification request has ended. Request a new code.");
+    }
+    private static AuthException cooldown() {
+        return new AuthException(HttpStatus.TOO_MANY_REQUESTS, "OTP_COOLDOWN", "Please wait before requesting another code.");
     }
     private static AuthException busy() {
         return new AuthException(HttpStatus.CONFLICT, "OTP_BUSY", "A verification request is already in progress.");

@@ -182,6 +182,8 @@ class AuthAccountEraserDbTest {
         jdbc.update("INSERT INTO login_attempt (firebase_uid, success, ip_address) VALUES (?, false, '192.0.2.1')", person.uid());
         jdbc.update("INSERT INTO login_attempt (phone_number, success, user_agent) VALUES (?, false, 'synthetic-agent')", person.phone());
         jdbc.update("INSERT INTO auth_phone_otp (phone_hash, phone_number, updated_at) VALUES (?, ?, 0)", "synthetic-" + id, person.phone());
+        jdbc.update("INSERT INTO auth_phone_otp_install (phone_hash, install_hash, last_verified_at) "
+            + "VALUES (encode(sha256(convert_to(?, 'UTF8')), 'hex'), 'synthetic-install', 0)", person.phone());
         UUID parent = UUID.randomUUID();
         challenge(id, parent, null, "SUPERSEDED", email);
         challenge(id, UUID.randomUUID(), parent, "PENDING", email);
@@ -220,6 +222,8 @@ class AuthAccountEraserDbTest {
         rows.put("refresh_session", count("SELECT count(*) FROM refresh_session WHERE identity_id = ?", person.id()));
         rows.put("login_attempt", count("SELECT count(*) FROM login_attempt WHERE firebase_uid = ? OR phone_number = ?", person.uid(), person.phone()));
         rows.put("auth_phone_otp", count("SELECT count(*) FROM auth_phone_otp WHERE phone_number = ?", person.phone()));
+        rows.put("auth_phone_otp_install", count("SELECT count(*) FROM auth_phone_otp_install "
+            + "WHERE phone_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')", person.phone()));
         rows.put("auth_email_challenge", count("SELECT count(*) FROM auth_email_challenge WHERE identity_id = ?", person.id()));
         for (String table : List.of("progress", "attempt", "xp_ledger", "activity", "learner"))
             rows.put("academy_schema." + table, count("SELECT count(*) FROM academy_schema." + table + " WHERE identity_id = ?", person.id()));

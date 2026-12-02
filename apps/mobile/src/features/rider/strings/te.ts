@@ -80,7 +80,7 @@ export const te: RiderStrings = {
     VEHICLE_LOCKED: 'ఈ వాహనం RCని ఆప్స్ టీమ్ ఇప్పటికే ఆమోదించింది. మార్చడానికి రైడర్ సపోర్ట్‌కి కాల్ చేయండి.',
     WITHDRAWAL_LIMIT: 'రోజుకు ఒక్కసారే విత్‌డ్రా చేయగలరు. రేపు మళ్లీ ప్రయత్నించండి; మిగతాది వారపు పేఅవుట్‌తో వస్తుంది.',
   } as Record<string, string>,
-  tabs: {home: 'హోమ్', earnings: 'సంపాదన', profile: 'ప్రొఫైల్'},
+  tabs: {home: 'హోమ్', earnings: 'సంపాదన', profile: 'ప్రొఫైల్', docAlert: 'ఒక డాక్యుమెంట్‌ని చూడాలి'},
   status: {
     // The route strip's four stops (StepBar).
     route: ['కిచెన్‌కు', 'కిచెన్ వద్ద', 'కస్టమర్‌కు', 'అందించండి'],
@@ -670,12 +670,10 @@ export const te: RiderStrings = {
     week: 'ఈ వారం',
     range: 'సంపాదన కాలం',
     weekdays: ['ఆది', 'సోమ', 'మంగళ', 'బుధ', 'గురు', 'శుక్ర', 'శని'],
-    dated: (label: string, day: string) => `${label}, ${day}`,
     trips: (count: number) => `${count} ${count === 1 ? 'ట్రిప్' : 'ట్రిప్‌లు'}`,
     empty: 'ఈ కాలంలో ఇంకా ట్రిప్‌లు లేవు',
     emptyHint: 'మీరు డెలివరీ చేసిన వెంటనే ప్రతి ట్రిప్ దాని చెల్లింపుతో ఇక్కడ కనిపిస్తుంది.',
     status: {CREDITED: 'జమ అయింది', HELD: 'హోల్డ్‌లో ఉంది', ADJUSTED: 'సవరించాం'},
-    payoutsTab: 'పేఅవుట్లు',
     onlineFor: (online: string) => `${online} ఆన్‌లైన్`,
     perOnlineHour: (amount: string) => `ఆన్‌లైన్ గంటకు ${amount}`,
     fleetLine: (amount: string) => `ఈరోజు ఫ్లీట్ మధ్యస్థం గంటకు ${amount}.`,
@@ -685,7 +683,10 @@ export const te: RiderStrings = {
     addSide: 'మీ వైపు చెప్పండి',
     paidEvery: (account: string) => `ప్రతి సోమవారం ${account} కి చెల్లిస్తాం.`,
     lastPayout: (day: string, amount: string, utr?: string) => `చివరి పేఅవుట్ ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}.`,
-    freeWithdraw: 'పేఅవుట్లు ట్యాబ్ నుండి ఏ రోజైనా ఉచిత విత్‌డ్రా.',
+    freeWithdraw: 'పేఅవుట్లలో ఏ రోజైనా ఉచిత విత్‌డ్రా.',
+    todayTotal: (amount: string) => `ఈ రోజు ${amount}`,
+    weekTotal: (amount: string) => `ఈ వారం ${amount}`,
+    byDay: 'రోజువారీ సంపాదన',
     route: (from: string, to: string) => `${from} నుండి ${to}`,
     seeWhy: 'ఎందుకో చూడటానికి నొక్కండి',
     loadingMore: 'మరిన్ని ట్రిప్‌లు లోడ్ అవుతున్నాయి',
@@ -718,6 +719,7 @@ export const te: RiderStrings = {
     emptyHint: 'ప్రతి పేఅవుట్ దాని బ్యాంక్ రిఫరెన్స్ (UTR)తో ఇక్కడ కనిపిస్తుంది.',
     title: 'పేఅవుట్లు',
     canWithdraw: 'చెల్లింపుకు సిద్ధం',
+    readyTotal: (amount: string) => `${amount} చెల్లింపుకు సిద్ధం`,
     withdrawNote: (today?: string) =>
       today
         ? `24 గంటల కంటే ముందు చేసిన ట్రిప్‌ల చెల్లింపు. ఈ రోజు వచ్చిన ${today} రేపటి నుండి విత్‌డ్రా చేయవచ్చు.`
@@ -758,7 +760,6 @@ export const te: RiderStrings = {
       'Craves మీ గురించి ఉంచుకునే ప్రతిదాని కాపీ పొందండి: ట్రిప్‌లు, ఆఫర్లు, అవి మీకు ఎందుకు వచ్చాయి, చెల్లింపులు, షిఫ్ట్‌లు ఇంకా మరిన్ని.',
     dataShare: 'నా డేటా కాపీని షేర్ చేయండి',
     dataTooLarge: 'మీ కాపీ ఫోన్ నుండి షేర్ చేయడానికి చాలా పెద్దది. రైడర్ సపోర్ట్‌కి కాల్ చేయండి, వారు మీకు పంపిస్తారు.',
-    vehicle: 'వాహనం',
     documents: 'డాక్యుమెంట్లు',
     docStatus: {
       VERIFIED: 'వెరిఫై అయింది',

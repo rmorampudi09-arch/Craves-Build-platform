@@ -401,7 +401,8 @@ describe('Day and Night', () => {
     expect(StyleSheet.flatten(byId('rider-status-chip').props.style).backgroundColor).toBe('#FFFFFF');
     act(() => setRiderTheme('night'));
     expect(StyleSheet.flatten(byId('rider-status-chip').props.style).backgroundColor).toBe('#1A1716');
-    expect(StyleSheet.flatten(byId('rider-header').props.style).backgroundColor).toBe('#0F0D0C');
+    // No fill of its own: the header takes the screen's colour, the ground or white on a plain screen.
+    expect(StyleSheet.flatten(byId('rider-header').props.style).backgroundColor).toBeUndefined();
   });
 });
 

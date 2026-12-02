@@ -2003,13 +2003,16 @@ describe('Offer', () => {
     await render(<OfferScreen {...props()} />);
     const text = allText();
     // A slow first render under load can take a second or two off the 40 s countdown.
-    expect(text).toMatch(/New order · Madhapur \| (40|39|38)s left \| ₹67 \| You get at least this, plus any tip\. Pay is locked before you accept\./);
-    expect(text).toContain('Pay is locked before you accept. | To the kitchen | 2.0 km | Kitchen to customer | 4.0 km · Kondapur | Whole trip | about 28 min | Accept | Not this one');
+    expect(text).toMatch(/New order \| (40|39|38)s left \| You get at least \| ₹67 \| Plus any tip\. Pay is locked before you accept\./);
+    // As drawn: the whole trip, the two legs side by side, then the kitchen and the drop area.
+    expect(text).toContain(
+      'Pay is locked before you accept. | 6.0 km in all | about 28 min | 2.0 km | To the kitchen | 4.0 km | Kitchen to customer | Madhapur | Kondapur | Drop area | Accept | Not this one',
+    );
     // One amount: the parts the server sends are never listed.
     expect(text).not.toContain('base');
     expect(text).toContain('Saying no is free. Nothing is counted.');
     const pay = tree.root.findByProps({testID: 'rider-offer-pay'});
-    expect(StyleSheet.flatten(pay.props.style)).toMatchObject({fontSize: 84, fontFamily: 'BarlowCondensed-ExtraBold'});
+    expect(StyleSheet.flatten(pay.props.style)).toMatchObject({fontSize: 48, fontFamily: 'BarlowCondensed-ExtraBold'});
     expect(pay.props.adjustsFontSizeToFit).toBe(true);
   });
 
@@ -2017,11 +2020,11 @@ describe('Offer', () => {
     const withReason = {...props(), route: {...props().route, params: {offer: {...offer, reason: {rule: 'FAIR' as const, place: 1, riders: 3, atOnce: 1, round: 1, bandM: 1500, bandRiders: 2, earnedPerHourPaise: 0, freeMinutes: 40}}, receivedAtMs: Date.now()}}};
     await render(<OfferScreen {...withReason} />);
     expect(allText()).toContain(
-      "Whole trip | about 28 min | Fair turns: free riders near the kitchen who have earned less per online hour today hear first. It's your turn. Only you are being asked right now. | Accept",
+      "Kondapur | Drop area | Fair turns: free riders near the kitchen who have earned less per online hour today hear first. It's your turn. Only you are being asked right now. | Accept",
     );
     await render(<OfferScreen {...props()} />);
     expect(allText()).not.toContain('Fair turns');
-    expect(allText()).toContain('Whole trip | about 28 min | Accept');
+    expect(allText()).toContain('Kondapur | Drop area | Accept');
   });
 
   it('tells a rider heading home how much nearer home the drop leaves them', async () => {
@@ -2033,10 +2036,10 @@ describe('Offer', () => {
   it('shows the food-ready row only when the kitchen has said, and the minutes to the kitchen only when the server sends them', async () => {
     const withTimes = (extra: Partial<Offer>) => ({...props(), route: {...props().route, params: {offer: {...offer, ...extra}, receivedAtMs: Date.now()}}});
     await render(<OfferScreen {...withTimes({})} />);
-    expect(allText()).toContain('To the kitchen | 2.0 km | Kitchen to customer');
+    expect(allText()).toContain('2.0 km | To the kitchen | 4.0 km | Kitchen to customer');
     expect(allText()).not.toContain('Food ready in');
     await render(<OfferScreen {...withTimes({foodReadyInMinutes: 8, pickupMinutes: 5})} />);
-    expect(allText()).toContain('To the kitchen | 2.0 km · 5 min | Kitchen to customer | 4.0 km · Kondapur | Food ready in | about 8 min | Whole trip');
+    expect(allText()).toContain('2.0 km · 5 min | To the kitchen | 4.0 km | Kitchen to customer | Madhapur | Kondapur | Drop area | Food ready in | about 8 min');
   });
 
   it('declines for free and closes, once', async () => {
@@ -2069,7 +2072,7 @@ describe('Offer', () => {
         jest.advanceTimersByTime(41_000);
       });
       // No "Offer expired": the screen just closes, and its buttons go so a late tap can't answer.
-      expect(allText()).not.toContain('Offer expired');
+      expect(allText()).not.toContain('Too late by a moment');
       expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
       expect(press('rider-offer-accept')).toBeUndefined();
       expect(press('rider-offer-decline')).toBeUndefined();
@@ -2096,8 +2099,11 @@ describe('Offer', () => {
     (riderApi.acceptOffer as jest.Mock).mockRejectedValueOnce(new AppApiError('OFFER_EXPIRED', 'expired', 410));
     await render(<OfferScreen {...props()} />);
     await act(async () => press('rider-offer-accept').props.onPress());
-    expect(allText()).toContain('Offer expired');
+    // As drawn: a pop-up says why, with Back to waiting; it still closes by itself.
+    expect(allText()).toContain('Too late by a moment | The offer ended just before your tap reached us. Nothing is counted. | Back to waiting');
     expect(press('rider-offer-accept')).toBeUndefined();
+    await act(async () => press('rider-offer-ended-back').props.onPress());
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 
   it("shows the server's words for a 409 that isn't a lost race", async () => {
@@ -2107,18 +2113,18 @@ describe('Offer', () => {
     await render(<OfferScreen {...props()} />);
     await act(async () => press('rider-offer-accept').props.onPress());
     expect(allText()).toContain('Finish your current trip before you take another order.');
-    expect(allText()).not.toContain('Taken by another rider');
+    expect(allText()).not.toContain('Order taken');
   });
 
   it('shows just the lock when the server sends no breakdown', async () => {
     await render(<OfferScreen {...props()} route={{key: 'Offer', name: 'Offer', params: {offer: {...offer, payLines: []}, receivedAtMs: Date.now()}}} />);
-    expect(allText()).toContain('₹67 | You get at least this, plus any tip. Pay is locked before you accept. | To the kitchen');
+    expect(allText()).toContain('You get at least | ₹67 | Plus any tip. Pay is locked before you accept. | 6.0 km in all');
   });
 
   it("keeps rain mode's top-up inside the one amount, the server's total", async () => {
     const rainy = {...offer, payPaise: 8700, payLines: [...offer.payLines, {component: 'rain', label: 'rain top-up', amountPaise: 2000}]};
     await render(<OfferScreen {...props()} route={{key: 'Offer', name: 'Offer', params: {offer: rainy, receivedAtMs: Date.now()}}} />);
-    expect(allText()).toContain('₹87 | You get at least this, plus any tip. Pay is locked before you accept. | To the kitchen');
+    expect(allText()).toContain('You get at least | ₹87 | Plus any tip. Pay is locked before you accept. | 6.0 km in all');
     expect(allText()).not.toContain('rain top-up');
   });
 
@@ -2217,6 +2223,6 @@ describe('Offer', () => {
     jest.useFakeTimers();
     const now = Date.now();
     await render(<OfferScreen {...props(now)} route={{...props(now).route, params: {offer, receivedAtMs: now, deadlineMs: now + 32_000}}} />);
-    expect(allText()).toMatch(/New order · Madhapur \| (32|31|30)s left/);
+    expect(allText()).toMatch(/New order \| (32|31|30)s left/);
   });
 });

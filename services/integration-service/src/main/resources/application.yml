@@ -187,6 +187,11 @@ craves:
     caller-keys: ${CRAVES_INTERNAL_AUTH_CALLER_KEYS:}
     enforced-paths: ${CRAVES_INTERNAL_AUTH_ENFORCED_PATHS:}
     allowed-callers: ${CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS:/internal/v1/finance/quotes=order;/internal/v1/finance/events=order;/internal/v1/finance/catalog-eligibility=catalog;/internal/v1/delivery-pickup-locations/**=catalog;/internal/v1/account-erasure/**=auth}
+    # This service's name as an audience. A v2-signed call must name it; require-audience=true rejects (on enforced paths) calls without it.
+    audience: ${CRAVES_INTERNAL_AUTH_AUDIENCE:integration}
+    require-audience: ${CRAVES_INTERNAL_AUTH_REQUIRE_AUDIENCE:false}
+    # Which service answers at which base URL, so signed calls can name their audience. Set the variable to an empty value to send v1 signatures only.
+    audience-urls: ${CRAVES_INTERNAL_AUTH_AUDIENCE_URLS:order=${CRAVES_ORDER_INTERNAL_BASE_URL:},order=${CRAVES_FLEET_ORDER_BASE_URL:},auth=${CRAVES_AUTH_INTERNAL_BASE_URL:},user-chef=${CRAVES_USER_CHEF_INTERNAL_BASE_URL:},user-chef=${CRAVES_BANK_USER_CHEF_BASE_URL:},notification=${CRAVES_NOTIFICATION_INTERNAL_BASE_URL:}}
   http-client:
     connect-timeout: ${CRAVES_HTTP_CLIENT_CONNECT_TIMEOUT:2s}
     read-timeout: ${CRAVES_HTTP_CLIENT_READ_TIMEOUT:30s}

@@ -44,7 +44,12 @@ craves:
     signing-key: ${CRAVES_INTERNAL_AUTH_SIGNING_KEY:}
     caller-keys: ${CRAVES_INTERNAL_AUTH_CALLER_KEYS:}
     enforced-paths: ${CRAVES_INTERNAL_AUTH_ENFORCED_PATHS:}
-    allowed-callers: ${CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS:/api/v1/catalog/internal/**=order;/internal/v1/account-erasure/**=auth}
+    allowed-callers: ${CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS:/api/v1/catalog/internal/**=order|subscription;/api/v1/catalog/internal/menu-items/**=order;/api/v1/catalog/internal/kitchens/*/photos/**=order;/internal/v1/account-erasure/**=auth}
+    # This service's name as an audience. A v2-signed call must name it; require-audience=true rejects (on enforced paths) calls without it.
+    audience: ${CRAVES_INTERNAL_AUTH_AUDIENCE:catalog}
+    require-audience: ${CRAVES_INTERNAL_AUTH_REQUIRE_AUDIENCE:false}
+    # Which service answers at which base URL, so signed calls can name their audience. Set the variable to an empty value to send v1 signatures only.
+    audience-urls: ${CRAVES_INTERNAL_AUTH_AUDIENCE_URLS:integration=${CRAVES_INTEGRATION_SERVICE_BASE_URL:}}
   http-client:
     connect-timeout: ${CRAVES_HTTP_CLIENT_CONNECT_TIMEOUT:2s}
     read-timeout: ${CRAVES_HTTP_CLIENT_READ_TIMEOUT:30s}

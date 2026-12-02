@@ -34,8 +34,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <ul>
  *   <li>Signed call: the signature, timestamp, nonce and per-route caller allow-list are verified.</li>
  *   <li>Unsigned call: passes on to the route's existing shared-secret check, unless the path is enforced.</li>
- *   <li>Paths in {@code craves.internal-auth.enforced-paths} reject unsigned or invalid calls (401/403).
- *       Everywhere else a bad signature is only reported, so turning signing on can never break a working flow.</li>
+ *   <li>Paths in {@code craves.internal-auth.enforced-paths} reject unsigned or invalid calls (401/403), and
+ *       callers on a path that no allowed-callers rule covers (default deny).
+ *       Everywhere else a bad signature or a missing rule is only reported, so turning signing on can never
+ *       break a working flow.</li>
+ *   <li>{@code craves.internal-auth.require-audience=true} also rejects, on enforced paths, calls whose signature
+ *       does not name this service ({@code craves.internal-auth.audience}).</li>
  * </ul>
  */
 public final class InternalCallFilter extends OncePerRequestFilter {
@@ -63,7 +67,7 @@ public final class InternalCallFilter extends OncePerRequestFilter {
         this.allowedCallers = Map.copyOf(allowedCallers);
     }
 
-    /** Reads craves.internal-auth.caller-keys, enforced-paths and allowed-callers. Bad configuration never stops startup. */
+    /** Reads craves.internal-auth.caller-keys, enforced-paths, allowed-callers, audience and require-audience. Bad configuration never stops startup. */
     public static InternalCallFilter fromEnvironment(Environment environment, String... internalPatterns) {
         Map<String, byte[]> callerKeys = Map.of();
         try {
@@ -73,7 +77,11 @@ public final class InternalCallFilter extends OncePerRequestFilter {
         }
         return new InternalCallFilter(
             List.of(internalPatterns),
-            new InternalCallSignature.Verifier(callerKeys, Clock.systemUTC()),
+            new InternalCallSignature.Verifier(
+                callerKeys, Clock.systemUTC(),
+                environment.getProperty("craves.internal-auth.audience", ""),
+                Boolean.parseBoolean(environment.getProperty("craves.internal-auth.require-audience", "false").trim())
+            ),
             csv(environment.getProperty("craves.internal-auth.enforced-paths", "")),
             parseAllowedCallers(environment.getProperty("craves.internal-auth.allowed-callers", ""))
         );
@@ -105,7 +113,8 @@ public final class InternalCallFilter extends OncePerRequestFilter {
             // Sampled, so operators can see which routes still need signing before enforcing them.
             long skipped = sample("UNSIGNED " + path);
             if (skipped >= 0) {
-                LOGGER.info("INTERNAL_CALL_UNSIGNED mode=monitor path={} unloggedSinceLast={}", printable(path), skipped);
+                LOGGER.info("INTERNAL_CALL_UNSIGNED mode=monitor path={} rule={} unloggedSinceLast={}",
+                    printable(path), hasRule(path) ? "yes" : "none", skipped);
             }
             chain.doFilter(request, response);
             return;
@@ -129,12 +138,22 @@ public final class InternalCallFilter extends OncePerRequestFilter {
                 request.getHeader(InternalCallSignature.TIMESTAMP_HEADER),
                 request.getHeader(InternalCallSignature.NONCE_HEADER),
                 signature,
+                request.getHeader(InternalCallSignature.AUDIENCE_HEADER),
+                request.getHeader(InternalCallSignature.SIGNATURE_V2_HEADER),
                 request.getMethod(),
                 // The signer signs the raw path, so verify against the raw request URI.
                 query == null ? request.getRequestURI() : request.getRequestURI() + "?" + query,
                 body
             );
-            if (result.valid() && !callerAllowed(path, result.caller())) {
+            if (result.valid() && !result.audienceVerified()) {
+                // Readiness signal for require-audience: once this line stops appearing, every caller sends a good audience.
+                long skipped = sample("AUDIENCE " + result.audienceCheck() + " " + result.caller());
+                if (skipped >= 0) {
+                    LOGGER.info("INTERNAL_CALL_AUDIENCE_UNVERIFIED requireAudience=off path={} caller={} audience={} unloggedSinceLast={}",
+                        printable(path), printable(result.caller()), result.audienceCheck(), skipped);
+                }
+            }
+            if (result.valid() && !callerAllowed(path, result.caller(), enforced)) {
                 result = new InternalCallSignature.Result(false, result.caller(), "CALLER_NOT_ALLOWED");
             }
         }
@@ -158,13 +177,26 @@ public final class InternalCallFilter extends OncePerRequestFilter {
         chain.doFilter(forwarded, response);
     }
 
-    private boolean callerAllowed(String path, String caller) {
+    /** Every rule that matches the path must name the caller. No matching rule: denied when enforced, reported otherwise. */
+    private boolean callerAllowed(String path, String caller, boolean enforced) {
         for (Map.Entry<String, Set<String>> rule : allowedCallers.entrySet()) {
             if (paths.match(rule.getKey(), path) && !rule.getValue().contains(caller)) {
                 return false;
             }
         }
-        return true;
+        if (hasRule(path)) {
+            return true;
+        }
+        long skipped = sample("NORULE " + path);
+        if (skipped >= 0) {
+            LOGGER.warn("CRAVES_ALERT alert=INTERNAL_CALL_NO_RULE mode={} path={} caller={} detail=no rule for path unloggedSinceLast={}",
+                enforced ? "enforce" : "monitor", printable(path), printable(caller), skipped);
+        }
+        return !enforced;
+    }
+
+    private boolean hasRule(String path) {
+        return allowedCallers.keySet().stream().anyMatch(pattern -> paths.match(pattern, path));
     }
 
     private void reject(HttpServletResponse response, int status, String reason, String path, String caller)

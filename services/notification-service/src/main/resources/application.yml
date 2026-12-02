@@ -35,7 +35,10 @@ craves:
     signing-key: ${CRAVES_INTERNAL_AUTH_SIGNING_KEY:}
     caller-keys: ${CRAVES_INTERNAL_AUTH_CALLER_KEYS:}
     enforced-paths: ${CRAVES_INTERNAL_AUTH_ENFORCED_PATHS:}
-    allowed-callers: ${CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS:/internal/v1/notifications=order|user-chef|auth;/internal/v1/auth-email/**=auth;/internal/v1/push/**=integration;/internal/v1/ops-alerts=integration;/internal/v1/account-erasure/**=auth}
+    allowed-callers: ${CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS:/internal/v1/notifications=order|user-chef|auth|subscription;/internal/v1/auth-email/**=auth;/internal/v1/push/**=integration;/internal/v1/ops-alerts=integration;/internal/v1/account-erasure/**=auth}
+    # This service's name as an audience. A v2-signed call must name it; require-audience=true rejects (on enforced paths) calls without it.
+    audience: ${CRAVES_INTERNAL_AUTH_AUDIENCE:notification}
+    require-audience: ${CRAVES_INTERNAL_AUTH_REQUIRE_AUDIENCE:false}
   jwt:
     issuer: ${CRAVES_JWT_ISSUER:https://api.craves.in/auth}
     audience: ${CRAVES_JWT_AUDIENCE:craves-api}

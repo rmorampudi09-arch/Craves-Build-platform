@@ -173,17 +173,14 @@ describe('Home', () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
   });
 
-  it('sends the rider to phone setup when a required check fails', async () => {
+  it('locks Go online and shows the fix when a required check fails', async () => {
     (riderDevice.locationGranted as jest.Mock).mockResolvedValueOnce(false);
     await render(<HomeScreen />, [[riderKeys.home, home], [riderKeys.me, me], [riderKeys.activeTrip, null]]);
-    // What's left before the first order: approval and terms done, the phone next, then going online.
-    expect(allText()).toContain(
-      'Before you go online | Application approved | Pay terms accepted | 3 | Set up your phone | So offers ring even when the screen is off. | Phone setup | Go online | Tap Go online below when you are ready for orders.',
-    );
-    await act(async () => byId('rider-open-setup').props.onPress());
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup');
+    // What stops the rider, with its button, instead of a selfie that could not work.
+    expect(allText()).toContain("You can't go online yet | Location | Location is off. Turn it on to get orders. | Allow location");
     await act(async () => byId('rider-go-online').props.onPress());
-    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('PhoneSetup');
+    expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    expect(byId('rider-sheet-fix-location')).toBeTruthy();
   });
 
   it('shows the shift and Go offline when online', async () => {

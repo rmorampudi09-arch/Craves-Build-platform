@@ -1,7 +1,9 @@
 // How the trip ended (docs/riders/SCREENS.md 14): delivered, or failed / cancelled in the same layout.
-import React, {useState} from 'react';
-import {Text, View} from 'react-native';
-import {font, radius, spacing, themedStyles, typography} from '../../theme';
+import React, {useEffect, useRef, useState} from 'react';
+import {Animated, Text, View} from 'react-native';
+import {Icon} from '../../../../shared/components';
+import {useReducedMotionPreference} from '../../../../design/reducedMotion';
+import {colors, font, iconSize, radius, spacing, themedStyles, typography} from '../../theme';
 import type {Trip, TripStep} from '../../api/contract';
 import {BottomAction} from '../../components/BottomAction';
 import {RefusalNotices} from '../../components/RefusalNotices';
@@ -46,11 +48,18 @@ export function TripEnd({
       testID="rider-trip-end"
       footer={
         <View style={styles.footer}>
-          <BottomAction label={delivered ? t.readyNext : t.backToWaiting} onPress={onBack} testID="rider-back-to-waiting" />
+          <BottomAction
+            label={delivered ? t.readyNext : t.backToWaiting}
+            variant={delivered ? 'go' : 'primary'}
+            size={delivered ? 'tall' : undefined}
+            onPress={onBack}
+            testID="rider-back-to-waiting"
+          />
           <BottomAction label={t.report} variant="outline" onPress={onReport} testID="rider-report" />
         </View>
       }>
       <View style={[styles.top, delivered ? styles.done : styles.notDone]}>
+        {delivered ? <DoneTick /> : null}
         <Text accessibilityRole="header" style={[text.body, delivered ? styles.onGreen : text.secondary]}>
           {delivered ? (otpWaiting ? t.deliverySavedTitle : t.deliveredToAt(trip.customer.firstName, endClock)) : step === 'FAILED' ? t.failedTitle : t.cancelledTitle}
         </Text>
@@ -99,7 +108,43 @@ export function TripEnd({
   );
 }
 
+/** The finish, as drawn: a white tick that springs in once on the green header; still when the phone asks for less motion. */
+function DoneTick() {
+  const reduceMotion = useReducedMotionPreference();
+  const scale = useRef(new Animated.Value(0.6)).current;
+  useEffect(() => {
+    if (reduceMotion) {
+      scale.setValue(1);
+      return undefined;
+    }
+    // The preference reads as "reduce" until it loads, so start small again once it says motion is fine.
+    scale.setValue(0.6);
+    const spring = Animated.spring(scale, {toValue: 1, friction: 5, tension: 140, useNativeDriver: true});
+    spring.start();
+    return () => spring.stop();
+  }, [reduceMotion, scale]);
+  // Decoration only: the header line below says it was delivered.
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.tick, {transform: [{scale}]}]}
+      testID="rider-done-tick">
+      <Icon name="check" size={iconSize.xl} color={colors.doneHead} surface={false} />
+    </Animated.View>
+  );
+}
+
 const styles = themedStyles(c => ({
+  tick: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+    backgroundColor: c.white,
+  },
   todayLeft: {flex: 1, gap: spacing.xxs},
   // The header block: deep green with white words for a delivery, Day or Night; warm grey for a trip that didn't end with one.
   top: {gap: spacing.xxs, padding: spacing.md, borderRadius: radius.lg},

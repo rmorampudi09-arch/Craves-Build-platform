@@ -3,19 +3,20 @@ import {Linking, Text, View} from 'react-native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon} from '../../../shared/components';
 import {AppApiError} from '../../../core/http/apiError';
-import {borderWidth, colors, font, themedStyles, typography} from '../theme';
+import {borderWidth, colors, font, spacing, themedStyles, typography} from '../theme';
 import {riderApi} from '../api/riderApi';
 import {BottomAction} from '../components/BottomAction';
 import {ErrorLine} from '../components/ErrorLine';
-import {SignInFrame, SignInTitle} from '../components/SignInFrame';
+import {Points, SignInFrame, SignInTitle, signInStyles} from '../components/SignInFrame';
 import {riderMessage} from '../domain/problem';
 import {useRiderShell} from '../navigation';
 import {riderKeys, useRiderMe} from '../state/riderQueries';
 import {serverLanguage, useStrings} from '../strings/StringsProvider';
 
 /**
- * The privacy notice in force (WORKPLAN P2-09), as the prototype draws it (v15 "Privacy"): one shield, one line, and the
- * lawyer's full text one tap away on the web, in the language on screen. The rider accepts that version. The gate
+ * The privacy notice in force (WORKPLAN P2-09), as the prototype draws it (v15 "Privacy"): one shield, then what Craves
+ * uses and why in four short rows (the notice's own purposes), that customers never see the documents and photos, and
+ * the lawyer's full text one tap away on the web, in the language on screen. The rider accepts that version. The gate
  * shows this before anything else and never mid-shift (domain/gate.ts). Back signs out, to the number screen: the
  * rider who used the wrong number, or won't agree yet, is never stuck here.
  */
@@ -64,7 +65,20 @@ export function PrivacyNoticeScreen() {
         <Icon name="shield-check-outline" size={30} color={colors.textPrimary} surface={false} />
       </View>
       <SignInTitle>{p.title}</SignInTitle>
-      <Text style={[styles.body, language !== 'en' && styles.bodyIndic]}>{p.intro}</Text>
+      <Text style={signInStyles.sub}>{p.why}</Text>
+      <Points
+        items={[
+          {icon: 'phone-outline', ...p.points.phone},
+          {icon: 'card-account-details-outline', ...p.points.papers},
+          {icon: 'map-marker-outline', ...p.points.location},
+          {icon: 'currency-inr', ...p.points.pay},
+        ]}
+        testID="rider-privacy-points"
+      />
+      <View style={styles.never} testID="rider-privacy-never">
+        <Icon name="lock-outline" size={20} color={colors.successText} surface={false} />
+        <Text style={styles.neverText}>{p.intro}</Text>
+      </View>
       {shownIn !== language ? <Text style={[styles.line, styles.lineIndic]}>{p.englishOnly}</Text> : null}
     </SignInFrame>
   );
@@ -81,9 +95,10 @@ const styles = themedStyles(c => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: {fontFamily: font.semibold, fontSize: typography.body, lineHeight: 23, color: c.textSecondary},
+  // The promise in a soft green band, so it reads as good news.
+  never: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: 14, borderRadius: 16, backgroundColor: c.successSoft},
+  neverText: {flex: 1, fontFamily: font.bold, fontSize: 15, color: c.successText},
   line: {fontFamily: font.semibold, fontSize: typography.body, lineHeight: 22, color: c.textSecondary},
   // Telugu, Hindi and Kannada stack vowel signs above and below the letters.
-  bodyIndic: {lineHeight: 27},
   lineIndic: {lineHeight: 26},
 }));

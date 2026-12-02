@@ -99,7 +99,7 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
         <View style={styles.hero}>
           <ApprovedMark />
           <SignInTitle style={styles.center}>{strings.account.apply.stepApproved}</SignInTitle>
-          <Text style={[signInStyles.sub, styles.center]}>{three.approvedSub}</Text>
+          <Text style={[signInStyles.sub, styles.center]}>{t.welcome}</Text>
         </View>
         {terms.isError ? <ProblemCard error={terms.error} onRetry={() => terms.refetch()} testID="rider-terms-problem" /> : null}
       </SignInFrame>

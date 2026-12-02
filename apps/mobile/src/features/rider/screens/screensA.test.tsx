@@ -174,9 +174,10 @@ describe('Sign in', () => {
 
   it('asks for a valid number, then sends the code', async () => {
     await render(<RiderPhoneScreen {...phoneProps} />);
-    // One question, one short line under it, and the +91 field: nothing else to read.
-    expect(allText()).toContain('Your mobile number | We will send a code by SMS');
-    expect(allText()).not.toContain('By continuing');
+    // One question, how the code comes and that there is no fee, the +91 field, and that a new rider starts here too.
+    expect(allText()).toContain(
+      'Your mobile number | We send a 6-digit code by SMS. No app fee, ever. | +91 | By continuing you agree to the rider terms. New here? The same number starts your application.',
+    );
     expect(input('rider-phone-input').props.placeholder).toBe('10-digit mobile number');
     await act(async () => input('rider-phone-input').props.onChangeText('12345'));
     await act(async () => press('rider-send-code').props.onPress());
@@ -380,6 +381,7 @@ describe('Account status and the application', () => {
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
       let text = allText();
       expect(text).toContain('3 steps to start | Takes about 5 minutes');
+      expect(text).toContain('Joining is free. Craves never asks for a fee, deposit or kit cost.');
       expect(text).toContain('Mobile number | Done | 1 | About you | 3 left | 2 | Your vehicle | 5 left | 3 | Getting paid | 2 left');
       // Not a rider yet: GET /profile would answer 403.
       expect(riderApi.getProfile).not.toHaveBeenCalled();
@@ -389,7 +391,7 @@ describe('Account status and the application', () => {
       expect(Linking.openURL).toHaveBeenCalledWith('tel:+910000000000');
 
       await act(async () => press('rider-apply-start').props.onPress());
-      expect(allText()).toContain('Your full name | As on your PAN card');
+      expect(allText()).toContain('Your full name | Use your name exactly as on your PAN card. Craves pays only into an account in this name.');
       expect(input('rider-stage-bar').props.accessibilityLabel).toBe('About you: 1 of 3');
       await act(async () => press('rider-apply-next').props.onPress());
       expect(allText()).toContain('Enter your name');
@@ -437,6 +439,8 @@ describe('Account status and the application', () => {
       // Signed up: the vehicle's papers come next, one per screen (no PUC for an electric one).
       text = allText();
       expect(text).toContain('Driving licence | Front side');
+      // How to get it accepted the first time, in three short lines.
+      expect(text).toContain('Lay it flat, in good light | All four corners in the photo, no glare or blur | The original, not a photocopy');
       expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 2 of 4');
       expect(press('rider-apply-later')).toBeTruthy();
     });
@@ -590,6 +594,8 @@ describe('Account status and the application', () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, withSelfie]]);
       await act(async () => press('rider-apply-stage-you').props.onPress());
       expect(allText()).toContain('Your photo | Face inside the oval. No helmet.');
+      // The paper tips are not for a face.
+      expect(allText()).not.toContain('Lay it flat');
       // Everyone has their face with them: no putting it off.
       expect(press('rider-apply-later')).toBeUndefined();
       (riderApi.uploadDocument as jest.Mock).mockResolvedValue(undefined);
@@ -724,7 +730,7 @@ describe('Account status and the application', () => {
       await act(async () => press('rider-payout-yes').props.onPress());
       expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'UPI', holderName: 'Ravi Kumar', upiId: 'ravi@okaxis'});
       await flush();
-      expect(allText()).toContain('Application sent | We check it within 1 day');
+      expect(allText()).toContain('Application sent | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
     });
 
     it('checks a bank account typed twice and its IFSC, and says why the server refused it', async () => {
@@ -765,8 +771,11 @@ describe('Account status and the application', () => {
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
       const text = allText();
-      expect(text).toContain('Application sent | We check it within 1 day');
-      // Nothing to read or upload: the answer comes here by itself.
+      expect(text).toContain('Application sent | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
+      // Nothing to upload: the answer comes here by itself. Meanwhile the rate card is one tap away.
+      expect(text).toContain('While you wait: read the rate card, so you can go online the moment you are approved. | Read the rate card');
+      await act(async () => press('rider-application-rate-card').props.onPress());
+      expect(mockNavigation.navigate).toHaveBeenCalledWith('Terms', {mode: 'view'});
       expect(tree.root.findAll(node => String(node.props.testID).startsWith('rider-upload-'))).toHaveLength(0);
       expect(text).not.toContain('Your details');
 
@@ -833,7 +842,10 @@ describe('Account status and the application', () => {
       (riderDevice.requestNotifications as jest.Mock).mockResolvedValueOnce(true);
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
       await flush();
-      expect(allText()).toContain('Turn on notifications');
+      // Why, then the button.
+      expect(allText()).toContain(
+        "Turn on notifications and we'll tell you the moment ops decides, even with the app closed. | Turn on notifications",
+      );
       await act(async () => press('rider-application-notify-on').props.onPress());
       expect(riderDevice.requestNotifications).toHaveBeenCalled();
       expect(riderDevice.openAppSettings).not.toHaveBeenCalled();
@@ -911,7 +923,9 @@ describe('Account status and the application', () => {
         });
         expect(client.getQueryData(riderKeys.me)).toMatchObject({name: 'Kancharla Gopi Nishanth'});
         await flush();
-        expect(allText()).toContain('Fix 1 thing to go on | Bank / UPI | Send it again, in your name');
+        expect(allText()).toContain(
+          'Fix 1 thing to go on | Ops checked your application and needs these again. Everything else is fine. | Bank / UPI | Send it again, in your name',
+        );
         // Sent again in the new name: it is shown back with that name.
         await act(async () => press('rider-fix-payout').props.onPress());
         await act(async () => press('rider-payout-method-UPI').props.onPress());
@@ -1100,7 +1114,7 @@ describe('Terms', () => {
   it('opens the first terms on "You\'re approved", shows them on Read pay terms, then accepts that version', async () => {
     const client = await render(<TermsScreen {...props('accept')} />, [[riderKeys.terms, terms], [riderKeys.me, firstTime]]);
     // A first acceptance comes right after approval: say so, and that this is the last step.
-    expect(allText()).toContain("You're approved | Accept the pay terms to start");
+    expect(allText()).toContain("You're approved | One last step before your first order: read how you are paid, then accept.");
     expect(allText()).toContain('Read pay terms | Accept and start');
     expect(allText()).not.toContain('Base pay');
     await act(async () => press('rider-terms-read').props.onPress());
@@ -1234,8 +1248,11 @@ describe('Privacy notice (P2-09)', () => {
 
   it('opens the text in the language on screen, then accepts that version', async () => {
     const client = await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, status: 'PENDING', privacyNotice}]]);
-    // One shield, one line; the lawyer's full text is one tap away. Help calls rider support.
-    expect(allText()).toContain('Your privacy | Your documents and photos stay with Craves. Customers never see them.');
+    // What Craves uses and why, in four short rows, and that customers never see the papers; the lawyer's full text is
+    // one tap away. Help calls rider support.
+    expect(allText()).toContain(
+      'Your privacy | What Craves uses, and why | Mobile number | To sign you in and call you | Documents and selfies | A person at Craves checks it is you | Location | Only while you are online | Bank or UPI | To pay you | Your documents and photos stay with Craves. Customers never see them.',
+    );
     expect(allText()).toContain('Read full notice | I agree');
     expect(tree.root.findAll(node => node.props.testID === 'rider-help' && typeof node.props.onPress === 'function')).toHaveLength(1);
     await act(async () => press('rider-privacy-read').props.onPress());

@@ -72,6 +72,8 @@ public class FleetTripService {
     static final Duration MAX_STEP_AGE = Duration.ofMinutes(30);
     /** The door wait reads tap ages up to a shift's length; anything older is nonsense from the phone. */
     static final long MAX_DOOR_TAP_AGE_MS = Duration.ofHours(12).toMillis();
+    /** An arrival tap older than this (more than the request's own delay) starts the door wait early only with evidence. */
+    static final long DOOR_TAP_TOLERANCE_MS = Duration.ofSeconds(60).toMillis();
     /** The tap's own fix speaks for the step when it was taken this close to the tap. */
     static final Duration FIX_NEAR_TAP = Duration.ofMinutes(2);
     /** An earlier arrival needs a real fix this accurate, this close to the kitchen (KITCHEN_ZONE_M) or the drop. */
@@ -265,8 +267,11 @@ public class FleetTripService {
         RiderFix fix = fixNear(tap.fix(), tap.ageMs() == null ? 0 : Math.max(0, tap.ageMs()));
         // food-not-ready can start the kitchen wait too, so it needs the same evidence as an arrival.
         boolean atKitchen = "arrived-pickup".equals(action) || "food-not-ready".equals(action);
-        if ((atKitchen || "arrived-drop".equals(action)) && occurred.isBefore(trip.now()) && !(atKitchen
-            ? evidence(fix, trip.kitchenLat(), trip.kitchenLng(), KITCHEN_ZONE_M) : evidence(fix, trip.dropLat(), trip.dropLng(), DROP_ZONE_M))) {
+        boolean atDrop = "arrived-drop".equals(action);
+        // The tap's own fix, taken at the tap, at the place: also what lets the door wait start at an aged arrival tap.
+        boolean evidenced = atKitchen ? evidence(fix, trip.kitchenLat(), trip.kitchenLng(), KITCHEN_ZONE_M)
+            : atDrop && evidence(fix, trip.dropLat(), trip.dropLng(), DROP_ZONE_M);
+        if ((atKitchen || atDrop) && occurred.isBefore(trip.now()) && !evidenced) {
             occurred = trip.now();
             fix = fixNear(tap.fix(), 0);
         }
@@ -285,6 +290,9 @@ public class FleetTripService {
         if (fromKitchen != null) {
             detail.put("metresFromKitchen", Math.round(fromKitchen));
             detail.put("insideKitchenZone", inZone);
+        }
+        if (atDrop) {
+            detail.put("doorEvidence", evidenced);
         }
         event(tripId, action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'), rider.id(), key, request, withTap(detail, tap), tap.fix());
         if (!"food-not-ready".equals(action)) {
@@ -733,8 +741,9 @@ public class FleetTripService {
     /**
      * The unreachable wait must be over at this tap (the photo, or failed CUSTOMER_UNREACHABLE). It runs from the "I've
      * reached the customer" tap to this one, both timed from the phone's tap ages (app 1.1.0), so a door with no signal
-     * still counts its wait when both steps sync later. The arrival's location evidence and the 30-minute cap decide
-     * arrived_drop_at, not this: a rider indoors without GPS must not lose a delivery they waited for. A tapped arrival
+     * still counts its wait when both steps sync later. An arrival tap aged over 60 seconds counts only when its event has
+     * doorEvidence true (a real fix taken at the tap, within 250 m of the drop); without it, or on an event from before
+     * that key existed, the wait runs from the server's arrived_drop_at. A tapped arrival
      * never counts from before the accept (the server's own time). Photo and failed deliveries are held for ops either way, and
      * the event keeps doorWaitFrom for that check. Without ages (older apps): arrived_drop_at to now, as before. Returns
      * when the wait started.
@@ -750,8 +759,9 @@ public class FleetTripService {
                                  AS tapped
                                FROM fleet_schema.trip_event e
                                WHERE e.trip_id = t.id AND e.kind = 'ARRIVED_DROP' AND (e.detail ->> 'ageMs') IS NOT NULL
+                                 AND ((e.detail ->> 'ageMs')::float8 <= ? OR (e.detail ->> 'doorEvidence') = 'true')
                                ORDER BY e.created_at LIMIT 1) a ON true
-            WHERE t.id = ?""", (double) MAX_DOOR_TAP_AGE_MS, tripId);
+            WHERE t.id = ?""", (double) MAX_DOOR_TAP_AGE_MS, (double) DOOR_TAP_TOLERANCE_MS, tripId);
         Instant since = ((Timestamp) wait.get("since")).toInstant();
         if (since.plus(Duration.ofMinutes(((Number) wait.get("minutes")).longValue())).isAfter(tapped)) {
             throw FleetApiException.unprocessable("WAIT_NOT_OVER", "Wait at the door until the timer ends, then try again.");

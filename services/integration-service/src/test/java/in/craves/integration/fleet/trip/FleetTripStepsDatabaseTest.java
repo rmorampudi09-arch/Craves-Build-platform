@@ -301,14 +301,14 @@ class FleetTripStepsDatabaseTest {
             .containsEntry("mock", false).containsEntry("age_ms", 11 * 60_000L);
     }
 
-    /** Reached the door with no signal and no usable fix, both steps synced later: the wait still runs between the two taps. */
+    /** Reached the door with no signal but with GPS, both steps synced later: the wait runs between the two taps. */
     @Test
-    void theDoorWaitRunsBetweenTheArrivalAndPhotoTapsEvenWithoutAFixAtTheDoor() {
+    void theDoorWaitRunsBetweenTheArrivalAndPhotoTapsWhenTheArrivalHasAFixAtTheDoor() {
         fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '40 minutes' WHERE id = ?", tripId);
         trips.step(identity, tripId, "arrived-pickup", "k1");
         trips.step(identity, tripId, "picked-up", "k2");
-        trips.step(identity, tripId, "arrived-drop", "k3", new Tap(15 * 60_000L, null));
-        assertThat(minutesAgo("arrived_drop_at")).as("no fix at the door: the arrival itself counts from now").isLessThan(0.2);
+        trips.step(identity, tripId, "arrived-drop", "k3", tap(15, 17.4601, 78.3601, false));
+        assertThat(arrivalDetail("doorEvidence")).isEqualTo("true");
         MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
         refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p1", new Tap(11 * 60_000L, null)), 422, "WAIT_NOT_OVER");
         refused(() -> trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f1", new Tap(11 * 60_000L, null)), 422, "WAIT_NOT_OVER");
@@ -319,12 +319,68 @@ class FleetTripStepsDatabaseTest {
             .as("the delivery keeps when the wait started, for ops' check").isTrue();
     }
 
+    /** A phone's word alone can't start the door wait early: an aged arrival with no fix counts from the server's arrival. */
+    @Test
+    void anAgedArrivalWithoutAFixAtTheDoorStartsTheDoorWaitAtTheServersArrival() {
+        fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '13 hours' WHERE id = ?", tripId);
+        trips.step(identity, tripId, "arrived-pickup", "k1");
+        trips.step(identity, tripId, "picked-up", "k2");
+        trips.step(identity, tripId, "arrived-drop", "k3", new Tap(12 * 3_600_000L, null));
+        assertThat(arrivalDetail("doorEvidence")).isEqualTo("false");
+        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
+        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p1"), 422, "WAIT_NOT_OVER");
+        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p2", new Tap(1_000L, null)), 422, "WAIT_NOT_OVER");
+        refused(() -> trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f1"), 422, "WAIT_NOT_OVER");
+        fleet.db.update("UPDATE fleet_schema.trip SET arrived_drop_at = now() - INTERVAL '10 minutes 1 second' WHERE id = ?", tripId);
+        assertThat(trips.deliveredByPhoto(identity, tripId, 2, photo, "p3").step()).as("the wait, by the server's clock").isEqualTo("DELIVERED");
+    }
+
+    @Test
+    void anAgedArrivalWithAFixFarFromTheDoorStartsTheDoorWaitAtTheServersArrival() {
+        fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '40 minutes' WHERE id = ?", tripId);
+        trips.step(identity, tripId, "arrived-pickup", "k1");
+        trips.step(identity, tripId, "picked-up", "k2");
+        trips.step(identity, tripId, "arrived-drop", "k3", tap(15, 17.48, 78.36, false));
+        assertThat(arrivalDetail("doorEvidence")).as("2.2 km from the drop").isEqualTo("false");
+        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
+        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p1"), 422, "WAIT_NOT_OVER");
+        refused(() -> trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f1"), 422, "WAIT_NOT_OVER");
+    }
+
+    /** An arrival stored before doorEvidence existed has no key: its aged tap is no evidence. */
+    @Test
+    void anAgedArrivalStoredBeforeDoorEvidenceExistedCountsFromTheServersArrival() {
+        fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '40 minutes' WHERE id = ?", tripId);
+        trips.step(identity, tripId, "arrived-pickup", "k1");
+        trips.step(identity, tripId, "picked-up", "k2");
+        trips.step(identity, tripId, "arrived-drop", "k3", tap(15, 17.4601, 78.3601, false));
+        fleet.db.update("UPDATE fleet_schema.trip_event SET detail = detail - 'doorEvidence' WHERE trip_id = ? AND kind = 'ARRIVED_DROP'", tripId);
+        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG), "p1"),
+            422, "WAIT_NOT_OVER");
+    }
+
+    /** Online at the door: the arrival and the photo each reach the server a moment after their tap, the full wait apart. */
+    @Test
+    void aRiderOnlineAtTheDoorWhoWaitsTheFullTimeDeliversByPhoto() {
+        fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '40 minutes' WHERE id = ?", tripId);
+        trips.step(identity, tripId, "arrived-pickup", "k1");
+        trips.step(identity, tripId, "picked-up", "k2");
+        trips.step(identity, tripId, "arrived-drop", "k3", new Tap(2_000L, null));
+        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
+        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p1", new Tap(1_000L, null)), 422, "WAIT_NOT_OVER");
+        fleet.db.update("UPDATE fleet_schema.trip SET arrived_drop_at = now() - INTERVAL '10 minutes' WHERE id = ?", tripId);
+        fleet.db.update("UPDATE fleet_schema.trip_event SET created_at = now() - INTERVAL '10 minutes' WHERE trip_id = ? AND kind = 'ARRIVED_DROP'",
+            tripId);
+        assertThat(trips.deliveredByPhoto(identity, tripId, 2, photo, "p2", new Tap(1_000L, null)).step())
+            .as("the phone's timer ran from the tap, 2 s before the server's arrival").isEqualTo("DELIVERED");
+    }
+
     /** A phone can't put the arrival before the trip existed: the wait never starts before the accept (the server's time). */
     @Test
     void anArrivalTappedBeforeTheAcceptCountsFromTheAccept() {
         trips.step(identity, tripId, "arrived-pickup", "k1");
         trips.step(identity, tripId, "picked-up", "k2");
-        trips.step(identity, tripId, "arrived-drop", "k3", new Tap(12 * 3_600_000L, null));
+        trips.step(identity, tripId, "arrived-drop", "k3", tap(12 * 60, 17.4601, 78.3601, false));
         MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
         refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p1"), 422, "WAIT_NOT_OVER");
         fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '10 minutes 1 second' WHERE id = ?", tripId);
@@ -475,6 +531,11 @@ class FleetTripStepsDatabaseTest {
     private static Tap tap(int minutesAgo, double lat, double lng, boolean mock) {
         long ageMs = minutesAgo * 60_000L;
         return new Tap(ageMs, new RiderFix(lat, lng, 9.0, Instant.now(), mock, ageMs + 3000));
+    }
+
+    private String arrivalDetail(String key) {
+        return fleet.db.queryForObject("SELECT detail ->> ? FROM fleet_schema.trip_event WHERE trip_id = ? AND kind = 'ARRIVED_DROP'",
+            String.class, key, tripId);
     }
 
     private double minutesAgo(String column) {

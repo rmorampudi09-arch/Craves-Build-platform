@@ -36,37 +36,47 @@ public class CashfreeWebhookInboxService {
         this.workerProperties = workerProperties;
     }
 
+    /**
+     * Stores a delivery once. Its key is derived from what the signature covers (version and body), never from the
+     * x-idempotency-key header, which is unsigned: a captured delivery replayed under another header value is the same row.
+     * A row stored before this, under its header's key, still matches a retry with that header and the same body.
+     */
     @Transactional
     public boolean accept(String timestamp, String signature, String version, String idempotencyKey, String rawBody) {
-        String effectiveIdempotencyKey = validate(timestamp, signature, version, idempotencyKey, rawBody);
-        int inserted = jdbcTemplate.update(
-            "INSERT INTO payment_schema.cashfree_webhook_delivery " +
-                "(id, idempotency_key, webhook_version, webhook_timestamp, webhook_signature, raw_payload, processing_status, next_attempt_at, first_seen_at, last_seen_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, 'RECEIVED', now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING",
-            UUID.randomUUID(), effectiveIdempotencyKey, version, Long.parseLong(timestamp), signature, rawBody
-        );
-        if (inserted == 1) {
-            return true;
+        String headerKey = validate(timestamp, signature, version, idempotencyKey, rawBody);
+        String key = derivedIdempotencyKey(version, rawBody);
+        String storedSignature = headerKey == null ? null : signatureOf("idempotency_key = ? AND raw_payload = ?", headerKey, rawBody);
+        if (storedSignature != null) {
+            key = headerKey;
+        } else {
+            int inserted = jdbcTemplate.update(
+                "INSERT INTO payment_schema.cashfree_webhook_delivery " +
+                    "(id, idempotency_key, webhook_version, webhook_timestamp, webhook_signature, raw_payload, processing_status, next_attempt_at, first_seen_at, last_seen_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, 'RECEIVED', now(), now(), now()) ON CONFLICT (idempotency_key) DO NOTHING",
+                UUID.randomUUID(), key, version, Long.parseLong(timestamp), signature, rawBody
+            );
+            if (inserted == 1) {
+                return true;
+            }
+            storedSignature = signatureOf("idempotency_key = ?", key);
         }
-        DuplicateRow existing = jdbcTemplate.query(
-            "SELECT raw_payload, webhook_signature FROM payment_schema.cashfree_webhook_delivery WHERE idempotency_key = ?",
-            (rs, rowNum) -> new DuplicateRow(rs.getString("raw_payload"), rs.getString("webhook_signature")),
-            effectiveIdempotencyKey
-        ).stream().findFirst().orElseThrow();
         if (!MessageDigest.isEqual(
-            existing.rawPayload().getBytes(StandardCharsets.UTF_8),
-            rawBody.getBytes(StandardCharsets.UTF_8)
-        ) || !MessageDigest.isEqual(
-            existing.signature().getBytes(StandardCharsets.UTF_8),
+            storedSignature.getBytes(StandardCharsets.UTF_8),
             signature.getBytes(StandardCharsets.UTF_8)
         )) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Webhook idempotency key was reused with different content");
         }
         jdbcTemplate.update(
             "UPDATE payment_schema.cashfree_webhook_delivery SET last_seen_at = now() WHERE idempotency_key = ?",
-            effectiveIdempotencyKey
+            key
         );
         return false;
+    }
+
+    private String signatureOf(String where, Object... arguments) {
+        return jdbcTemplate.queryForList(
+            "SELECT webhook_signature FROM payment_schema.cashfree_webhook_delivery WHERE " + where, String.class, arguments
+        ).stream().findFirst().orElse(null);
     }
 
     @Transactional
@@ -133,6 +143,7 @@ public class CashfreeWebhookInboxService {
         );
     }
 
+    /** The header's key if one was sent: only for matching rows stored under it before keys were derived. */
     private String validate(String timestamp, String signature, String version, String idempotencyKey, String rawBody) {
         if (!StringUtils.hasText(timestamp) || !StringUtils.hasText(signature) || !StringUtils.hasText(version)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Required Cashfree webhook headers are missing");
@@ -156,13 +167,11 @@ public class CashfreeWebhookInboxService {
         if (!verifySignature(timestamp, signature, rawBody)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Cashfree webhook signature");
         }
-        String effectiveIdempotencyKey = StringUtils.hasText(idempotencyKey)
-            ? idempotencyKey.trim()
-            : derivedIdempotencyKey(version, rawBody);
-        if (effectiveIdempotencyKey.length() > 160) {
+        String headerKey = StringUtils.hasText(idempotencyKey) ? idempotencyKey.trim() : null;
+        if (headerKey != null && headerKey.length() > 160) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook idempotency key is too long");
         }
-        return effectiveIdempotencyKey;
+        return headerKey;
     }
 
     static String derivedIdempotencyKey(String version, String rawBody) {
@@ -202,9 +211,6 @@ public class CashfreeWebhookInboxService {
         }
         value = value.replace('\n', ' ').replace('\r', ' ').trim();
         return value.length() > 1000 ? value.substring(0, 1000) : value;
-    }
-
-    private record DuplicateRow(String rawPayload, String signature) {
     }
 
     public record WorkItem(

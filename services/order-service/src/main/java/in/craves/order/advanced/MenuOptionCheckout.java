@@ -107,18 +107,7 @@ public class MenuOptionCheckout {
             var ids = row.putArray("choiceIds");
             picks.get(dish).forEach(id -> ids.add(id.toString()));
         });
-        JsonNode quote;
-        try {
-            quote = internalApi.post().uri("/internal/v1/menu-options/checkout-quote").header("X-Craves-Internal-Secret", secret)
-                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class);
-        } catch (HttpClientErrorException e) {
-            int status = e.getStatusCode().value();
-            if (status == 401 || status == 403 || status == 404 || status == 429) throw unavailable();
-            String code = code(e);
-            throw OrderApiException.conflict(code.isEmpty() ? "MENU_OPTIONS_REFUSED" : "MENU_OPTIONS_" + code, "These choices cannot be ordered right now");
-        } catch (RestClientException e) {
-            throw unavailable();
-        }
+        JsonNode quote = quote(body);
         if (quote == null || !quote.path("lines").isArray() || quote.path("lines").size() != lines.size()) throw mismatch();
         Map<UUID, Long> delta = new HashMap<>();
         Set<UUID> seen = new HashSet<>();
@@ -160,6 +149,44 @@ public class MenuOptionCheckout {
         }
         if (db.update("UPDATE order_schema.checkout SET food_subtotal=food_subtotal+?, grand_total=grand_total+?, updated_at=now() WHERE id=? AND status='PAYMENT_PENDING'",
             money(added), money(added), checkout.id()) != 1) throw mismatch();
+    }
+
+    /**
+     * A checkout sent without {@code menuOptions} chose nothing for any dish: M05 checks that against every dish's groups, so a dish
+     * with a required group is refused with M05's own code instead of being sold at the bare base price. Nothing is priced or written:
+     * a dish without options, or with only optional groups, stays exactly as the checkout made it.
+     */
+    public void requireNoRequiredOptions(CheckoutResponse checkout) {
+        if (internalApi == null || secret.isBlank()) throw unavailable();
+        Map<UUID, Integer> dishes = new LinkedHashMap<>();
+        for (var order : checkout.orders()) for (var item : order.items()) dishes.putIfAbsent(item.menuItemId(), item.quantity());
+        var pending = new java.util.ArrayList<>(dishes.entrySet());
+        // The quote takes at most MAX_DISHES lines; a larger cart is asked in parts (nothing is priced, so parts are safe).
+        for (int from = 0; from < pending.size(); from += MAX_DISHES) {
+            var part = pending.subList(from, Math.min(pending.size(), from + MAX_DISHES));
+            ObjectNode body = json.createObjectNode().put("at", checkout.createdAt().toString());
+            var requested = body.putArray("lines");
+            part.forEach(dish -> requested.addObject().put("menuItemId", dish.getKey().toString()).put("quantity", dish.getValue()).putArray("choiceIds"));
+            JsonNode quote = quote(body);
+            if (quote == null || !quote.path("lines").isArray() || quote.path("lines").size() != part.size()) throw mismatch();
+            for (JsonNode quoted : quote.path("lines")) {
+                if (!dishes.containsKey(answerId(quoted.path("menuItemId"))) || !quoted.path("choices").isArray() || !quoted.path("choices").isEmpty()) throw mismatch();
+            }
+        }
+    }
+
+    private JsonNode quote(ObjectNode body) {
+        try {
+            return internalApi.post().uri("/internal/v1/menu-options/checkout-quote").header("X-Craves-Internal-Secret", secret)
+                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class);
+        } catch (HttpClientErrorException e) {
+            int status = e.getStatusCode().value();
+            if (status == 401 || status == 403 || status == 404 || status == 429) throw unavailable();
+            String code = code(e);
+            throw OrderApiException.conflict(code.isEmpty() ? "MENU_OPTIONS_REFUSED" : "MENU_OPTIONS_" + code, "These choices cannot be ordered right now");
+        } catch (RestClientException e) {
+            throw unavailable();
+        }
     }
 
     /** The frozen option prices of a checkout, for Finance (slice C) and support. */

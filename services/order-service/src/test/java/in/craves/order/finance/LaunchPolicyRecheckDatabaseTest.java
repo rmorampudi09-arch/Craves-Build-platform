@@ -28,7 +28,9 @@ class LaunchPolicyRecheckDatabaseTest extends FinancialCheckoutDatabaseTest {
   var addresses=context.getBean(CustomerAddressClient.class);var near=addresses.getActiveOwnedAddress(customer,address);
   var far=new CustomerAddress(address,customer,"Home","Test customer","9000000001","Test dropoff",null,null,"Test area","Hyderabad","Telangana","500001",new BigDecimal("18.41"),new BigDecimal("78.41"),true,true,Instant.now(),Instant.now());
   when(addresses.getActiveOwnedAddress(customer,address)).thenReturn(near,far);
-  assertEquals("DELIVERY_ADDRESS_OUTSIDE_SERVICE_AREA",assertThrows(OrderApiException.class,this::checkout).code());
+  // Inside a caller's transaction there is no prefetch, so the check and the checkout each ask for the address, as before.
+  // (With the prefetch the address is asked once for both: CheckoutPrefetchDatabaseTest.)
+  assertEquals("DELIVERY_ADDRESS_OUTSIDE_SERVICE_AREA",assertThrows(OrderApiException.class,()->tx.execute(s->checkout())).code());
   assertEquals(0,count("checkout"));assertEquals(0,count("customer_order"));assertEquals(1,count("cart_item"));verifyNoInteractions(notifications);
  }
  @Test void cartRepricedBelowTheMinimumDuringCheckoutRollsBack(){

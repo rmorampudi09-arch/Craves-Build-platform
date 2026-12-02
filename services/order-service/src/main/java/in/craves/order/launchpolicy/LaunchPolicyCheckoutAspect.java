@@ -70,10 +70,14 @@ public class LaunchPolicyCheckoutAspect {
         );
         requireMinimum(policy, subtotal);
 
-        CustomerAddress dropoff = customerAddressClient.getActiveOwnedAddress(
+        // Asked before the checkout transaction when CheckoutPrefetchAspect is in front; otherwise asked here, as before.
+        var prefetch = in.craves.order.service.CheckoutPrefetch.current();
+        java.util.function.Supplier<CustomerAddress> askAddress = () -> customerAddressClient.getActiveOwnedAddress(
             principal.identityId(),
             request.deliveryAddressId()
         );
+        CustomerAddress dropoff = prefetch == null ? askAddress.get()
+            : prefetch.address(principal.identityId(), request.deliveryAddressId(), askAddress);
         requireCoordinates(dropoff.latitude(), dropoff.longitude(), "DELIVERY_ADDRESS_COORDINATES_REQUIRED");
 
         List<UUID> kitchenIds = jdbcTemplate.query(
@@ -84,7 +88,8 @@ public class LaunchPolicyCheckoutAspect {
             principal.identityId()
         );
         for (UUID kitchenId : kitchenIds) {
-            CatalogKitchen kitchen = catalogClient.getKitchen(kitchenId);
+            CatalogKitchen kitchen = prefetch == null ? catalogClient.getKitchen(kitchenId)
+                : prefetch.kitchen(kitchenId, () -> catalogClient.getKitchen(kitchenId));
             requireWithinRadius(policy, kitchen.latitude(), kitchen.longitude(), dropoff.latitude(), dropoff.longitude());
         }
         // The checks above read the cart and address before checkout re-reads them; what checkout actually stored is

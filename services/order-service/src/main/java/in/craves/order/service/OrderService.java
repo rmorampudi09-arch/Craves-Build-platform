@@ -115,6 +115,7 @@ public class OrderService {
         requireCartQuantity(request.quantity());
         UUID cartId = requireCartId(principal.identityId());
         lockCart(cartId);
+        requireUnchangedSincePrefetch(listCartItems(cartId)); // before this change: the prefetch saw the cart without it
         int updated = jdbcTemplate.update(
             "UPDATE order_schema.cart_item SET quantity = ?, updated_at = now() WHERE id = ? AND cart_id = ?",
             request.quantity(), cartItemId, cartId
@@ -123,7 +124,7 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cart item was not found");
         }
         touchCart(cartId);
-        return validateCart(principal);
+        return refreshLockedCart(principal, cartId, listCartItems(cartId));
     }
 
     @Transactional
@@ -265,12 +266,36 @@ public class OrderService {
         UUID cartId = getOrCreateCartId(principal.identityId());
         lockCart(cartId);
         List<CartItemResponse> current = listCartItems(cartId);
-        // The cart row lock and a pooled connection are held across these calls: ask Catalog for each kitchen once, not once per line.
+        requireUnchangedSincePrefetch(current);
+        return refreshLockedCart(principal, cartId, current);
+    }
+
+    /** With the cart row locked: the cart must still be the one CheckoutPrefetchAspect read before this transaction. */
+    private static void requireUnchangedSincePrefetch(List<CartItemResponse> locked) {
+        CheckoutPrefetch prefetch = CheckoutPrefetch.current();
+        if (prefetch != null) prefetch.requireSameCart(locked);
+    }
+
+    // Prefetched before the transaction when CheckoutPrefetchAspect is in front (no connection or cart lock held while Catalog answers).
+    private CatalogMenuItem activeMenuItem(UUID menuItemId) {
+        CheckoutPrefetch prefetch = CheckoutPrefetch.current();
+        return prefetch == null ? catalogClient.getActiveMenuItem(menuItemId) : prefetch.menuItem(menuItemId);
+    }
+
+    private CatalogKitchen kitchen(UUID kitchenId) {
+        CheckoutPrefetch prefetch = CheckoutPrefetch.current();
+        return prefetch == null ? catalogClient.getKitchen(kitchenId) : prefetch.kitchen(kitchenId, () -> {
+            throw new CheckoutPrefetch.CartChanged();
+        });
+    }
+
+    private CartResponse refreshLockedCart(CravesPrincipal principal, UUID cartId, List<CartItemResponse> current) {
+        // Without a prefetch (a direct call) the cart row lock and a pooled connection are held across these calls: each kitchen is asked once.
         Map<UUID, CatalogKitchen> kitchens = new LinkedHashMap<>();
         for (CartItemResponse cartItem : current) {
-            CatalogMenuItem item = catalogClient.getActiveMenuItem(cartItem.menuItemId());
+            CatalogMenuItem item = activeMenuItem(cartItem.menuItemId());
             CatalogKitchen kitchen = kitchens.get(item.kitchenId());
-            if (kitchen == null) kitchens.put(item.kitchenId(), kitchen = catalogClient.getKitchen(item.kitchenId()));
+            if (kitchen == null) kitchens.put(item.kitchenId(), kitchen = kitchen(item.kitchenId()));
             jdbcTemplate.update(
                 "UPDATE order_schema.cart_item SET kitchen_id = ?, item_name_snapshot = ?, kitchen_name_snapshot = ?, unit_price_snapshot = ?, currency_snapshot = ?, updated_at = now() WHERE id = ?",
                 item.kitchenId(), item.itemName(), displayKitchenName(kitchen), item.price(), currency(item.currency()), cartItem.id()
@@ -290,10 +315,11 @@ public class OrderService {
         }
         String customerNote = checkoutNote(request.note());
 
-        CustomerAddress customerAddress = customerAddressClient.getActiveOwnedAddress(
-            principal.identityId(),
-            request.deliveryAddressId()
-        );
+        CheckoutPrefetch prefetch = CheckoutPrefetch.current();
+        CustomerAddress customerAddress = prefetch == null
+            ? customerAddressClient.getActiveOwnedAddress(principal.identityId(), request.deliveryAddressId())
+            : prefetch.address(principal.identityId(), request.deliveryAddressId(),
+                () -> customerAddressClient.getActiveOwnedAddress(principal.identityId(), request.deliveryAddressId()));
         CustomerAddressSnapshotResponse dropoff = checkoutSnapshotFactory.customerDropoff(customerAddress);
 
         CartResponse cart = validateCart(principal);
@@ -305,7 +331,7 @@ public class OrderService {
         Map<UUID, CatalogMenuItem> catalogItems = new LinkedHashMap<>();
         Map<UUID, List<CartItemResponse>> byKitchen = new LinkedHashMap<>();
         for (CartItemResponse cartItem : cart.items()) {
-            CatalogMenuItem catalogItem = catalogClient.getActiveMenuItem(cartItem.menuItemId());
+            CatalogMenuItem catalogItem = activeMenuItem(cartItem.menuItemId());
             catalogItems.put(catalogItem.id(), catalogItem);
             byKitchen.computeIfAbsent(catalogItem.kitchenId(), ignored -> new ArrayList<>()).add(cartItem);
         }
@@ -321,7 +347,7 @@ public class OrderService {
 
         for (Map.Entry<UUID, List<CartItemResponse>> entry : byKitchen.entrySet()) {
             UUID kitchenId = entry.getKey();
-            CatalogKitchen kitchen = catalogClient.getKitchen(kitchenId);
+            CatalogKitchen kitchen = kitchen(kitchenId);
             // A plain order from your own kitchen is a test order; one somebody else funds is self-dealing.
             if (principal.identityId().equals(kitchen.identityId())
                 && (present(request.promotion()) || present(request.companyCharge()) || present(request.referralBenefits()))) {

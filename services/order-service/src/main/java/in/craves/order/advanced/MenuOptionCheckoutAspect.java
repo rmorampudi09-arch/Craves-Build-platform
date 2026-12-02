@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * M24c: inside the finance aspect (50), so the raised lines exist before Finance binds them; it joins the outer checkout transaction.
+ * While the runtime is on a checkout without {@code menuOptions} is checked as "nothing chosen", so a required group cannot be skipped.
  * A checkout with {@code menuOptions} while the runtime is off is refused (409), never sold at the base price silently. Without the
  * Finance source the fee and tax would stay those of the base price, so that is refused too; so are a promotion and referral benefits.
  */
@@ -43,8 +44,16 @@ public class MenuOptionCheckoutAspect {
     @Around("execution(* in.craves.order.service.OrderService.checkout(..))")
     public Object checkout(ProceedingJoinPoint call) throws Throwable {
         var request = (CheckoutRequest) call.getArgs()[1];
-        if (request == null || request.menuOptions() == null || request.menuOptions().isNull()) return call.proceed();
         var service = services.getIfAvailable();
+        boolean chosen = request != null && request.menuOptions() != null && !request.menuOptions().isNull();
+        if (!chosen) {
+            if (service == null || request == null) return call.proceed();
+            // Runtime on and no menuOptions sent: "nothing chosen for any dish" is still checked, so a required group cannot be skipped.
+            return gated(call, created -> {
+                service.requireNoRequiredOptions(created);
+                return created;
+            });
+        }
         if (service == null) throw OrderApiException.conflict("MENU_OPTIONS_NOT_ENABLED", "Choosing options at checkout is not enabled");
         // The Finance aspect itself, not the switch's text: only its bind re-prices fee and tax from the raised lines.
         if (finance.getIfAvailable() == null) throw OrderApiException.conflict("MENU_OPTIONS_NOT_ENABLED", "Choosing options at checkout is not enabled");
@@ -52,6 +61,13 @@ public class MenuOptionCheckoutAspect {
             throw OrderApiException.conflict("MENU_OPTIONS_WITH_BENEFIT", "Options cannot be combined with an offer or referral benefits yet");
         }
         var picks = MenuOptionCheckout.parse(request.menuOptions());
+        return gated(call, created -> {
+            service.apply(created, picks);
+            return orders.getObject().getCheckout((CravesPrincipal) call.getArgs()[0], created.id());
+        });
+    }
+
+    private Object gated(ProceedingJoinPoint call, java.util.function.UnaryOperator<CheckoutResponse> then) throws InterruptedException {
         if (!oneAtATime.enter(call.getArgs()[0])) {
             throw OrderApiException.serviceUnavailable("MENU_OPTIONS_BUSY", "Checkout with options is busy. Please try again.");
         }
@@ -65,8 +81,7 @@ public class MenuOptionCheckoutAspect {
                 } catch (Throwable e) {
                     throw new IllegalStateException("Checkout creation failed", e);
                 }
-                service.apply(created, picks);
-                return orders.getObject().getCheckout((CravesPrincipal) call.getArgs()[0], created.id());
+                return then.apply(created);
             });
         } finally {
             oneAtATime.leave(call.getArgs()[0]);

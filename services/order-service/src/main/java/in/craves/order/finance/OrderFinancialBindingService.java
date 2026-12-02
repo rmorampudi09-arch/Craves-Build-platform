@@ -34,7 +34,9 @@ public class OrderFinancialBindingService {
         ObjectNode request=json.createObjectNode().put("checkoutId",checkout.id().toString()).put("customerIdentityId",checkout.customerIdentityId().toString()).put("pricedAt",checkout.createdAt().toString());
         var requested=request.putArray("orders");Map<UUID,UUID> chefs=new HashMap<>();Map<UUID,JsonNode> items=new HashMap<>();
         for(var order:checkout.orders()){
-            var kitchen=catalog.getKitchen(order.kitchenId());
+            // The kitchen CheckoutPrefetchAspect asked Catalog for before this transaction, when it is in front; asked here otherwise.
+            var prefetch=in.craves.order.service.CheckoutPrefetch.current();
+            var kitchen=prefetch==null?catalog.getKitchen(order.kitchenId()):prefetch.kitchen(order.kitchenId(),()->catalog.getKitchen(order.kitchenId()));
             if(kitchen==null || !order.kitchenId().equals(kitchen.id()) || kitchen.identityId()==null)throw new IllegalStateException("Authoritative kitchen owner is unavailable");
             if(order.deliveryAddress()==null)throw new IllegalStateException("Delivery jurisdiction is missing");
             String pickup=state(kitchen.state()),dropoff=state(order.deliveryAddress().state());

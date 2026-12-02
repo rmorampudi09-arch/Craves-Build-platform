@@ -19,7 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class BatchHoldCheckoutAspectTest {
     @SuppressWarnings("unchecked")
     private final ObjectProvider<BatchHoldCheckout> off = mock(ObjectProvider.class);
-    private final BatchHoldCheckoutAspect aspect = new BatchHoldCheckoutAspect(off, mock(PlatformTransactionManager.class));
+    private final BatchHoldCheckoutAspect aspect = new BatchHoldCheckoutAspect(off, mock(PlatformTransactionManager.class), mock(org.springframework.jdbc.core.JdbcTemplate.class));
 
     @Test
     void checkoutsWithoutBatchHoldsRunUnchanged() throws Throwable {

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Account deletion. An order that is still being paid for, cooked, delivered or refunded stops it; a checkout nobody paid
- * within {@link #PAYABLE_HOURS} hours is abandoned, not in progress. Otherwise CUSTOMER erase deletes the cart, reviews,
+ * within {@link #PAYABLE_HOURS} hours is abandoned, not in progress, unless it is a scheduled checkout that can still be paid. Otherwise CUSTOMER erase deletes the cart, reviews,
  * delivery codes and replay records, and replaces the delivery address, phone and note of every order and checkout with
  * placeholders. The order rows stay with their ids, amounts and owner: once an order is bound to a financial snapshot the
  * database refuses any change to them. Copies of the address in the message tables go too, but only once the message is
@@ -35,10 +35,18 @@ public class AccountErasureService {
     private static final String SCHEMA = "order_schema.";
     /** No Cashfree order_expiry_time is sent and no config sets one, so a checkout unpaid after a day counts as abandoned. */
     static final int PAYABLE_HOURS = 24;
+    /**
+     * A scheduled checkout stays payable until its requested time, however old it is (the rules of
+     * ScheduledOrderService.paymentEligibility: checkout PAYMENT_PENDING, request neither cancelled nor rejected, time not reached;
+     * one still waiting for the chef may become payable). Scrubbing its address would leave a paid order nobody can deliver.
+     */
+    private static final String PAYABLE_SCHEDULED = "EXISTS (SELECT 1 FROM " + SCHEMA + "checkout c JOIN " + SCHEMA + "scheduled_order_request sr "
+        + "ON sr.id = c.schedule_request_id WHERE c.id = customer_order.checkout_id AND c.status = 'PAYMENT_PENDING' "
+        + "AND c.fulfilment_mode = 'SCHEDULED' AND sr.status NOT IN ('CANCELLED', 'REJECTED') AND sr.requested_fulfilment_at > now())";
     /** Being cooked or delivered, or (PAYMENT_PENDING, legacy CREATED) still payable. */
     private static final String IN_PROGRESS = "(status IN ('PAID', 'CHEF_ACCEPTANCE_PENDING', 'CHEF_ACCEPTED', 'PREPARING', "
-        + "'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY') OR (status IN ('PAYMENT_PENDING', 'CREATED') AND created_at > now() - interval '"
-        + PAYABLE_HOURS + " hours'))";
+        + "'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY') OR (status IN ('PAYMENT_PENDING', 'CREATED') AND (created_at > now() - interval '"
+        + PAYABLE_HOURS + " hours' OR " + PAYABLE_SCHEDULED + ")))";
     private static final String REFUND_OPEN = "status IN ('REFUND_PENDING', 'REFUND_FAILED')";
     // Line 2 and landmark are optional, so they are cleared; coordinates 0, 0 pass the check that they lie on the globe.
     private static final String DROPOFF_SET = "dropoff_recipient_name = ?, dropoff_contact_phone = ?, dropoff_address_line1 = ?, "

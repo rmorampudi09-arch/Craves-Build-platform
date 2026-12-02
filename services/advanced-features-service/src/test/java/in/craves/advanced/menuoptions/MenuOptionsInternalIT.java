@@ -70,6 +70,18 @@ class MenuOptionsInternalIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.totalPaise").value(83000));
     }
 
+    /** What order-service sends for a checkout without menuOptions: every dish with no choices. */
+    @Test
+    void aCartQuotedWithNoChoicesPassesDishesWithoutOptionsUntouchedAndRefusesARequiredGroup() throws Exception {
+        String lunch = "\"" + MenuOptionsIT.LUNCHTIME + "\"";
+        quote(SECRET, lunch, line(lassi, 3)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].basePricePaise").value(8000)).andExpect(jsonPath("$.lines[0].unitPricePaise").value(8000))
+                .andExpect(jsonPath("$.lines[0].choices").isEmpty()).andExpect(jsonPath("$.lines[0].totalPaise").value(24000))
+                .andExpect(jsonPath("$.totalPaise").value(24000));
+        quote(SECRET, lunch, line(lassi, 1) + "," + line(biryani, 1)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SELECTION_INVALID"));
+    }
+
     @Test
     void oneLineThatCannotBePricedFailsTheWholeQuote() throws Exception {
         String lunch = "\"" + MenuOptionsIT.LUNCHTIME + "\"";

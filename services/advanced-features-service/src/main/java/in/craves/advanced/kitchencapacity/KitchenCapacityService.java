@@ -181,11 +181,70 @@ public class KitchenCapacityService implements PersonalDataContributor {
         return view(repository.hold(holdId, false).orElseThrow());
     }
 
+    /**
+     * M24b: a checkout reserves a live hold for the chef order it made. The hold stays HELD (nothing is confirmed before payment), is
+     * tied to that order and lives at least as long as the unpaid checkout may still be paid. Repeating it with the same order is harmless.
+     */
+    @Transactional
+    public PortionHold bindForCheckout(UUID person, UUID holdId, UUID orderId, UUID menuItemId, int maxPortions, int holdMinutes) {
+        Hold found = ownHold(person, holdId, false);
+        Batch batch = repository.batch(found.batchId(), true).orElseThrow(); // same lock order as hold()
+        Hold hold = repository.hold(holdId, true).orElseThrow();
+        if (HoldStatus.CONFIRMED.name().equals(hold.status())) {
+            if (orderId.equals(hold.orderId())) return view(hold);
+            throw ApiProblem.conflict("HOLD_CONFIRMED", "This hold is already confirmed for another order");
+        }
+        if (HoldStatus.RELEASED.name().equals(hold.status())) throw ApiProblem.conflict("HOLD_RELEASED", "This hold was released");
+        if (hold.orderId() != null && !orderId.equals(hold.orderId())) throw ApiProblem.conflict("HOLD_BOUND", "This hold is reserved for another checkout");
+        Instant now = clock.instant();
+        if (!now.isBefore(hold.expiresAt())) throw ApiProblem.conflict("HOLD_EXPIRED", "This hold expired; hold the portions again");
+        if (!menuItemId.equals(batch.menuItemId())) throw ApiProblem.conflict("HOLD_DISH_MISMATCH", "This hold is for another dish");
+        if (hold.portions() > maxPortions) throw ApiProblem.conflict("HOLD_EXCEEDS_ORDER", "This hold has more portions than the order");
+        repository.bindHold(holdId, orderId, now.plus(Duration.ofMinutes(holdMinutes)), now);
+        return view(repository.hold(holdId, false).orElseThrow());
+    }
+
+    /** M24b: the paid checkout's order confirms the hold it reserved. Repeating it is harmless; a hold never reserved for that order is refused. */
+    @Transactional
+    public PortionHold confirmPaid(UUID person, UUID holdId, UUID orderId) {
+        Hold found = ownHold(person, holdId, false);
+        repository.batch(found.batchId(), true);
+        Hold hold = repository.hold(holdId, true).orElseThrow();
+        if (HoldStatus.CONFIRMED.name().equals(hold.status())) {
+            if (orderId.equals(hold.orderId())) return view(hold);
+            throw ApiProblem.conflict("HOLD_CONFIRMED", "This hold is already confirmed for another order");
+        }
+        if (HoldStatus.RELEASED.name().equals(hold.status())) throw ApiProblem.conflict("HOLD_RELEASED", "This hold was released");
+        if (!orderId.equals(hold.orderId())) throw ApiProblem.conflict("HOLD_NOT_BOUND", "This hold is not reserved for that order");
+        Instant now = clock.instant();
+        if (!now.isBefore(hold.expiresAt())) throw ApiProblem.conflict("HOLD_EXPIRED", "This hold expired before the order was paid");
+        repository.setHold(holdId, HoldStatus.CONFIRMED.name(), orderId, now);
+        return view(repository.hold(holdId, false).orElseThrow());
+    }
+
+    /** M24b: the checkout was cancelled, rolled back or never paid: its reserved hold goes back to the batch. Repeating it is harmless. */
+    @Transactional
+    public PortionHold releaseForCheckout(UUID person, UUID holdId, UUID orderId) {
+        Hold found = ownHold(person, holdId, false);
+        repository.batch(found.batchId(), true);
+        Hold hold = repository.hold(holdId, true).orElseThrow();
+        if (!orderId.equals(hold.orderId())) throw ApiProblem.conflict("HOLD_NOT_BOUND", "This hold is not reserved for that order");
+        if (HoldStatus.CONFIRMED.name().equals(hold.status())) {
+            throw ApiProblem.conflict("HOLD_CONFIRMED", "Confirmed portions are released by cancelling the order");
+        }
+        if (HoldStatus.HELD.name().equals(hold.status())) repository.setHold(holdId, HoldStatus.RELEASED.name(), null, clock.instant());
+        return view(repository.hold(holdId, false).orElseThrow());
+    }
+
     @Transactional
     public void release(UUID person, UUID holdId) {
         Hold hold = ownHold(person, holdId, true);
         if (HoldStatus.CONFIRMED.name().equals(hold.status())) {
             throw ApiProblem.conflict("HOLD_CONFIRMED", "Confirmed portions are released by cancelling the order");
+        }
+        // M24b: only a checkout binds a hold to an order before it is confirmed; releasing it here would let that order be paid without its portions.
+        if (HoldStatus.HELD.name().equals(hold.status()) && hold.orderId() != null) {
+            throw ApiProblem.conflict("HOLD_BOUND", "Portions reserved for a checkout are released by cancelling that checkout");
         }
         if (HoldStatus.HELD.name().equals(hold.status())) repository.setHold(holdId, HoldStatus.RELEASED.name(), null, clock.instant());
     }

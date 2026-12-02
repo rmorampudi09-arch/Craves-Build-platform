@@ -25,9 +25,17 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 /** M24c slice B: re-runs the checkout safety contract with the options aspect, then prices, freezes and refuses options on PostgreSQL. */
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="LEDGER_TEST_JDBC_URL",matches=".+")
 class MenuOptionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
- MockRestServiceServer server;final UUID group=UUID.randomUUID(),choice=UUID.randomUUID();
+ MockRestServiceServer server;int noChoiceQuotes;boolean requiredGroup;final UUID group=UUID.randomUUID(),choice=UUID.randomUUID();
  @Override void registerAdditionalOwners(){
-  var builder=RestClient.builder().baseUrl("http://adv");server=MockRestServiceServer.bindTo(builder).build();var client=builder.build();MenuOptionCheckout service;
+  var builder=RestClient.builder().baseUrl("http://adv");server=MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();var client=builder.build();MenuOptionCheckout service;
+  // A checkout without menuOptions is now quoted with no choices for every dish; M05 answers a dish without required groups untouched.
+  server.expect(org.springframework.test.web.client.ExpectedCount.between(0,Integer.MAX_VALUE),request->{var sent=json.readTree(((org.springframework.mock.http.client.MockClientHttpRequest)request).getBodyAsString());
+   assertEquals("s3cret",request.getHeaders().getFirst("X-Craves-Internal-Secret"));assertTrue(sent.path("lines").size()>0);for(JsonNode line:sent.path("lines"))assertTrue(line.path("choiceIds").isArray()&&line.path("choiceIds").isEmpty(),"not a no-choice quote");})
+   .andRespond(request->{var sent=json.readTree(((org.springframework.mock.http.client.MockClientHttpRequest)request).getBodyAsString());noChoiceQuotes++;
+    if(requiredGroup)return withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"SELECTION_INVALID\"}").createResponse(request);
+    var lines=json.createArrayNode();for(JsonNode line:sent.path("lines"))lines.addObject().put("menuItemId",line.path("menuItemId").asText()).put("basePricePaise",36900).put("unitPricePaise",36900)
+     .put("quantity",line.path("quantity").asInt()).put("totalPaise",36900L*line.path("quantity").asInt()).put("optionsVersion",0).putArray("choices");
+    return withSuccess(json.createObjectNode().<com.fasterxml.jackson.databind.node.ObjectNode>set("lines",lines).toString(),MediaType.APPLICATION_JSON).createResponse(request);});
   try{Constructor<MenuOptionCheckout> c=MenuOptionCheckout.class.getDeclaredConstructor(RestClient.class,String.class,org.springframework.jdbc.core.JdbcTemplate.class,com.fasterxml.jackson.databind.ObjectMapper.class);
    c.setAccessible(true);service=c.newInstance(client,"s3cret",jdbc,json);}catch(Exception e){throw new IllegalStateException(e);}
   context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("options-test",Map.of("CRAVES_ADVANCED_CHECKOUT_OPTIONS_ENABLED","true")));
@@ -64,6 +72,16 @@ class MenuOptionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   assertTrue(json.writeValueAsString(document).contains("(Spice: Extra raita)"),"document names the chosen options");
   assertThrows(RuntimeException.class,()->jdbc.execute("UPDATE order_schema.menu_option_checkout_line SET unit_paise=1"));
   assertThrows(RuntimeException.class,()->jdbc.execute("DELETE FROM order_schema.menu_option_checkout_line"));
+ }
+ @Test void aCheckoutWithoutMenuOptionsCannotSkipARequiredGroup(){
+  requiredGroup=true;
+  assertEquals("MENU_OPTIONS_SELECTION_INVALID",assertThrows(OrderApiException.class,()->orders.checkout(actor,new CheckoutRequest(address,"No options sent"))).code());
+  assertEquals(1,noChoiceQuotes);assertRolledBack();
+ }
+ @Test void aCheckoutWithoutMenuOptionsForADishWithoutRequiredGroupsIsUntouched(){
+  var value=orders.checkout(actor,new CheckoutRequest(address,"No options sent"));
+  assertEquals(1,noChoiceQuotes);assertEquals(new BigDecimal("369.00"),value.foodSubtotal());assertEquals(new BigDecimal("369.00"),value.orders().getFirst().items().getFirst().unitPrice());
+  assertNull(value.orders().getFirst().items().getFirst().chosenOptions());assertEquals(0,count("menu_option_checkout_line"));
  }
  @Test void aBaseThatIsNotTheOrdersPriceRollsBackAndKeepsTheCart()throws Exception{
   expectQuote(quote(36000,4500,40500));

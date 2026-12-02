@@ -32,7 +32,7 @@ public final class CartSafetyPolicy {
         }
     }
 
-    private static void changed() {
+    static void changed() {
         throw OrderApiException.conflict("CART_CHANGED", "Your cart changed. Review it before trying again.");
     }
 

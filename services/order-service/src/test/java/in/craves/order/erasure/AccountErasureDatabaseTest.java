@@ -229,6 +229,42 @@ class AccountErasureDatabaseTest {
     }
 
     @Test
+    void aScheduledCheckoutThatCanStillBePaidIsNotAbandonedHoweverOldItIs() {
+        UUID scheduled = order(customer, chef, "PAYMENT_PENDING");
+        UUID schedule = schedule(scheduled, "CONFIRMED", "3 days");
+        abandon(scheduled); // unpaid for 25 hours, but payable until its requested time
+        String before = rowOf(scheduled);
+
+        ErasureResponse refused = service.erase(customer, Scope.CUSTOMER, request);
+        assertEquals("BLOCKED", refused.status());
+        assertEquals(List.of("ORDER_IN_PROGRESS"), codes(refused.blockers()));
+        assertEquals(List.of("KITCHEN_ORDER_IN_PROGRESS"), codes(service.erase(chef, Scope.CHEF, request).blockers()));
+        // Nothing was scrubbed: paid later, it still has the address to deliver to and the kitchen to collect from.
+        assertEquals(before, rowOf(scheduled));
+        assertTrue(rowOf(scheduled).contains(PHONE));
+
+        // One still waiting for the chef may become payable, so it blocks as well.
+        jdbc.update("UPDATE order_schema.scheduled_order_request SET status = 'PENDING_CHEF_CONFIRMATION' WHERE id = ?", schedule);
+        assertEquals("BLOCKED", service.erase(customer, Scope.CUSTOMER, request).status());
+
+        // Once the schedule is cancelled (the existing cancellation path) the checkout can never be paid: it is abandoned like any other.
+        jdbc.update("UPDATE order_schema.scheduled_order_request SET status = 'CANCELLED', cancelled_at = now() WHERE id = ?", schedule);
+        assertEquals(List.of(), service.blockers(customer, Scope.ALL));
+        assertEquals("DONE", service.erase(customer, Scope.CUSTOMER, request).status());
+        assertFalse(rowOf(scheduled).contains(PHONE));
+    }
+
+    @Test
+    void aScheduledCheckoutWhoseTimeHasPassedIsAbandoned() {
+        UUID late = order(customer, chef, "PAYMENT_PENDING");
+        schedule(late, "CONFIRMED", "-1 hour");
+        abandon(late);
+        assertEquals(List.of(), service.blockers(customer, Scope.ALL));
+        assertEquals("DONE", service.erase(customer, Scope.CUSTOMER, request).status());
+        assertFalse(rowOf(late).contains(PHONE));
+    }
+
+    @Test
     void anAbandonedCheckoutBlocksNobodyAndIsAnonymisedLikeAFinishedOrder() {
         UUID abandoned = order(customer, chef, "PAYMENT_PENDING");
         bindFinancialSnapshot(abandoned);
@@ -567,6 +603,17 @@ class AccountErasureDatabaseTest {
             FROM order_schema.checkout c WHERE c.id = ?
             """, id, UUID.randomUUID(), cookedBy, status, CHEF_PHONE, checkout);
         return id;
+    }
+
+    /** Turns the order's checkout into a scheduled one, the way ScheduledOrderService stores it. */
+    private UUID schedule(UUID orderId, String status, String fulfilmentAt) {
+        UUID schedule = UUID.randomUUID();
+        UUID checkout = jdbc.queryForObject("SELECT checkout_id FROM order_schema.customer_order WHERE id = ?", UUID.class, orderId);
+        jdbc.update("INSERT INTO order_schema.scheduled_order_request (id, checkout_id, customer_identity_id, requested_fulfilment_at, "
+            + "requested_timezone, status, idempotency_key, request_fingerprint) SELECT ?, id, customer_identity_id, now() + CAST(? AS interval), "
+            + "'Asia/Kolkata', ?, ?, repeat('a', 64) FROM order_schema.checkout WHERE id = ?", schedule, fulfilmentAt, status, "erasure-" + schedule, checkout);
+        jdbc.update("UPDATE order_schema.checkout SET fulfilment_mode = 'SCHEDULED', schedule_request_id = ? WHERE id = ?", schedule, checkout);
+        return schedule;
     }
 
     /** Makes an order older than the payable window: a checkout nobody paid for and nobody will. */

@@ -106,6 +106,12 @@ class KitchenCapacityRepository {
                 status, orderId, Sql.ts(now), id);
     }
 
+    /** Ties a live hold to the order its checkout made and keeps it at least until then. */
+    void bindHold(UUID id, UUID orderId, Instant expiresAt, Instant now) {
+        jdbc.update("UPDATE adv_kitchen_capacity.hold SET order_id = ?, expires_at = greatest(expires_at, ?), updated_at = ? WHERE id = ?",
+                orderId, Sql.ts(expiresAt), Sql.ts(now), id);
+    }
+
     List<Hold> holdsOf(UUID person) {
         return jdbc.query("SELECT " + HOLD + " FROM adv_kitchen_capacity.hold WHERE person_id = ? ORDER BY created_at DESC",
                 KitchenCapacityRepository::hold, person);

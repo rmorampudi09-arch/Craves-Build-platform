@@ -13,11 +13,13 @@ import in.craves.advanced.kitchencapacity.KitchenCapacityDtos.PortionHold;
 import in.craves.advanced.platform.data.Idempotency;
 import in.craves.advanced.platform.security.CurrentUser;
 import in.craves.advanced.platform.security.Roles;
+import in.craves.advanced.platform.web.ApiProblem;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -40,9 +42,13 @@ public class KitchenCapacityController {
     private final KitchenCapacityService service;
     private final Idempotency idempotency;
 
-    public KitchenCapacityController(KitchenCapacityService service, Idempotency idempotency) {
+    private final boolean checkoutConfirmsHolds;
+
+    public KitchenCapacityController(KitchenCapacityService service, Idempotency idempotency,
+                                     @Value("${CRAVES_ADVANCED_CHECKOUT_BATCH_HOLDS_ENABLED:false}") boolean checkoutConfirmsHolds) {
         this.service = service;
         this.idempotency = idempotency;
+        this.checkoutConfirmsHolds = checkoutConfirmsHolds;
     }
 
     /** date: India date (YYYY-MM-DD), today when omitted. */
@@ -70,6 +76,8 @@ public class KitchenCapacityController {
 
     @PostMapping("/holds/{holdId}/confirm")
     public ResponseEntity<PortionHold> confirmHold(@PathVariable UUID holdId, @Valid @RequestBody HoldConfirmation request) {
+        // M24b: once checkout takes batch holds, order-service confirms them after payment; a customer could otherwise confirm one with no paid order.
+        if (checkoutConfirmsHolds) throw ApiProblem.conflict("HOLD_CONFIRMED_BY_CHECKOUT", "Holds are confirmed by checkout after payment");
         return ok(service.confirm(CurrentUser.id(), holdId, request.orderId(), request.menuItemId(), request.maxPortions()));
     }
 

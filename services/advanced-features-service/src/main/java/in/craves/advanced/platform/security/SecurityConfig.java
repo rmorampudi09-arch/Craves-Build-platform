@@ -54,6 +54,9 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.POST, "/internal/v1/corporate-meals/charges/*/confirm", "/internal/v1/corporate-meals/charges/*/release",
                             "/internal/v1/corporate-meals/charges/*/credit").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/internal/v1/corporate-meals/charges/*/checkout-terms").permitAll();
+                    // M24b: KitchenCapacityInternalController checks the shared secret itself.
+                    auth.requestMatchers(HttpMethod.POST, "/internal/v1/kitchen-capacity/holds/*/bind", "/internal/v1/kitchen-capacity/holds/*/confirm",
+                            "/internal/v1/kitchen-capacity/holds/*/release").permitAll();
                     auth.requestMatchers("/api/v1/**").authenticated();
                     auth.anyRequest().denyAll();
                 })

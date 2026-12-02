@@ -42,7 +42,7 @@ import static org.mockito.Mockito.*;
 class FinancialCheckoutDatabaseTest {
     @Configuration @EnableAspectJAutoProxy(proxyTargetClass=true) @EnableTransactionManagement static class Config {}
     AnnotationConfigApplicationContext context;JdbcTemplate jdbc;TransactionTemplate tx;OrderService orders;
-    FinanceSourceClient finance;CatalogClient catalog;NotificationOutboxService notifications;
+    FinanceSourceClient finance;CatalogClient catalog;CustomerAddressClient addresses;NotificationOutboxService notifications;
     final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     final UUID customer=UUID.randomUUID(),chef=UUID.randomUUID(),kitchen=UUID.randomUUID(),menu=UUID.randomUUID(),address=UUID.randomUUID();
     final CravesPrincipal actor=new CravesPrincipal(customer,"",Set.of("CUSTOMER"));
@@ -57,7 +57,7 @@ class FinancialCheckoutDatabaseTest {
         jdbc.update("INSERT INTO catalog_schema.kitchen_profile(id,identity_id) VALUES (?,?)",kitchen,chef);
         var flyway=Flyway.configure().dataSource(ds).defaultSchema("order_schema").schemas("order_schema").locations("classpath:db/migration").load();flyway.migrate();flyway.validate();assertEquals(0,flyway.migrate().migrationsExecuted);
         jdbc.update("UPDATE order_schema.charge_policy SET delivery_fee_flat=39 WHERE is_active=true");
-        catalog=mock(CatalogClient.class);var addresses=mock(CustomerAddressClient.class);finance=mock(FinanceSourceClient.class);notifications=mock(NotificationOutboxService.class);
+        catalog=mock(CatalogClient.class);addresses=mock(CustomerAddressClient.class);finance=mock(FinanceSourceClient.class);notifications=mock(NotificationOutboxService.class);
         when(catalog.getActiveMenuItem(menu)).thenReturn(new CatalogMenuItem(menu,kitchen,"Test meal","Test meal","MEAL","VEG",new BigDecimal("369.00"),"INR",1,20,"MILD",500,false,true,"ACTIVE"));
         when(catalog.getKitchen(kitchen)).thenReturn(new CatalogKitchen(kitchen,chef,"Test kitchen","Test chef","Test", "9000000000","test@example.invalid","Test pickup",null,null,"Test area","Hyderabad","Telangana","500001",new BigDecimal("17.40"),new BigDecimal("78.40"),"ACTIVE"));
         when(addresses.getActiveOwnedAddress(customer,address)).thenReturn(new CustomerAddress(address,customer,"Home","Test customer","9000000001","Test dropoff",null,null,"Test area","Hyderabad","Telangana","500001",new BigDecimal("17.41"),new BigDecimal("78.41"),true,true,Instant.now(),Instant.now()));
@@ -67,7 +67,7 @@ class FinancialCheckoutDatabaseTest {
         context.registerBean(DataSourceTransactionManager.class,()->manager);context.registerBean(CatalogClient.class,()->catalog);context.registerBean(CustomerAddressClient.class,()->addresses);
         context.registerBean(FinanceSourceClient.class,()->finance);context.registerBean(CheckoutSnapshotFactory.class,CheckoutSnapshotFactory::new);
         context.registerBean(NotificationInternalClient.class,()->new NotificationInternalClient(new NotificationClientProperties(),RestClient.builder(),notifications));
-        context.registerBean(OrderService.class);context.registerBean(OrderFinancialBindingService.class);context.registerBean(FinancialCheckoutTransactionAspect.class);registerAdditionalOwners();context.refresh();
+        context.registerBean(OrderService.class);context.registerBean(CheckoutPrefetchAspect.class);context.registerBean(OrderFinancialBindingService.class);context.registerBean(FinancialCheckoutTransactionAspect.class);registerAdditionalOwners();context.refresh();
         orders=context.getBean(OrderService.class);orders.addCartItem(actor,new AddCartItemRequest(menu,1));
     }
     void registerAdditionalOwners() {}

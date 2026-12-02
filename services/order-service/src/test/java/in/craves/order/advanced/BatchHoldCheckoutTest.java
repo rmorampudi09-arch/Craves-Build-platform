@@ -41,37 +41,58 @@ class BatchHoldCheckoutTest {
         }
     }
 
+    private final org.springframework.jdbc.core.JdbcTemplate db = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+    private static final String BIND = "https://adv.test/internal/v1/kitchen-capacity/holds/%s/bind", RELEASE = "https://adv.test/internal/v1/kitchen-capacity/holds/%s/release";
+
     @Test
-    void confirmsEachHoldWithItsChefOrderDishAndOrderedQuantity() {
-        var builder = RestClient.builder().baseUrl("https://api.test");
+    void bindsEachHoldToItsChefOrderWithTheInternalSecretAndNeverConfirmsIt() {
+        var builder = RestClient.builder().baseUrl("https://adv.test");
         var server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo("https://api.test/api/v1/advanced/kitchen-capacity/holds/" + hold + "/confirm"))
-            .andExpect(method(HttpMethod.POST)).andExpect(header("Authorization", "Bearer customer"))
-            .andExpect(content().json("{\"orderId\":\"" + order + "\",\"menuItemId\":\"" + biryani + "\",\"maxPortions\":3}", true))
+        var checkout = checkout();
+        server.expect(requestTo(BIND.formatted(hold))).andExpect(method(HttpMethod.POST)).andExpect(header("X-Craves-Internal-Secret", "s3cret"))
+            .andExpect(content().json("{\"personId\":\"" + checkout.customerIdentityId() + "\",\"orderId\":\"" + order + "\",\"menuItemId\":\"" + biryani
+                + "\",\"maxPortions\":3,\"holdMinutes\":40}", true))
             .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-        new BatchHoldCheckout(builder.build()).confirm(checkout(), Map.of(biryani, hold), "Bearer customer");
-        server.verify();
+        new BatchHoldCheckout(builder.build(), "s3cret", db, null).bind(checkout, Map.of(biryani, hold), "Bearer customer");
+        server.verify(); // one bind and nothing else: no confirm before payment
+        org.mockito.Mockito.verify(db).update(org.mockito.ArgumentMatchers.contains("INSERT INTO order_schema.batch_hold_checkout"),
+            org.mockito.ArgumentMatchers.eq(hold), org.mockito.ArgumentMatchers.eq(checkout.id()), org.mockito.ArgumentMatchers.eq(order),
+            org.mockito.ArgumentMatchers.eq(checkout.customerIdentityId()), org.mockito.ArgumentMatchers.eq(biryani));
     }
 
     @Test
-    void refusedOrUnreachableHoldsStopTheCheckout() {
-        var builder = RestClient.builder().baseUrl("https://api.test");
+    void refusedOrUnreachableHoldsStopTheCheckoutAndGiveBackWhatWasBound() {
+        var builder = RestClient.builder().baseUrl("https://adv.test");
         var server = MockRestServiceServer.bindTo(builder).build();
-        var service = new BatchHoldCheckout(builder.build());
-        server.expect(requestTo("https://api.test/api/v1/advanced/kitchen-capacity/holds/" + hold + "/confirm"))
+        var service = new BatchHoldCheckout(builder.build(), "s3cret", db, null);
+        UUID second = UUID.randomUUID();
+        var both = new java.util.LinkedHashMap<UUID, UUID>();
+        both.put(biryani, hold);
+        both.put(raita, second);
+        server.expect(requestTo(BIND.formatted(hold))).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BIND.formatted(second)))
             .andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"HOLD_EXPIRED\"}"));
-        var refused = assertThrows(OrderApiException.class, () -> service.confirm(checkout(), Map.of(biryani, hold), "Bearer customer"));
+        // The first hold was bound for a checkout that now fails: it is released, not left reserved (and never confirmed).
+        server.expect(requestTo(RELEASE.formatted(hold))).andExpect(header("X-Craves-Internal-Secret", "s3cret"))
+            .andExpect(content().json("{\"orderId\":\"" + order + "\"}")).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(RELEASE.formatted(second))).andRespond(withStatus(HttpStatus.CONFLICT));
+        var refused = assertThrows(OrderApiException.class, () -> service.bind(checkout(), both, "Bearer customer"));
         assertEquals(HttpStatus.CONFLICT, refused.status());
         assertEquals("BATCH_HOLD_HOLD_EXPIRED", refused.code());
+        server.verify();
 
         server.reset();
-        server.expect(requestTo("https://api.test/api/v1/advanced/kitchen-capacity/holds/" + hold + "/confirm")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        server.expect(requestTo(BIND.formatted(hold))).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        server.expect(requestTo(RELEASE.formatted(hold))).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE,
-            assertThrows(OrderApiException.class, () -> service.confirm(checkout(), Map.of(biryani, hold), "Bearer customer")).status());
+            assertThrows(OrderApiException.class, () -> service.bind(checkout(), Map.of(biryani, hold), "Bearer customer")).status());
 
         assertEquals(HttpStatus.CONFLICT,
-            assertThrows(OrderApiException.class, () -> service.confirm(checkout(), Map.of(UUID.randomUUID(), hold), "Bearer customer")).status());
-        assertEquals(HttpStatus.CONFLICT, assertThrows(OrderApiException.class, () -> service.confirm(checkout(), Map.of(biryani, hold), null)).status());
+            assertThrows(OrderApiException.class, () -> service.bind(checkout(), Map.of(UUID.randomUUID(), hold), "Bearer customer")).status());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(OrderApiException.class, () -> service.bind(checkout(), Map.of(biryani, hold), null)).status());
+        // Without the internal route configured nothing is reserved.
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(OrderApiException.class,
+            () -> new BatchHoldCheckout(null, "s3cret", db, null).bind(checkout(), Map.of(biryani, hold), "Bearer customer")).status());
     }
 
     private CheckoutResponse checkout() {

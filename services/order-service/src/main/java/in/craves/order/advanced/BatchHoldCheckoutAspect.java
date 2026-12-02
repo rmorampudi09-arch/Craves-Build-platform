@@ -10,6 +10,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -18,7 +19,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Outermost checkout aspect: the referral and finance aspects join its transaction, so a batch hold that cannot be
- * confirmed rolls back the whole checkout. A request with batchHolds while the runtime is off is refused (409), never ignored.
+ * reserved rolls back the whole checkout. Holds are only bound here; the paid callback hands them to the worker that confirms them. A request with batchHolds while the runtime is off is refused (409), never ignored.
  */
 @Aspect
 @Component
@@ -26,12 +27,14 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class BatchHoldCheckoutAspect {
     private final ObjectProvider<BatchHoldCheckout> services;
     private final TransactionTemplate tx;
-    // The confirm calls hold a pooled connection (pool of 3): at most one such checkout at a time per replica, one attempt per customer.
+    private final JdbcTemplate db;
+    // The bind calls hold a pooled connection (pool of 3): at most one such checkout at a time per replica, one attempt per customer.
     private final CheckoutGate oneAtATime = new CheckoutGate();
 
-    public BatchHoldCheckoutAspect(ObjectProvider<BatchHoldCheckout> services, PlatformTransactionManager manager) {
+    public BatchHoldCheckoutAspect(ObjectProvider<BatchHoldCheckout> services, PlatformTransactionManager manager, JdbcTemplate db) {
         this.services = services;
         this.tx = new TransactionTemplate(manager);
+        this.db = db;
     }
 
     @Around("execution(* in.craves.order.service.OrderService.checkout(..))")
@@ -47,13 +50,13 @@ public class BatchHoldCheckoutAspect {
             throw OrderApiException.serviceUnavailable("BATCH_HOLDS_BUSY", "Checkout with batch holds is busy. Please try again.");
         }
         try {
-            return runConfirmed(call, service, holds, authorization);
+            return runBound(call, service, holds, authorization);
         } finally {
             oneAtATime.leave(call.getArgs()[0]);
         }
     }
 
-    private Object runConfirmed(ProceedingJoinPoint call, BatchHoldCheckout service, java.util.Map<java.util.UUID, java.util.UUID> holds, String authorization) {
+    private Object runBound(ProceedingJoinPoint call, BatchHoldCheckout service, java.util.Map<java.util.UUID, java.util.UUID> holds, String authorization) {
         return tx.execute(status -> {
             CheckoutResponse result;
             try {
@@ -63,8 +66,15 @@ public class BatchHoldCheckoutAspect {
             } catch (Throwable e) {
                 throw new IllegalStateException("Checkout creation failed", e);
             }
-            service.confirm(result, holds, authorization);
+            service.bind(result, holds, authorization);
             return result;
         });
+    }
+
+    @Around("execution(* in.craves.order.service.PaymentCallbackService.markCheckoutPaid(..))")
+    public Object paid(ProceedingJoinPoint call) throws Throwable {
+        Object result = call.proceed();
+        BatchHoldCheckout.markPaid(db, (java.util.UUID) call.getArgs()[0]);
+        return result;
     }
 }

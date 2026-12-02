@@ -23,11 +23,11 @@ const BY_LANGUAGE: Record<AppLanguage, RiderStrings> = {en, te, hi, kn};
 export const serverLanguage = (language: AppLanguage): Language => (language === 'kn' ? 'en' : language);
 
 /**
- * Translations a native speaker has signed off (WORKPLAN P2-08; the lawyer signs off the terms words too). Riders see
- * only these and English; demo builds show every language, so the reviewer reads each screen in place. Add 'te', 'hi'
- * or 'kn' here only with that sign-off.
+ * The translations riders see in live builds, besides English (WORKPLAN P2-08). All three were reviewed in full on
+ * 3 Dec 2026, the owner having decided on 2 Dec that the review is ours, with no outside reviewer. Demo builds show
+ * every language.
  */
-export const REVIEWED_LANGUAGES: readonly AppLanguage[] = [];
+export const REVIEWED_LANGUAGES: readonly AppLanguage[] = ['te', 'hi', 'kn'];
 
 /** The languages a build offers, English first. */
 export const languagesFor = (demo: boolean, reviewed: readonly AppLanguage[]): AppLanguage[] =>

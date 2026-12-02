@@ -2,7 +2,7 @@
 import React, {useEffect, useState} from 'react';
 import {Modal, Pressable, Text, View} from 'react-native';
 import {Icon} from '../../../../shared/components';
-import {colors, font, iconSize, spacing, themedStyles, typography} from '../../theme';
+import {colors, font, iconSize, indicLine, spacing, themedStyles, typography} from '../../theme';
 import type {Trip} from '../../api/contract';
 import {BottomAction} from '../../components/BottomAction';
 import {RefusalNotices} from '../../components/RefusalNotices';
@@ -14,7 +14,8 @@ import {useStrings} from '../../strings/StringsProvider';
 import {AddressCard, call, distanceLine, InfoLine, navigateTo, SlideFooter, SyncNote, text, TripHeader, TripRows, type StepProps} from './parts';
 
 export function ToKitchen({trip, run, syncing, reached, onNotYet}: StepProps & {reached?: ReachedPrompt | null; onNotYet?: () => void}) {
-  const t = useStrings().strings.trip;
+  const {strings, language} = useStrings();
+  const t = strings.trip;
   // Yes on the heads-up (Google Maps in front) is already the answer: post the step, no sheet.
   useEffect(() => {
     if (reached?.yes) {
@@ -33,7 +34,7 @@ export function ToKitchen({trip, run, syncing, reached, onNotYet}: StepProps & {
           <View style={styles.sheetBack}>
             <View style={styles.sheet}>
               <View style={styles.grip} />
-              <Text accessibilityRole="header" style={styles.sheetTitle}>
+              <Text accessibilityRole="header" style={[styles.sheetTitle, language !== 'en' && styles.sheetTitleIndic]}>
                 {t.reachedTitle(reached.kitchenName || trip.kitchen.kitchenName)}
               </Text>
               <Text style={text.body}>{t.reachedBody(reached.distanceM)}</Text>
@@ -182,6 +183,7 @@ const styles = themedStyles(c => ({
   sheet: {backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm},
   grip: {width: 44, height: 5, borderRadius: 3, backgroundColor: c.border, alignSelf: 'center'},
   sheetTitle: {fontSize: 28, lineHeight: 34, fontFamily: font.bold, color: c.textPrimary},
+  sheetTitleIndic: indicLine(28),
   center: {textAlign: 'center'},
   lines: {gap: 6},
   buttons: {gap: 10},

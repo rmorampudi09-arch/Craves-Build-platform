@@ -162,6 +162,12 @@ const subscribe = (listener: () => void) => {
 /** Re-renders the caller when the rider switches Day/Night (useStrings calls it, so every rider screen does). */
 export const useRiderTheme = () => useSyncExternalStore(subscribe, riderTheme, riderTheme);
 
+/**
+ * A taller line for Telugu, Hindi and Kannada, whose vowel signs reach above and below the letters: a line height set for
+ * Latin text cuts them off on Android. A style with a fixed lineHeight takes this variant when the language isn't English.
+ */
+export const indicLine = (fontSize: number) => ({lineHeight: Math.round(fontSize * 1.6)});
+
 /** StyleSheet.create, once per theme: each `styles.x` read returns the current theme's style. */
 export function themedStyles<T extends StyleSheet.NamedStyles<T> | StyleSheet.NamedStyles<any>>(
   make: (c: RiderPalette) => T & StyleSheet.NamedStyles<any>,

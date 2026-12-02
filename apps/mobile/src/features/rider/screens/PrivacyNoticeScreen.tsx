@@ -3,7 +3,7 @@ import {Linking, Text, View} from 'react-native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon} from '../../../shared/components';
 import {AppApiError} from '../../../core/http/apiError';
-import {borderWidth, colors, font, spacing, themedStyles, typography} from '../theme';
+import {borderWidth, colors, font, indicLine, spacing, themedStyles, typography} from '../theme';
 import {riderApi} from '../api/riderApi';
 import {BottomAction} from '../components/BottomAction';
 import {ErrorLine} from '../components/ErrorLine';
@@ -100,5 +100,5 @@ const styles = themedStyles(c => ({
   neverText: {flex: 1, fontFamily: font.bold, fontSize: 15, color: c.successText},
   line: {fontFamily: font.semibold, fontSize: typography.body, lineHeight: 22, color: c.textSecondary},
   // Telugu, Hindi and Kannada stack vowel signs above and below the letters.
-  lineIndic: {lineHeight: 26},
+  lineIndic: indicLine(typography.body),
 }));

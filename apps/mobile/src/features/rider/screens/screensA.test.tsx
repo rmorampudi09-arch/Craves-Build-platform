@@ -29,6 +29,7 @@ import {OfferScreen} from './OfferScreen';
 import {phoneBrand, PhoneSetupScreen} from './PhoneSetupScreen';
 import {PrivacyNoticeScreen} from './PrivacyNoticeScreen';
 import {TermsScreen} from './TermsScreen';
+import {te} from '../strings/te';
 
 const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true};
 const mockSession = {
@@ -1226,8 +1227,8 @@ describe('Terms', () => {
     await act(async () => chip('te').props.onPress());
     expect(chip('te').props.accessibilityState).toEqual({checked: true});
     expect(chip('en').props.accessibilityState).toEqual({checked: false});
-    // Demo builds show every translation, for the native speaker's review (P2-08).
-    expect(allText()).toContain('నిబంధనలు, రేట్ కార్డ్');
+    // The screen now reads in Telugu.
+    expect(allText()).toContain(te.terms.title);
   });
 
   it('offers a retry when the terms cannot load', async () => {

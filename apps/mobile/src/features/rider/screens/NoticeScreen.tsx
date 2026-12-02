@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {Linking, Pressable, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {RiderField} from '../components/RiderField';
-import {font, radius, spacing, themedStyles, typography} from '../theme';
+import {font, indicLine, radius, spacing, themedStyles, typography} from '../theme';
 import {riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
 import {BottomAction} from '../components/BottomAction';
@@ -97,7 +97,7 @@ export function NoticeScreen() {
             </Text>
             {/* Only a 7-day notice about one trip leaves the rider working with just that pay held. */}
             {me.data.status === 'ACTIVE' && notice.deadline && notice.tripId ? (
-              <Text style={styles.amberBody} testID="rider-notice-keep-working">
+              <Text style={[styles.amberBody, language !== 'en' && styles.bodyIndic]} testID="rider-notice-keep-working">
                 {n.keepWorking}
               </Text>
             ) : null}
@@ -114,8 +114,8 @@ export function NoticeScreen() {
             <Text accessibilityRole="header" style={styles.heading}>
               {n.ifPaused}
             </Text>
-            <Text style={styles.body}>{n.ifPausedBody}</Text>
-            <Text style={styles.body}>{n.person}</Text>
+            <Text style={[styles.body, language !== 'en' && styles.bodyIndic]}>{n.ifPausedBody}</Text>
+            <Text style={[styles.body, language !== 'en' && styles.bodyIndic]}>{n.person}</Text>
           </Card>
           <Text style={styles.meta} testID="rider-notice-side-by">
             {sideBy ? sideBy.join('') : n.sideNow}
@@ -157,6 +157,7 @@ const styles = themedStyles(c => ({
   rowLabel: {fontFamily: font.regular, fontSize: typography.body, flexShrink: 0},
   rowValue: {flex: 1, textAlign: 'right', fontSize: typography.body, fontFamily: font.semibold, color: c.textPrimary},
   body: {fontFamily: font.regular, fontSize: typography.body, lineHeight: 20, color: c.textSecondary},
+  bodyIndic: indicLine(typography.body),
   link: {minHeight: 44, justifyContent: 'center', alignItems: 'center'},
   linkText: {fontSize: typography.body, fontFamily: font.bold, color: c.redText},
   meta: {fontFamily: font.regular, fontSize: typography.small, color: c.textSecondary},

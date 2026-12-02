@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Easing, Pressable, StyleSheet, Text, Vibration, View} from 'react-native';
 import {Icon} from '../../../../shared/components';
-import {borderWidth, colors, font, spacing, themedStyles, typography} from '../../theme';
+import {borderWidth, colors, font, indicLine, spacing, themedStyles, typography} from '../../theme';
 import {BottomAction} from '../../components/BottomAction';
 import {Pop} from '../../components/Picks';
 import {SignInFrame, SignInTitle, signInStyles} from '../../components/SignInFrame';
@@ -40,7 +40,7 @@ export function ApplyHub({
   onNext: () => void;
   onSignOut: () => void;
 }) {
-  const {strings} = useStrings();
+  const {strings, language} = useStrings();
   const t = strings.account.apply.three;
   const items = STAGE_IDS.map(stage => stageItems(stage, state));
   const left = items.map(list => list.filter(item => !itemDone(item, state)).length);
@@ -69,7 +69,7 @@ export function ApplyHub({
           <View style={[styles.num, styles.numSlim, styles.numDone]}>
             <Icon name="check" size={20} color={colors.onSuccess} surface={false} />
           </View>
-          <Text style={[styles.name, styles.flex]}>{t.mobile}</Text>
+          <Text style={[styles.name, language !== 'en' && styles.nameIndic, styles.flex]}>{t.mobile}</Text>
           <Text style={[styles.state, styles.stateDone]}>{t.done}</Text>
         </View>
         {STAGE_IDS.map((stage, index) => (
@@ -139,7 +139,8 @@ function StageCard({
   onPress: () => void;
   testID: string;
 }>) {
-  const t = useStrings().strings.account.apply.three;
+  const {strings, language} = useStrings();
+  const t = strings.account.apply.three;
   const done = left === 0;
   // Once per card: the first time it is the step just finished (also when the account reloads after the hub opened).
   const [celebrate, setCelebrate] = useState(false);
@@ -191,7 +192,7 @@ function StageCard({
       </View>
       <View style={styles.flex}>
         <View style={styles.row}>
-          <Text style={[styles.name, styles.shrink]}>{name}</Text>
+          <Text style={[styles.name, language !== 'en' && styles.nameIndic, styles.shrink]}>{name}</Text>
           <Text style={[styles.state, next && !done && styles.stateNext, done && styles.stateDone]}>{done ? t.done : t.itemsLeft(left)}</Text>
         </View>
         <View style={styles.minis}>{children}</View>
@@ -265,6 +266,7 @@ const styles = themedStyles(c => ({
   numTextNext: {color: c.white},
   row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs},
   name: {fontFamily: font.bold, fontSize: 17, lineHeight: 22, color: c.textPrimary},
+  nameIndic: indicLine(17),
   state: {fontFamily: font.bold, fontSize: typography.small, color: c.textSecondary},
   stateNext: {color: c.redText},
   stateDone: {color: c.successText},

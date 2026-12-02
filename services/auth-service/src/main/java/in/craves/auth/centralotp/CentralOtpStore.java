@@ -127,7 +127,10 @@ public class CentralOtpStore {
             if (caller.ip() != null) { limit("vip:" + hash(caller.ip()), now / 3600000, 60); }
             if (caller.install() != null) { limit("vinst:" + hash(caller.install()), now / 3600000, 30); }
             // A fresh send clears the 5 tries, so the phone also has an hourly total: two used-up codes' worth.
-            limit("vphone:" + row.get("phone_hash"), now / 3600000, 10);
+            // Two lanes, as for sends, so strangers' wrong guesses cannot use up a known install's checks. The lane is
+            // the stored challenge's (send() marked it), never anything the caller of this check says about itself.
+            boolean knownChallenge = row.get("challenge_hash").equals(row.get("known_challenge_hash"));
+            limit((knownChallenge ? "vphone:" : "svphone:") + row.get("phone_hash"), now / 3600000, 10);
             UUID operation = UUID.randomUUID();
             db.update("UPDATE auth_phone_otp SET state='VERIFYING',operation_id=?,lease_until=?,attempts=attempts+1,"
                     + "updated_at=? WHERE challenge_hash=?", operation, now + 30000, now, hash(challenge));

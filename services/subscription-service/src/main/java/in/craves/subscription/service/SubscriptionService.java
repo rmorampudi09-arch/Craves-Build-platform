@@ -182,12 +182,17 @@ public class SubscriptionService {
         return toCustomerSubscription(stored);
     }
 
-    /** One unpaid sign-up per customer and chef holds a spot: the customer's other unpaid sign-ups with that chef give theirs back first. */
+    /**
+     * One unpaid sign-up per customer and plan holds a spot: repeated unpaid attempts at the same plan give theirs back
+     * first. Another plan of the same chef keeps its hold: the customer may be paying for it right now, and activation
+     * checks capacity again after the money is taken. Many different plans are bounded by the chef's plans and the
+     * hold's expiry.
+     */
     private void holdForEnrollment(SubscriptionResponse subscription) {
         for (SubscriptionResponse other : repository.listCustomerSubscriptions(subscription.customerIdentityId())) {
             if ("PENDING_PAYMENT".equals(other.status()) && !other.id().equals(subscription.id())
-                && java.util.Objects.equals(other.chefIdentityId(), subscription.chefIdentityId())) {
-                capacityService.releaseForPauseOrTerminal(other, LocalDate.now(BUSINESS_ZONE), "Customer started another sign-up with this chef");
+                && java.util.Objects.equals(other.planId(), subscription.planId())) {
+                capacityService.releaseForPauseOrTerminal(other, LocalDate.now(BUSINESS_ZONE), "Customer started another sign-up for this plan");
             }
         }
         capacityService.acquireEnrollmentHold(subscription);

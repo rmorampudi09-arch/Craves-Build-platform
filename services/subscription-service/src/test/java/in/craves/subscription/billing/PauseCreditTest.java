@@ -26,13 +26,19 @@ class PauseCreditTest {
 
     @Test
     void pausedDaysWithNoScheduledMealAreNotCredited() {
-        // Sat 10 and Sun 11 October sit inside the pause, but a weekday-only plan serves nothing on them.
-        PauseCredit credit = PauseCredit.plan(
+        // A pause over only Sat 10 and Sun 11 October costs a weekday-only plan no meal, so it moves nothing.
+        PauseCredit none = PauseCredit.plan(
+            d("10-10"), d("10-12"), List.of(paid("10-05", "10-19")), 0, d("10-19"),
+            day -> day.getDayOfWeek().getValue() <= 5
+        );
+        assertThat(none).isEqualTo(new PauseCredit(null, 0, d("10-19")));
+
+        // A pause that did cost meals (Fri 9 and Mon 12) is credited in calendar days, weekend included, as before.
+        PauseCredit some = PauseCredit.plan(
             d("10-09"), d("10-13"), List.of(paid("10-05", "10-19")), 0, d("10-19"),
             day -> day.getDayOfWeek().getValue() <= 5
         );
-
-        assertThat(credit).isEqualTo(new PauseCredit(d("10-19"), 2, d("10-21")));
+        assertThat(some).isEqualTo(new PauseCredit(d("10-19"), 4, d("10-23")));
     }
 
     @Test

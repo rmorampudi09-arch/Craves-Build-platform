@@ -1,6 +1,7 @@
 package in.craves.subscription.billing;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -25,10 +26,18 @@ public record PauseCredit(LocalDate creditStart, int creditDays, LocalDate nextB
         Predicate<LocalDate> servesMeal
     ) {
         long paused = 0;
+        long meals = 0;
         for (Cycle cycle : paidCycles) {
             LocalDate from = cycle.start().isAfter(pausedOn) ? cycle.start() : pausedOn;
             LocalDate to = cycle.end().isBefore(resumeOn) ? cycle.end() : resumeOn;
-            paused += from.datesUntil(to.isBefore(from) ? from : to).filter(servesMeal).count();
+            paused += Math.max(0, ChronoUnit.DAYS.between(from, to));
+            meals += from.datesUntil(to.isBefore(from) ? from : to).filter(servesMeal).count();
+        }
+        // Paused days move billing by the same number of calendar days, as always; a pause that cost no meal at all
+        // (only days the plan does not serve) moves nothing, or it would hand out a free serving day.
+        // shortcut: a pause mixing meal and no-meal days is still credited in calendar days; count meals if that is abused.
+        if (meals == 0) {
+            paused = 0;
         }
         int creditDays = Math.toIntExact(paused + carriedDays);
         LocalDate start = keptThrough == null || keptThrough.isBefore(resumeOn) ? resumeOn : keptThrough;

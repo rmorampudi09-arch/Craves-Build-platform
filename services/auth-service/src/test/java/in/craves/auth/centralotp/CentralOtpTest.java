@@ -116,6 +116,38 @@ class CentralOtpTest {
         assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.verify(third.challenge(), NOBODY)).getCode());
         assertEquals(0, db.queryForObject("SELECT attempts FROM auth_phone_otp", Integer.class), "the refused check uses no try");
     }
+    @Test void strangersUsingUpTheirHourlyTriesDoNotBlockAKnownInstallsVerify() {
+        var app = known("a1b2c3d4e5f60718");
+        // The lockout: a stranger sends to the victim's phone twice and guesses wrong 5 times each. Claiming the
+        // victim's install ID on the check changes nothing: the lane is the stored challenge's.
+        var liar = new CentralOtpCaller.Caller(null, false, app.install());
+        for (int code = 0; code < 2; code++) {
+            var sent = sent();
+            for (int i = 0; i < 5; i++) { assertTrue(store.finish(store.verify(sent.challenge(), code == 0 ? NOBODY : liar), "ACTIVE")); }
+            cooldown();
+        }
+        assertEquals(10, count("svphone:" + CentralOtpStore.hash(phone)));
+        assertEquals(0, count("vphone:" + CentralOtpStore.hash(phone)));
+        var third = sent();
+        assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.verify(third.challenge(), NOBODY)).getCode());
+        cooldown();
+        // The owner, on the device that signed in before, still gets in.
+        var mine = store.send(phone, null, app); assertTrue(store.finish(mine, "ACTIVE"));
+        assertTrue(store.finish(store.verify(mine.challenge(), app), "CONSUMED"));
+        assertEquals(1, count("vphone:" + CentralOtpStore.hash(phone)));
+    }
+    @Test void aKnownInstallsOwnWrongGuessesAreStillCappedAnHour() {
+        var app = known("a1b2c3d4e5f60718");
+        for (int code = 0; code < 2; code++) {
+            var sent = store.send(phone, null, app); assertTrue(store.finish(sent, "ACTIVE"));
+            for (int i = 0; i < 5; i++) { assertTrue(store.finish(store.verify(sent.challenge(), app), "ACTIVE")); }
+            assertThrows(AuthException.class, () -> store.verify(sent.challenge(), app), "5 tries a code, as before");
+            cooldown();
+        }
+        var third = store.send(phone, null, app); assertTrue(store.finish(third, "ACTIVE"));
+        assertEquals("OTP_RATE_LIMIT", assertThrows(AuthException.class, () -> store.verify(third.challenge(), app)).getCode());
+        assertEquals(0, count("svphone:" + CentralOtpStore.hash(phone)));
+    }
     @Test void aResendKeepsTheFailedTriesAndCodesLiveTenMinutes() {
         var sent = sent();
         for (int i=0;i<4;i++) { var claim = store.verify(sent.challenge(), NOBODY); assertTrue(store.finish(claim, "ACTIVE")); }

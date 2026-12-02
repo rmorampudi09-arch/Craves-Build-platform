@@ -34,8 +34,8 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   // Preserve the original handling of dotted paths when the gate is absent,
   // and on the separately deployed admin portal. HTML aliases must be gated.
-  // On the admin portal the dot shortcut is for static files only: an API path with a dot must still meet the route allowlist below.
-  if (path.includes(".") && ((process.env.CRAVES_ADMIN_PORTAL === "true" && !path.startsWith("/api/")) || (process.env.CRAVES_ADMIN_PORTAL !== "true" && !process.env.CRAVES_WEB_LAUNCH_BLOB_URL))) return NextResponse.next();
+  // The dot shortcut is for static files only: an API path with a dot must still meet the admin rules below on both deployments.
+  if (path.includes(".") && !path.startsWith("/api/") && (process.env.CRAVES_ADMIN_PORTAL === "true" || !process.env.CRAVES_WEB_LAUNCH_BLOB_URL)) return NextResponse.next();
   if (process.env.CRAVES_ADMIN_PORTAL !== "true") {
     // The QR printed on the rider flyers opens craves.in/rider: keep this path. Not cached, so it can
     // point somewhere else later without a reprint.

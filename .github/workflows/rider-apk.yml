@@ -121,6 +121,8 @@ jobs:
           set -euo pipefail
           # Manual runs: the api_mode input. Pull requests have no input: the repo variable, else mock.
           mode="${INPUT_MODE:-${VARIABLE_MODE:-mock}}"
+          # A pull request never gets the release signing key, so it always builds mock whatever the variable says.
+          if [[ "$EVENT" == pull_request ]]; then mode=mock; fi
           case "$mode" in
             mock|live) ;;
             *) echo "ERROR: api mode must be mock or live, got '$mode' (check the CRAVES_RIDER_API_MODE variable)" >&2; exit 1 ;;

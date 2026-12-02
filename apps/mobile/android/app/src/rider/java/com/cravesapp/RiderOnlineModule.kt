@@ -220,8 +220,8 @@ class RiderOnlineModule(private val reactContext: ReactApplicationContext) :
     val fromTap = json?.let {
       RiderOffers.Received.parse(
         it,
-        intent.getLongExtra(RiderOffers.EXTRA_RECEIVED_AT, 0),
-        intent.getStringExtra(RiderOffers.EXTRA_CHANNEL) ?: "fcm",
+        intent?.getLongExtra(RiderOffers.EXTRA_RECEIVED_AT, 0) ?: 0,
+        intent?.getStringExtra(RiderOffers.EXTRA_CHANNEL) ?: "fcm",
       )
     }
     // Read once, so a JS reload doesn't open the same offer again.

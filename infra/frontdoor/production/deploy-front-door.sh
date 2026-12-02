@@ -255,8 +255,17 @@ ensure_edge(){
 
 ensure_waf(){
   # Unset WAF_MODE keeps the live policy's mode (a rerun must never quietly turn blocking off); a new policy starts in Prevention.
-  [[ -n "$WAF_MODE" ]] || WAF_MODE="$(az network front-door waf-policy show -g "$RG" -n "$WAF" --query policySettings.mode -o tsv 2>/dev/null || true)"
-  [[ "$WAF_MODE" == Detection || "$WAF_MODE" == Prevention ]] || WAF_MODE=Prevention
+  if [[ -z "$WAF_MODE" ]]; then
+    local live_err
+    if WAF_MODE="$(az network front-door waf-policy show -g "$RG" -n "$WAF" --query policySettings.mode -o tsv 2>"$OUT/waf-show.err")"; then
+      [[ "$WAF_MODE" == Detection || "$WAF_MODE" == Prevention ]] || fail "Could not read the live WAF mode; set WAF_MODE explicitly"
+    else
+      live_err="$(cat "$OUT/waf-show.err" 2>/dev/null || true)"
+      # Only a policy that does not exist yet starts in Prevention; any other lookup failure must not change the live mode.
+      grep -qiE 'ResourceNotFound|was not found|could not be found' <<<"$live_err" || fail "Could not read the live WAF mode; set WAF_MODE explicitly"
+      WAF_MODE=Prevention
+    fi
+  fi
   az network front-door waf-policy show -g "$RG" -n "$WAF" >/dev/null 2>&1 || az network front-door waf-policy create -g "$RG" -n "$WAF" --sku Premium_AzureFrontDoor --disabled false --mode "$WAF_MODE" --only-show-errors >/dev/null
   az network front-door waf-policy update -g "$RG" -n "$WAF" --disabled false --mode "$WAF_MODE" --only-show-errors >/dev/null
   local raw sets

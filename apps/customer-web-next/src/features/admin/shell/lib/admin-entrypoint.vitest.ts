@@ -27,9 +27,15 @@ describe("Legacy administrator entry points on the customer site", () => {
     expect(target.searchParams.has("phone")).toBe(false);
   });
 
-  it.each(["/", "/chef", "/sign-in", "/sign-in?returnTo=%2Fchef", "/api/auth/session", "/api/admin/me",
+  it.each(["/", "/chef", "/sign-in", "/sign-in?returnTo=%2Fchef", "/api/auth/session",
     "/administrator", "/sign-in?returnTo=https%3A%2F%2Fattacker.invalid%2Fadmin", "/sign-in?returnTo=%2F%2Fattacker.invalid%2Fadmin"])("keeps %s on its existing handler", async path => {
     expect((await proxy(new NextRequest(`https://craves.in${path}`))).headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each(["/api/admin/me", "/api/admin/finance/a.b"])("answers %s as not available on the customer site", async path => {
+    const response = await proxy(new NextRequest(`https://craves.in${path}`));
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ code: "ADMIN_PORTAL_ROUTE_NOT_AVAILABLE" });
   });
 
   it("does not redirect a credential-bearing POST across hosts", async () => {

@@ -55,7 +55,8 @@ export const firebaseAuth = {
     try {
       await sessionManager.acceptTokenPair(await authApi.exchangeFirebaseToken(firebaseIdToken));
     } catch {
-      // The password is already saved: a failed exchange keeps the current session and is not reported as a failed change.
+      // The password is already saved, so this is not reported as a failed change. A failed exchange keeps the current
+      // session; a failed save of the new tokens clears them (sessionManager), and the next request asks to sign in again.
     }
   },
   async signOut(): Promise<void> {

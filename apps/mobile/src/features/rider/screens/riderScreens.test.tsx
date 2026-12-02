@@ -12,7 +12,7 @@ import {riderDevice} from '../native/riderDevice';
 import {HomeScreen} from './HomeScreen';
 import {OfferScreen} from './OfferScreen';
 import {TripScreen} from './TripScreen';
-import {documentBadge, ProfileScreen} from './ProfileScreen';
+import {documentBadge, documentsInOrder, documentsNeedYou, ProfileScreen} from './ProfileScreen';
 import {EarningsScreen} from './EarningsScreen';
 
 const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn()};
@@ -318,6 +318,20 @@ describe('Profile', () => {
     expect(documentBadge({label: 'PUC', status: 'VERIFIED', expiresOn: '2026-10-01'}, now).label).toBe('EXPIRED');
     expect(documentBadge({label: 'Insurance', status: 'VERIFIED', expiresOn: '2026-11-01'}, now).label).toBe('SOON');
     expect(documentBadge({label: 'DL', status: 'VERIFIED', expiresOn: '2031-05-02'}, now).label).toBe('VERIFIED');
+  });
+
+  it('puts what needs the rider first and dots the tab for an expiring document', () => {
+    const now = Date.parse('2026-10-19');
+    const dl = {label: 'DL', status: 'VERIFIED', expiresOn: '2031-05-02'} as const;
+    const rc = {label: 'RC', status: 'PENDING'} as const;
+    const pan = {label: 'PAN', status: 'REJECTED', reason: 'Blurred'} as const;
+    const insurance = {label: 'Insurance', status: 'VERIFIED', expiresOn: '2026-11-01'} as const;
+    const puc = {label: 'PUC', status: 'VERIFIED', expiresOn: '2026-10-01'} as const;
+    const order = documentsInOrder([dl, rc, pan, insurance, puc], now).map(doc => doc.label);
+    expect(order).toEqual(['PUC', 'PAN', 'Insurance', 'DL', 'RC']);
+    expect(documentsNeedYou([dl, rc, pan], now)).toBe(false);
+    expect(documentsNeedYou([dl, insurance], now)).toBe(true);
+    expect(documentsNeedYou([], now)).toBe(false);
   });
 
   it('blocks sign-out while trip updates are waiting to sync', async () => {

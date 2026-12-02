@@ -81,7 +81,7 @@ export const en = {
     VEHICLE_LOCKED: 'Ops has already accepted the RC for this vehicle. Call rider support to change it.',
     WITHDRAWAL_LIMIT: 'You can withdraw once a day. Try again tomorrow; the weekly payout sends the rest.',
   } as Record<string, string>,
-  tabs: {home: 'Home', earnings: 'Earnings', profile: 'Profile'},
+  tabs: {home: 'Home', earnings: 'Earnings', profile: 'Profile', docAlert: 'A document needs you'},
   status: {
     // The route strip's four stops (StepBar).
     route: ['To kitchen', 'At kitchen', 'To customer', 'Hand over'],
@@ -673,13 +673,11 @@ export const en = {
     range: 'Earnings period',
     // Short day names, Sunday first (Date.getDay order).
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-    dated: (label: string, day: string) => `${label}, ${day}`,
     trips: (count: number) => `${count} ${count === 1 ? 'trip' : 'trips'}`,
     empty: 'No trips yet in this period',
     emptyHint: 'Each trip shows here with its pay as soon as you deliver it.',
     status: {CREDITED: 'Credited', HELD: 'On hold', ADJUSTED: 'Adjusted'},
     // Earnings as drawn (app 1.3.3, R-06).
-    payoutsTab: 'Payouts',
     onlineFor: (online: string) => `${online} online`,
     perOnlineHour: (amount: string) => `${amount} per online hour`,
     fleetLine: (amount: string) => `Fleet middle today ${amount} an hour.`,
@@ -689,7 +687,11 @@ export const en = {
     addSide: 'Add your side',
     paidEvery: (account: string) => `Paid every Monday to ${account}.`,
     lastPayout: (day: string, amount: string, utr?: string) => `Last payout ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}.`,
-    freeWithdraw: 'Free withdrawal any day from the Payouts tab.',
+    freeWithdraw: 'Free withdrawal any day from Payouts.',
+    // The total as the title, and the week's pay by day (prototype v15).
+    todayTotal: (amount: string) => `${amount} today`,
+    weekTotal: (amount: string) => `${amount} this week`,
+    byDay: 'Pay by day',
     route: (from: string, to: string) => `${from} to ${to}`,
     seeWhy: 'tap to see why',
     loadingMore: 'Loading more trips',
@@ -722,6 +724,8 @@ export const en = {
     emptyHint: 'Each payout shows here with its bank reference (UTR).',
     title: 'Payouts',
     canWithdraw: 'Ready to pay out',
+    // The title, as drawn (prototype v15).
+    readyTotal: (amount: string) => `${amount} ready to pay out`,
     withdrawNote: (today?: string) =>
       today
         ? `Pay from trips more than 24 hours ago. Today's ${today} can be withdrawn from tomorrow.`
@@ -762,7 +766,6 @@ export const en = {
     dataBody: 'Get a copy of everything Craves keeps about you: trips, offers and why they came to you, pay, shifts and more.',
     dataShare: 'Share a copy of my data',
     dataTooLarge: 'Your copy is too big to share from the phone. Call rider support and they will send it to you.',
-    vehicle: 'Vehicle',
     documents: 'Documents',
     docStatus: {VERIFIED: 'Verified', PENDING: 'Checking', REJECTED: 'Not accepted', EXPIRED: 'Expired', MISSING: 'Not sent'},
     expiresSoon: 'Expires soon',

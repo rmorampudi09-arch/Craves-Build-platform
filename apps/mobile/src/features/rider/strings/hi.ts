@@ -81,7 +81,7 @@ export const hi: RiderStrings = {
     VEHICLE_LOCKED: 'ऑप्स टीम इस गाड़ी की RC पहले ही मंज़ूर कर चुकी है। बदलने के लिए राइडर सपोर्ट को कॉल करें।',
     WITHDRAWAL_LIMIT: 'आप दिन में एक बार निकाल सकते हैं। कल फिर कोशिश करें; बाकी रकम हफ़्ते के पेआउट में आएगी।',
   } as Record<string, string>,
-  tabs: {home: 'होम', earnings: 'कमाई', profile: 'प्रोफ़ाइल'},
+  tabs: {home: 'होम', earnings: 'कमाई', profile: 'प्रोफ़ाइल', docAlert: 'एक डॉक्यूमेंट पर ध्यान दें'},
   status: {
     // The route strip's four stops (StepBar).
     route: ['किचन की ओर', 'किचन पर', 'ग्राहक की ओर', 'सौंपें'],
@@ -667,12 +667,10 @@ export const hi: RiderStrings = {
     week: 'इस हफ़्ते',
     range: 'कमाई की अवधि',
     weekdays: ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'],
-    dated: (label: string, day: string) => `${label}, ${day}`,
     trips: (count: number) => `${count} ट्रिप`,
     empty: 'इस अवधि में अभी कोई ट्रिप नहीं',
     emptyHint: 'डिलीवरी करते ही हर ट्रिप अपनी कमाई के साथ यहाँ दिखेगी।',
     status: {CREDITED: 'जमा हुआ', HELD: 'रुका हुआ', ADJUSTED: 'बदला गया'},
-    payoutsTab: 'पेआउट',
     onlineFor: (online: string) => `${online} ऑनलाइन`,
     perOnlineHour: (amount: string) => `${amount} प्रति ऑनलाइन घंटा`,
     fleetLine: (amount: string) => `आज फ़्लीट का बीच ${amount} प्रति घंटा।`,
@@ -682,7 +680,10 @@ export const hi: RiderStrings = {
     addSide: 'अपनी बात जोड़ें',
     paidEvery: (account: string) => `हर सोमवार ${account} में भुगतान।`,
     lastPayout: (day: string, amount: string, utr?: string) => `पिछला पेआउट ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}।`,
-    freeWithdraw: 'पेआउट टैब से किसी भी दिन मुफ़्त निकासी।',
+    freeWithdraw: 'पेआउट में किसी भी दिन मुफ़्त निकासी।',
+    todayTotal: (amount: string) => `आज ${amount}`,
+    weekTotal: (amount: string) => `इस हफ़्ते ${amount}`,
+    byDay: 'दिन के हिसाब से कमाई',
     route: (from: string, to: string) => `${from} से ${to}`,
     seeWhy: 'वजह देखने के लिए टैप करें',
     loadingMore: 'और ट्रिप लोड हो रही हैं',
@@ -715,6 +716,7 @@ export const hi: RiderStrings = {
     emptyHint: 'हर पेआउट अपने बैंक रेफ़रेंस (UTR) के साथ यहाँ दिखेगा।',
     title: 'पेआउट',
     canWithdraw: 'भुगतान के लिए तैयार',
+    readyTotal: (amount: string) => `${amount} भुगतान के लिए तैयार`,
     withdrawNote: (today?: string) =>
       today
         ? `24 घंटे से पहले की ट्रिप की कमाई। आज के ${today} कल से निकाले जा सकते हैं।`
@@ -754,7 +756,6 @@ export const hi: RiderStrings = {
     dataBody: 'Craves आपके बारे में जो कुछ रखता है, उसकी कॉपी पाएँ: ट्रिप, ऑफ़र और वे आपको क्यों मिले, कमाई, शिफ़्ट और बहुत कुछ।',
     dataShare: 'मेरे डेटा की कॉपी शेयर करें',
     dataTooLarge: 'आपकी कॉपी फ़ोन से शेयर करने के लिए बहुत बड़ी है। राइडर सपोर्ट को कॉल करें, वे आपको भेज देंगे।',
-    vehicle: 'गाड़ी',
     documents: 'डॉक्यूमेंट',
     docStatus: {
       VERIFIED: 'वेरिफ़ाई हो गया',

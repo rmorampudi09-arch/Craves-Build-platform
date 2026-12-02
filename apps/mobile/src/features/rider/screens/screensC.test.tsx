@@ -162,24 +162,28 @@ beforeEach(() => jest.clearAllMocks());
 afterEach(() => act(() => tree?.unmount()));
 
 describe('Earnings (15)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it("shows today's total, trip count and rows, and opens a trip", async () => {
-    await render(<EarningsScreen />, [[riderKeys.earnings('today'), page([credited, held])]]);
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited, held])],
+      [riderKeys.payouts, {withdrawablePaise: 132000, nextPayoutOn: '2026-10-26T00:00:00Z', payouts: []}],
+    ]);
     const text = allText();
-    expect(text).toMatch(/Today, (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+ \w{3}/);
-    expect(text).toContain('₹414');
-    expect(text).toContain('Today | This week | Payouts');
-    expect(text).toContain('₹414 | 2 trips');
+    // As drawn: two periods, the total as the title, then the trips and time online.
+    expect(text).toContain('Today | This week | ₹414 today | 2 trips');
     // The trip on hold, as drawn: what the server says, by when a person decides, and the way to add the rider's side.
     expect(text).toContain(
       "On hold: Ameerpet to Kukatpally | ₹58 | You left this order with a photo after the customer didn't answer. A person reviews it by Mon 26 Oct. Nothing else is affected. | Add your side",
     );
-    expect(text).toContain('7:52 pm · Madhapur to Kondapur | 4.0 km | ₹67');
-    expect(text).not.toContain('Credited'); // a credited trip needs no badge
-    expect(text).toContain('1:24 pm · Ameerpet to Kukatpally | 4.0 km · tap to see why | ₹58 | On hold');
-    expect(text).toContain('Free withdrawal any day from the Payouts tab.');
+    // Each row: the route, then when and how far, the amount and its status.
+    expect(text).toContain('Madhapur to Kondapur | 7:52 pm · 4.0 km | ₹67 | Credited');
+    expect(text).toContain('Ameerpet to Kukatpally | 1:24 pm · 4.0 km · tap to see why | ₹58 | On hold');
+    expect(text).toContain('Free withdrawal any day from Payouts.');
     await press('earning-t4');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('TripDetail', {tripId: 't4'});
-    await press('rider-range-payouts');
+    // Payouts is the row under the total.
+    await press('rider-earnings-payout');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Payouts');
     await press('rider-earnings-add-side');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Notice');
@@ -192,8 +196,52 @@ describe('Earnings (15)', () => {
     ]);
     await press('rider-range-week');
     expect(tree.root.findByProps({testID: 'rider-range-week'}).props.accessibilityState).toEqual({selected: true});
-    expect(allText()).toContain('This week (Mon–Sun)');
-    expect(allText()).toContain('Wed 21 Oct, 1:24 pm · Ameerpet to Kukatpally | 4.0 km · tap to see why');
+    expect(allText()).toContain('₹58 this week | 1 trip');
+    expect(allText()).toContain('Ameerpet to Kukatpally | Wed 21 Oct, 1:24 pm · 4.0 km · tap to see why');
+  });
+
+  it("draws the week's pay by day in India time when the trips add up to the total", async () => {
+    // Friday 23 Oct, noon in India, and a trip at 1:24 pm India time on Wednesday, whatever the machine's zone.
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-23T06:30:00Z'));
+    const wednesday: TripEarning = {...held, completedAt: '2026-10-21T07:54:00Z'};
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([wednesday]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 5800, trips: [wednesday]}]}],
+    ]);
+    await press('rider-range-week');
+    // TalkBack hears the days so far, today by name.
+    expect(tree.root.findByProps({testID: 'rider-earnings-bars'}).props.accessibilityLabel).toBe('Pay by day: Mon ₹0, Tue ₹0, Wed ₹58, Thu ₹0, Today ₹0');
+  });
+
+  it('draws no bars until every page of the week is here', async () => {
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([held]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 5800, trips: [held], nextCursor: '20'}]}],
+    ]);
+    await press('rider-range-week');
+    expect(allText()).toContain('₹58 this week');
+    expect(has('rider-earnings-bars')).toBe(false);
+  });
+
+  it('draws no bars when a day is below zero', async () => {
+    const adjusted: TripEarning = {...credited, tripId: 't7', completedAt: at(19, 12, 0), status: 'ADJUSTED', amountPaise: -1000};
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([held]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 4800, trips: [held, adjusted]}]}],
+    ]);
+    await press('rider-range-week');
+    expect(allText()).toContain('₹48 this week | 2 trips');
+    expect(has('rider-earnings-bars')).toBe(false);
+  });
+
+  it("draws no bars when the week's trips don't add up to its total", async () => {
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([held]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 9900, trips: [held]}]}],
+    ]);
+    await press('rider-range-week');
+    expect(allText()).toContain('₹99 this week');
+    expect(has('rider-earnings-bars')).toBe(false);
   });
 
   it('pages through 200 trips without counting a partial list', async () => {
@@ -360,7 +408,8 @@ describe('Payouts (17)', () => {
   it('shows the withdraw card, the next weekly payout and the paid list', async () => {
     await render(<PayoutsScreen />, seed());
     const text = allText();
-    expect(text).toContain('Ready to pay out | ₹822');
+    // As drawn: the amount and what it is as the title; Withdraw waits at the bottom.
+    expect(text).toContain("₹822 ready to pay out | Pay from trips more than 24 hours ago.");
     expect(text).toContain("Pay from trips more than 24 hours ago. Today's ₹414 can be withdrawn from tomorrow.");
     expect(text).toContain('Withdraw ₹822 | Free, once a day. Reaches you by 1 pm tomorrow.');
     expect(text).toContain('Next weekly payout: Mon 26 Oct, by 3 pm');
@@ -641,8 +690,8 @@ describe('Profile (20)', () => {
   it('shows the rider, vehicle, documents, payout account, insurance, language and links', async () => {
     await render(screen(), seed);
     const text = allText();
-    expect(text).toContain('RK | Ravi Kumar | +91 ••••• •4321');
-    expect(text).toContain('Vehicle | Honda Activa 6G | TS 09 •• ••12');
+    // As drawn: the name, then the vehicle and its plate, on one card with the number.
+    expect(text).toContain('RK | Ravi Kumar | Honda Activa 6G · TS 09 •• ••12 | +91 ••••• •4321 | Documents');
     expect(text).toContain('Driving licence | Expires 2 May 2031 | Verified');
     expect(text).toMatch(/Vehicle insurance \| Expires \d+ \w{3} \| Expires soon \| Renew it and upload the new one before \d+ \w{3} to keep going online\. \| Upload new policy/);
     expect(text).toContain('Pollution certificate (PUC) | Uploaded, ops checks it by hand | Checking');

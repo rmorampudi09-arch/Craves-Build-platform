@@ -3,8 +3,8 @@ import {Alert, Image, Linking, Pressable, Share, Text, View} from 'react-native'
 import {useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
-import {Icon} from '../../../shared/components';
-import {borderWidth, chooseRiderTheme, colors, font, iconSize, spacing, themedStyles, touchTarget, typography, useRiderTheme} from '../theme';
+import {Icon, type IconName} from '../../../shared/components';
+import {borderWidth, chooseRiderTheme, colors, font, iconSize, spacing, themedStyles, typography, useRiderTheme} from '../theme';
 import type {OrderPreferences, RiderProfile} from '../api/contract';
 import {riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
@@ -13,7 +13,7 @@ import {ChoiceChip, ChoiceRow} from '../components/Choices';
 import {RiderHeader} from '../components/RiderHeader';
 import {CardsSkeleton} from '../components/StateCard';
 import {StatusBadge} from '../components/StatusBadge';
-import {Body, Card, Label, RiderScreen, Title, Value} from '../components/ui';
+import {Body, Card, Label, RiderScreen, Value} from '../components/ui';
 import {formatDay} from '../domain/format';
 import {roundToSpot} from '../domain/homeSpot';
 import {problemOf, riderMessage} from '../domain/problem';
@@ -44,6 +44,21 @@ export function documentBadge(doc: Doc, now = Date.now()): {label: 'EXPIRED' | '
     return {label: 'SOON'};
   }
   return {label: doc.status};
+}
+
+/** Profile's tab dot (prototype v15): a document has expired or expires soon. */
+export function documentsNeedYou(documents: Doc[], now = Date.now()): boolean {
+  return documents.some(doc => ['EXPIRED', 'SOON'].includes(documentBadge(doc, now).label));
+}
+
+const DOC_ORDER: Partial<Record<string, number>> = {EXPIRED: 0, REJECTED: 1, SOON: 2};
+
+/** What needs the rider first: expired, not accepted, expiring soon, then the rest in the server's order. */
+export function documentsInOrder(documents: Doc[], now = Date.now()): Doc[] {
+  return documents
+    .map((doc, i) => ({doc, i, rank: DOC_ORDER[documentBadge(doc, now).label] ?? 3}))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map(({doc}) => doc);
 }
 
 /** "8 Nov" this year, "2 May 2031" otherwise. */
@@ -232,9 +247,12 @@ export function ProfileScreen() {
     return (
       <View key={doc.label} style={[styles.doc, index > 0 && styles.divider]} testID={`doc-${doc.label}`}>
         <View style={styles.docTop}>
+          <View style={styles.docIcon}>
+            <Icon name={doc.type === 'SELFIE' ? 'account-outline' : 'card-account-details-outline'} size={iconSize.sm} color={colors.textPrimary} surface={false} />
+          </View>
           <View style={styles.grow}>
-            <Body>{doc.label}</Body>
-            {sub ? <Label>{sub}</Label> : null}
+            <Text style={styles.docName}>{doc.label}</Text>
+            {sub ? <Text style={styles.small}>{sub}</Text> : null}
           </View>
           <StatusBadge status={badge} label={badge === 'SOON' ? p.expiresSoon : p.docStatus[badge]} />
         </View>
@@ -261,17 +279,17 @@ export function ProfileScreen() {
     );
   }
 
-  const links: [string, string, () => void][] = [
-    [p.rules, 'rules', () => navigation.navigate('Rules')],
-    [p.terms, 'terms', () => navigation.navigate('Terms', {mode: 'view'})],
-    [p.setup, 'setup', () => navigation.navigate('PhoneSetup')],
-    [p.help, 'help', () => navigation.navigate('Help')],
-    [p.privacy, 'privacy', () => Linking.openURL(RIDER_PRIVACY_URL).catch(() => undefined)],
-    [p.deleteAccount, 'delete-account', () => Linking.openURL(RIDER_ACCOUNT_DELETION_URL).catch(() => undefined)],
+  const links: [string, string, IconName, () => void][] = [
+    [p.setup, 'setup', 'bell-ring-outline', () => navigation.navigate('PhoneSetup')],
+    [p.terms, 'terms', 'document', () => navigation.navigate('Terms', {mode: 'view'})],
+    [p.rules, 'rules', 'book-open-variant', () => navigation.navigate('Rules')],
+    [p.help, 'help', 'phone-outline', () => navigation.navigate('Help')],
+    [p.privacy, 'privacy', 'shield-check-outline', () => Linking.openURL(RIDER_PRIVACY_URL).catch(() => undefined)],
+    [p.deleteAccount, 'delete-account', 'trash', () => Linking.openURL(RIDER_ACCOUNT_DELETION_URL).catch(() => undefined)],
   ];
 
   return (
-    <RiderScreen header={<RiderHeader title={p.title} />} testID="rider-profile">
+    <RiderScreen plain header={<RiderHeader title={p.title} chip={false} help />} testID="rider-profile">
       {me.data ? (
         <View style={styles.person}>
           {me.data.photoUrl ? (
@@ -282,30 +300,41 @@ export function ProfileScreen() {
             </View>
           )}
           <View style={styles.grow}>
-            <Title>{me.data.name}</Title>
-            <Label>{me.data.phoneMasked}</Label>
+            <Text accessibilityRole="header" style={styles.name}>
+              {me.data.name}
+            </Text>
+            {profile.data ? (
+              <Text style={styles.small} testID="rider-profile-vehicle">
+                {[profile.data.vehicle.label, profile.data.vehicle.regNumberMasked].filter(Boolean).join(' · ')}
+              </Text>
+            ) : null}
+            <Text style={styles.small}>{me.data.phoneMasked}</Text>
           </View>
         </View>
       ) : null}
       {profile.data ? (
         <>
-          <Card>
-            <Label>{p.vehicle}</Label>
-            <Value>{profile.data.vehicle.label}</Value>
-            {profile.data.vehicle.regNumberMasked ? <Text style={styles.reg}>{profile.data.vehicle.regNumberMasked}</Text> : null}
-          </Card>
           {profile.data.documents.length ? (
-            <Card style={styles.docs}>
-              <Label>{p.documents}</Label>
-              {profile.data.documents.map(documentRow)}
-            </Card>
+            <>
+              <Text accessibilityRole="header" style={styles.section}>
+                {p.documents}
+              </Text>
+              <Card style={styles.list}>{documentsInOrder(profile.data.documents).map(documentRow)}</Card>
+            </>
           ) : null}
           {profile.data.payoutAccountMasked ? (
-            <Card>
-              <Label>{p.payoutAccount}</Label>
-              <Value>{profile.data.payoutAccountMasked}</Value>
-              <Label>{p.payoutChange}</Label>
-            </Card>
+            <>
+              <Text accessibilityRole="header" style={styles.section}>
+                {p.payoutAccount}
+              </Text>
+              <Card style={styles.account}>
+                <Icon name="bank-outline" size={iconSize.lg} color={colors.textPrimary} surface={false} />
+                <View style={styles.grow}>
+                  <Text style={styles.docName}>{profile.data.payoutAccountMasked}</Text>
+                  <Text style={styles.small}>{p.payoutChange}</Text>
+                </View>
+              </Card>
+            </>
           ) : null}
           {profile.data.preferences ? (
             <Card>
@@ -390,21 +419,20 @@ export function ProfileScreen() {
         <Label>{p.screenNote}</Label>
       </View>
       <Card style={styles.links}>
-        {links.map(([label, id, open], index) => (
+        {links.map(([label, id, icon, open], index) => (
           <Pressable
             key={id}
             accessibilityRole="button"
             onPress={open}
             testID={`rider-open-${id}`}
             style={({pressed}) => [styles.linkRow, index > 0 && styles.divider, pressed && styles.pressed]}>
+            <Icon name={icon} size={iconSize.lg} color={colors.textSecondary} surface={false} />
             <Text style={styles.linkText}>{label}</Text>
             <Icon name="chevron-right" size={iconSize.lg} color={colors.textSecondary} surface={false} />
           </Pressable>
         ))}
       </Card>
-      <Pressable accessibilityRole="button" onPress={signOut} style={styles.signOut} testID="rider-sign-out">
-        <Text style={styles.signOutText}>{p.signOut}</Text>
-      </Pressable>
+      <BottomAction label={p.signOut} variant="outline" size="compact" onPress={signOut} testID="rider-sign-out" />
     </RiderScreen>
   );
 }
@@ -423,19 +451,23 @@ const styles = themedStyles(c => ({
     backgroundColor: c.cream,
   },
   initials: {fontSize: typography.hero, fontFamily: font.bold, color: c.textPrimary},
-  reg: {fontFamily: font.regular, fontSize: typography.small, color: c.textPrimary},
-  docs: {gap: 0},
-  doc: {gap: spacing.xs, paddingVertical: spacing.sm},
-  divider: {borderTopWidth: borderWidth.standard, borderTopColor: c.border},
+  name: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary},
+  small: {fontFamily: font.semibold, fontSize: typography.small, color: c.textSecondary},
+  // Section names as drawn: small, bold and quiet, right above their list.
+  section: {marginTop: spacing.xs, marginBottom: -spacing.xs, fontSize: typography.small, fontFamily: font.bold, color: c.textSecondary},
+  list: {gap: 0, paddingVertical: 0},
+  doc: {gap: spacing.xs, paddingVertical: 10},
+  divider: {borderTopWidth: 1.5, borderTopColor: c.border},
   docTop: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+  docIcon: {width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: c.borderInteractive},
+  docName: {fontSize: 15, fontFamily: font.semibold, color: c.textPrimary},
+  account: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
   upload: {marginTop: spacing.xxs},
   problem: {gap: spacing.xxs},
   link: {alignSelf: 'flex-start', marginLeft: -spacing.xs},
   language: {gap: spacing.xs},
   links: {padding: 0, gap: 0, overflow: 'hidden'},
-  linkRow: {minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md},
-  linkText: {fontFamily: font.regular, flex: 1, fontSize: typography.body, color: c.textPrimary},
+  linkRow: {minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 14},
+  linkText: {fontFamily: font.semibold, flex: 1, fontSize: 15, color: c.textPrimary},
   pressed: {backgroundColor: c.muted},
-  signOut: {minHeight: touchTarget.minimum, alignItems: 'center', justifyContent: 'center'},
-  signOutText: {fontSize: typography.body, fontFamily: font.bold, color: c.textSecondary},
 }));

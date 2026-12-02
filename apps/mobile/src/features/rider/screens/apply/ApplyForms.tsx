@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState, type PropsWithChildren, type ReactNo
 import {Animated, Easing, Modal, Text, View} from 'react-native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon} from '../../../../shared/components';
-import {colors, font, spacing, themedStyles, typography} from '../../theme';
+import {colors, font, indicLine, spacing, themedStyles, typography} from '../../theme';
 import type {RiderMe, RiderProfile, VehicleKind} from '../../api/contract';
 import {riderApi} from '../../api/riderApi';
 import {Banner} from '../../components/Banner';
@@ -219,7 +219,7 @@ export function PayoutStep({
   onSent,
   ...frame
 }: StepFrame & {me: RiderMe; fix: boolean; still: boolean; onSent: () => void}) {
-  const {strings} = useStrings();
+  const {strings, language} = useStrings();
   const p = strings.account.payout;
   const t = strings.account.apply.three;
   const form = usePayoutForm(me.name);
@@ -364,7 +364,7 @@ export function PayoutStep({
         <View style={styles.sheetBack}>
           <View style={styles.sheet}>
             <View style={styles.grip} />
-            <Text accessibilityRole="header" style={styles.sheetTitle}>
+            <Text accessibilityRole="header" style={[styles.sheetTitle, language !== 'en' && styles.sheetTitleIndic]}>
               {t.whoTitle}
             </Text>
             <View style={styles.who}>
@@ -413,6 +413,7 @@ const styles = themedStyles(c => ({
   sheet: {backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm},
   grip: {width: 44, height: 5, borderRadius: 3, backgroundColor: c.border, alignSelf: 'center'},
   sheetTitle: {fontFamily: font.bold, fontSize: 22, lineHeight: 28, color: c.textPrimary},
+  sheetTitleIndic: indicLine(22),
   who: {gap: 2, padding: spacing.md, borderRadius: 16, backgroundColor: c.muted},
   whoAccount: {fontFamily: font.semibold, fontSize: typography.body, color: c.textSecondary},
   whoName: {fontFamily: font.bold, fontSize: typography.heading, letterSpacing: 0.4, color: c.textPrimary},

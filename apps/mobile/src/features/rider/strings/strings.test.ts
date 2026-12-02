@@ -38,7 +38,6 @@ const SAME = new Set([
   'languages.te',
   'languages.hi',
   'languages.kn',
-  'earnings.dated',
   'help.tripRow',
 ]);
 

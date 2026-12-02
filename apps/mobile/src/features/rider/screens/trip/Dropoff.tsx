@@ -1,21 +1,20 @@
-// Steps 3 and 4 of the trip: ride to the customer, then hand over (docs/riders/SCREENS.md 11 and 12).
-import React, {type PropsWithChildren, useState} from 'react';
+// Steps 3 and 4 of the trip: ride to the customer, then hand over (docs/riders/SCREENS.md 11 and 12), as prototype v15.
+import React from 'react';
 import {Text, View} from 'react-native';
 import {Icon} from '../../../../shared/components';
-import {borderWidth, colors, font, iconSize, radius, spacing, themedStyles, typography} from '../../theme';
+import {colors, font, iconSize, radius, spacing, themedStyles, typography} from '../../theme';
 import {DEMO_OTP} from '../../api/riderApi.mock';
 import {BottomAction} from '../../components/BottomAction';
 import {CodeBoxes} from '../../components/CodeBoxes';
-import {PhasePanel} from '../../components/PhasePanel';
 import {RefusalNotices} from '../../components/RefusalNotices';
-import {SlideToConfirm} from '../../components/SlideToConfirm';
-import {Card, RiderScreen} from '../../components/ui';
+import {StepBar} from '../../components/StepBar';
+import {RiderScreen} from '../../components/ui';
 import {distanceMeters, formatClock, formatKm, formatRupees} from '../../domain/format';
 import {riderOnlineService} from '../../native/riderOnlineService';
 import {isDemo} from '../../riderConfig';
 import {useRiderMe} from '../../state/riderQueries';
 import {useStrings} from '../../strings/StringsProvider';
-import {call, distanceLine, navigateTo, PlaceCard, SyncNote, text, TripHeader, TripRows, TwoUp, type StepProps} from './parts';
+import {AddressCard, call, distanceLine, InfoLine, navigateTo, SlideFooter, SyncNote, text, TripHeader, type StepProps} from './parts';
 
 const NEAR_DROP_M = 200;
 
@@ -29,54 +28,51 @@ export function ToCustomer({trip, run, syncing}: StepProps) {
   const t = useStrings().strings.trip;
   const maskedCalls = useRiderMe().data?.features.maskedCalls === true;
   const distance = distanceLine(trip.dropDistanceM, trip.customer, t);
-  const rows: [string, string][] = [
-    [t.handOver, t.codeFromCustomer],
-    // One amount: any kitchen wait is already in the final pay, never shown apart.
-    [t.payForTrip, formatRupees(trip.payPaise)],
-  ];
+  const pay = formatRupees(trip.payPaise);
   return (
     <RiderScreen
-      header={<TripHeader title={t.orderTitle(trip.orderCode)} trip={trip} step={3} />}
+      plain
+      header={<TripHeader trip={trip} sub={trip.pickedUpAt ? t.pickedUpClock(formatClock(trip.pickedUpAt)) : t.lockedPay(pay)} />}
       testID="rider-to-customer"
-      footer={
-        <View style={styles.tight}>
-          <SlideToConfirm label={t.atDoor} onConfirm={() => run('arrived-drop')} testID="rider-reached-customer" />
-          <Text style={[text.small, text.center]} testID="rider-no-deadline">
-            {t.noDeadline}
-          </Text>
-        </View>
-      }>
-      <Text style={text.small}>
-        {trip.pickedUpAt ? t.lockedWith(formatRupees(trip.payPaise), t.pickedUpAt(formatClock(trip.pickedUpAt))) : t.lockedPay(formatRupees(trip.payPaise))}
-      </Text>
+      footer={<SlideFooter label={t.atDoor} onConfirm={() => run('arrived-drop')} testID="rider-reached-customer" />}>
+      <StepBar step={3} />
       <SyncNote show={syncing} />
       <RefusalNotices tripId={trip.tripId} />
-      <PlaceCard label={t.deliverTo} name={trip.customer.firstName} place={trip.customer} phase="customer" distance={distance} />
-      <TripRows rows={rows} />
-      <View style={styles.tight}>
-        <TwoUp
-          left={
-            <BottomAction
-              label={t.navigate}
-              variant="go"
-              leftIcon="navigation-variant"
-              accessibilityHint={t.navigateNote}
-              onPress={() => navigateTo(trip.customer)}
-              testID="rider-navigate"
-            />
-          }
-          right={
-            <BottomAction
-              label={t.callName(trip.customer.firstName)}
-              variant="outline"
-              leftIcon="phone-outline"
-              onPress={() => call(trip.customer.phone)}
-              testID="rider-call-customer"
-            />
-          }
-        />
-        {maskedCalls ? <Text style={text.small} testID="rider-masked-calls">{t.maskedCalls}</Text> : null}
+      <Text accessibilityRole="header" style={text.title}>
+        {t.deliverToName(trip.customer.firstName)}
+      </Text>
+      <AddressCard icon="home-outline" place={trip.customer} />
+      <View style={styles.lines}>
+        {distance ? <InfoLine icon="navigation-variant-outline">{distance}</InfoLine> : null}
+        {/* One amount: any kitchen wait is already in the final pay, never shown apart. */}
+        <InfoLine icon="currency-inr">{`${t.payForTrip}: ${pay}`}</InfoLine>
       </View>
+      <View style={styles.buttons}>
+        <BottomAction
+          label={t.navigate}
+          variant="go"
+          leftIcon="navigation-variant"
+          accessibilityHint={t.navigateNote}
+          onPress={() => navigateTo(trip.customer)}
+          testID="rider-navigate"
+        />
+        <BottomAction
+          label={t.callName(trip.customer.firstName)}
+          variant="outline"
+          size="compact"
+          leftIcon="phone-outline"
+          onPress={() => call(trip.customer.phone)}
+          testID="rider-call-customer"
+        />
+      </View>
+      {maskedCalls ? (
+        <Text style={text.small} testID="rider-masked-calls">
+          {t.maskedCalls}
+        </Text>
+      ) : null}
+      <Text style={text.small} testID="rider-no-deadline">
+        {t.noDeadline}
+      </Text>
     </RiderScreen>
   );
 }
@@ -101,6 +97,7 @@ export function Deliver({
   const name = trip.customer.firstName;
   const fix = riderOnlineService.lastFix();
   const distance = fix ? distanceMeters(fix, trip.customer) : null;
+  const near = distance !== null && distance <= NEAR_DROP_M;
   const locked = otpError?.lockedMessage !== undefined;
 
   async function deliver() {
@@ -111,7 +108,8 @@ export function Deliver({
 
   return (
     <RiderScreen
-      header={<TripHeader title={name} trip={trip} step={4} />}
+      plain
+      header={<TripHeader trip={trip} sub={t.lockedPay(formatRupees(trip.payPaise))} />}
       testID="rider-deliver"
       footer={
         locked ? (
@@ -123,41 +121,37 @@ export function Deliver({
           </View>
         )
       }>
+      <StepBar step={4} />
       <SyncNote show={syncing} />
       <RefusalNotices tripId={trip.tripId} />
-      <Text style={text.small}>{t.lockedWith(formatRupees(trip.payPaise), t.orderTitle(trip.orderCode))}</Text>
-      <PhasePanel phase="customer" verb={t.handOver} name={name} lines={[`${trip.customer.address}, ${trip.customer.area}`]}>
-        {distance !== null ? (
-          <View style={styles.chipRow}>
-            <DropChip near={distance <= NEAR_DROP_M} label={distance <= NEAR_DROP_M ? t.nearDrop : t.farDrop(formatKm(distance))} />
-          </View>
-        ) : null}
-      </PhasePanel>
-      <Text style={[text.body, text.secondary]}>{t.handoverNote}</Text>
-      <Fieldset legend={t.otpTitle(name)}>
-        <CodeBoxes
-          value={otp}
-          onChangeText={setOtp}
-          attemptsLeft={otpError?.attemptsLeft}
-          lockedMessage={otpError?.lockedMessage}
-          testID="rider-otp-input"
-        />
-        <Text style={text.small}>{t.otpNote(name)}</Text>
-        {isDemo ? <Text style={text.small}>{t.demoOtp(DEMO_OTP)}</Text> : null}
-      </Fieldset>
-      <BottomAction label={t.callName(name)} variant="outline" leftIcon="phone-outline" onPress={onCall} testID="rider-call-customer" />
-      {locked ? null : (
-        <Card style={styles.tight}>
-          <Text style={[text.body, text.bold]}>{t.ifNotAnswering(name)}</Text>
-          <Text style={[text.body, text.secondary]}>{t.notAnsweringHelp(Math.round(trip.unreachableWaitSeconds / 60))}</Text>
-          <BottomAction label={t.notAnswering} variant="outline" size="compact" onPress={onNotAnswering} testID="rider-unreachable" />
-        </Card>
-      )}
+      <View style={styles.tight}>
+        <Text accessibilityRole="header" style={text.title}>
+          {t.otpTitle(name)}
+        </Text>
+        <Text style={text.sub}>{t.otpNote(name)}</Text>
+      </View>
+      {distance !== null ? (
+        <View style={styles.tight}>
+          <DropChip near={near} label={near ? t.nearDrop : t.farDrop(formatKm(distance))} />
+          {near ? null : <Text style={text.small}>{t.farNote}</Text>}
+        </View>
+      ) : null}
+      <CodeBoxes
+        value={otp}
+        onChangeText={setOtp}
+        attemptsLeft={otpError?.attemptsLeft}
+        lockedMessage={otpError?.lockedMessage}
+        // The way out when nobody comes to the door, above the pad as drawn.
+        below={locked ? null : <BottomAction label={t.notAnswering} variant="ghost" onPress={onNotAnswering} style={styles.link} testID="rider-unreachable" />}
+        testID="rider-otp-input"
+      />
+      {isDemo ? <Text style={text.small}>{t.demoOtp(DEMO_OTP)}</Text> : null}
+      <BottomAction label={t.callName(name)} variant="outline" size="compact" leftIcon="phone-outline" onPress={onCall} testID="rider-call-customer" />
     </RiderScreen>
   );
 }
 
-/** "Near drop point" (or how far away) from the last GPS fix; advisory only, the server decides. */
+/** "Near drop point" (or how far away) from the last GPS fix, as a pill; advisory only, the server decides. */
 function DropChip({near, label}: {near: boolean; label: string}) {
   const color = near ? colors.successText : colors.warningText;
   return (
@@ -168,47 +162,20 @@ function DropChip({near, label}: {near: boolean; label: string}) {
   );
 }
 
-/** A card whose title is cut into its top line, like a form fieldset. */
-function Fieldset({legend, children}: PropsWithChildren<{legend: string}>) {
-  const [legendHeight, setLegendHeight] = useState(24);
-  const half = legendHeight / 2;
-  return (
-    <View style={{paddingTop: half}}>
-      <View style={styles.legendRow}>
-        <Text
-          accessibilityRole="header"
-          onLayout={event => setLegendHeight(event.nativeEvent.layout.height)}
-          style={[text.heading, styles.legend]}>
-          {legend}
-        </Text>
-      </View>
-      <View style={[styles.fieldset, {paddingTop: half + spacing.lg}]}>{children}</View>
-    </View>
-  );
-}
-
-const styles = themedStyles(c => ({
-  chipRow: {flexDirection: 'row', marginTop: spacing.xs},
+const styles = themedStyles(() => ({
+  lines: {gap: 6},
+  buttons: {gap: 10},
+  tight: {gap: spacing.xs},
+  link: {alignSelf: 'flex-start'},
   chip: {
-    minHeight: 24,
+    minHeight: 32,
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xxs,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: radius.pill,
   },
-  chipText: {fontSize: typography.small, fontFamily: font.bold},
-  // The legend's white backing hides the line behind it; 6 dp either side, text in line with the card text.
-  legendRow: {position: 'absolute', top: 0, left: spacing.md + borderWidth.standard - 6, right: spacing.md - 6, zIndex: 1, flexDirection: 'row'},
-  legend: {flexShrink: 1, paddingHorizontal: 6, backgroundColor: c.surface},
-  fieldset: {
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: borderWidth.standard,
-    borderColor: c.border,
-    backgroundColor: c.surface,
-  },
-  tight: {gap: spacing.xs},
+  chipText: {flexShrink: 1, fontSize: typography.small, fontFamily: font.bold},
 }));

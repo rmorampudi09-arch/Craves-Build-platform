@@ -655,7 +655,7 @@ All buttons use `{rounded.md}` and have no shadow.
 | `button-outline` | 56 | white, 1 dp `{colors.borderStrong}` | `{colors.textPrimary}` `{typography.button}` | Optional 24 dp icon. Two outline buttons may sit side by side with a 12 dp gap ("Call chef" / "Navigate"). |
 | `button-outline-compact` | 48 | as outline | `{typography.bodyStrong}` | In-card secondary actions: "Upload again", "Open autostart settings", "Call for a claim". |
 | outline-strong | 72 | 1 dp `{colors.textPrimary}` | two lines | "Call 112" / "Police, fire, ambulance". |
-| `button-locked` | 56 | `{colors.muted}`, no line | `{colors.textSecondary}`, lock icon 20 | Marks an action that unlocks later. Hint: "Unlocks when the timer ends". |
+| `button-locked` | 56 | `{colors.muted}`, no line | `{colors.textSecondary}`, lock icon 20 | Marks an action that unlocks later. Hint: "Unlocks when the wait ends". |
 | `button-ghost` | 48 hit area | none | `{colors.flameRed}` `{typography.button}` | Text-only action. Underlined when it is an escape route ("Customer not answering?", "Change number"). |
 | `button-ghost-neutral` | 48 hit area | none | `{colors.textSecondary}` `{typography.bodyStrong}` | "Sign out", "Resend code in 24s". |
 

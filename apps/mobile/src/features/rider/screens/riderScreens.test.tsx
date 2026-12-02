@@ -237,8 +237,8 @@ describe('Offer', () => {
     const drawn = {...offer, kitchenName: "Lakshmi's Kitchen", pickupMinutes: 3, foodReadyInMinutes: 8, reason: {rule: 'SOONEST' as const, place: 1, riders: 4, atOnce: 1, round: 1}};
     await render(<OfferScreen route={{...route(), params: {offer: drawn, receivedAtMs: Date.now()}}} navigation={mockNavigation as never} />, []);
     const text = allText();
-    for (const line of ["New order · Lakshmi's Kitchen", 'You get at least this, plus any tip. Pay is locked before you accept.', 'To the kitchen', '1.2 km · 3 min',
-      'Kitchen to customer', '3.4 km · Kondapur', 'Food ready in', 'about 8 min', 'Whole trip', 'about 28 min', 'Not this one', 'Saying no is free. Nothing is counted.']) {
+    for (const line of ['New order', 'You get at least | ₹', 'Plus any tip. Pay is locked before you accept.', '4.6 km in all | about 28 min', '1.2 km · 3 min | To the kitchen',
+      '3.4 km | Kitchen to customer', "Lakshmi's Kitchen | Madhapur | Kondapur | Drop area", 'Food ready in', 'about 8 min', 'Not this one', 'Saying no is free. Nothing is counted.']) {
       expect(text).toContain(line);
     }
     expect(tree.root.findByProps({testID: 'rider-offer-why'}).props.children).toBe(
@@ -254,14 +254,14 @@ describe('Offer', () => {
       'From your drop to the kitchen', 'Food ready at', 'Take it after this drop', 'Saying no is free. Your current trip is not affected.']) {
       expect(text).toContain(line);
     }
-    expect(text).not.toContain('Whole trip');
+    expect(text).not.toContain('in all');
   });
 
   it('says when another rider took the order', async () => {
     (riderApi.acceptOffer as jest.Mock).mockRejectedValueOnce(new AppApiError('OFFER_TAKEN', 'taken', 409));
     await render(<OfferScreen route={route()} navigation={mockNavigation as never} />, []);
     await act(async () => byId('rider-offer-accept').props.onPress());
-    expect(allText()).toContain('Taken by another rider');
+    expect(allText()).toContain('Order taken | Another rider accepted it first. | Back to waiting');
   });
 
   it('closes on its own when time runs out, with no message', async () => {
@@ -270,7 +270,7 @@ describe('Offer', () => {
     await act(async () => {
       jest.advanceTimersByTime(40_500);
     });
-    expect(allText()).not.toContain('Offer expired');
+    expect(allText()).not.toContain('Too late by a moment');
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 });
@@ -298,14 +298,16 @@ describe('Trip', () => {
   it('keeps the photo fallback locked until two calls and the wait', async () => {
     await render(<TripScreen {...props} />, [[riderKeys.activeTrip, trip], [riderKeys.me, me], [riderKeys.home, home]]);
     await act(async () => byId('rider-unreachable').props.onPress());
-    expect(allText()).toContain('Unlocks when the timer ends');
-    expect(byId('rider-leave-photo').props.disabled).toBe(true);
+    expect(allText()).toContain('Unlocks when the wait ends');
+    // The first call is the one thing to do; the photo button waits for the calls and the wait.
+    expect(byId('rider-call-1')).toBeDefined();
+    expect(byId('rider-leave-photo')).toBeUndefined();
   });
 
   it('shows a big order code at the kitchen', async () => {
     await render(<TripScreen {...props} />, [[riderKeys.activeTrip, {...trip, step: 'AT_KITCHEN'}], [riderKeys.me, me], [riderKeys.home, home]]);
     expect(tree.root.findByProps({testID: 'rider-order-code'}).props.children).toBe('CR-4107');
-    expect(allText()).toContain("Food ready | the chef hasn't said yet"); // no chefReadyAt yet
+    expect(allText()).toContain("The chef hasn't said when the food will be ready"); // no chefReadyAt yet
     expect(allText()).not.toMatch(/[Ww]ait/);
   });
 });

@@ -17,14 +17,16 @@ export const STEP_NUMBER: Partial<Record<TripStep, number>> = {TO_KITCHEN: 1, AT
 /**
  * The header of every working screen, with SOS at the right (docs/riders/SCREENS.md 0.2), or just before Help:
  * - title + status chip (pass `title`);
- * - chip only (no `title`), as on Trip complete;
+ * - no `title`: the chip only, or nothing but SOS and Help with `chip={false}` (Delivery saved);
  * - back + title, no chip (pass `back`), as on Trip pay, Payouts, Notice and Help.
+ * `sub` puts one quiet line under a smaller title, as the trip draws it: "Order #0BDE0101" over "₹86 locked".
  * The chip says where the rider is: offline, waiting, or which trip step; `inactive` shows "Not active yet". A screen that
  * says it in its own words drops it (`chip={false}`, Home). `help` adds Help after SOS (prototype v15), which opens Help.
  * Long-press the chip for the demo controls. Under it, while the phone can't reach Craves, the offline strip.
  */
 export function RiderHeader({
   title,
+  sub,
   tripId,
   back,
   inactive,
@@ -32,6 +34,7 @@ export function RiderHeader({
   help = false,
 }: {
   title?: string;
+  sub?: string;
   tripId?: string;
   back?: boolean;
   inactive?: boolean;
@@ -69,9 +72,16 @@ export function RiderHeader({
         ) : null}
         <View style={styles.left}>
           {title ? (
-            <Text accessibilityRole="header" style={styles.title} numberOfLines={2}>
-              {title}
-            </Text>
+            <View style={styles.titles}>
+              <Text accessibilityRole="header" style={[styles.title, sub ? styles.titleSmall : null]} numberOfLines={2}>
+                {title}
+              </Text>
+              {sub ? (
+                <Text style={styles.sub} numberOfLines={2}>
+                  {sub}
+                </Text>
+              ) : null}
+            </View>
           ) : null}
           {back || (!showChip && !isDemo) ? null : (
             <View style={styles.chips}>
@@ -87,7 +97,12 @@ export function RiderHeader({
                   <Text style={[styles.chipText, phase && styles.chipTextPhase]}>{chip}</Text>
                 </Pressable>
               ) : null}
-              {isDemo ? <RiderBadge label={strings.common.demoData} tone="warning" /> : null}
+              {isDemo ? (
+                // The demo controls stay a long-press away where the chip is left off (Home, the trip).
+                <Pressable accessibilityRole="text" delayLongPress={600} onLongPress={() => navigation.navigate('DevPanel')} testID="rider-demo-badge">
+                  <RiderBadge label={strings.common.demoData} tone="warning" />
+                </Pressable>
+              ) : null}
             </View>
           )}
         </View>
@@ -140,7 +155,10 @@ const styles = themedStyles(c => ({
     justifyContent: 'center',
   },
   left: {flex: 1, gap: 6},
+  titles: {gap: 2},
   title: {fontSize: typography.headerTitle, fontFamily: font.bold, color: c.textPrimary},
+  titleSmall: {fontSize: typography.body},
+  sub: {fontSize: typography.small, fontFamily: font.semibold, color: c.textSecondary},
   chips: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs},
   // Long statuses (Telugu, Kannada) wrap inside the chip instead of running past the header.
   chip: {

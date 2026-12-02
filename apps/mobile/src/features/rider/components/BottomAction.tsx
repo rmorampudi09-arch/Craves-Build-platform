@@ -7,7 +7,7 @@ import {useReducedMotionPreference} from '../../../design/reducedMotion';
 /**
  * The rider button (DESIGN.md "Buttons"): radius 18, no shadow.
  * - variant: primary (64 dp, flame red, white bold label), outline (56 dp, 2 dp line, dark label), ghost (red text
- *   link) or neutral (grey text link).
+ *   link), neutral (grey text link) or go (56 dp, deep green, white label: Navigate and the finish).
  * - size: "tall" is the 72 dp Accept, "compact" the 48 dp in-card button.
  * - disabled shows the locked look (muted fill, grey label); pass leftIcon="lock-outline" when it unlocks later.
  * It ignores repeat taps until its async action settles, so a double tap never sends a trip step twice.
@@ -26,7 +26,7 @@ export function BottomAction({
   label: string;
   onPress: () => Promise<unknown> | void;
   disabled?: boolean;
-  variant?: 'primary' | 'outline' | 'ghost' | 'neutral';
+  variant?: 'primary' | 'outline' | 'ghost' | 'neutral' | 'go';
   size?: 'tall' | 'compact';
   leftIcon?: IconName;
   accessibilityHint?: string;
@@ -38,7 +38,7 @@ export function BottomAction({
   const blocked = Boolean(disabled) || busy;
   const color = disabled || variant === 'neutral'
     ? colors.textSecondary
-    : variant === 'primary'
+    : variant === 'primary' || variant === 'go'
       ? colors.white
       : variant === 'ghost'
         ? colors.redText
@@ -76,7 +76,7 @@ export function BottomAction({
       ) : (
         <View style={styles.row}>
           {leftIcon ? (
-            <Icon name={leftIcon} size={variant === 'outline' ? iconSize.lg : iconSize.sm} color={color} surface={false} />
+            <Icon name={leftIcon} size={variant === 'outline' || variant === 'go' ? iconSize.lg : iconSize.sm} color={color} surface={false} />
           ) : null}
           <Text style={[styles.label, size && labelSize[size], {color}]}>{label}</Text>
         </View>
@@ -98,6 +98,8 @@ const styles = themedStyles(c => ({
   primary: {minHeight: 64, backgroundColor: c.flameRed},
   primaryPressed: {backgroundColor: c.flameRedAccessible},
   outline: {backgroundColor: 'transparent', borderWidth: borderWidth.strong, borderColor: c.borderStrong},
+  // Go (Navigate, and Ready for the next order after a delivery): the deep green the finish uses, white words, Day or Night.
+  go: {backgroundColor: c.doneHead},
   ghost: {minHeight: touchTarget.minimum, paddingHorizontal: spacing.xs},
   neutral: {minHeight: touchTarget.minimum, paddingHorizontal: spacing.xs},
   tall: {minHeight: 72},

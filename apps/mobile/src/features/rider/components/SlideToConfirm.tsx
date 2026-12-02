@@ -6,7 +6,8 @@ import {useReducedMotionPreference} from '../../../design/reducedMotion';
 import {useStrings} from '../strings/StringsProvider';
 
 const KNOB = 56;
-const INSET = 6;
+const INSET = 4;
+const BORDER = 2;
 const ARMED_MS = 3000;
 
 /**
@@ -93,9 +94,24 @@ export function SlideToConfirm({
     return () => clearTimeout(timer);
   }, [armed, strings.common.tapAgain]);
 
+  // The track's outer width: the knob's travel, and the red fill and its white label, are drawn from it.
+  const [width, setWidth] = useState(0);
   const onLayout = (event: LayoutChangeEvent) => {
-    travel.current = Math.max(0, event.nativeEvent.layout.width - KNOB - INSET * 2);
+    const outer = event.nativeEvent.layout.width;
+    travel.current = Math.max(0, outer - BORDER * 2 - KNOB - INSET * 2);
+    setWidth(outer);
   };
+
+  // As drawn: red fills the track behind the knob as it moves (hidden at rest) and covers it while the step sends; the
+  // label turns white where the red is. Transforms only, so the native driver moves knob and fill together.
+  const pos = armed && !reduceMotion ? Animated.add(x, 20) : x;
+  const reach = KNOB + INSET * 2; // the fill's right edge sits this far right of pos
+  const text = armed ? strings.common.tapAgain : label;
+  const inner = Math.max(0, width - BORDER * 2);
+  const fillOpacity = busy ? 1 : pos.interpolate({inputRange: [0, 8], outputRange: [0, 1], extrapolate: 'clamp'});
+  // While sending, the red covers the whole track, also after a tap or TalkBack confirm, where the knob never moved.
+  const fillX = busy ? 0 : Animated.add(pos, reach - inner);
+  const labelX = busy ? 0 : Animated.subtract(inner - reach, pos);
 
   return (
     <Pressable
@@ -112,18 +128,33 @@ export function SlideToConfirm({
       testID={testID}>
       <View style={styles.labelBox} pointerEvents="none">
         <Text style={[styles.label, blocked && !busy && styles.labelOff]} numberOfLines={2}>
-          {armed ? strings.common.tapAgain : label}
+          {text}
         </Text>
       </View>
+      {inner > 0 && !(blocked && !busy) ? (
+        <Animated.View
+          pointerEvents="none"
+          // TalkBack already reads the label once, from the track.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.fill, {width: inner, opacity: fillOpacity, transform: [{translateX: fillX}]}]}>
+          {/* The same label, white, held still while the red moves under it. */}
+          <Animated.View style={[styles.labelBox, {width: inner, transform: [{translateX: labelX}]}]}>
+            <Text style={[styles.label, styles.labelOnRed]} numberOfLines={2}>
+              {text}
+            </Text>
+          </Animated.View>
+        </Animated.View>
+      ) : null}
       <Animated.View
         {...pan.panHandlers}
         hitSlop={8}
-        style={[styles.knob, {transform: [{translateX: armed && !reduceMotion ? Animated.add(x, 20) : x}]}]}
+        style={[styles.knob, busy && styles.knobDone, blocked && !busy && styles.knobOff, {transform: [{translateX: pos}]}]}
         testID={testID ? `${testID}-knob` : undefined}>
         {busy ? (
-          <LoadingIndicator accessible={false} color={colors.onWhite} size="small" />
+          <LoadingIndicator accessible={false} color={colors.flameRed} size="small" />
         ) : (
-          <Icon name="chevron-right" size={iconSize.xl} color={blocked ? colors.placeholder : colors.onWhite} surface={false} />
+          <Icon name="chevron-right" size={iconSize.xl} color={blocked ? colors.placeholder : colors.onInverse} surface={false} />
         )}
       </Animated.View>
     </Pressable>
@@ -131,13 +162,25 @@ export function SlideToConfirm({
 }
 
 const styles = themedStyles(c => ({
-  track: {minHeight: KNOB + INSET * 2, borderRadius: radius.pill, backgroundColor: c.flameRed, justifyContent: 'center', overflow: 'hidden'},
-  trackOff: {backgroundColor: c.muted},
+  // As drawn (prototype R8): a light track with a 2 dp line, dark words, and a dark knob; red follows the knob.
+  track: {
+    minHeight: KNOB + INSET * 2 + BORDER * 2,
+    borderRadius: radius.pill,
+    borderWidth: BORDER,
+    borderColor: c.borderStrong,
+    backgroundColor: c.surface,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  trackOff: {backgroundColor: c.muted, borderColor: c.border},
   // The label keeps clear of the knob on the left and leaves room on the right; it wraps rather than shrinking.
   labelBox: {paddingLeft: KNOB + INSET * 2 + spacing.xs, paddingRight: spacing.xl, paddingVertical: spacing.xs},
-  label: {fontFamily: font.bold, fontSize: typography.button, color: c.white, textAlign: 'center'},
+  label: {fontFamily: font.bold, fontSize: typography.button, color: c.textPrimary, textAlign: 'center'},
   labelOff: {color: c.textSecondary},
-  // The knob is always white with a dark chevron, Day or Night, like the white label on the red.
+  labelOnRed: {color: c.white},
+  // The red, as wide as the track, slides in from the left; its right edge follows the knob.
+  fill: {position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center', overflow: 'hidden', borderRadius: radius.pill, backgroundColor: c.flameRed},
+  // The knob is dark (light by Night) with a chevron in the opposite colour; white with a red spinner while it sends.
   knob: {
     position: 'absolute',
     top: INSET,
@@ -147,6 +190,8 @@ const styles = themedStyles(c => ({
     borderRadius: KNOB / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: c.white,
+    backgroundColor: c.inverse,
   },
+  knobDone: {backgroundColor: c.white},
+  knobOff: {backgroundColor: c.border},
 }));

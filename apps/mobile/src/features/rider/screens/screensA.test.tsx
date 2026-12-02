@@ -6,6 +6,7 @@ import renderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AxiosError} from 'axios';
 import {AppApiError, toAppApiError} from '../../../core/http/apiError';
+import {RiderLanguageScreen} from '../../../app/rider/signIn/RiderLanguageScreen';
 import {RiderOtpScreen} from '../../../app/rider/signIn/RiderOtpScreen';
 import {RiderPhoneScreen} from '../../../app/rider/signIn/RiderPhoneScreen';
 import * as ImagePicker from 'expo-image-picker';
@@ -19,6 +20,8 @@ import {listenForSmsCode} from '../native/smsCode';
 import {openAfterGate, RiderShellContext, takeAfterGate} from '../navigation';
 import {ACCOUNT_EVENT, riderKeys} from '../state/riderQueries';
 import {RiderStringsProvider} from '../strings/StringsProvider';
+import {kn} from '../strings/kn';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AccountStatusScreen} from './AccountStatusScreen';
 import {GoOnlineScreen} from './GoOnlineScreen';
 import {HomeScreen} from './HomeScreen';
@@ -30,7 +33,7 @@ import {TermsScreen} from './TermsScreen';
 const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true};
 const mockSession = {
   beginPhone: jest.fn(async (_phone: string) => ({autoRead: false})),
-  confirmOtp: jest.fn(async (_code: string) => undefined),
+  confirmOtp: jest.fn(async (_code: string, _beforeEntry?: () => Promise<void>) => undefined),
 };
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -171,7 +174,12 @@ describe('Sign in', () => {
 
   it('asks for a valid number, then sends the code', async () => {
     await render(<RiderPhoneScreen {...phoneProps} />);
-    expect(allText()).toContain("Craves never charges a fee, deposit or kit cost to join. Don't pay anyone who asks.");
+    // One question, the no-fee promise under it, and the +91 field.
+    expect(allText()).toContain('Your mobile number');
+    expect(allText()).toContain('No app fee, ever.');
+    // Signing in still says what continuing means.
+    expect(allText()).toContain('By continuing you agree to the rider terms.');
+    expect(input('rider-phone-input').props.placeholder).toBe('10-digit mobile number');
     await act(async () => input('rider-phone-input').props.onChangeText('12345'));
     await act(async () => press('rider-send-code').props.onPress());
     expect(allText()).toContain('Enter a 10-digit mobile number.');
@@ -186,13 +194,14 @@ describe('Sign in', () => {
   it('takes a number pasted or filled in with +91, 0 or spaces, and never lets Android cut it short', async () => {
     await render(<RiderPhoneScreen {...phoneProps} />);
     expect(input('rider-phone-input').props.maxLength).toBeUndefined();
+    // Shown five and five, as on the SIM's card.
     for (const typed of ['+91 98480 12345', '098480-12345', '0091 9848012345']) {
       await act(async () => input('rider-phone-input').props.onChangeText(typed));
-      expect(input('rider-phone-input').props.value).toBe('9848012345');
+      expect(input('rider-phone-input').props.value).toBe('98480 12345');
     }
     // An extra digit typed by mistake is ignored; the number never shifts.
-    await act(async () => input('rider-phone-input').props.onChangeText('91234567890'));
-    expect(input('rider-phone-input').props.value).toBe('9123456789');
+    await act(async () => input('rider-phone-input').props.onChangeText('91234 567890'));
+    expect(input('rider-phone-input').props.value).toBe('91234 56789');
     await act(async () => press('rider-send-code').props.onPress());
     expect(mockSession.beginPhone).toHaveBeenCalledWith('+919123456789');
   });
@@ -206,23 +215,47 @@ describe('Sign in', () => {
     expect(mockNavigation.navigate).not.toHaveBeenCalled();
   });
 
+  it('says the code is on its way, and keeps the number as sent meanwhile', async () => {
+    let sent!: (value: {autoRead: boolean}) => void;
+    mockSession.beginPhone.mockImplementationOnce(() => new Promise(resolve => (sent = resolve)));
+    await render(<RiderPhoneScreen {...phoneProps} />);
+    await act(async () => input('rider-phone-input').props.onChangeText('9848012345'));
+    // The button itself (not its wrapper's handler), which shows that it is busy.
+    const button = tree.root.findAll(node => node.props.testID === 'rider-send-code' && node.props.accessibilityRole === 'button')[0];
+    await act(async () => {
+      button.props.onPress();
+    });
+    expect(allText()).toContain('Sending code…');
+    expect(input('rider-phone-input').props.editable).toBe(false);
+    await act(async () => sent({autoRead: false}));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Otp', {phone: '+919848012345', autoRead: false});
+    expect(input('rider-phone-input').props.editable).toBe(true);
+  });
+
   it('shows the number, checks the code as soon as 6 digits are in, and says when it is wrong', async () => {
     mockSession.confirmOtp.mockRejectedValue(new Error('WRONG_CODE'));
     await render(<RiderOtpScreen {...otpProps} />);
-    expect(allText()).toContain('Sent by SMS to +91 98480 12345.');
-    expect(press('rider-verify').props.disabled).toBe(true);
+    expect(allText()).toContain('Code from the SMS');
+    expect(allText()).toContain('+91 98480 12345');
+    // No button to press: six digits are checked by themselves.
+    expect(tree.root.findAll(node => node.props.testID === 'rider-verify')).toHaveLength(0);
     expect(input('rider-code-input').props.maxLength).toBeUndefined();
     await act(async () => input('rider-code-input').props.onChangeText('48 26 15'));
     expect(mockSession.confirmOtp).toHaveBeenCalledTimes(1);
-    expect(mockSession.confirmOtp).toHaveBeenCalledWith('482615');
-    expect(allText()).toContain('That code is wrong. Check the SMS and try again.');
-    // Verify tries the same code again; a corrected code is checked by itself.
-    expect(press('rider-verify').props.disabled).toBe(false);
-    await act(async () => press('rider-verify').props.onPress());
+    expect(mockSession.confirmOtp).toHaveBeenCalledWith('482615', expect.any(Function));
+    expect(allText()).toContain('Wrong code. Try again.');
+    // A wrong code is not offered again. The next key starts a new code: no six backspaces with gloves on.
+    expect(tree.root.findAll(node => node.props.testID === 'rider-verify')).toHaveLength(0);
+    await act(async () => input('rider-code-input').props.onChangeText('4826157'));
+    expect(input('rider-code-input').props.value).toBe('7');
+    expect(allText()).not.toContain('Wrong code.');
+    // A corrected code is checked by itself.
+    await act(async () => input('rider-code-input').props.onChangeText('482617'));
+    expect(mockSession.confirmOtp).toHaveBeenLastCalledWith('482617', expect.any(Function));
     expect(mockSession.confirmOtp).toHaveBeenCalledTimes(2);
     // A whole SMS pasted: its code, not the other numbers in it.
     await act(async () => input('rider-code-input').props.onChangeText('Order 12 is on its way. Your Craves code is 482616.'));
-    expect(mockSession.confirmOtp).toHaveBeenLastCalledWith('482616');
+    expect(mockSession.confirmOtp).toHaveBeenLastCalledWith('482616', expect.any(Function));
     expect(mockSession.confirmOtp).toHaveBeenCalledTimes(3);
     // Demo build: no SMS to wait for, so no Allow sheet and no line about it.
     expect(listenForSmsCode).not.toHaveBeenCalled();
@@ -234,18 +267,75 @@ describe('Sign in', () => {
   it('counts down before the code can be sent again', async () => {
     jest.useFakeTimers();
     await render(<RiderOtpScreen {...otpProps} />);
-    expect(allText()).toContain('Resend code in 30s');
-    expect(press('rider-resend').props.disabled).toBe(true);
+    // The ring and the time left while the SMS is due; no resend yet. TalkBack hears what the screen says, and the wait.
+    expect(allText()).toContain('Waiting for SMS');
+    expect(allText()).toContain('0:30');
+    expect(tree.root.findByProps({testID: 'rider-resend-wait'}).props.accessibilityLabel).toBe('Waiting for SMS, Resend code in 30s');
+    expect(tree.root.findAll(node => node.props.testID === 'rider-resend')).toHaveLength(0);
+    await act(async () => input('rider-code-input').props.onChangeText('4826'));
     for (let i = 0; i < 31; i += 1) {
       await act(async () => {
         jest.advanceTimersByTime(1000);
       });
     }
-    expect(allText()).toContain('Resend code');
-    expect(press('rider-resend').props.disabled).toBe(false);
+    expect(allText()).not.toContain('Waiting for SMS');
+    expect(press('rider-resend').props.disabled).toBeFalsy();
     await act(async () => press('rider-resend').props.onPress());
     expect(mockSession.beginPhone).toHaveBeenCalledWith('+919848012345');
-    expect(allText()).toContain('Resend code in 30s');
+    // The old digits go, it says the new code is on its way, and the wait starts again for the new SMS.
+    expect(input('rider-code-input').props.value).toBe('');
+    expect(allText()).toContain('New code sent');
+    expect(allText()).toContain('0:30');
+    expect(tree.root.findAll(node => node.props.testID === 'rider-resend')).toHaveLength(0);
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    }
+    expect(allText()).toContain('Waiting for SMS');
+  });
+
+  it('turns the boxes green and says the code is right, a beat before the next screen', async () => {
+    jest.useFakeTimers();
+    let entered = false;
+    mockSession.confirmOtp.mockImplementationOnce(async (_code, beforeEntry) => {
+      await beforeEntry?.();
+      entered = true;
+    });
+    await render(<RiderOtpScreen {...otpProps} />);
+    await act(async () => input('rider-code-input').props.onChangeText('123456'));
+    expect(allText()).toContain('Code is right');
+    expect(entered).toBe(false);
+    await act(async () => {
+      jest.advanceTimersByTime(700);
+    });
+    expect(entered).toBe(true);
+  });
+
+  it('starts with the four languages, each in its own script; a tap picks it and moves on to the number', async () => {
+    jest.useFakeTimers();
+    const languageProps = {route: {key: 'Language', name: 'Language' as const, params: undefined}, navigation: mockNavigation as never};
+    await render(
+      <RiderStringsProvider>
+        <RiderLanguageScreen {...languageProps} />
+      </RiderStringsProvider>,
+    );
+    expect(allText()).toContain('Craves Riders');
+    for (const name of ['English', 'తెలుగు', 'हिन्दी', 'ಕನ್ನಡ']) {
+      expect(allText()).toContain(name);
+    }
+    // Nothing is ticked until the rider picks.
+    for (const code of ['en', 'te', 'hi', 'kn']) {
+      expect(press(`rider-language-${code}`).props.accessibilityState).toEqual({checked: false});
+    }
+    await act(async () => press('rider-language-te').props.onPress());
+    // The tick moves at once; the number screen follows a beat later.
+    expect(press('rider-language-te').props.accessibilityState).toEqual({checked: true});
+    expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Phone');
   });
 });
 
@@ -961,9 +1051,13 @@ describe('Privacy notice (P2-09)', () => {
 
   it('opens the text in the language on screen, then accepts that version', async () => {
     const client = await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, status: 'PENDING', privacyNotice}]]);
+    // One shield, one line; the lawyer's full text is one tap away. Help calls rider support.
     expect(allText()).toContain('Your privacy');
-    expect(allText()).toContain('Selfies: you take one when you sign up and each time you go online, so ops can check');
+    // What the rider agrees to stays on screen: the details used, the selfie checks, and the version.
+    expect(allText()).toContain('your location while you are online');
+    expect(allText()).toContain('A person compares them; software decides nothing.');
     expect(allText()).toContain('Version 2027-05-v1');
+    expect(tree.root.findAll(node => node.props.testID === 'rider-help' && typeof node.props.onPress === 'function')).toHaveLength(1);
     await act(async () => press('rider-privacy-read').props.onPress());
     expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/riders/privacy/en');
     (riderApi.acceptPrivacyNotice as jest.Mock).mockResolvedValueOnce(undefined);
@@ -978,8 +1072,36 @@ describe('Privacy notice (P2-09)', () => {
     const client = await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, privacyNotice}]]);
     const refetch = jest.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
     await act(async () => press('rider-privacy-accept').props.onPress());
-    expect(Alert.alert).toHaveBeenCalledWith('The notice changed. Read the new one.');
+    // Said on the screen, above the buttons, like every other problem in sign-in.
+    expect(allText()).toContain('The notice changed. Read the new one.');
+    expect(Alert.alert).not.toHaveBeenCalled();
     expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.me});
+  });
+
+  it('lets a rider who used the wrong number go back: Back signs out to the number screen', async () => {
+    await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, privacyNotice}]]);
+    expect(allText()).not.toContain('in English for now');
+    await act(async () => press('rider-back').props.onPress());
+    expect(signOut).toHaveBeenCalled();
+  });
+
+  it('tells a Kannada reader the full notice they open and accept is the English one', async () => {
+    const saved = AsyncStorage.getItem as jest.Mock;
+    saved.mockImplementation(async (key: string) => (key === 'rider.language' ? 'kn' : null));
+    try {
+      await render(
+        <RiderStringsProvider>
+          <PrivacyNoticeScreen />
+        </RiderStringsProvider>,
+        [[riderKeys.me, {...me, privacyNotice}]],
+      );
+      await flush();
+      expect(allText()).toContain(kn.privacy.englishOnly);
+      await act(async () => press('rider-privacy-read').props.onPress());
+      expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/riders/privacy/en');
+    } finally {
+      saved.mockImplementation(async () => null);
+    }
   });
 });
 

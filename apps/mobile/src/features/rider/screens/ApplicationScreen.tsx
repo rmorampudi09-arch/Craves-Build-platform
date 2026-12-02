@@ -1,6 +1,4 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
 import {useQueryClient, type UseQueryResult} from '@tanstack/react-query';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
 import type {RiderMe, RiderProfile} from '../api/contract';
@@ -11,7 +9,7 @@ import {StageBar} from '../components/StageBar';
 import {CardsSkeleton, ProblemCard} from '../components/StateCard';
 import {applicationOf} from '../domain/application';
 import {isPaper, itemDone, nextItem, reachable, STAGE_IDS, stageItems, stageOf, type ApplyState, type StageId} from '../domain/applySteps';
-import {useRiderShell, type RiderNav} from '../navigation';
+import {useRiderShell, useStepBack} from '../navigation';
 import {riderApiMode} from '../riderConfig';
 import {riderKeys, useProfile, useRecheck} from '../state/riderQueries';
 import {useStrings} from '../strings/StringsProvider';
@@ -25,27 +23,6 @@ import {nameWords} from './SignUpForms';
 // Then ops checks everything at once, and the rider sees whose turn it is: still applying (theirs), sent (ops's) or fixes
 // asked (theirs again). Where it stands is worked out from /profile (domain/application), what is left from that
 // (domain/applySteps); this screen only remembers where the rider is and what they put off for now.
-
-/** Android's back button goes back a screen, but only while this screen is on top (SOS and the demo panel close first). */
-function useStepBack(back?: () => void) {
-  const navigation = useNavigation<RiderNav>();
-  const latest = useRef(back);
-  latest.current = back;
-  const enabled = Boolean(back);
-  useEffect(() => {
-    if (!enabled) {
-      return undefined;
-    }
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!navigation.isFocused() || !latest.current) {
-        return false;
-      }
-      latest.current();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [enabled, navigation]);
-}
 
 /**
  * Someone signed in who isn't working yet: not signed up (NOT_RIDER) or applied and waiting (PENDING). A new rider gives

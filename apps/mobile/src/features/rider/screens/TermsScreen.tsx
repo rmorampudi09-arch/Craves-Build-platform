@@ -1,12 +1,12 @@
 import React, {useState} from 'react';
-import {Alert, Animated, Easing, Linking, Text, View} from 'react-native';
+import {Alert, Linking, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
-import {Badge, Icon} from '../../../shared/components';
-import {colors, font, spacing, themedStyles, typography} from '../theme';
+import {Badge} from '../../../shared/components';
+import {font, spacing, themedStyles, typography} from '../theme';
 import {riderApi} from '../api/riderApi';
 import {BottomAction} from '../components/BottomAction';
-import {useEntrance} from '../components/Picks';
+import {TickMark} from '../components/Picks';
 import {ChoiceChip, ChoiceRow} from '../components/Choices';
 import {RiderHeader} from '../components/RiderHeader';
 import {SignInFrame, SignInTitle, signInStyles} from '../components/SignInFrame';
@@ -97,7 +97,7 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
         }
         testID="rider-terms-approved">
         <View style={styles.hero}>
-          <ApprovedMark />
+          <TickMark testID="rider-approved-mark" />
           <SignInTitle style={styles.center}>{strings.account.apply.stepApproved}</SignInTitle>
           <Text style={[signInStyles.sub, styles.center]}>{t.welcome}</Text>
         </View>
@@ -223,27 +223,9 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
   );
 }
 
-/** A flame-red circle that grows in with a white tick, once; still when the phone asks for less motion. */
-function ApprovedMark() {
-  const shown = useEntrance(value =>
-    Animated.timing(value, {toValue: 1, duration: 320, easing: Easing.bezier(0.3, 1.25, 0.5, 1), useNativeDriver: true}),
-  );
-  const scale = shown.interpolate({inputRange: [0, 1], outputRange: [0.6, 1]});
-  return (
-    <Animated.View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.mark, {opacity: shown, transform: [{scale}]}]}
-      testID="rider-approved-mark">
-      <Icon name="check" size={46} color={colors.white} surface={false} />
-    </Animated.View>
-  );
-}
-
 const styles = themedStyles(c => ({
   hero: {alignItems: 'center', gap: spacing.sm, paddingTop: 30},
   center: {textAlign: 'center'},
-  mark: {width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: c.flameRed},
   meta: {gap: spacing.xs, alignItems: 'flex-start'},
   badge: {minHeight: 24, paddingHorizontal: 10, paddingVertical: 2},
   cardTitle: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary},

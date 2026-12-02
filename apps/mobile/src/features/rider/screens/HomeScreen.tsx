@@ -267,7 +267,7 @@ export function HomeScreen() {
   useEffect(() => {
     const next = takeAfterGate();
     if (next) {
-      navigation.navigate(next);
+      navigation.navigate(next, {first: true});
     }
   }, [navigation]);
 

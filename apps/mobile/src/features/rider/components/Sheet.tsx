@@ -1,7 +1,8 @@
 import React, {type PropsWithChildren} from 'react';
 import {Modal, Pressable, Text, View} from 'react-native';
 import {Icon, type IconName} from '../../../shared/components';
-import {colors, font, spacing, themedStyles} from '../theme';
+import {colors, font, indicLine, spacing, themedStyles} from '../theme';
+import {useStrings} from '../strings/StringsProvider';
 
 /**
  * A pop-up from the bottom (prototype v15 sheets): a grip, an optional round icon, a title, then what to do. Back closes
@@ -30,6 +31,7 @@ export function Sheet({
   onClose: () => void;
   testID?: string;
 }>) {
+  const indic = useStrings().language !== 'en';
   return (
     <Modal transparent visible={visible} animationType={still ? 'none' : 'slide'} statusBarTranslucent onRequestClose={onClose} testID={testID}>
       <View style={styles.back}>
@@ -48,7 +50,7 @@ export function Sheet({
                 <Icon name={icon} size={26} color={tone === 'soon' ? colors.surface : colors.white} surface={false} />
               </View>
             ) : null}
-            <Text accessibilityRole="header" style={styles.title}>
+            <Text accessibilityRole="header" style={[styles.title, indic && styles.titleIndic]}>
               {title}
             </Text>
           </View>
@@ -69,4 +71,5 @@ const styles = themedStyles(c => ({
   // Brown in the day, amber at night: what to do soon, never red.
   iconSoon: {backgroundColor: c.warningText},
   title: {flex: 1, fontFamily: font.bold, fontSize: 22, lineHeight: 28, color: c.textPrimary},
+  titleIndic: indicLine(22),
 }));

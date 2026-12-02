@@ -29,6 +29,26 @@ export function planFailure(status: number, body: unknown, fallback: string) {
   });
 }
 
+// subscription-service PlanImageValidator: JPEG or PNG (it can't check WebP).
+export const PLAN_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
+
+/** A plan photo passed on from subscription-service: JPEG or PNG only, never sniffed; anything else is an empty failure. */
+export async function planImageReply(upstream: Response, cacheControl: string) {
+  const type = upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+  if (!upstream.ok || !PLAN_IMAGE_TYPES.has(type))
+    return new NextResponse(null, {
+      status: upstream.status === 404 || upstream.status === 401 ? upstream.status : 502,
+      headers: NO_STORE,
+    });
+  return new NextResponse(await upstream.arrayBuffer(), {
+    headers: {
+      "Content-Type": type,
+      "Cache-Control": cacheControl,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 /** The upstream call itself failed: signed out, or Craves didn't answer in time. */
 export function planUnreachable(error: unknown, code: string) {
   if (error instanceof SessionRequiredError) return planReply(401, { code: "SESSION_EXPIRED" });

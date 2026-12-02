@@ -102,6 +102,10 @@ public class CustomPlanSwapService {
             }
             return false;
         }
+        // A late "no" above is what the sweep does for a silent chef; a late "yes" gets the answer it would get after the sweep.
+        if (CustomPlanRules.overdue(asking, clock.instant())) {
+            throw ApiException.conflict("NO_OPEN_SUGGESTION", "The time to answer this swap question has passed");
+        }
         if (!swappable(target) || target.isoDayOfWeek() != swap.isoDayOfWeek() || !target.mealSlotCode().equals(swap.mealSlotCode())) {
             declined(request, asking, swap);
             return false;

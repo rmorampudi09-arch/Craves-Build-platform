@@ -14,6 +14,10 @@ public class PlanImageRepository {
     public record PlanImage(String contentType, byte[] bytes) {
     }
 
+    /** A photo the caller may see; planActive false means it must never be cached publicly. */
+    public record VisiblePlanImage(PlanImage image, boolean planActive) {
+    }
+
     private final JdbcTemplate jdbcTemplate;
 
     public PlanImageRepository(JdbcTemplate jdbcTemplate) {
@@ -53,6 +57,25 @@ public class PlanImageRepository {
             "SELECT content_type, image_bytes FROM subscription_schema.subscription_plan_image WHERE plan_id = ?",
             (rs, rowNum) -> new PlanImage(rs.getString("content_type"), rs.getBytes("image_bytes")),
             planId
+        ).stream().findFirst();
+    }
+
+    /**
+     * The photo only when the plan is ACTIVE, or the viewer is its chef, holds a subscription to it (any status) or is an admin.
+     * viewerIdentityId is null for an anonymous caller. Unreviewed and rejected photos stay private to those three.
+     */
+    public Optional<VisiblePlanImage> findVisibleImage(UUID planId, UUID viewerIdentityId, boolean admin) {
+        return jdbcTemplate.query(
+            "SELECT i.content_type, i.image_bytes, p.status = 'ACTIVE' AS plan_active " +
+                "FROM subscription_schema.subscription_plan_image i " +
+                "JOIN subscription_schema.subscription_plan p ON p.id = i.plan_id " +
+                "WHERE i.plan_id = ? AND (p.status = 'ACTIVE' OR ? OR p.chef_identity_id = ?::uuid OR EXISTS (" +
+                "SELECT 1 FROM subscription_schema.customer_subscription s " +
+                "WHERE s.plan_id = p.id AND s.customer_identity_id = ?::uuid))",
+            (rs, rowNum) -> new VisiblePlanImage(
+                new PlanImage(rs.getString("content_type"), rs.getBytes("image_bytes")), rs.getBoolean("plan_active")),
+            planId, admin, viewerIdentityId == null ? null : viewerIdentityId.toString(),
+            viewerIdentityId == null ? null : viewerIdentityId.toString()
         ).stream().findFirst();
     }
 

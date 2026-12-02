@@ -87,6 +87,7 @@ public class CustomPlanChefService {
         MealRow meal = ownMeal(requestId, mealId, chef);
         requireWaiting(row);
         CustomPlanRules.requireChefMayAnswer(meal, swapWaitingFor(meal));
+        requireInTime(meal);
         KitchenRef kitchen = activeKitchen(chef);
         try {
             requests.sellable(meal.menuItemId(), chef.identityId(), kitchen);
@@ -133,6 +134,7 @@ public class CustomPlanChefService {
         MealRow meal = ownMeal(requestId, mealId, chef);
         requireWaiting(row);
         CustomPlanRules.requireChefMayAnswer(meal, swapWaitingFor(meal));
+        requireInTime(meal);
         CustomPlanRules.requireMaySuggest(meal);
         UUID dish = request == null ? null : request.menuItemId();
         Integer day = request == null ? null : request.isoDayOfWeek();
@@ -236,6 +238,16 @@ public class CustomPlanChefService {
             settle(requestId);
         }
         return view(repository.findRequest(requestId).orElse(row), chef.identityId());
+    }
+
+    /**
+     * The sweep answers "no" for a silent chef; until it runs, a late accept or suggestion gets the answer it would get afterwards.
+     * A late reject is let through: it is the sweep's own outcome.
+     */
+    private void requireInTime(MealRow meal) {
+        if (CustomPlanRules.overdue(meal, clock.instant())) {
+            throw ApiException.conflict("MEAL_ALREADY_ANSWERED", "The time to answer this meal has passed");
+        }
     }
 
     private KitchenRef activeKitchen(CurrentUser chef) {

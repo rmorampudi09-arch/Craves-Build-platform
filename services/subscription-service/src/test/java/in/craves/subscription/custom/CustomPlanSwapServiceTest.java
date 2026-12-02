@@ -457,4 +457,60 @@ class CustomPlanSwapServiceTest {
         verify(repository).applyDish(asked.id(), dish, "Veg Biryani", new BigDecimal("190.00"));
         verify(repository).applySlot(asked.id(), 4, "LUNCH");
     }
+
+    @Test
+    void aLateYesToASwapQuestionIsRefusedAndALateNoStillRestartsBothClocks() {
+        for (Instant late : List.of(NOW.minusSeconds(1), NOW)) {
+            MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, late);
+            MealRow target = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, late);
+            given(asking, target);
+            SuggestionRow s = swap(asking, target, "WAITING_OTHER_CHEF", null);
+            assertCode(() -> chefs.answerSwap(REQUEST, s.id(), answer("YES"), B), 409, "NO_OPEN_SUGGESTION");
+        }
+        verify(repository, never()).applySlot(any(), anyInt(), anyString());
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+        verify(repository, never()).moveSuggestion(any(), anyString(), anyString());
+
+        // "no" is the sweep's own outcome for a silent chef, so it is not blocked and the clocks restart as before
+        MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, NOW.minusSeconds(1));
+        MealRow target = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, NOW.minusSeconds(1));
+        given(asking, target);
+        SuggestionRow s = swap(asking, target, "WAITING_OTHER_CHEF", null);
+        chefs.answerSwap(REQUEST, s.id(), answer("NO"), B);
+        verify(repository).moveSuggestion(s.id(), "WAITING_OTHER_CHEF", "DECLINED");
+        verify(repository).moveMeal(asking.id(), MealStatus.SWAP_ASKED, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
+        verify(repository).moveMeal(target.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
+    }
+
+    @Test
+    void aYesToASwapQuestionOneSecondBeforeTheDeadlineExchangesTheSlots() {
+        MealRow asking = meal(CHEF_A, 1, MealStatus.SWAP_ASKED, NOW.plusSeconds(1));
+        MealRow target = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, NOW.plusSeconds(1));
+        given(asking, target);
+        SuggestionRow s = swap(asking, target, "WAITING_OTHER_CHEF", null);
+        chefs.answerSwap(REQUEST, s.id(), answer("YES"), B);
+        verify(repository).applySlot(asking.id(), 4, "LUNCH");
+        verify(repository).applySlot(target.id(), 1, "LUNCH");
+        verify(repository).moveMeal(asking.id(), MealStatus.SWAP_ASKED, MealStatus.ACCEPTED, null);
+    }
+
+    @Test
+    void theCustomersSwapAnswerIsRefusedFromTheirDeadlineOnAndOneSecondBeforeItStartsTheOtherChefsClock() {
+        MealRow late = meal(CHEF_A, 1, MealStatus.SUGGESTED, NOW.minusSeconds(1));
+        MealRow target = meal(CHEF_B, 4, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
+        given(late, target);
+        swap(late, target, "WAITING_CUSTOMER", null);
+        assertCode(() -> requests.answerSuggestion(REQUEST, late.id(), answer("ACCEPT"), CUST), 409, "REQUEST_CLOSED");
+        assertCode(() -> requests.answerSuggestion(REQUEST, late.id(), answer("DECLINE"), CUST), 409, "REQUEST_CLOSED");
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+
+        MealRow asking = meal(CHEF_A, 2, MealStatus.SUGGESTED, NOW.plusSeconds(1));
+        MealRow other = meal(CHEF_B, 5, MealStatus.WAITING_CHEF, NOW.plusSeconds(60));
+        given(asking, other);
+        SuggestionRow s = swap(asking, other, "WAITING_CUSTOMER", null);
+        requests.answerSuggestion(REQUEST, asking.id(), answer("ACCEPT"), CUST);
+        verify(repository).moveSuggestion(s.id(), "WAITING_CUSTOMER", "WAITING_OTHER_CHEF");
+        verify(repository).moveMeal(asking.id(), MealStatus.SUGGESTED, MealStatus.SWAP_ASKED, CHEF_DEADLINE);
+        verify(repository).moveMeal(other.id(), MealStatus.WAITING_CHEF, MealStatus.WAITING_CHEF, CHEF_DEADLINE);
+    }
 }

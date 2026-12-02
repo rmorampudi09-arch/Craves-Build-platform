@@ -406,7 +406,7 @@ describe("chef meal plan BFF", () => {
     ]);
   });
 
-  it("serves the plan photo from the public image, cached by its version", async () => {
+  it("serves the plan photo with the chef's session, never publicly cached", async () => {
     expect(
       (await readImage(request(`/api/chef/subscription-plans/${PLAN_ID}/image?v=abc`), params))
         .status,
@@ -414,7 +414,8 @@ describe("chef meal plan BFF", () => {
     expect(
       (await readImage(request("/api/chef/subscription-plans/nope/image?v=1"), badParams)).status,
     ).toBe(400);
-    publicUpstream.mockResolvedValueOnce(
+    upstream.mockReset();
+    upstream.mockResolvedValueOnce(
       new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } }),
     );
     const image = await readImage(
@@ -425,15 +426,30 @@ describe("chef meal plan BFF", () => {
       image.status,
       image.headers.get("content-type"),
       image.headers.get("cache-control"),
+      image.headers.get("x-content-type-options"),
       (await image.arrayBuffer()).byteLength,
-    ]).toEqual([200, "image/png", "public, max-age=86400", 3]);
-    expect(publicUpstream.mock.calls[0][0]).toBe(`/subscriptions/plans/${PLAN_ID}/image?v=7`);
-    publicUpstream.mockResolvedValueOnce(
+    ]).toEqual([200, "image/png", "private, max-age=86400", "nosniff", 3]);
+    expect(upstream.mock.calls[0][1]).toBe(`/subscriptions/plans/${PLAN_ID}/image?v=7`);
+    expect(publicUpstream).not.toHaveBeenCalled();
+    upstream.mockResolvedValueOnce(
       new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } }),
     );
     expect(
       (await readImage(request(`/api/chef/subscription-plans/${PLAN_ID}/image?v=7`), params))
         .status,
     ).toBe(502);
+    upstream.mockResolvedValueOnce(
+      Response.json({ code: "PLAN_IMAGE_NOT_FOUND" }, { status: 404 }),
+    );
+    const hidden = await readImage(
+      request(`/api/chef/subscription-plans/${PLAN_ID}/image?v=7`),
+      params,
+    );
+    expect([hidden.status, hidden.headers.get("cache-control")]).toEqual([404, "no-store"]);
+    upstream.mockRejectedValueOnce(new SessionRequiredError("signed out"));
+    expect(
+      (await readImage(request(`/api/chef/subscription-plans/${PLAN_ID}/image?v=7`), params))
+        .status,
+    ).toBe(401);
   });
 });

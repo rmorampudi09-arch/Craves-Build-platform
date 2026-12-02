@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { boundBffRequest } from "@/shared/lib/bff-request-limits";
-import { publicApiFetch } from "@/shared/lib/public-api";
 import { isSameOrigin } from "@/shared/lib/request-security";
-import { authenticatedApiFetch, isUuid } from "@/shared/lib/server-api";
+import { authenticatedApiFetch, isUuid, SessionRequiredError } from "@/shared/lib/server-api";
 import {
   NO_STORE,
+  PLAN_IMAGE_TYPES,
   planFailure,
+  planImageReply,
   planReply,
   planUnreachable,
 } from "@/features/chef/lib/chef-plan-bff";
@@ -14,35 +15,28 @@ import { parseChefMealPlan } from "@/features/chef/lib/chef-subscription-plan-co
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ planId: string }> };
 
-// subscription-service PlanImageValidator: JPEG or PNG (it can't check WebP), at most 2 MiB.
-const TYPES = new Set(["image/jpeg", "image/png"]);
+// subscription-service PlanImageValidator: at most 2 MiB.
+const TYPES = PLAN_IMAGE_TYPES;
 const MAX_BYTES = 2_097_152;
 
-/** The plan photo, read from the public plan image; ?v= changes with every upload, so it can be cached. */
+/** The chef's own plan photo, read with the chef's session: a draft's photo is not public. ?v= changes with every upload. */
 export async function GET(request: NextRequest, context: Context) {
   const { planId } = await context.params;
   const version = request.nextUrl.searchParams.get("v");
   if (!isUuid(planId) || !version || !/^\d{1,15}$/.test(version))
     return planReply(400, { code: "INVALID_PLAN_IMAGE_REQUEST" });
   try {
-    const upstream = await publicApiFetch(`/subscriptions/plans/${planId}/image?v=${version}`, {
-      headers: { Accept: "image/jpeg, image/png" },
+    const upstream = await authenticatedApiFetch(
+      request,
+      `/subscriptions/plans/${planId}/image?v=${version}`,
+      { headers: { Accept: "image/jpeg, image/png" } },
+    );
+    return planImageReply(upstream, "private, max-age=86400");
+  } catch (error) {
+    return new NextResponse(null, {
+      status: error instanceof SessionRequiredError ? 401 : 503,
+      headers: NO_STORE,
     });
-    const type = upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
-    if (!upstream.ok || !TYPES.has(type))
-      return new NextResponse(null, {
-        status: upstream.status === 404 ? 404 : 502,
-        headers: NO_STORE,
-      });
-    return new NextResponse(await upstream.arrayBuffer(), {
-      headers: {
-        "Content-Type": type,
-        "Cache-Control": "public, max-age=86400",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  } catch {
-    return new NextResponse(null, { status: 503, headers: NO_STORE });
   }
 }
 

@@ -203,7 +203,7 @@ class CustomPlanRequestServiceTest {
 
     private static MealRow mealRow(MealStatus status, boolean replacementUsed) {
         return new MealRow(UUID.randomUUID(), UUID.randomUUID(), 1, "LUNCH", CHEF, KITCHEN, "Amma's Kitchen", DISH,
-            "Paneer Butter Masala", 2, new BigDecimal("160.00"), status, NOW, replacementUsed, true);
+            "Paneer Butter Masala", 2, new BigDecimal("160.00"), status, NOW.plusSeconds(3600), replacementUsed, true);
     }
 
     private RequestRow waiting(MealRow meal) {
@@ -476,5 +476,66 @@ class CustomPlanRequestServiceTest {
         assertCode(() -> service.replaceChef(id, id, new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),
             404, "CUSTOM_PLANS_DISABLED");
         assertCode(() -> service.eligibleChefs(ADDRESS, 1, "LUNCH", USER), 404, "CUSTOM_PLANS_DISABLED");
+    }
+
+    private static MealRow mealRowDue(MealStatus status, Instant answerBy) {
+        MealRow m = mealRow(status, false);
+        return new MealRow(m.id(), m.requestId(), m.isoDayOfWeek(), m.mealSlotCode(), m.chefIdentityId(), m.kitchenId(),
+            m.kitchenName(), m.menuItemId(), m.itemName(), m.quantity(), m.unitPrice(), status, answerBy, false, true);
+    }
+
+    private void replacementIsValid() {
+        when(eligibility.kitchenOf(OTHER_CHEF)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "Other", OTHER_CHEF)));
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(true);
+        when(catalog.requireSellableOwnedItem(OTHER_DISH, OTHER_CHEF)).thenReturn(item(OTHER_DISH, "Dosa", "90.00"));
+    }
+
+    @Test
+    void answeringASuggestionIsRefusedFromTheDeadlineOnWithoutWaitingForTheSweep() {
+        for (Instant late : List.of(NOW.minusSeconds(1), NOW)) {
+            MealRow meal = mealRowDue(MealStatus.SUGGESTED, late);
+            RequestRow r = waiting(meal);
+            suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
+            assertCode(() -> service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER), 409, "REQUEST_CLOSED");
+        }
+        verify(repository, never()).applyDish(any(), any(), any(), any());
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+        verify(repository, never()).moveSuggestion(any(), anyString(), anyString());
+    }
+
+    @Test
+    void answeringASuggestionStillWorksOneSecondBeforeTheDeadline() {
+        MealRow meal = mealRowDue(MealStatus.SUGGESTED, NOW.plusSeconds(1));
+        RequestRow r = waiting(meal);
+        suggestion(meal, OTHER_DISH, "Veg Biryani", "190.00", null, null);
+        service.answerSuggestion(r.id(), meal.id(), new SuggestionAnswerRequest("ACCEPT"), USER);
+        verify(repository).moveMeal(meal.id(), MealStatus.SUGGESTED, MealStatus.ACCEPTED, null);
+    }
+
+    @Test
+    void replacingAChefIsRefusedFromTheDeadlineOnWhetherTheMealWasRejectedOrSuggested() {
+        replacementIsValid();
+        for (MealStatus status : List.of(MealStatus.REJECTED, MealStatus.SUGGESTED)) {
+            for (Instant late : List.of(NOW.minusSeconds(1), NOW)) {
+                MealRow meal = mealRowDue(status, late);
+                RequestRow r = waiting(meal);
+                assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),
+                    409, "REQUEST_CLOSED");
+            }
+        }
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+        verify(repository, never()).insertMeal(any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void replacingAChefOneSecondBeforeTheDeadlineStartsTheNewChefsClock() {
+        replacementIsValid();
+        for (MealStatus status : List.of(MealStatus.REJECTED, MealStatus.SUGGESTED)) {
+            MealRow meal = mealRowDue(status, NOW.plusSeconds(1));
+            RequestRow r = waiting(meal);
+            service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER);
+            verify(repository).moveMeal(meal.id(), status, MealStatus.REPLACED, null);
+            verify(repository).insertMeal(eq(r.id()), any(), eq(NOW.plusSeconds(24 * 3600)), eq(true), eq(meal.id()));
+        }
     }
 }

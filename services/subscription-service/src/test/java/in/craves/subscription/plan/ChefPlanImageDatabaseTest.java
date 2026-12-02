@@ -168,6 +168,36 @@ class ChefPlanImageDatabaseTest {
             + "VALUES (?,?,?,?,?,?)", UUID.randomUUID(), UUID.randomUUID(), plan, owner, status, LocalDate.now());
     }
 
+    @Test
+    void aPhotoOfAPlanThatIsNotLiveIsShownOnlyToItsChefItsSubscribersAndAdmins() {
+        UUID plan = draftPlan(chef);
+        images.upsert(plan, chef, "image/jpeg", new byte[] {1, 2, 3});
+        UUID subscriber = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+
+        for (String hidden : new String[] {"DRAFT", "PENDING_APPROVAL", "REJECTED", "INACTIVE"}) {
+            db.update("UPDATE subscription_schema.subscription_plan SET status = ? WHERE id = ?", hidden, plan);
+            assertTrue(images.findVisibleImage(plan, null, false).isEmpty(), hidden + " anonymous");
+            assertTrue(images.findVisibleImage(plan, otherChef, false).isEmpty(), hidden + " other chef");
+            assertTrue(images.findVisibleImage(plan, stranger, false).isEmpty(), hidden + " stranger");
+            assertFalse(images.findVisibleImage(plan, chef, false).orElseThrow().planActive(), hidden + " owner");
+            assertFalse(images.findVisibleImage(plan, stranger, true).orElseThrow().planActive(), hidden + " admin");
+        }
+
+        // A subscription in any status keeps the photo on the customer's own subscription screen.
+        db.update("INSERT INTO subscription_schema.customer_subscription(id,customer_identity_id,plan_id,chef_identity_id,status,start_date) "
+            + "VALUES (?,?,?,?,'CANCELLED',?)", UUID.randomUUID(), subscriber, plan, chef, LocalDate.now());
+        PlanImageRepository.VisiblePlanImage own = images.findVisibleImage(plan, subscriber, false).orElseThrow();
+        assertFalse(own.planActive());
+        assertArrayEquals(new byte[] {1, 2, 3}, own.image().bytes());
+        assertTrue(images.findVisibleImage(plan, stranger, false).isEmpty());
+
+        db.update("UPDATE subscription_schema.subscription_plan SET status = 'ACTIVE' WHERE id = ?", plan);
+        assertTrue(images.findVisibleImage(plan, null, false).orElseThrow().planActive());
+        assertTrue(images.findVisibleImage(plan, stranger, false).orElseThrow().planActive());
+        assertTrue(images.findVisibleImage(draftPlan(chef), chef, true).isEmpty(), "no photo uploaded");
+    }
+
     private UUID draftPlan(UUID owner) {
         return plans.create(owner, "MEAL-" + UUID.randomUUID().toString().substring(0, 12).toUpperCase(), new ChefPlanInput(
             "Weekly lunches", "Home lunches", "WEEKLY", new BigDecimal("1200.00"), "INR")).id();

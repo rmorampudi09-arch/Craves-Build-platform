@@ -67,6 +67,11 @@ public final class CustomPlanRules {
         return open && !mealsInAnOpenSuggestion.contains(there.id()) ? SlotState.SWAPPABLE : SlotState.TAKEN;
     }
 
+    /** The same boundary the deadline sweep uses: a meal is overdue from the instant of its answer_by. */
+    public static boolean overdue(MealRow meal, java.time.Instant now) {
+        return meal.answerBy() != null && !meal.answerBy().isAfter(now);
+    }
+
     public static OverdueAction onOverdue(MealRow meal) {
         return switch (meal.status()) {
             case WAITING_CHEF -> OverdueAction.CHEF_TIMEOUT;

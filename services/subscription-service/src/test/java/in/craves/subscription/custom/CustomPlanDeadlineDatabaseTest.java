@@ -97,4 +97,36 @@ class CustomPlanDeadlineDatabaseTest {
             repository.mealsOfInactiveKitchens(10).stream().map(MealRow::id).collect(java.util.stream.Collectors.toSet()));
         assertEquals(1,repository.mealsOfInactiveKitchens(1).size());
     }
+
+    @Test void aLateAcceptChangesNothingAndTheSweepThenSettlesTheMealExactlyOnce() {
+        activeKitchen(chef,"ACTIVE");
+        var user=new in.craves.subscription.security.CurrentUser(chef,"uid","+911",List.of("CHEF"));
+        CustomPlanProperties properties=new CustomPlanProperties();properties.setEnabled(true);
+        var clock=java.time.Clock.fixed(now,java.time.ZoneOffset.UTC);
+        CustomPlanSwapService swaps=new CustomPlanSwapService(repository,eligibility,properties,mock(CustomPlanNotifier.class),clock);
+        CustomPlanRequestService requests=new CustomPlanRequestService(properties,repository,eligibility,
+            mock(in.craves.subscription.schedule.PlanCatalogClient.class),null,swaps,mock(CustomPlanNotifier.class),clock);
+        CustomPlanChefService chefs=new CustomPlanChefService(properties,repository,eligibility,requests,swaps,mock(CustomPlanNotifier.class),clock);
+        TransactionTemplate tx=new TransactionTemplate(new DataSourceTransactionManager(db.getDataSource()));
+        RequestRow request=repository.insertRequest(customer,"Asha","Madhapur",address,"WEEKLY","key-1");
+        UUID late=addMeal(request.id(),1,now.minusSeconds(1));
+        UUID inTime=addMeal(request.id(),2,now.plusSeconds(1));
+
+        var refused=org.junit.jupiter.api.Assertions.assertThrows(in.craves.subscription.exception.ApiException.class,
+            ()->tx.executeWithoutResult(s->chefs.accept(request.id(),late,user)));
+        assertEquals("MEAL_ALREADY_ANSWERED",refused.getCode());
+        assertEquals(MealStatus.WAITING_CHEF,repository.findMeal(request.id(),late).orElseThrow().status());
+        tx.executeWithoutResult(s->chefs.accept(request.id(),inTime,user));
+        assertEquals(MealStatus.ACCEPTED,repository.findMeal(request.id(),inTime).orElseThrow().status());
+
+        assertEquals(1,service.settleOverdue(now));
+        assertEquals(MealStatus.REJECTED,repository.findMeal(request.id(),late).orElseThrow().status());
+        assertEquals(0,service.settleOverdue(now));
+        assertEquals(1,events(request.id(),"MEAL_REJECTED"));
+        // after the sweep the same late accept gets the same answer it got before it
+        var after=org.junit.jupiter.api.Assertions.assertThrows(in.craves.subscription.exception.ApiException.class,
+            ()->tx.executeWithoutResult(s->chefs.accept(request.id(),late,user)));
+        assertEquals("MEAL_ALREADY_ANSWERED",after.getCode());
+        assertEquals(MealStatus.ACCEPTED,repository.findMeal(request.id(),inTime).orElseThrow().status());
+    }
 }

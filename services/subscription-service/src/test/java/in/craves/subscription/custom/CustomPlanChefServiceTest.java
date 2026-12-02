@@ -337,4 +337,50 @@ class CustomPlanChefServiceTest {
         service.settle(REQUEST);
         verify(repository, never()).markReadyToPay(any(), any());
     }
+
+    private static MealRow mealDue(Instant answerBy) {
+        return new MealRow(UUID.randomUUID(), REQUEST, 1, "LUNCH", CHEF_A, UUID.randomUUID(), "K", UUID.randomUUID(),
+            "Dish", 2, new BigDecimal("100.00"), MealStatus.WAITING_CHEF, answerBy, false, false);
+    }
+
+    @Test
+    void acceptAndSuggestAreRefusedFromTheDeadlineOnWithoutWaitingForTheSweep() {
+        UUID dish = UUID.randomUUID();
+        when(catalog.requireSellableOwnedItem(any(), eq(CHEF_A))).thenReturn(new MenuItem(dish, UUID.randomUUID(),
+            "Veg Biryani", "MAIN", "VEG", new BigDecimal("120.00"), "INR", true, "ACTIVE"));
+        for (Instant late : List.of(NOW.minusSeconds(1), NOW)) {
+            MealRow mine = mealDue(late);
+            given(mine);
+            assertCode(() -> service.accept(REQUEST, mine.id(), A), 409, "MEAL_ALREADY_ANSWERED");
+            assertCode(() -> service.suggest(REQUEST, mine.id(), new SuggestRequest(dish, null, null, null), A), 409, "MEAL_ALREADY_ANSWERED");
+        }
+        verify(repository, never()).moveMeal(any(), any(), any(), any());
+        verify(repository, never()).insertSuggestion(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(repository, never()).recordEvent(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void acceptAndSuggestStillWorkOneSecondBeforeTheDeadline() {
+        MealRow accepted = mealDue(NOW.plusSeconds(1));
+        given(accepted);
+        service.accept(REQUEST, accepted.id(), A);
+        verify(repository).moveMeal(accepted.id(), MealStatus.WAITING_CHEF, MealStatus.ACCEPTED, null);
+
+        MealRow suggested = mealDue(NOW.plusSeconds(1));
+        given(suggested);
+        UUID dish = UUID.randomUUID();
+        when(catalog.requireSellableOwnedItem(dish, CHEF_A)).thenReturn(new MenuItem(dish, UUID.randomUUID(),
+            "Veg Biryani", "MAIN", "VEG", new BigDecimal("120.00"), "INR", true, "ACTIVE"));
+        service.suggest(REQUEST, suggested.id(), new SuggestRequest(dish, null, null, null), A);
+        // the suggestion starts the customer's clock
+        verify(repository).moveMeal(suggested.id(), MealStatus.WAITING_CHEF, MealStatus.SUGGESTED, NOW.plusSeconds(24 * 3600));
+    }
+
+    @Test
+    void aLateRejectIsLetThroughBecauseItIsWhatTheSweepWouldDo() {
+        MealRow mine = mealDue(NOW.minusSeconds(1));
+        given(mine);
+        service.reject(REQUEST, mine.id(), A);
+        verify(repository).moveMeal(mine.id(), MealStatus.WAITING_CHEF, MealStatus.REJECTED, NOW.plusSeconds(24 * 3600));
+    }
 }

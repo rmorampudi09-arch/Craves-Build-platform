@@ -185,6 +185,7 @@ public class CustomPlanRequestService {
         if (s == null || !"WAITING_CUSTOMER".equals(s.status()) || meal.status() != MealStatus.SUGGESTED) {
             throw ApiException.conflict("NO_OPEN_SUGGESTION", "There is no suggestion to answer for this meal");
         }
+        requireInTime(meal);
         String answer = request == null ? null : request.answer();
         if (s.swapWithMealId() != null) {
             if (!"ACCEPT".equals(answer) && !"DECLINE".equals(answer)) {
@@ -243,6 +244,7 @@ public class CustomPlanRequestService {
         requireWaiting(row);
         MealRow meal = repository.findMeal(requestId, mealId).orElseThrow(CustomPlanRequestService::notFound);
         CustomPlanRules.requireMayReplace(meal);
+        requireInTime(meal);
         if (request == null || request.chefIdentityId() == null || request.menuItemId() == null
             || (request.quantity() != null && (request.quantity() < 1 || request.quantity() > 20))) {
             throw ApiException.badRequest("INVALID_MEAL", "Choose a chef, a dish and a quantity of 1 to 20");
@@ -275,6 +277,13 @@ public class CustomPlanRequestService {
         if (repository.markReadyToPay(requestId, clock.instant().plusSeconds(3600L * properties.getPayHours()))) {
             repository.recordEvent(requestId, null, null, "SYSTEM", "REQUEST_READY_TO_PAY", "{}");
             repository.findRequest(requestId).ifPresent(r -> notifier.readyToPay(requestId, r.customerIdentityId()));
+        }
+    }
+
+    /** The sweep closes a request whose customer stayed silent; until it runs, a late answer or replacement is refused as it would be afterwards. */
+    private void requireInTime(MealRow meal) {
+        if (CustomPlanRules.overdue(meal, clock.instant())) {
+            throw ApiException.conflict("REQUEST_CLOSED", "The time to answer has passed, so this request is closed");
         }
     }
 

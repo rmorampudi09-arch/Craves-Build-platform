@@ -8,7 +8,7 @@ import in.craves.subscription.lifecycle.PauseAllowance.PauseStatus;
 import in.craves.subscription.lifecycle.SubscriptionLifecycleRepository;
 import in.craves.subscription.lifecycle.SubscriptionLifecycleService;
 import in.craves.subscription.plan.PlanImageRepository;
-import in.craves.subscription.plan.PlanImageRepository.PlanImage;
+import in.craves.subscription.plan.PlanImageRepository.VisiblePlanImage;
 import in.craves.subscription.repository.SubscriptionRepository;
 import in.craves.subscription.security.CurrentUser;
 import in.craves.subscription.web.ApiDtos.CreateSubscriptionRequest;
@@ -102,8 +102,9 @@ public class SubscriptionService {
         return toPublicPlan(plan);
     }
 
-    public PlanImage getPlanImage(UUID planId) {
-        return planImages.findImage(planId)
+    /** user is null for an anonymous caller. A photo the caller may not see answers exactly like a missing one. */
+    public VisiblePlanImage getPlanImage(UUID planId, CurrentUser user) {
+        return planImages.findVisibleImage(planId, user == null ? null : user.identityId(), isSubscriptionAdmin(user))
             .orElseThrow(() -> ApiException.notFound("PLAN_IMAGE_NOT_FOUND", "Subscription plan image was not found"));
     }
 

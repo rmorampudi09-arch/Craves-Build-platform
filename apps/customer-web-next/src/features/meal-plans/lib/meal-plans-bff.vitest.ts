@@ -162,6 +162,43 @@ describe("meal plan list BFF", () => {
     );
     expect(svg.status).toBe(502);
   });
+
+  it("keeps a live plan's photo public and reads a plan that is no longer live with the subscriber's session", async () => {
+    const params = Promise.resolve({ planId: PLAN });
+    const url = `https://craves.in/api/subscriptions/plans/${PLAN}/image?v=9`;
+    const signedIn = () =>
+      new NextRequest(url, { headers: { cookie: "craves_access_token=session-token" } });
+    const jpeg = () =>
+      new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/jpeg" } });
+    const missing = () => Response.json({ code: "PLAN_IMAGE_NOT_FOUND" }, { status: 404 });
+    upstream.mockReset();
+
+    publicUpstream.mockResolvedValue(jpeg());
+    const live = await readPlanImage(signedIn(), { params });
+    expect([live.status, live.headers.get("cache-control")]).toEqual([
+      200,
+      "public, max-age=86400",
+    ]);
+    expect(upstream).not.toHaveBeenCalled();
+
+    publicUpstream.mockResolvedValue(missing());
+    const anonymous = await readPlanImage(new NextRequest(url), { params });
+    expect([anonymous.status, anonymous.headers.get("cache-control")]).toEqual([404, "no-store"]);
+    expect(upstream).not.toHaveBeenCalled();
+
+    upstream.mockResolvedValueOnce(jpeg());
+    const own = await readPlanImage(signedIn(), { params });
+    expect([
+      own.status,
+      own.headers.get("content-type"),
+      own.headers.get("cache-control"),
+      own.headers.get("x-content-type-options"),
+    ]).toEqual([200, "image/jpeg", "private, max-age=86400", "nosniff"]);
+    expect(upstream.mock.calls[0][1]).toBe(`/subscriptions/plans/${PLAN}/image?v=9`);
+
+    upstream.mockResolvedValueOnce(missing());
+    expect((await readPlanImage(signedIn(), { params })).status).toBe(404);
+  });
 });
 
 describe("meal plan schedule BFF", () => {

@@ -16,7 +16,9 @@ import in.craves.subscription.exception.ApiException;
 import in.craves.subscription.lifecycle.SubscriptionLifecycleModels.CustomerOccurrenceResponse;
 import in.craves.subscription.lifecycle.SubscriptionLifecycleService;
 import in.craves.subscription.plan.PlanImageRepository.PlanImage;
+import in.craves.subscription.plan.PlanImageRepository.VisiblePlanImage;
 import in.craves.subscription.security.CravesJwtAuthenticationFilter;
+import in.craves.subscription.security.CurrentUser;
 import in.craves.subscription.security.JwtVerifier;
 import in.craves.subscription.service.SubscriptionService;
 import in.craves.subscription.web.ApiDtos.CustomerSubscriptionResponse;
@@ -76,7 +78,7 @@ class SubscriptionPlanImageControllerTest {
     @Test
     void planImageIsPublicWithStoredContentTypeAndDayLongCache() throws Exception {
         byte[] bytes = {1, 2, 3, 4};
-        when(service.getPlanImage(PLAN_ID)).thenReturn(new PlanImage("image/webp", bytes));
+        when(service.getPlanImage(PLAN_ID, null)).thenReturn(new VisiblePlanImage(new PlanImage("image/webp", bytes), true));
 
         mockMvc.perform(get("/api/v1/subscriptions/plans/{planId}/image", PLAN_ID))
             .andExpect(status().isOk())
@@ -86,8 +88,23 @@ class SubscriptionPlanImageControllerTest {
     }
 
     @Test
+    void aSignedInCallerIsPassedToTheServiceAndAPlanThatIsNotLiveIsNeverPubliclyCached() throws Exception {
+        CurrentUser chef = new CurrentUser(UUID.randomUUID(), "firebase-chef", "+919999999999", List.of("CHEF"));
+        // Unsigned stand-in: the verifier is mocked, but the admin-session interceptor still decodes a three-part token.
+        String token = "e30." + java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"roles\":[\"CHEF\"]}".getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".signature";
+        when(jwtVerifier.verify(token)).thenReturn(chef);
+        when(service.getPlanImage(PLAN_ID, chef)).thenReturn(new VisiblePlanImage(new PlanImage("image/jpeg", new byte[] {7}), false));
+
+        mockMvc.perform(get("/api/v1/subscriptions/plans/{planId}/image", PLAN_ID).header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "private, max-age=86400"))
+            .andExpect(content().bytes(new byte[] {7}));
+    }
+
+    @Test
     void missingPlanImageIsNotFoundWithTheDocumentedCode() throws Exception {
-        when(service.getPlanImage(PLAN_ID))
+        when(service.getPlanImage(PLAN_ID, null))
             .thenThrow(ApiException.notFound("PLAN_IMAGE_NOT_FOUND", "Subscription plan image was not found"));
 
         mockMvc.perform(get("/api/v1/subscriptions/plans/{planId}/image", PLAN_ID))

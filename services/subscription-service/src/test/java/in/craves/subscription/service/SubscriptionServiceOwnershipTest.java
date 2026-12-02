@@ -149,13 +149,28 @@ class SubscriptionServiceOwnershipTest {
     @Test
     void missingPlanImageIsAnApiNotFound() {
         UUID planId = UUID.fromString("44444444-4444-4444-8444-444444444444");
-        when(planImages.findImage(planId)).thenReturn(Optional.empty());
+        when(planImages.findVisibleImage(planId, null, false)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getPlanImage(planId))
+        assertThatThrownBy(() -> service.getPlanImage(planId, null))
             .isInstanceOfSatisfying(ApiException.class, error -> {
                 assertThat(error.getStatus()).isEqualTo(404);
                 assertThat(error.getCode()).isEqualTo("PLAN_IMAGE_NOT_FOUND");
             });
+    }
+
+    @Test
+    void planImageLookupCarriesWhoIsAskingAndOnlyAdminsAskAsAdmin() {
+        UUID planId = UUID.fromString("44444444-4444-4444-8444-444444444444");
+        CurrentUser customer = new CurrentUser(CUSTOMER_ID, "firebase-customer", "+918888888888", List.of("CUSTOMER"));
+        when(planImages.findVisibleImage(planId, CUSTOMER_ID, false)).thenReturn(Optional.empty());
+        when(planImages.findVisibleImage(planId, ADMIN.identityId(), true)).thenReturn(Optional.empty());
+
+        // Both are refused here only because the mock holds no photo; the verify below is the point.
+        assertThatThrownBy(() -> service.getPlanImage(planId, customer)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.getPlanImage(planId, ADMIN)).isInstanceOf(ApiException.class);
+
+        org.mockito.Mockito.verify(planImages).findVisibleImage(planId, CUSTOMER_ID, false);
+        org.mockito.Mockito.verify(planImages).findVisibleImage(planId, ADMIN.identityId(), true);
     }
 
     @Test

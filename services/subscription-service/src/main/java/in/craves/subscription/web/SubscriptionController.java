@@ -8,7 +8,7 @@ import in.craves.subscription.lifecycle.SubscriptionLifecycleModels.SkipRequestR
 import in.craves.subscription.lifecycle.SubscriptionLifecycleModels.SkipSubscriptionDateRequest;
 import in.craves.subscription.lifecycle.SubscriptionLifecycleModels.SubscriptionStatusHistoryResponse;
 import in.craves.subscription.lifecycle.SubscriptionLifecycleService;
-import in.craves.subscription.plan.PlanImageRepository.PlanImage;
+import in.craves.subscription.plan.PlanImageRepository.VisiblePlanImage;
 import in.craves.subscription.security.CurrentUser;
 import in.craves.subscription.service.SubscriptionService;
 import in.craves.subscription.web.ApiDtos.CreateSubscriptionRequest;
@@ -65,12 +65,13 @@ public class SubscriptionController {
     }
 
     @GetMapping("/subscriptions/plans/{planId}/image")
-    public ResponseEntity<byte[]> getPlanImage(@PathVariable UUID planId) {
-        PlanImage image = service.getPlanImage(planId);
+    public ResponseEntity<byte[]> getPlanImage(@PathVariable UUID planId, @AuthenticationPrincipal CurrentUser user) {
+        VisiblePlanImage visible = service.getPlanImage(planId, user);
         return ResponseEntity.ok()
-            .contentType(MediaType.parseMediaType(image.contentType()))
-            .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
-            .body(image.bytes());
+            .contentType(MediaType.parseMediaType(visible.image().contentType()))
+            // A photo of a plan that is not live was shown only because of who asked: no shared cache may keep it.
+            .header(HttpHeaders.CACHE_CONTROL, (visible.planActive() ? "public" : "private") + ", max-age=86400")
+            .body(visible.image().bytes());
     }
 
     @GetMapping("/admin/subscription-plans")

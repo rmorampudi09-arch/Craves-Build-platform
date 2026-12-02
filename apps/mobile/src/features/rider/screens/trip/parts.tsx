@@ -72,7 +72,8 @@ export function TwoUp({left, right}: {left: ReactNode; right: ReactNode}) {
 export function PlaceCard({label, name, place, phase, distance}: {label: string; name: string; place: Place; phase: Phase; distance?: string | null}) {
   const t = useStrings().strings.trip;
   return (
-    <PhasePanel phase={phase} verb={label} name={name} lines={[`${place.address}, ${place.area}`]} note={place.landmark ? t.landmark(place.landmark) : null}>
+    // The address as a rider reads it at a glance: the street line, then the area on its own line, then the landmark.
+    <PhasePanel phase={phase} verb={label} name={name} lines={[place.address, place.area]} note={place.landmark ? t.landmark(place.landmark) : null}>
       {distance ? (
         <View style={styles.distance}>
           <PanelText phase={phase} strong>

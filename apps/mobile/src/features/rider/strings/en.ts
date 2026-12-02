@@ -337,7 +337,6 @@ export const en = {
   setup: {
     title: 'Phone setup',
     heading: 'Make sure offers reach you',
-    canGoOnlineWith: (required: number, total: number) => `You can go online with ${required} of ${total}: location and notifications. Home shows which ones are still off.`,
     intro:
       'Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them.',
     progress: (done: number, total: number) => `${done} of ${total} done`,
@@ -388,6 +387,28 @@ export const en = {
     askRing: 'Did your phone ring and vibrate?',
     yes: "Yes, it's done",
     notYet: 'Not yet',
+    // Phone setup as prototype v15 draws it: "You're ready", the list, one setting per screen, then done.
+    readyTitle: "You're ready",
+    readySub: 'Next, set up your phone so order offers reach you, even with the screen off.',
+    setUp: 'Set up phone',
+    start: 'Start',
+    goOn: 'Continue',
+    next: 'Next',
+    doneForNow: 'Done for now',
+    notNow: 'Not now',
+    where: 'Where to find it',
+    doneLines: {
+      location: 'Location on',
+      notifications: 'Notifications on',
+      lockScreen: 'Offers show over the lock screen',
+      battery: 'Battery set',
+      autostart: 'Autostart on',
+      recents: 'Locked in recent apps',
+    },
+    allSetTitle: 'Your phone is ready',
+    allSetSub: 'Offers ring even with the screen off.',
+    canGoTitle: 'You can go online',
+    canGoSub: 'Home shows which ones are still off.',
   },
   home: {
     onlineToday: (hours: number, minutes: number) => `Online today: ${hours ? `${hours} h ` : ''}${minutes} min`,

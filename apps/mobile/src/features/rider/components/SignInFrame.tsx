@@ -2,7 +2,7 @@ import React, {PropsWithChildren, ReactNode, useState} from 'react';
 import {Animated, ScrollView, StyleProp, Text, TextInput, TextInputProps, TextStyle, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Icon, type IconName} from '../../../shared/components';
-import {borderWidth, colors, font, spacing, themedStyles, typography} from '../theme';
+import {borderWidth, colors, font, indicLine, spacing, themedStyles, typography} from '../theme';
 import {useStrings} from '../strings/StringsProvider';
 import {ErrorLine, useShake} from './ErrorLine';
 import {TopBar} from './TopBar';
@@ -113,7 +113,7 @@ export function Points({items, testID}: {items: {icon: IconName; title?: string;
 
 export const signInStyles = themedStyles(c => ({
   title: {fontFamily: font.bold, fontSize: typography.hero, lineHeight: 30, color: c.textPrimary},
-  titleIndic: {lineHeight: 38},
+  titleIndic: indicLine(typography.hero),
   sub: {fontFamily: font.semibold, fontSize: typography.body, color: c.textSecondary, marginTop: -spacing.xs},
 }));
 

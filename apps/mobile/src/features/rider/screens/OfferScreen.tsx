@@ -183,7 +183,10 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
       ];
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={styles.screen} testID="rider-offer">
+    // A card over the screen underneath (Home, or the trip a next-order offer came over), not a whole screen: the dim
+    // around it never closes it; only Accept, Not this one or the time running out do.
+    <View style={styles.scrim} testID="rider-offer">
+      <SafeAreaView edges={['bottom']} accessibilityViewIsModal style={styles.sheet}>
       <OfflineBanner />
       {next ? (
         <View style={styles.currentTrip} testID="rider-offer-current-trip">
@@ -191,7 +194,7 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
           <Text style={styles.currentTripValue}>{o.minutesToDrop(next.dropMinutes)}</Text>
         </View>
       ) : null}
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false}>
         <View style={styles.titleRow}>
           <Text accessibilityRole="header" style={[styles.secondary, styles.flex]}>
             {next ? o.nextTitle : o.titleFor(kitchen)}
@@ -218,18 +221,15 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
           </View>
         ) : null}
         {why ? (
-          <View style={styles.whyCard}>
-            <Text style={styles.why} testID="rider-offer-why">
-              {why}
-            </Text>
-          </View>
+          <Text style={styles.why} testID="rider-offer-why">
+            {why}
+          </Text>
         ) : null}
         {home ? (
-          <Text style={styles.secondary} testID="rider-offer-home">
+          <Text style={styles.why} testID="rider-offer-home">
             {home}
           </Text>
         ) : null}
-        <View style={styles.push} />
       </ScrollView>
       {/* Gone while the screen closes, so a late tap can't answer an offer that has ended. */}
       {ended || timeUp ? null : (
@@ -252,13 +252,18 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
           <Text style={styles.note}>{next ? o.freeDeclineNext : o.freeDecline}</Text>
         </View>
       )}
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = themedStyles(c => ({
-  screen: {flex: 1, backgroundColor: c.ground},
-  content: {flexGrow: 1, gap: spacing.md, padding: spacing.md},
+  // The dim over the screen underneath (as the "Reached the kitchen?" sheet), and the card on it: 28 dp top corners,
+  // never taller than the screen; its middle scrolls when large text needs more room.
+  scrim: {flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(38, 26, 21, 0.5)'},
+  sheet: {maxHeight: '94%', backgroundColor: c.ground, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden'},
+  scroll: {flexGrow: 0, flexShrink: 1},
+  content: {gap: spacing.md, padding: spacing.md},
   flex: {flex: 1},
   titleRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
   pay: {marginTop: spacing.xs, gap: spacing.xxs},
@@ -266,13 +271,11 @@ const styles = themedStyles(c => ({
   payHero: {fontFamily: font.display, fontSize: typography.pay, color: c.textPrimary, fontVariant: ['tabular-nums']},
   legs: {gap: spacing.xs},
   rows: {gap: spacing.xs, padding: spacing.md, borderRadius: radius.lg, backgroundColor: c.surface},
-  whyCard: {backgroundColor: c.surface, borderRadius: radius.lg, padding: spacing.md},
-  why: {fontFamily: font.regular, fontSize: typography.body, color: c.textSecondary},
+  why: {fontFamily: font.regular, fontSize: typography.small, color: c.textSecondary},
   // The trip still under way, above a next-order offer: the inverse strip, dark by day and light by night.
   currentTrip: {backgroundColor: c.inverse, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.xxs},
   currentTripLabel: {fontFamily: font.regular, fontSize: typography.small, color: c.onInverse},
   currentTripValue: {fontSize: typography.heading, fontFamily: font.bold, color: c.onInverse},
-  push: {flexGrow: 1},
   heading: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary, fontVariant: ['tabular-nums']},
   secondary: {fontFamily: font.regular, fontSize: typography.body, color: c.textSecondary},
   note: {fontFamily: font.regular, fontSize: typography.small, color: c.textSecondary, textAlign: 'center'},

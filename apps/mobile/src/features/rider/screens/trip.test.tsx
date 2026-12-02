@@ -300,7 +300,7 @@ describe('Trip: to the kitchen (step 1)', () => {
     await render(trip);
     const text = allText();
     expect(text).toContain("Order #CR-4107 | Trip · step 1 of 4");
-    expect(text).toContain("₹67 locked · Lakshmi's Kitchen | Ride to | Lakshmi's Kitchen | Plot 41, Ayyappa Society, Madhapur | Landmark: near Image Gardens");
+    expect(text).toContain("₹67 locked · Lakshmi's Kitchen | Ride to | Lakshmi's Kitchen | Plot 41, Ayyappa Society | Madhapur | Landmark: near Image Gardens");
     // No fix and no offer distance: no distance row; the chef hasn't said when the food is ready.
     expect(text).toContain("Food ready | the chef hasn't said yet | Navigate | Call chef");
     expect(text).toContain('Navigate opens Google Maps in two-wheeler mode. Come back here with the notification.');
@@ -486,7 +486,7 @@ describe('Trip: to the customer (step 3)', () => {
     await render(toCustomer);
     const text = allText();
     expect(text).toContain('Order #CR-4107 | Trip · step 3 of 4');
-    expect(text).toContain('₹67 locked | Deliver to | Anil | Flat 302, Sai Residency, Kothaguda, Kondapur | Landmark: opposite Botanical Garden gate');
+    expect(text).toContain('₹67 locked | Deliver to | Anil | Flat 302, Sai Residency, Kothaguda | Kondapur | Landmark: opposite Botanical Garden gate');
     expect(text).toContain('Hand over | Customer tells you a 4-digit code | Pay for this trip | ₹67 | Navigate | Call Anil');
     expect(text).toContain("I'm at the door | No delivery deadline. Ride safely; your pay does not depend on speed.");
     expect(text).not.toMatch(/\d{1,2}:\d{2}\s?(am|pm)/); // no promised time anywhere

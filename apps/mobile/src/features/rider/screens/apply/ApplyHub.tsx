@@ -89,6 +89,11 @@ export function ApplyHub({
           </StageCard>
         ))}
       </View>
+      {/* Agents who charge riders to "join" are the common scam: say plainly that Craves never does. */}
+      <View style={styles.free} testID="rider-apply-free">
+        <Icon name="shield-check-outline" size={20} color={colors.successText} surface={false} />
+        <Text style={styles.freeText}>{strings.account.apply.free}</Text>
+      </View>
       <BottomAction label={strings.account.signOut} variant="neutral" size="compact" onPress={onSignOut} style={styles.signOut} testID="rider-sign-out" />
     </SignInFrame>
   );
@@ -289,5 +294,7 @@ const styles = themedStyles(c => ({
   badgeDone: {backgroundColor: c.success},
   badgeBack: {backgroundColor: c.error},
   badgeLater: {backgroundColor: c.inverse},
+  free: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+  freeText: {flex: 1, fontFamily: font.semibold, fontSize: typography.small, color: c.textSecondary},
   signOut: {alignSelf: 'center'},
 }));

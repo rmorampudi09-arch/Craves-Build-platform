@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState, type PropsWithChildren} from 'react';
 import {AccessibilityInfo, Animated, Easing, Pressable, Text, View} from 'react-native';
+import {useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon, type IconName} from '../../../../shared/components';
 import {borderWidth, colors, font, spacing, themedStyles, typography} from '../../theme';
@@ -10,7 +11,7 @@ import {SignInFrame, SignInTitle, signInStyles} from '../../components/SignInFra
 import type {Application} from '../../domain/application';
 import {riderMessage} from '../../domain/problem';
 import {riderDevice} from '../../native/riderDevice';
-import {useRiderShell} from '../../navigation';
+import {useRiderShell, type RiderNav} from '../../navigation';
 import {riderKeys} from '../../state/riderQueries';
 import {useStrings} from '../../strings/StringsProvider';
 import {useEntrance} from '../../components/Picks';
@@ -19,9 +20,9 @@ import {ITEM_ICON, paperName} from './parts';
 import {usePaperPhoto} from './PaperStep';
 
 /**
- * Everything is in, ops's turn (prototype v15 "Sent"): the plane flies into the red circle, "We check it within 1 day",
- * and Check now. The answer arrives here by itself. Until ops decides, the rider can still correct their details and
- * payout account (Change details), and turn notifications on so the answer reaches a closed app.
+ * Everything is in, ops's turn (prototype v15 "Sent"): the plane flies into the red circle, who checks and how long, and
+ * Check now. The answer arrives here by itself. Until ops decides, the rider can turn notifications on so the answer
+ * reaches a closed app, read the rate card, and still correct their details and payout account (Change details).
  */
 export function Sent({
   me,
@@ -38,6 +39,7 @@ export function Sent({
   const {strings, language} = useStrings();
   const ap = strings.account.apply;
   const shell = useRiderShell();
+  const navigation = useNavigation<RiderNav>();
   // A press that finds no decision yet still says it looked, or why it couldn't (a decision moves the screen on by itself).
   const [checked, setChecked] = useState<string>();
   const [changing, setChanging] = useState(false);
@@ -66,9 +68,19 @@ export function Sent({
       <View style={styles.hero}>
         <SentMark />
         <SignInTitle style={styles.center}>{ap.stepSent}</SignInTitle>
-        <Text style={[signInStyles.sub, styles.center]}>{again ? ap.sentAgain : ap.three.sentSub}</Text>
+        <Text style={[signInStyles.sub, styles.center]}>{again ? ap.sentAgain : ap.sentBody}</Text>
       </View>
       <NotifyWhenDecided />
+      <View style={styles.panel}>
+        <Text style={styles.panelText}>{ap.whileYouWait}</Text>
+        <BottomAction
+          label={ap.readRateCard}
+          variant="outline"
+          size="compact"
+          onPress={() => navigation.navigate('Terms', {mode: 'view'})}
+          testID="rider-application-rate-card"
+        />
+      </View>
       {changing ? (
         <>
           <Framed>
@@ -160,6 +172,7 @@ export function Fixes({
       }
       testID="rider-application-fixes">
       <SignInTitle>{ap.fixTitle(papers.length + (returned ? 1 : 0))}</SignInTitle>
+      <Text style={signInStyles.sub}>{ap.fixBody}</Text>
       {again ? (
         <View style={styles.fixedNote} testID="rider-application-fixed">
           <Icon name="check" size={20} color={colors.successText} surface={false} />
@@ -249,20 +262,23 @@ function NotifyWhenDecided() {
     return null;
   }
   return (
-    <BottomAction
-      label={ap.notifyAction}
-      size="compact"
-      leftIcon="bell"
-      onPress={async () => {
-        // Refused for good, notifications can only be turned on in the app's settings (as phone setup does).
-        const granted = await riderDevice.requestNotifications();
-        if (!granted) {
-          await riderDevice.openAppSettings();
-        }
-        setAllowed(granted);
-      }}
-      testID="rider-application-notify-on"
-    />
+    <View style={styles.panel}>
+      <Text style={styles.panelText}>{ap.notifyBody}</Text>
+      <BottomAction
+        label={ap.notifyAction}
+        size="compact"
+        leftIcon="bell"
+        onPress={async () => {
+          // Refused for good, notifications can only be turned on in the app's settings (as phone setup does).
+          const granted = await riderDevice.requestNotifications();
+          if (!granted) {
+            await riderDevice.openAppSettings();
+          }
+          setAllowed(granted);
+        }}
+        testID="rider-application-notify-on"
+      />
+    </View>
   );
 }
 
@@ -315,6 +331,9 @@ const styles = themedStyles(c => ({
   ring: {position: 'absolute', width: MARK, height: MARK, borderRadius: MARK / 2, borderWidth: 3, borderColor: c.flameRed},
   checked: {fontFamily: font.semibold, fontSize: typography.small, color: c.textSecondary, textAlign: 'center'},
   quiet: {alignSelf: 'center'},
+  // A line that says why, with its one button, on a soft panel.
+  panel: {gap: spacing.sm, padding: spacing.md, borderRadius: 20, backgroundColor: c.muted},
+  panelText: {fontFamily: font.semibold, fontSize: 15, color: c.textPrimary},
   framed: {borderRadius: 20, borderWidth: borderWidth.strong, borderColor: c.border, overflow: 'hidden'},
   fixedNote: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   fixedText: {flexShrink: 1, fontFamily: font.bold, fontSize: 15, color: c.successText},

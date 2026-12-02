@@ -10,7 +10,7 @@ import {chooseDocumentPhoto, takeSelfie} from '../../components/DocumentPhoto';
 import {ErrorLine} from '../../components/ErrorLine';
 import {PaperDrawing} from '../../components/PaperDrawing';
 import {Pop} from '../../components/Picks';
-import {SignInFrame, SignInTitle, signInStyles} from '../../components/SignInFrame';
+import {Points, SignInFrame, SignInTitle, signInStyles} from '../../components/SignInFrame';
 import {riderMessage} from '../../domain/problem';
 import {riderKeys} from '../../state/riderQueries';
 import {useStrings} from '../../strings/StringsProvider';
@@ -52,9 +52,10 @@ export function usePaperPhoto() {
 }
 
 /**
- * One paper per screen (prototype v15): a big drawing of it so it is known without reading, its name and where to point
- * the camera. Take photo, or "I don't have it now" (never for the selfie). Once sent, a green tick and "Photo saved", then
- * the next paper by itself; coming back to a sent one offers Next and Take again. Ops's reason shows on one sent back.
+ * One paper per screen (prototype v15): a big drawing of it so it is known without reading, its name, where to point the
+ * camera and three short photo tips. Take photo, or "I don't have it now" (never for the selfie). Once sent, a green tick
+ * and "Photo saved", then the next paper by itself; coming back to a sent one offers Next and Take again. Ops's reason
+ * shows on one sent back.
  */
 export function PaperStep({
   type,
@@ -179,6 +180,17 @@ export function PaperStep({
       )}
       {reason ? <ErrorLine text={reason} testID="rider-paper-reason" /> : null}
       {error ? <ErrorLine key={attempt} text={error} testID={`rider-upload-error-${type}`} /> : null}
+      {/* What gets a paper accepted the first time; the selfie has its own words. */}
+      {done || type === 'SELFIE' ? null : (
+        <Points
+          items={[
+            {icon: 'white-balance-sunny', text: t.photoTips.light},
+            {icon: 'crop-free', text: t.photoTips.corners},
+            {icon: 'document', text: t.photoTips.original},
+          ]}
+          testID="rider-paper-tips"
+        />
+      )}
     </SignInFrame>
   );
 }

@@ -70,7 +70,7 @@ export function NameStep({
   return (
     <SignInFrame {...frame} footer={<BottomAction label={t.next} onPress={next} testID="rider-apply-next" />} testID="rider-apply-name">
       <SignInTitle>{t.nameTitle}</SignInTitle>
-      <Text style={signInStyles.sub}>{t.nameSub}</Text>
+      <Text style={signInStyles.sub}>{strings.account.apply.aboutBody}</Text>
       <SignInField
         label={t.nameTitle}
         value={name}

@@ -89,7 +89,7 @@ public final class CheckoutPrefetch {
         }
         Set<UUID> cartKitchens = new LinkedHashSet<>();
         jdbc.query("SELECT ci.id, ci.menu_item_id, ci.kitchen_id, ci.quantity FROM order_schema.cart c JOIN order_schema.cart_item ci ON ci.cart_id = c.id "
-            + "WHERE c.customer_identity_id = ? ORDER BY ci.created_at ASC", rs -> {
+            + "WHERE c.customer_identity_id = ? ORDER BY ci.created_at ASC, ci.id ASC", rs -> {
             prefetch.lines.add(new Line(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getInt(4)));
             cartKitchens.add(rs.getObject(3, UUID.class));
         }, customer);

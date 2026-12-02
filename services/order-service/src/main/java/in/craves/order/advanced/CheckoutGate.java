@@ -19,7 +19,13 @@ final class CheckoutGate {
     boolean enter(Object principal) throws InterruptedException {
         UUID customer = customer(principal);
         if (customer != null && !attempting.add(customer)) return false;
-        if (oneAtATime.tryAcquire(2, TimeUnit.SECONDS)) return true;
+        try {
+            if (oneAtATime.tryAcquire(2, TimeUnit.SECONDS)) return true;
+        } catch (InterruptedException interrupted) {
+            // Without this the customer would stay marked as attempting on this replica until restart.
+            if (customer != null) attempting.remove(customer);
+            throw interrupted;
+        }
         if (customer != null) attempting.remove(customer);
         return false;
     }

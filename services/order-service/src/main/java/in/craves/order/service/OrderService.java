@@ -675,7 +675,7 @@ public class OrderService {
     }
 
     private List<CartItemResponse> listCartItems(UUID cartId) {
-        return jdbcTemplate.query("SELECT * FROM order_schema.cart_item WHERE cart_id = ? ORDER BY created_at ASC", this::mapCartItem, cartId);
+        return jdbcTemplate.query("SELECT * FROM order_schema.cart_item WHERE cart_id = ? ORDER BY created_at ASC, id ASC", this::mapCartItem, cartId);
     }
 
     private UUID getOrCreateCartId(UUID customerIdentityId) {

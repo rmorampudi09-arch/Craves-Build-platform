@@ -55,7 +55,16 @@ public class SupportCaseController {
             // support_case.order_id is reference-only, so ownership is checked here, as the chat assistant does.
             String role = request.contextRole() == null ? "" : request.contextRole().trim();
             boolean chef = role.isEmpty() ? !user.hasRole("CUSTOMER") : role.equalsIgnoreCase("CHEF");
-            if (authorization == null || orders.order(authorization, chef, request.orderId()) == null) {
+            boolean mine;
+            try {
+                mine = authorization != null && orders.order(authorization, chef, request.orderId()) != null;
+            } catch (ApiException lookup) {
+                // Order lookup down (503): people file cases exactly when orders are failing, so the case is still taken,
+                // with the order as an unverified reference as before this check existed. Any other answer is rethrown.
+                if (lookup.getStatus() != 503) throw lookup;
+                mine = true;
+            }
+            if (!mine) {
                 throw ApiException.notFound("ORDER_NOT_FOUND", "No order with that id on this account.");
             }
         }

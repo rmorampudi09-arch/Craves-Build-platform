@@ -67,4 +67,18 @@ class SupportCaseControllerTest {
         when(service.create(user, own)).thenThrow(new IllegalStateException("reached the service"));
         assertThrows(IllegalStateException.class, () -> controller.create(user, "Bearer token", own));
     }
+
+    @Test
+    void aCaseIsStillTakenWhenTheOrderLookupIsDown() {
+        SupportCaseService service = mock(SupportCaseService.class);
+        SupportOrderClient orders = mock(SupportOrderClient.class);
+        SupportCaseController controller = new SupportCaseController(service, new SupportChatLimiter(), orders);
+        CurrentUser user = customer();
+        UUID order = UUID.randomUUID();
+        when(orders.order("Bearer token", false, order)).thenThrow(new ApiException(503, "ORDER_LOOKUP_UNAVAILABLE", "down"));
+        var request = new CreateSupportCaseRequest(null, order, "Late", "My order is late");
+        when(service.create(user, request)).thenThrow(new IllegalStateException("reached the service"));
+
+        assertThrows(IllegalStateException.class, () -> controller.create(user, "Bearer token", request));
+    }
 }

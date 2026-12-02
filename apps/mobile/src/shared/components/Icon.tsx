@@ -80,7 +80,9 @@ export type IconName =
   | 'progress-clock'
   | 'shield-alert-outline'
   | 'shield-check-outline'
-  | 'weather-pouring';
+  | 'weather-pouring'
+  | 'crop-free'
+  | 'white-balance-sunny';
 
 interface Props {
   name: IconName;
@@ -167,6 +169,8 @@ const GLYPHS: Record<IconName, string> = {
   'shield-alert-outline': 'shield-alert-outline',
   'shield-check-outline': 'shield-check-outline',
   'weather-pouring': 'weather-pouring',
+  'crop-free': 'crop-free',
+  'white-balance-sunny': 'white-balance-sunny',
 };
 
 export function Icon({

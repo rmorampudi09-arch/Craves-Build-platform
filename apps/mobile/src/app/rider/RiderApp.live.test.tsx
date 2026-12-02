@@ -151,6 +151,13 @@ describe('rider app in live mode', () => {
     (getIdToken as jest.Mock).mockResolvedValue('firebase-id-token');
     await start({me, home});
 
+    // A live build offers four languages, so sign-in starts by asking which.
+    expect(has('rider-language')).toBe(true);
+    await act(async () => press('rider-language-en').props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 400));
+    });
+    await settle();
     expect(has('rider-sign-in-phone')).toBe(true);
     await act(async () => input('rider-phone-input').props.onChangeText('9848012345'));
     await act(async () => press('rider-send-code').props.onPress());

@@ -88,7 +88,8 @@ export type IconName =
   | 'battery-outline'
   | 'cellphone-lock'
   | 'checkbox-multiple-blank-outline'
-  | 'power';
+  | 'power'
+  | 'pause';
 
 interface Props {
   name: IconName;
@@ -183,6 +184,7 @@ const GLYPHS: Record<IconName, string> = {
   'cellphone-lock': 'cellphone-lock',
   'checkbox-multiple-blank-outline': 'checkbox-multiple-blank-outline',
   'power': 'power',
+  'pause': 'pause',
 };
 
 export function Icon({

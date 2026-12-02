@@ -40,6 +40,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => mockNavigation,
+  useIsFocused: () => true,
 }));
 jest.mock('../../../app/rider/useRiderSession', () => ({useRiderSession: () => mockSession}));
 // The real listener, watched: demo builds send no SMS, so they never wait for one.
@@ -176,7 +177,7 @@ describe('Sign in', () => {
     await render(<RiderPhoneScreen {...phoneProps} />);
     // One question, how the code comes and that there is no fee, the +91 field, and that a new rider starts here too.
     expect(allText()).toContain(
-      'Your mobile number | We send a 6-digit code by SMS. No app fee, ever. | +91 | By continuing you agree to the rider terms. New here? The same number starts your application.',
+      'Your mobile number | We send a 6-digit code by SMS. | +91 | By continuing you agree to the rider terms. New here? The same number starts your application.',
     );
     expect(input('rider-phone-input').props.placeholder).toBe('10-digit mobile number');
     await act(async () => input('rider-phone-input').props.onChangeText('12345'));
@@ -730,7 +731,7 @@ describe('Account status and the application', () => {
       await act(async () => press('rider-payout-yes').props.onPress());
       expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'UPI', holderName: 'Ravi Kumar', upiId: 'ravi@okaxis'});
       await flush();
-      expect(allText()).toContain('Application sent | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
+      expect(allText()).toContain('Application sent | A person at Craves checks each document, usually within a day. The result shows here.');
     });
 
     it('checks a bank account typed twice and its IFSC, and says why the server refused it', async () => {
@@ -771,7 +772,7 @@ describe('Account status and the application', () => {
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
       const text = allText();
-      expect(text).toContain('Application sent | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
+      expect(text).toContain('Application sent | A person at Craves checks each document, usually within a day. The result shows here.');
       // Nothing to upload: the answer comes here by itself. Meanwhile the rate card is one tap away.
       expect(text).toContain('While you wait: read the rate card, so you can go online the moment you are approved. | Read the rate card');
       await act(async () => press('rider-application-rate-card').props.onPress());
@@ -1511,7 +1512,7 @@ describe('Phone setup', () => {
     await render(<PhoneSetupScreen {...props} />);
     await flush();
     await act(async () => press('rider-setup-done').props.onPress());
-    expect(allText()).toContain('You can go online | Home shows which ones are still off.');
+    expect(allText()).toContain('You can go online | Finish the rest any time from Profile.');
     await act(async () => press('rider-setup-finish').props.onPress());
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(2);
     expect(mockNavigation.popTo).not.toHaveBeenCalled();
@@ -1549,24 +1550,32 @@ describe('Home', () => {
     [riderKeys.activeTrip, null],
   ];
 
-  it('offline: the server banner and today', async () => {
+  it('offline: the status, the server banner and today, with Help and SOS on top', async () => {
     await render(<HomeScreen />, seed(offlineHome));
     const text = allText();
     expect(text).toContain('Hi, Ravi');
+    expect(text).toContain('SOS | Help | Offline');
     expect(text).toContain('Heavy rain expected after 8 pm.');
-    expect(text).toContain('Today | ₹347 | Trips | 5');
+    expect(text).toContain('Today ₹347 | 5 trips');
+    // The status is said once, in the heading: no chip under the name.
+    expect(press('rider-status-chip')).toBeUndefined();
+    expect(text).toContain('Go online | A quick selfie first. Battery and location are set up.');
     await act(async () => press('rider-go-online').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
+    await act(async () => press('rider-help').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('Help');
   });
 
-  it("shows today's pay per online hour once there is one, and the riders' middle only when the server sends it", async () => {
+  it('shows today with its trips and time online, one tap from Earnings, and the payout one tap from Payouts', async () => {
     await render(<HomeScreen />, seed(onlineHome));
-    expect(allText()).not.toContain('Per online hour');
-    await render(<HomeScreen />, seed({...onlineHome, todayOnlineMinutes: 225, todayPerHourPaise: 9253}));
-    expect(allText()).toContain('Today | ₹347 | Online today: 3 h 45 min | Per online hour | ₹92.53 | Trips | 5');
-    expect(allText()).not.toContain('Fleet middle');
-    await render(<HomeScreen />, seed({...offlineHome, todayOnlineMinutes: 225, todayPerHourPaise: 9253, fleetPerHourPaise: 8500}));
-    expect(allText()).toContain('Per online hour | ₹92.53 | Fleet middle today | ₹85 | Trips | 5');
+    expect(allText()).toContain('Today ₹347 | 5 trips');
+    expect(allText()).not.toContain('Online today');
+    await render(<HomeScreen />, seed({...onlineHome, todayOnlineMinutes: 225, todayPerHourPaise: 9253, fleetPerHourPaise: 8500}));
+    expect(allText()).toContain('Today ₹347 | 5 trips · Online today: 3 h 45 min');
+    // Pay per online hour and the riders' middle are on Earnings.
+    expect(allText()).not.toMatch(/Per online hour|Fleet middle/);
+    await act(async () => press('rider-home-today').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Earnings'});
   });
 
   // Booked slots were removed in 1.3.4; until the server's own change it may still send a slot, which Home ignores.
@@ -1596,20 +1605,21 @@ describe('Home', () => {
   it('online: the shift, today, and Go offline', async () => {
     await render(<HomeScreen />, seed(onlineHome));
     const text = allText();
-    expect(text).toContain('Online · waiting for orders');
-    expect(text).toContain('On shift');
+    expect(text).toContain('Online · waiting for orders | On shift');
     expect(tree.root.findByProps({testID: 'rider-shift-timer'}).props.children).toMatch(/^0:4[23]:\d\d$/);
     expect(text).toContain('Offers ring even with the screen off.');
     // Going offline asks once, so a pocket tap never ends the shift; Stay online keeps it.
     (riderApi.endShift as jest.Mock).mockResolvedValueOnce(undefined);
     await act(async () => press('rider-go-offline').props.onPress());
-    const [title, body, buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect([title, body]).toEqual(['Go offline?', "You won't get offers until you go online again."]);
-    expect(buttons.map((b: {text: string}) => b.text)).toEqual(['Stay online', 'Go offline']);
+    expect(allText()).toContain("Go offline? | You won't get offers until you go online again. | Stay online | Go offline");
+    await act(async () => press('rider-stay-online').props.onPress());
+    expect(press('rider-offline-confirm')).toBeUndefined();
     expect(riderApi.endShift).not.toHaveBeenCalled();
-    await act(async () => buttons[1].onPress());
+    await act(async () => press('rider-go-offline').props.onPress());
+    await act(async () => press('rider-offline-confirm').props.onPress());
     expect(riderOnlineService.stop).toHaveBeenCalled();
     expect(riderApi.endShift).toHaveBeenCalled();
+    expect(press('rider-offline-confirm')).toBeUndefined();
   });
 
   it('starts no break during a trip, and the trip is one tap away', async () => {
@@ -1617,11 +1627,11 @@ describe('Home', () => {
     const trip = {tripId: 't1', step: 'AT_KITCHEN'};
     await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, trip]]);
     expect(press('rider-break-start')).toBeUndefined();
-    // Going offline on a trip says the trip stays theirs; the safe answer is named, like the one with no trip.
+    // The status says which step; going offline on a trip says the trip stays theirs, the safe answer first.
+    expect(allText()).toContain('Trip · step 2 of 4 | On shift');
     await act(async () => press('rider-go-offline').props.onPress());
-    const [title, body, buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect([title, body]).toEqual(['Go offline during a trip?', 'The trip stays yours. Ops will call you to sort it out.']);
-    expect(buttons.map((b: {text: string}) => b.text)).toEqual(['Stay online', 'Go offline']);
+    expect(allText()).toContain('Go offline during a trip? | The trip stays yours. Ops will call you to sort it out. | Stay online | Go offline');
+    await act(async () => press('rider-stay-online').props.onPress());
     await act(async () => press('rider-resume-trip').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Trip');
     // Between trips a break starts again.
@@ -1648,11 +1658,26 @@ describe('Home', () => {
     await render(<HomeScreen />, seed({...onlineHome, offersPausedUntil: until.toISOString()}));
     expect(tree.root.findByProps({testID: 'rider-on-break'}).props.children).toMatch(/^On a break until \d{1,2}:\d\d [ap]m$/);
     expect(allText()).toContain('No offers until then. Come back any time.');
+    // Going offline for the day never needs asking for offers again first.
+    expect(press('rider-go-offline')).toBeDefined();
     await act(async () => press('rider-break-end').props.onPress());
     expect(riderApi.resumeShift).toHaveBeenCalled();
     // A break that has ended shows nothing, until Home reloads.
     await render(<HomeScreen />, seed({...onlineHome, offersPausedUntil: new Date(Date.now() - 1000).toISOString()}));
     expect(allText()).not.toContain('On a break');
+  });
+
+  it('ends a break on screen when its time is up, and asks the server again', async () => {
+    jest.useFakeTimers();
+    await render(<HomeScreen />, seed({...onlineHome, offersPausedUntil: new Date(Date.now() + 2000).toISOString()}));
+    expect(press('rider-break-end')).toBeDefined();
+    (riderApi.getHome as jest.Mock).mockClear();
+    act(() => {
+      jest.advanceTimersByTime(2600);
+    });
+    expect(press('rider-break-end')).toBeUndefined();
+    expect(allText()).toContain('Online · waiting for orders');
+    expect(riderApi.getHome).toHaveBeenCalled();
   });
 
   it('never offers Head home on Home online, even with rider choices on and a home spot saved', async () => {
@@ -1690,6 +1715,103 @@ describe('Home', () => {
     expect(allText()).toContain("No internet | Check mobile data or Wi-Fi. This loads when you're back online. | Try again");
     expect(press('rider-retry')).toBeTruthy();
     expect(press('rider-go-online').props.disabled).toBe(true);
+  });
+
+  describe('what stops or slows the rider', () => {
+    const phone = (overrides: Partial<DeviceState> = {}): DeviceState => ({
+      manufacturer: 'xiaomi',
+      ignoringBatteryOptimizations: true,
+      powerSaveMode: false,
+      locationEnabled: true,
+      notificationsEnabled: true,
+      fullScreenAllowed: true,
+      ...overrides,
+    });
+    /** The phone's answers, then the moment the pop-up waits. */
+    const settle = async () => {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => {
+        jest.advanceTimersByTime(450);
+      });
+    };
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
+      (riderDevice.state as jest.Mock).mockResolvedValue(null);
+    });
+
+    it("locks Go online while location isn't allowed, pops up the fix once, and unlocks once it is allowed", async () => {
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(false);
+      await render(<HomeScreen />, seed(offlineHome));
+      expect(allText()).toContain("Offline | You can't go online yet | Location | Location is off. Turn it on to get orders. | Allow location");
+      expect(press('rider-go-online').props).toMatchObject({locked: true, accessibilityHint: 'Fix what is listed first'});
+      expect(allText()).not.toContain('A quick selfie first.');
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      await settle();
+      expect(press('rider-sheet-fix-location')).toBeDefined();
+      await act(async () => press('rider-issues-later').props.onPress());
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      // Once per app run: Home again, location still not allowed, and no pop-up by itself.
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      // The locked Go online opens it, and never the selfie.
+      await act(async () => press('rider-go-online').props.onPress());
+      expect(mockNavigation.navigate).not.toHaveBeenCalled();
+      expect(allText()).toContain("You can't go online yet | Location | Location is off. Turn it on to get orders. | Allow location | Not now");
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
+      await act(async () => press('rider-sheet-fix-location').props.onPress());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(riderDevice.requestLocation).toHaveBeenCalled();
+      expect(riderDevice.openAppSettings).not.toHaveBeenCalled();
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      expect(allText()).not.toContain("You can't go online yet");
+      expect(press('rider-go-online').props.locked).toBeUndefined();
+    });
+
+    it("says offers can't reach an online rider whose location is switched off, in red, and opens the location settings", async () => {
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({locationEnabled: false}));
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      expect(allText()).toContain("Online · offers can't reach you | On shift");
+      expect(allText()).toContain('Fix this to get offers | Location | Location is off. Turn it on to get orders. | Turn on location');
+      expect(allText()).not.toContain('Offers ring even with the screen off.');
+      expect(allText()).toContain("Offers can't reach you | Location");
+      await act(async () => press('rider-fix-gps').props.onPress());
+      expect(Linking.sendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+    });
+
+    it('asks offline for location to be switched on soon, without locking Go online', async () => {
+      // Seen on, so whatever popped up before is forgotten and pops up again when it comes back.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({locationEnabled: false}));
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      expect(allText()).toContain('Offline | Location | Location is off. Turn it on to get orders. | Turn on location');
+      expect(allText()).toContain('Do this soon | Location');
+      expect(press('rider-go-online').props.locked).toBeUndefined();
+      expect(allText()).toContain('Go online | A quick selfie first.');
+      expect(allText()).not.toContain('Battery and location are set up.');
+    });
+
+    it('lists battery saver to fix soon with no pop-up, and opens the battery settings', async () => {
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({powerSaveMode: true}));
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      expect(allText()).toContain('Battery | Battery saver is on. Offers may arrive late. | Open battery settings');
+      expect(press('rider-issues-later')).toBeUndefined();
+      // A phone with no battery saver page opens the app's battery settings instead.
+      (Linking.sendIntent as jest.Mock).mockRejectedValueOnce(new Error('No activity'));
+      await act(async () => press('rider-fix-battery').props.onPress());
+      expect(Linking.sendIntent).toHaveBeenCalledWith('android.settings.BATTERY_SAVER_SETTINGS');
+      expect(riderDevice.openBatterySettings).toHaveBeenCalled();
+    });
   });
 });
 

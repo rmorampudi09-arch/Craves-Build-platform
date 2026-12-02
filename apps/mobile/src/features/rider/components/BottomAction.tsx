@@ -11,6 +11,7 @@ import {useReducedMotionPreference} from '../../../design/reducedMotion';
  *   label: Navigate and the finish).
  * - size: "tall" is the 72 dp Accept, "compact" the 48 dp in-card button.
  * - disabled shows the locked look (muted fill, grey label); pass leftIcon="lock-outline" when it unlocks later.
+ * - locked has that look but still answers a tap: Go online, while something must be fixed first, opens what to fix.
  * It ignores repeat taps until its async action settles, so a double tap never sends a trip step twice; meanwhile it
  * shows a spinner, with `busyLabel` beside it when given ("Sending code…").
  */
@@ -19,6 +20,7 @@ export function BottomAction({
   busyLabel,
   onPress,
   disabled,
+  locked = false,
   variant = 'primary',
   size,
   leftIcon,
@@ -30,6 +32,7 @@ export function BottomAction({
   busyLabel?: string;
   onPress: () => Promise<unknown> | void;
   disabled?: boolean;
+  locked?: boolean;
   variant?: 'primary' | 'outline' | 'ghost' | 'neutral' | 'go';
   size?: 'tall' | 'compact';
   leftIcon?: IconName;
@@ -40,7 +43,7 @@ export function BottomAction({
   const [busy, setBusy] = useState(false);
   const reduceMotion = useReducedMotionPreference();
   const blocked = Boolean(disabled) || busy;
-  const color = disabled || variant === 'neutral'
+  const color = disabled || locked || variant === 'neutral'
     ? colors.textSecondary
     : variant === 'primary' || variant === 'go'
       ? colors.white
@@ -70,8 +73,8 @@ export function BottomAction({
         styles.base,
         styles[variant],
         size && styles[size],
-        disabled && variant !== 'ghost' && variant !== 'neutral' && styles.locked,
-        pressed && (variant === 'primary' && !disabled ? styles.primaryPressed : styles.pressed),
+        (disabled || locked) && variant !== 'ghost' && variant !== 'neutral' && styles.locked,
+        pressed && (variant === 'primary' && !disabled && !locked ? styles.primaryPressed : styles.pressed),
         pressed && !reduceMotion && styles.pressedMotion,
         style,
       ]}>

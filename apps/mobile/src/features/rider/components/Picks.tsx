@@ -59,6 +59,24 @@ export function useEntrance(play: (value: Animated.Value) => Animated.CompositeA
   return value;
 }
 
+/**
+ * The flame-red circle with a white tick (approved, ready, phone set up): it pops in once, or just shows when the phone
+ * asks for less motion. Decoration only: the title next to it says what happened.
+ */
+export function TickMark({testID}: {testID?: string}) {
+  const shown = useEntrance(value => Animated.timing(value, {toValue: 1, duration: 320, easing: POP, useNativeDriver: true}));
+  const scale = shown.interpolate({inputRange: [0, 1], outputRange: [0.6, 1]});
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.mark, {opacity: shown, transform: [{scale}]}]}
+      testID={testID}>
+      <Icon name="check" size={46} color={colors.white} surface={false} />
+    </Animated.View>
+  );
+}
+
 /** The flame-red circle with a white tick on what is chosen. */
 export function PopTick({still, size = 26, style}: {still: boolean; size?: number; style?: StyleProp<ViewStyle>}) {
   return (
@@ -158,6 +176,7 @@ export const tileText = themedStyles(c => ({
 }));
 
 const styles = themedStyles(c => ({
+  mark: {width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: c.flameRed},
   tick: {alignItems: 'center', justifyContent: 'center', backgroundColor: c.flameRed},
   tile: {
     flexBasis: '45%',

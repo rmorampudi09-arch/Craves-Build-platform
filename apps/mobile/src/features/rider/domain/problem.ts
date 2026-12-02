@@ -86,3 +86,28 @@ export function riderMessage(
       return strings.common.error;
   }
 }
+
+/**
+ * A failed sign-in step. The OTP codes and rate limits keep their meaning, even those the phone raises itself with no
+ * HTTP status (riderMessage would read those as "no internet" or "Craves isn't answering"): English shows their own
+ * words, other languages the app's. Everything else reads as riderMessage.
+ */
+export function signInMessage(
+  error: unknown,
+  strings: RiderStrings,
+  language: AppLanguage,
+): string {
+  if (
+    !(error instanceof AppApiError) ||
+    !(error.code.startsWith('OTP_') || error.status === 429)
+  ) {
+    return riderMessage(error, strings, language);
+  }
+  if (language === 'en') {
+    return error.message;
+  }
+  return (
+    strings.errors[error.code] ??
+    (error.status === 429 ? strings.errors.OTP_RATE_LIMIT : strings.common.error)
+  );
+}

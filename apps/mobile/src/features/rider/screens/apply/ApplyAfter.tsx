@@ -3,7 +3,7 @@ import {AccessibilityInfo, Animated, Easing, Pressable, Text, View} from 'react-
 import {useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon, type IconName} from '../../../../shared/components';
-import {borderWidth, colors, font, spacing, themedStyles, typography} from '../../theme';
+import {borderWidth, colors, font, indicLine, spacing, themedStyles, typography} from '../../theme';
 import type {RiderMe, RiderProfile} from '../../api/contract';
 import {BottomAction} from '../../components/BottomAction';
 import {ErrorLine} from '../../components/ErrorLine';
@@ -219,6 +219,7 @@ function FixCard({
   testID: string;
   problemTestID?: string;
 }) {
+  const indic = useStrings().language !== 'en';
   return (
     <View style={styles.fixGroup}>
       <Pressable
@@ -234,7 +235,7 @@ function FixCard({
           </View>
         </View>
         <View style={styles.fixWords}>
-          <Text style={styles.fixName}>{name}</Text>
+          <Text style={[styles.fixName, indic && styles.fixNameIndic]}>{name}</Text>
           <Text style={styles.why}>{why}</Text>
         </View>
         <Icon name="chevron-right" size={24} color={colors.textPrimary} surface={false} />
@@ -373,5 +374,6 @@ const styles = themedStyles(c => ({
   },
   fixWords: {flex: 1, gap: 2},
   fixName: {fontFamily: font.bold, fontSize: 17, lineHeight: 22, color: c.textPrimary},
+  fixNameIndic: indicLine(17),
   why: {fontFamily: font.regular, fontSize: 15, color: c.textSecondary},
 }));

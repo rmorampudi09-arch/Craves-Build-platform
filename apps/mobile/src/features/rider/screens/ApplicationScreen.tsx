@@ -1,9 +1,11 @@
 import React, {useEffect, useRef, useState, type PropsWithChildren, type ReactNode} from 'react';
-import {BackHandler, Linking, Text, View} from 'react-native';
+import {Animated, BackHandler, Linking, Text, View} from 'react-native';
+import {Icon} from '../../../shared/components';
+import {useReducedMotionPreference} from '../../../design/reducedMotion';
 import {useNavigation} from '@react-navigation/native';
 import {useQueryClient, type UseQueryResult} from '@tanstack/react-query';
 import {RiderField} from '../components/RiderField';
-import {borderWidth, font, radius, spacing, themedStyles, typography} from '../theme';
+import {borderWidth, colors, font, iconSize, radius, spacing, themedStyles, typography} from '../theme';
 import type {RiderMe, RiderProfile} from '../api/contract';
 import {riderApi} from '../api/riderApi';
 import {riderDevice} from '../native/riderDevice';
@@ -465,6 +467,7 @@ function Sent({
       keyboardHidesFooter
       testID="rider-application-sent">
       <View style={styles.intro}>
+        <SentMark />
         <Title>{ap.sentTitle}</Title>
         <Text style={styles.secondary}>{ap.sentBody}</Text>
       </View>
@@ -640,9 +643,52 @@ export function ApplicationScreen({me}: {me: RiderMe}) {
   }
 }
 
+/**
+ * The application on its way, as drawn: the paper plane flies into a flame-red circle once. Still when the phone asks
+ * for less motion; decoration only (the title says it was sent).
+ */
+function SentMark() {
+  const reduceMotion = useReducedMotionPreference();
+  const t = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduceMotion) {
+      t.setValue(1);
+      return undefined;
+    }
+    // The preference reads as "reduce" until it loads, so start the flight again once it says motion is fine.
+    t.setValue(0);
+    const flight = Animated.timing(t, {toValue: 1, duration: 620, useNativeDriver: true});
+    flight.start();
+    return () => flight.stop();
+  }, [reduceMotion, t]);
+  const plane = {
+    opacity: t,
+    transform: [
+      {translateX: t.interpolate({inputRange: [0, 1], outputRange: [-18, 0]})},
+      {translateY: t.interpolate({inputRange: [0, 1], outputRange: [12, 0]})},
+    ],
+  };
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.sentMark} testID="rider-sent-mark">
+      <Animated.View style={plane}>
+        <Icon name="send" size={iconSize.xl} color={colors.white} surface={false} />
+      </Animated.View>
+    </View>
+  );
+}
+
 const styles = themedStyles(c => ({
   flex: {flex: 1},
   intro: {gap: spacing.xs},
+  sentMark: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+    backgroundColor: c.flameRed,
+  },
   center: {textAlign: 'center'},
   form: {gap: spacing.sm},
   list: {gap: 0, paddingVertical: spacing.xxs},

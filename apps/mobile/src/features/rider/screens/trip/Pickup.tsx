@@ -59,8 +59,8 @@ export function ToKitchen({trip, run, syncing, reached, onNotYet}: StepProps & {
           left={
             <BottomAction
               label={t.navigate}
-              variant="outline"
-              leftIcon="navigation-variant-outline"
+              variant="go"
+              leftIcon="navigation-variant"
               accessibilityHint={t.navigateNote}
               onPress={() => navigateTo(trip.kitchen)}
               testID="rider-navigate"

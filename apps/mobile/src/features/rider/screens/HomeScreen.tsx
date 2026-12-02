@@ -1,5 +1,5 @@
 import React, {memo, useEffect, useRef, useState, type PropsWithChildren} from 'react';
-import {Alert, Animated, Easing, Linking, Pressable, Text, useWindowDimensions, View} from 'react-native';
+import {Alert, Animated, Easing, Linking, Text, useWindowDimensions, View} from 'react-native';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon, type IconName} from '../../../shared/components';
@@ -9,20 +9,21 @@ import type {HomeSummary} from '../api/contract';
 import {riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
 import {BottomAction} from '../components/BottomAction';
+import {LinkRow, PayoutRow} from '../components/LinkRow';
 import {useEntrance} from '../components/Picks';
 import {RefusalNotices} from '../components/RefusalNotices';
 import {RiderHeader, STEP_NUMBER} from '../components/RiderHeader';
 import {Sheet} from '../components/Sheet';
 import {CardsSkeleton, ProblemCard} from '../components/StateCard';
 import {Card, RiderScreen} from '../components/ui';
-import {formatClock, formatDay, formatRupees} from '../domain/format';
+import {formatClock, formatRupees} from '../domain/format';
 import {homeIssues, type HomeIssue, type IssueId} from '../domain/homeIssues';
 import {riderMessage} from '../domain/problem';
 import {riderDevice} from '../native/riderDevice';
 import {riderOnlineService} from '../native/riderOnlineService';
 import {takeAfterGate, type RiderNav} from '../navigation';
 import {isDemo} from '../riderConfig';
-import {riderKeys, useActiveTrip, usePayouts, useRiderHome, useRiderMe} from '../state/riderQueries';
+import {riderKeys, useActiveTrip, useRiderHome, useRiderMe} from '../state/riderQueries';
 import {useStrings} from '../strings/StringsProvider';
 import {usePhoneReadiness} from './PhoneSetupScreen';
 
@@ -147,20 +148,6 @@ function StopBox({title, children}: PropsWithChildren<{title: string}>) {
   );
 }
 
-/** A framed row that opens another screen: a picture, a bold line, a small line, and the chevron. */
-function LinkRow({icon, title, line, onPress, testID}: {icon: IconName; title: string; line?: string; onPress: () => void; testID: string}) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({pressed}) => [styles.link, pressed && styles.linkPressed]} testID={testID}>
-      <Icon name={icon} size={iconSize.lg} color={colors.textPrimary} surface={false} />
-      <View style={styles.grow}>
-        <Text style={styles.linkTitle}>{title}</Text>
-        {line ? <Text style={styles.small}>{line}</Text> : null}
-      </View>
-      <Icon name="chevron-right" size={iconSize.lg} color={colors.textSecondary} surface={false} />
-    </Pressable>
-  );
-}
-
 /** Today so far, one tap from Earnings: the total, then trips and time online. */
 function TodayRow({home}: {home: HomeSummary}) {
   const h = useStrings().strings.home;
@@ -176,28 +163,6 @@ function TodayRow({home}: {home: HomeSummary}) {
       line={line}
       onPress={() => navigation.navigate('Tabs', {screen: 'Earnings'})}
       testID="rider-home-today"
-    />
-  );
-}
-
-/** What is ready to pay out and when the next weekly payout goes, one tap from Payouts: the server's figures only. */
-function PayoutRow() {
-  const {strings} = useStrings();
-  const p = strings.payouts;
-  const navigation = useNavigation<RiderNav>();
-  const payouts = usePayouts();
-  if (!payouts.data) {
-    return null;
-  }
-  const next = payouts.data.nextPayoutOn;
-  const day = next ? `${strings.earnings.weekdays[new Date(next).getDay()]} ${formatDay(next)}` : undefined;
-  return (
-    <LinkRow
-      icon="bank-outline"
-      title={`${p.canWithdraw} ${formatRupees(payouts.data.withdrawablePaise)}`}
-      line={day ? p.next(day) : undefined}
-      onPress={() => navigation.navigate('Payouts')}
-      testID="rider-home-payout"
     />
   );
 }
@@ -535,7 +500,7 @@ export function HomeScreen() {
         <>
           {online ? <HeadingHomeCard home={home.data} onChange={refreshHome} /> : null}
           <TodayRow home={home.data} />
-          <PayoutRow />
+          <PayoutRow testID="rider-home-payout" />
         </>
       ) : home.isLoading ? (
         <CardsSkeleton testID="rider-home-loading" />
@@ -618,20 +583,6 @@ const styles = themedStyles(c => ({
   issueTitle: {fontFamily: font.bold, fontSize: typography.body, color: c.textPrimary},
   issueText: {fontFamily: font.semibold, fontSize: typography.small, color: c.textSecondary},
   issueFix: {marginTop: 6},
-  link: {
-    minHeight: 60,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: c.borderInteractive,
-    backgroundColor: c.surface,
-  },
-  linkPressed: {backgroundColor: c.muted},
-  linkTitle: {fontFamily: font.bold, fontSize: typography.body, color: c.textPrimary, fontVariant: ['tabular-nums']},
   // Go online: 64 dp, the one big action.
   go: {minHeight: 64, borderRadius: 18},
   small: {fontFamily: font.semibold, fontSize: typography.small, color: c.textSecondary},

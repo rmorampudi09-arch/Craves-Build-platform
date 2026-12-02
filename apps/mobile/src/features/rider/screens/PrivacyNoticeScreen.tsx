@@ -8,7 +8,6 @@ import {riderApi} from '../api/riderApi';
 import {BottomAction} from '../components/BottomAction';
 import {ErrorLine} from '../components/ErrorLine';
 import {SignInFrame, SignInTitle} from '../components/SignInFrame';
-import {Label} from '../components/ui';
 import {riderMessage} from '../domain/problem';
 import {useRiderShell} from '../navigation';
 import {riderKeys, useRiderMe} from '../state/riderQueries';
@@ -65,11 +64,8 @@ export function PrivacyNoticeScreen() {
         <Icon name="shield-check-outline" size={30} color={colors.textPrimary} surface={false} />
       </View>
       <SignInTitle>{p.title}</SignInTitle>
-      {/* What the rider agrees to, in plain words, before the lawyer's full text: kept whole on purpose. */}
       <Text style={[styles.body, language !== 'en' && styles.bodyIndic]}>{p.intro}</Text>
-      <Text style={[styles.body, language !== 'en' && styles.bodyIndic]}>{p.selfies}</Text>
       {shownIn !== language ? <Text style={[styles.line, styles.lineIndic]}>{p.englishOnly}</Text> : null}
-      <Label>{p.version(version)}</Label>
     </SignInFrame>
   );
 }
@@ -85,7 +81,7 @@ const styles = themedStyles(c => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: {fontFamily: font.regular, fontSize: typography.body, lineHeight: 23, color: c.textPrimary},
+  body: {fontFamily: font.semibold, fontSize: typography.body, lineHeight: 23, color: c.textSecondary},
   line: {fontFamily: font.semibold, fontSize: typography.body, lineHeight: 22, color: c.textSecondary},
   // Telugu, Hindi and Kannada stack vowel signs above and below the letters.
   bodyIndic: {lineHeight: 27},

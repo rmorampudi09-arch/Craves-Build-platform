@@ -82,7 +82,13 @@ export type IconName =
   | 'shield-check-outline'
   | 'weather-pouring'
   | 'crop-free'
-  | 'white-balance-sunny';
+  | 'white-balance-sunny'
+  | 'bell-outline'
+  | 'bell-ring-outline'
+  | 'battery-outline'
+  | 'cellphone-lock'
+  | 'checkbox-multiple-blank-outline'
+  | 'power';
 
 interface Props {
   name: IconName;
@@ -171,6 +177,12 @@ const GLYPHS: Record<IconName, string> = {
   'weather-pouring': 'weather-pouring',
   'crop-free': 'crop-free',
   'white-balance-sunny': 'white-balance-sunny',
+  'bell-outline': 'bell-outline',
+  'bell-ring-outline': 'bell-ring-outline',
+  'battery-outline': 'battery-outline',
+  'cellphone-lock': 'cellphone-lock',
+  'checkbox-multiple-blank-outline': 'checkbox-multiple-blank-outline',
+  'power': 'power',
 };
 
 export function Icon({

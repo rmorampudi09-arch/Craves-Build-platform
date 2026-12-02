@@ -46,6 +46,15 @@ export type IconName =
   | 'refresh'
   // Outline glyphs for the rider app (docs/riders/SCREENS.md 0.14); the name is the glyph.
   | 'account-outline'
+  | 'bank-outline'
+  | 'book-open-variant'
+  | 'card-account-details-outline'
+  | 'credit-card-outline'
+  | 'currency-inr'
+  | 'face-recognition'
+  | 'gas-station-outline'
+  | 'leaf'
+  | 'power-plug-outline'
   | 'arrow-right'
   | 'calendar-blank-outline'
   | 'camera-outline'
@@ -123,6 +132,15 @@ const GLYPHS: Record<IconName, string> = {
   'alert-outline': 'alert-outline',
   refresh: 'refresh',
   'account-outline': 'account-outline',
+  'bank-outline': 'bank-outline',
+  'book-open-variant': 'book-open-variant',
+  'card-account-details-outline': 'card-account-details-outline',
+  'credit-card-outline': 'credit-card-outline',
+  'currency-inr': 'currency-inr',
+  'face-recognition': 'face-recognition',
+  'gas-station-outline': 'gas-station-outline',
+  'leaf': 'leaf',
+  'power-plug-outline': 'power-plug-outline',
   'arrow-right': 'arrow-right',
   'calendar-blank-outline': 'calendar-blank-outline',
   'camera-outline': 'camera-outline',

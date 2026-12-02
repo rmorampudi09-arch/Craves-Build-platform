@@ -5,7 +5,8 @@ import React, {useEffect, useRef, type PropsWithChildren} from 'react';
 import {AccessibilityInfo, Animated, Easing, Pressable, Text, View, type StyleProp, type ViewStyle} from 'react-native';
 import {Icon, type IconName} from '../../../shared/components';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
-import {borderWidth, colors, font, spacing, themedStyles, touchTarget, typography} from '../theme';
+import {useStrings} from '../strings/StringsProvider';
+import {borderWidth, colors, font, indicLine, spacing, themedStyles, touchTarget, typography} from '../theme';
 
 // A quick overshoot, as the prototype's pop.
 const POP = Easing.bezier(0.3, 1.25, 0.5, 1);
@@ -126,6 +127,7 @@ export function OptionRow({
   testID?: string;
 }) {
   const reduceMotion = useReducedMotionPreference();
+  const indic = useStrings().language !== 'en';
   return (
     <Pressable
       accessibilityRole="radio"
@@ -138,7 +140,7 @@ export function OptionRow({
         <Icon name={icon} size={26} color={colors.textPrimary} surface={false} />
       </View>
       <View style={styles.words}>
-        <Text style={styles.title}>{title}</Text>
+        <Text style={[styles.title, indic && styles.titleIndic]}>{title}</Text>
         {note ? <Text style={styles.note}>{note}</Text> : null}
       </View>
       {selected ? <PopTick still={reduceMotion} size={28} /> : <View style={styles.radio} />}
@@ -221,6 +223,7 @@ const styles = themedStyles(c => ({
   },
   words: {flex: 1},
   title: {fontFamily: font.bold, fontSize: 17, lineHeight: 22, color: c.textPrimary},
+  titleIndic: indicLine(17),
   note: {fontFamily: font.semibold, fontSize: typography.small, color: c.textSecondary},
   radio: {width: 28, height: 28, borderRadius: 14, borderWidth: 2.5, borderColor: c.borderInteractive},
   check: {

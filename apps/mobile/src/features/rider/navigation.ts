@@ -4,6 +4,8 @@ import type {NativeStackNavigationProp, NativeStackScreenProps} from '@react-nav
 import type {ReceivedOffer} from './domain/offerTiming';
 
 export type RiderStackParamList = {
+  /** The first screen when more than one language is switched on (prototype v15 "Language"). */
+  Language: undefined;
   Phone: undefined;
   /** autoRead: the SMS can be read with no tap (the rider template, RiderSmsCodeModule.startRetriever). */
   Otp: {phone: string; autoRead?: boolean};

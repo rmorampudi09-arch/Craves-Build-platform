@@ -4,7 +4,7 @@ import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon, type IconName} from '../../../shared/components';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
-import {colors, font, iconSize, spacing, themedStyles, typography} from '../theme';
+import {colors, font, iconSize, indicLine, spacing, themedStyles, typography} from '../theme';
 import type {HomeSummary} from '../api/contract';
 import {riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
@@ -131,6 +131,7 @@ function IssueRow({issue, fix, framed, divided, testID}: {issue: HomeIssue; fix:
 
 /** The red box of what stops the rider, rising in once when it appears. */
 function StopBox({title, children}: PropsWithChildren<{title: string}>) {
+  const indic = useStrings().language !== 'en';
   const shown = useEntrance(value =>
     Animated.timing(value, {toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true}),
   );
@@ -139,7 +140,7 @@ function StopBox({title, children}: PropsWithChildren<{title: string}>) {
     <Animated.View style={[styles.stop, rise]} testID="rider-home-stop">
       <View style={styles.stopHead}>
         <Icon name="alert-outline" size={iconSize.md} color={colors.error} surface={false} />
-        <Text accessibilityRole="header" style={styles.stopTitle}>
+        <Text accessibilityRole="header" style={[styles.stopTitle, indic && styles.stopTitleIndic]}>
           {title}
         </Text>
       </View>
@@ -561,7 +562,7 @@ const styles = themedStyles(c => ({
   // The status: 26 sp bold, after its dot or picture.
   statusRow: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm},
   status: {flex: 1, fontFamily: font.bold, fontSize: typography.hero, lineHeight: 30, color: c.textPrimary},
-  statusIndic: {lineHeight: 38},
+  statusIndic: indicLine(typography.hero),
   statusStop: {color: c.error},
   // One status line tall (set by Status), so the dot or picture centres on the first line.
   mark: {width: 24, alignItems: 'center', justifyContent: 'center'},
@@ -575,6 +576,7 @@ const styles = themedStyles(c => ({
   stop: {gap: 14, padding: 14, borderRadius: 20, borderWidth: 3, borderColor: c.error, backgroundColor: c.surface},
   stopHead: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   stopTitle: {flex: 1, fontFamily: font.bold, fontSize: 19, lineHeight: 24, color: c.error},
+  stopTitleIndic: indicLine(19),
   issue: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm},
   issueFramed: {padding: spacing.sm, borderRadius: 18, borderWidth: 2},
   issueDivided: {paddingTop: 14, borderTopWidth: 1.5, borderTopColor: c.border},

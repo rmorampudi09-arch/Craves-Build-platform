@@ -134,8 +134,9 @@ public class ChefPayoutService {
     @Transactional
     public void hold(CravesPrincipal actor,UUID chef,Hold request) {
         FinancePolicyService.operator(actor);String reason=FinancePolicyService.reason(request.reason());lockChef(chef);
-        // Two people: whoever bound the current beneficiary cannot also release the hold that binding placed.
-        if(!request.onHold() && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.finance_chef_payout_control c JOIN payment_schema.finance_beneficiary_version b ON b.id=c.beneficiary_id WHERE c.chef_identity_id=? AND b.verified_by=?)",Boolean.class,chef,actor.identityId())))
+        // Two people: while the hold a binding placed is still in force, whoever bound that beneficiary cannot release it,
+        // or replace it with a hold of their own to release. Later holds on the same chef are unaffected.
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.finance_chef_payout_control c JOIN payment_schema.finance_beneficiary_version b ON b.id=c.beneficiary_id WHERE c.chef_identity_id=? AND b.verified_by=? AND c.on_hold AND c.hold_reason='New beneficiary: review and release hold')",Boolean.class,chef,actor.identityId())))
             throw conflict("Another payments admin must review and release a beneficiary you bound");
         if(jdbc.update("UPDATE payment_schema.finance_chef_payout_control SET on_hold=?,hold_reason=?,hold_kind='OPERATIONAL',updated_at=now() WHERE chef_identity_id=?",request.onHold(),reason,chef)!=1) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Chef payout settings not found");
         audit(null,chef,request.onHold()?"HOLD":"RELEASE_HOLD",actor.identityId().toString(),reason);

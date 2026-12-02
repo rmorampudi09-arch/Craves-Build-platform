@@ -143,8 +143,12 @@ class ChefPayoutDatabaseTest {
         tx.execute(s->{service.bindVerifiedBeneficiary(admin,chef.identityId(),new ChefPayoutService.Binding("fa_newchef","cont_newchef","TEST_UPDATED_BANK","Test change"));return null;});
         var refused=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->tx.execute(s->{service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(false,"Test self release"));return null;}));
         assertEquals(409,refused.getStatusCode().value());assertTrue(service.balance(chef).onHold());
-        tx.execute(s->{service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(true,"Test hold again"));return null;});
+        // Nor swap it for a hold of their own, which they could then release.
+        assertEquals(409,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->tx.execute(s->{service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(true,"Test hold again"));return null;})).getStatusCode().value());
         tx.execute(s->{service.hold(reviewer,chef.identityId(),new ChefPayoutService.Hold(false,"Test second admin"));return null;});assertFalse(service.balance(chef).onHold());
+        // Once reviewed, a later hold on this chef is the binder's to place and release like anyone's.
+        tx.execute(s->{service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(true,"Test later hold"));return null;});
+        tx.execute(s->{service.hold(admin,chef.identityId(),new ChefPayoutService.Hold(false,"Test later release"));return null;});assertFalse(service.balance(chef).onHold());
     }
     @Test void crashedSubmissionIsHeldInsteadOfRepeatingPost() {
         earning(Instant.now().minusSeconds(30));withdraw(UUID.randomUUID(),"343.17");var work=claim();

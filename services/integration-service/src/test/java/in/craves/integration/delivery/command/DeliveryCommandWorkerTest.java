@@ -255,6 +255,7 @@ class DeliveryCommandWorkerTest {
         DeliveryCommandCompletionService completion = mock(DeliveryCommandCompletionService.class);
         DeliveryCommandProperties properties = new DeliveryCommandProperties();
         properties.setMaxDeliveryAttempts(5);
+        properties.setReconciliationEnabled(true); // only the reconciliation worker picks such a command up
         DeliveryCommandWorker worker = new DeliveryCommandWorker(
             commands, deliveryJobs, router, completion, properties, retryProperties()
         );

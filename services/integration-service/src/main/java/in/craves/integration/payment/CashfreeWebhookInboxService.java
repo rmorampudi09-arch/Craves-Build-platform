@@ -58,7 +58,8 @@ public class CashfreeWebhookInboxService {
             if (inserted == 1) {
                 return true;
             }
-            storedSignature = signatureOf("idempotency_key = ?", key);
+            // Same version and body, already verified above: a re-send signed with a new timestamp is still this delivery.
+            storedSignature = signature;
         }
         if (!MessageDigest.isEqual(
             storedSignature.getBytes(StandardCharsets.UTF_8),

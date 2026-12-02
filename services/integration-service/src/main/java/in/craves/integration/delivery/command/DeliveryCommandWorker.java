@@ -221,7 +221,8 @@ public class DeliveryCommandWorker {
      */
     private boolean keepBookingForReconciliation(CommandRecord command, RoutingResult booked, Instant routeStartedAt,
                                                  RuntimeException error) {
-        if (booked == null || booked.clientReference() == null || routeStartedAt == null) {
+        // Only the reconciliation worker picks these up: with it off, keep the old retry-then-dead-letter path.
+        if (booked == null || booked.clientReference() == null || routeStartedAt == null || !properties.isReconciliationEnabled()) {
             return false;
         }
         log.error("Delivery command booked a courier but could not record it; reconciling commandId={} chefSubOrderId={} provider={} "

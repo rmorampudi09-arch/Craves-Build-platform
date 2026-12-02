@@ -76,6 +76,7 @@ export function RiderPhoneScreen({navigation}: RiderScreenProps<'Phone'>) {
         attempt={attempt}
         testID="rider-phone-input"
       />
+      <Label>{s.agree}</Label>
       {isDemo ? <Label>{s.demoHint}</Label> : null}
     </SignInFrame>
   );

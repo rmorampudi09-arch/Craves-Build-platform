@@ -62,6 +62,7 @@ export function RiderOtpScreen({route, navigation}: RiderScreenProps<'Otp'>) {
   // The rider template's SMS ends with this app's hash: the code fills in with no tap and no sheet (SMS Retriever).
   const [autoRead, setAutoRead] = useState(route.params.autoRead === true);
   // True once Android waits for the SMS: the rider taps Allow on its sheet and the code fills in (RiderSmsCodeModule).
+  const [listening, setListening] = useState(false);
   const tried = useRef('');
   // The code on screen now, for an answer that arrives after the SMS brought another.
   const shown = useRef('');
@@ -138,7 +139,12 @@ export function RiderOtpScreen({route, navigation}: RiderScreenProps<'Otp'>) {
         setFailure(undefined);
       }
     }, autoRead);
-    return () => sms.stop();
+    let mounted = true;
+    sms.started.then(ok => mounted && setListening(ok));
+    return () => {
+      mounted = false;
+      sms.stop();
+    };
   }, [sentAt, autoRead]);
 
   // The SMS arrived: a tick of a buzz, and TalkBack says the code is in.
@@ -199,7 +205,7 @@ export function RiderOtpScreen({route, navigation}: RiderScreenProps<'Otp'>) {
           style={({pressed}) => [styles.change, pressed && styles.changePressed]}
           testID="rider-change-number">
           <Icon name="pencil-outline" size={iconSize.xs} color={colors.textPrimary} surface={false} />
-          <Text style={styles.changeText}>{s.change}</Text>
+          <Text style={styles.changeText}>{s.changeNumber}</Text>
         </Pressable>
       </View>
       <SmsPicture code={smsCode} />
@@ -223,6 +229,12 @@ export function RiderOtpScreen({route, navigation}: RiderScreenProps<'Otp'>) {
         onSubmitEditing={checkAgain}
         testID="rider-code-input"
       />
+      {listening && !autoRead && !smsCode ? (
+        <View style={styles.hint}>
+          <Icon name="message-processing-outline" size={iconSize.sm} color={colors.textPrimary} surface={false} />
+          <Text style={styles.hintText}>{s.smsHint}</Text>
+        </View>
+      ) : null}
       {isDemo ? <Label>{s.demoHint}</Label> : null}
     </SignInFrame>
   );
@@ -607,6 +619,8 @@ const styles = themedStyles(c => ({
   // The real input lies over the boxes, invisible, so a tap opens the keyboard and a long press can paste.
   hiddenInput: {position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.01, color: 'transparent'},
   // The one thing to do while waiting: Allow on Android's sheet. Primary text, so it reads in the sun.
+  hint: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+  hintText: {flexShrink: 1, fontFamily: font.semibold, fontSize: typography.body, color: c.textPrimary},
   bar: {gap: 10},
   row: {minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: 10},
   ring: {transform: [{rotate: '-90deg'}]},

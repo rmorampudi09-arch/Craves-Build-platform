@@ -174,11 +174,10 @@ describe('Sign in', () => {
 
   it('asks for a valid number, then sends the code', async () => {
     await render(<RiderPhoneScreen {...phoneProps} />);
-    // One question, the no-fee promise under it, and the +91 field.
-    expect(allText()).toContain('Your mobile number');
-    expect(allText()).toContain('No app fee, ever.');
-    // Signing in still says what continuing means.
-    expect(allText()).toContain('By continuing you agree to the rider terms.');
+    // One question, how the code comes and that there is no fee, the +91 field, and that a new rider starts here too.
+    expect(allText()).toContain(
+      'Your mobile number | We send a 6-digit code by SMS. No app fee, ever. | +91 | By continuing you agree to the rider terms. New here? The same number starts your application.',
+    );
     expect(input('rider-phone-input').props.placeholder).toBe('10-digit mobile number');
     await act(async () => input('rider-phone-input').props.onChangeText('12345'));
     await act(async () => press('rider-send-code').props.onPress());
@@ -235,8 +234,9 @@ describe('Sign in', () => {
   it('shows the number, checks the code as soon as 6 digits are in, and says when it is wrong', async () => {
     mockSession.confirmOtp.mockRejectedValue(new Error('WRONG_CODE'));
     await render(<RiderOtpScreen {...otpProps} />);
-    expect(allText()).toContain('Code from the SMS');
-    expect(allText()).toContain('+91 98480 12345');
+    // The prototype's short words: "Code from SMS", the number, and Change (TalkBack hears "Change number").
+    expect(allText()).toContain('Code from SMS | +91 98480 12345 | Change');
+    expect(tree.root.findByProps({testID: 'rider-change-number'}).props.accessibilityLabel).toBe('Change number');
     // No button to press: six digits are checked by themselves.
     expect(tree.root.findAll(node => node.props.testID === 'rider-verify')).toHaveLength(0);
     expect(input('rider-code-input').props.maxLength).toBeUndefined();
@@ -257,9 +257,8 @@ describe('Sign in', () => {
     await act(async () => input('rider-code-input').props.onChangeText('Order 12 is on its way. Your Craves code is 482616.'));
     expect(mockSession.confirmOtp).toHaveBeenLastCalledWith('482616', expect.any(Function));
     expect(mockSession.confirmOtp).toHaveBeenCalledTimes(3);
-    // Demo build: no SMS to wait for, so no Allow sheet and no line about it.
+    // Demo build: no SMS to wait for.
     expect(listenForSmsCode).not.toHaveBeenCalled();
-    expect(allText()).not.toContain('tap Allow');
     await act(async () => press('rider-change-number').props.onPress());
     expect(mockNavigation.goBack).toHaveBeenCalled();
   });
@@ -325,12 +324,13 @@ describe('Sign in', () => {
       expect(allText()).toContain(name);
     }
     // Nothing is ticked until the rider picks.
+    const tile = (code: string) => tree.root.findAll(node => node.props.testID === `rider-language-${code}` && node.props.accessibilityRole === 'radio')[0];
     for (const code of ['en', 'te', 'hi', 'kn']) {
-      expect(press(`rider-language-${code}`).props.accessibilityState).toEqual({checked: false});
+      expect(tile(code).props.accessibilityState).toEqual({checked: false});
     }
     await act(async () => press('rider-language-te').props.onPress());
     // The tick moves at once; the number screen follows a beat later.
-    expect(press('rider-language-te').props.accessibilityState).toEqual({checked: true});
+    expect(tile('te').props.accessibilityState).toEqual({checked: true});
     expect(mockNavigation.navigate).not.toHaveBeenCalled();
     await act(async () => {
       jest.advanceTimersByTime(400);
@@ -377,108 +377,172 @@ describe('Account status and the application', () => {
   beforeEach(() => (riderApi.getProfile as jest.Mock).mockResolvedValue(applying));
 
   describe('a new rider applying', () => {
-    it('checks the name, age and plate before anything is sent, then sends the whole sign-up from step 2', async () => {
+    it('asks for the name and age, then the vehicle, and sends the whole sign-up from the vehicle step', async () => {
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
       let text = allText();
-      expect(text).toContain('Apply to ride | Not active yet');
-      expect(text).toContain('Step 1 of 4 | About you');
+      expect(text).toContain('3 steps to start | Takes about 5 minutes');
       expect(text).toContain('Joining is free. Craves never asks for a fee, deposit or kit cost.');
-      expect(input('rider-step-bar').props.accessibilityLabel).toBe('Step 1 of 4: About you');
+      expect(text).toContain('Mobile number | Done | 1 | About you | 3 left | 2 | Your vehicle | 5 left | 3 | Getting paid | 2 left');
       // Not a rider yet: GET /profile would answer 403.
       expect(riderApi.getProfile).not.toHaveBeenCalled();
+      // Help calls a person.
       jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      await act(async () => press('rider-call-support').props.onPress());
+      await act(async () => press('rider-help').props.onPress());
       expect(Linking.openURL).toHaveBeenCalledWith('tel:+910000000000');
 
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Your full name | Use your name exactly as on your PAN card. Craves pays only into an account in this name.');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('About you: 1 of 3');
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Enter your full name, as on your PAN card.');
-      expect(allText()).toContain('Tick that you are 18 or older.');
+      expect(allText()).toContain('Enter your name');
+      expect(allText()).toContain('Tick this box');
 
       await act(async () => input('rider-join-name').props.onChangeText('  Ravi   Kumar '));
       await act(async () => press('rider-join-adult').props.onPress());
       await act(async () => press('rider-apply-next').props.onPress());
-      text = allText();
-      expect(text).toContain('Step 2 of 4 | Your vehicle');
-      expect(text).toContain(
-        'Next, you send photos of: Driving licence, Vehicle RC, Vehicle insurance, PUC certificate, PAN card, Bank proof, Selfie.',
-      );
-
+      // The sign-up takes the name together with the vehicle, so the vehicle comes next.
+      expect(allText()).toContain('Your vehicle | Petrol bike or scooter | Electric bike or scooter | No PUC needed | Number plate');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 1 of 5');
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Choose one');
+      expect(allText()).toContain('Enter your number plate');
       await act(async () => input('rider-join-plate').props.onChangeText('TS 09'));
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Enter the number plate as on your RC, like TS09EA1234.');
+      expect(allText()).toContain('Like TS 09 EA 1234');
       expect(riderApi.signUp).not.toHaveBeenCalled();
 
-      // Back keeps what was typed on step 1.
-      await act(async () => press('rider-apply-back').props.onPress());
+      // Back on the three steps, what was typed is kept, and About you opens the name.
+      await act(async () => press('rider-back').props.onPress());
+      expect(allText()).toContain('3 steps left | About 5 minutes left');
+      await act(async () => press('rider-apply-stage-you').props.onPress());
       expect(input('rider-join-name').props.value).toBe('Ravi Kumar');
       await act(async () => press('rider-apply-next').props.onPress());
+      expect(input('rider-join-plate').props.value).toBe('TS 09');
 
       await act(async () => press('rider-join-ELECTRIC').props.onPress());
-      expect(allText()).toContain('Next, you send photos of: Driving licence, Vehicle RC, Vehicle insurance, PAN card, Bank proof, Selfie.');
       (riderApi.signUp as jest.Mock).mockResolvedValueOnce(pending);
       (riderApi.getProfile as jest.Mock).mockResolvedValue({
-        vehicle: {label: 'Ather 450X', kind: 'ELECTRIC', regNumberMasked: 'TS09xx1234'},
+        vehicle: {label: 'Electric two-wheeler', kind: 'ELECTRIC', regNumberMasked: 'TS09xx1234'},
         documents: requiredDocuments('ELECTRIC').map(type => doc(type, 'MISSING')),
       });
       await act(async () => input('rider-join-plate').props.onChangeText('ts 09-ea 1234'));
-      await act(async () => input('rider-join-model').props.onChangeText(' Ather  450X '));
       await act(async () => press('rider-apply-next').props.onPress());
       expect(riderApi.signUp).toHaveBeenCalledWith({
         name: 'Ravi Kumar',
         language: 'en',
         vehicleKind: 'ELECTRIC',
         vehicleRegNumber: 'TS09EA1234',
-        vehicleModel: 'Ather 450X',
         adult: true,
       });
       expect(client.getQueryData(riderKeys.me)).toMatchObject({status: 'PENDING'});
       await flush();
+      // Signed up: the vehicle's papers come next, one per screen (no PUC for an electric one).
       text = allText();
-      expect(text).toContain('Step 3 of 4 | Document photos | 0 of 6 sent');
-      expect(text).toContain('Driving licence | Not sent | Add photo');
-      expect(text).toContain('Send all 6 photos to go on. | Next: payout account');
-      expect(press('rider-apply-next').props.disabled).toBe(true);
+      expect(text).toContain('Driving licence | Front side');
+      // How to get it accepted the first time, in three short lines.
+      expect(text).toContain('Lay it flat, in good light | All four corners in the photo, no glare or blur | The original, not a photocopy');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 2 of 4');
+      expect(press('rider-apply-later')).toBeTruthy();
+    });
+
+    it("ignores the phone's Back while the papers load after the sign-up", async () => {
+      // The Back handlers this screen holds right now.
+      const active = new Set<() => boolean | null | undefined>();
+      const backPress = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+        active.add(listener);
+        return {remove: () => active.delete(listener)} as never;
+      });
+      const client = await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
+      // On the three steps the phone's Back is the phone's.
+      expect(active.size).toBe(0);
+      await act(async () => press('rider-apply-start').props.onPress());
+      await act(async () => input('rider-join-name').props.onChangeText('Ravi Kumar'));
+      await act(async () => press('rider-join-adult').props.onPress());
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(active.size).toBe(1);
+      await act(async () => press('rider-join-PETROL').props.onPress());
+      await act(async () => input('rider-join-plate').props.onChangeText('TS09EA1234'));
+      // The papers never arrive in this test: the screen stays on loading, where Back would reopen the vehicle form.
+      (riderApi.getProfile as jest.Mock).mockImplementation(() => new Promise(() => undefined));
+      (riderApi.signUp as jest.Mock).mockResolvedValueOnce(pending);
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(client.getQueryData(riderKeys.me)).toMatchObject({status: 'PENDING'});
+      expect(none('rider-application-loading')).toBe(false);
+      expect(active.size).toBe(0);
+      backPress.mockRestore();
     });
 
     it('offers no bicycle (removed in 1.3.4) and shows a phone already in use', async () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
+      await act(async () => press('rider-apply-start').props.onPress());
       await act(async () => input('rider-join-name').props.onChangeText('Sita Devi'));
       await act(async () => press('rider-join-adult').props.onPress());
       await act(async () => press('rider-apply-next').props.onPress());
       expect(none('rider-join-BICYCLE')).toBe(true);
       await act(async () => press('rider-join-ELECTRIC').props.onPress());
       await act(async () => input('rider-join-plate').props.onChangeText('TS09EA1234'));
-      expect(allText()).toContain('Next, you send photos of: Driving licence, Vehicle RC, Vehicle insurance, PAN card, Bank proof, Selfie.');
       (riderApi.signUp as jest.Mock).mockRejectedValueOnce(
         new AppApiError('PHONE_IN_USE', 'This number is already a Craves rider on another account. Call rider support.', 409),
       );
       await act(async () => press('rider-apply-next').props.onPress());
       expect(riderApi.signUp).toHaveBeenCalledWith({name: 'Sita Devi', language: 'en', vehicleKind: 'ELECTRIC', vehicleRegNumber: 'TS09EA1234', adult: true});
       expect(allText()).toContain('This number is already a Craves rider on another account.');
-      expect(allText()).toContain('Step 2 of 4');
+      expect(none('rider-apply-vehicle')).toBe(false);
     });
 
-    it('signs out from the first step', async () => {
+    it('signs out from the three steps, which have no way back', async () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
-      expect(press('rider-apply-back')).toBeUndefined();
+      expect(none('rider-back')).toBe(true);
       await act(async () => press('rider-sign-out').props.onPress());
       expect(signOut).toHaveBeenCalled();
     });
   });
 
-  describe('document photos', () => {
-    it('lists each photo with its status, and adds one from the camera or the gallery', async () => {
+  describe('the papers', () => {
+    it('shows what is done, sent back and put off, and goes through one paper per screen', async () => {
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
+      let text = allText();
+      expect(text).toContain('2 steps left | About 3 minutes left');
+      expect(text).toContain('About you | Done');
+      expect(text).toContain('Your vehicle | 3 left');
+      expect(none('rider-apply-mini-DL-done')).toBe(false);
+      expect(none('rider-apply-mini-PUC-back')).toBe(false);
+      expect(none('rider-apply-mini-RC-todo')).toBe(false);
+
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Vehicle RC | Side with the number plate');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 3 of 5');
+      // Not with them now: the next paper; the three steps remember it.
+      await act(async () => press('rider-apply-later').props.onPress());
+      expect(allText()).toContain('Insurance | Page with the dates');
+      await act(async () => press('rider-apply-later').props.onPress());
+      // Sent back: ops's reason on its own screen.
+      expect(allText()).toContain('PUC (pollution) | Whole certificate | The photo is blurry.');
+      await act(async () => press('rider-apply-later').props.onPress());
+      text = allText();
+      expect(text).toContain('2 steps left');
+      expect(none('rider-apply-mini-RC-later')).toBe(false);
+      expect(none('rider-apply-mini-INSURANCE-later')).toBe(false);
+      expect(none('rider-apply-mini-PUC-back')).toBe(false);
+      // Continue skips what was put off: the payout account is next.
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name');
+    });
+
+    it("marks a payout account ops set aside, and asks for it again in the rider's name", async () => {
+      const returned = {...applying, payoutAccountReturned: true};
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(returned);
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, returned]]);
+      expect(none('rider-apply-mini-payout-back')).toBe(false);
+      await act(async () => press('rider-apply-stage-pay').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name | Send it again, in your name');
+    });
+
+    it('takes a paper from the camera or the gallery, says it is saved, then moves on', async () => {
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
-      const text = allText();
-      expect(text).toContain('Step 3 of 4 | Document photos | 2 of 6 sent');
-      expect(text).toContain('Driving licence | Accepted');
-      expect(text).toContain('Vehicle RC | Not sent | Add photo');
-      expect(text).toContain('PUC certificate | Not accepted | The photo is blurry. | Send a new photo');
-      expect(text).toContain('PAN card | Sent | Change photo');
-      expect(text).toContain("Bank proof | Not sent | A photo of your passbook's first page or a cancelled cheque.");
-      expect(press('rider-upload-DL')).toBeUndefined();
       (riderApi.uploadDocument as jest.Mock).mockResolvedValue(undefined);
       const refetch = jest.spyOn(client, 'invalidateQueries');
+      await act(async () => press('rider-apply-start').props.onPress());
 
       addPhoto('RC');
       expect(Alert.alert).toHaveBeenLastCalledWith('Vehicle RC', undefined, expect.any(Array), expect.objectContaining({cancelable: true}));
@@ -486,11 +550,20 @@ describe('Account status and the application', () => {
       expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(expect.objectContaining({cameraType: 'back'}));
       expect(riderApi.uploadDocument).toHaveBeenCalledWith('RC', 'file:///photo.jpg');
       expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.profile});
+      expect(allText()).toContain('Vehicle RC | Photo saved');
+      // A beat later the next paper comes by itself.
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 850));
+      });
+      expect(allText()).toContain('Insurance | Page with the dates');
 
       addPhoto('INSURANCE');
       await answer('Choose from gallery');
       expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({quality: 0.7}));
       expect(riderApi.uploadDocument).toHaveBeenLastCalledWith('INSURANCE', 'file:///gallery.png');
+      // Next moves on at once.
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('PUC (pollution)');
 
       // Cancel sends nothing.
       addPhoto('PUC');
@@ -498,14 +571,33 @@ describe('Account status and the application', () => {
       expect(riderApi.uploadDocument).toHaveBeenCalledTimes(2);
     });
 
+    it('stays on a paper taken again: the move on waits for the new photo', async () => {
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
+      (riderApi.uploadDocument as jest.Mock).mockResolvedValue(undefined);
+      await act(async () => press('rider-apply-start').props.onPress());
+      addPhoto('RC');
+      await answer('Take a photo');
+      expect(allText()).toContain('Vehicle RC | Photo saved | Next | Take again');
+      // Take again at once, then cancel: still on the RC, no move on.
+      addPhoto('RC');
+      await answer('Cancel');
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 850));
+      });
+      expect(allText()).toContain('Vehicle RC');
+      expect(allText()).not.toContain('Insurance | Page with the dates');
+    });
+
     it('takes the reference selfie live with the front camera, never from the gallery', async () => {
       const withSelfie = {...applying, documents: [...applying.documents, doc('SELFIE', 'MISSING')]};
       (riderApi.getProfile as jest.Mock).mockResolvedValue(withSelfie);
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, withSelfie]]);
-      expect(allText()).toContain('2 of 7 sent');
-      expect(allText()).toContain(
-        'Selfie | Not sent | Face the camera with your helmet and dark glasses off. Ops compares it with the photo on your licence or PAN card, and later with your go-online selfies. Customers never see it. | Add photo',
-      );
+      await act(async () => press('rider-apply-stage-you').props.onPress());
+      expect(allText()).toContain('Your photo | Face inside the oval. No helmet.');
+      // The paper tips are not for a face.
+      expect(allText()).not.toContain('Lay it flat');
+      // Everyone has their face with them: no putting it off.
+      expect(press('rider-apply-later')).toBeUndefined();
       (riderApi.uploadDocument as jest.Mock).mockResolvedValue(undefined);
       await act(async () => press('rider-upload-SELFIE').props.onPress());
       // No camera-or-gallery question: straight to the front camera.
@@ -520,20 +612,25 @@ describe('Account status and the application', () => {
     it('asks for the camera when it is denied, and never uploads', async () => {
       (ImagePicker.requestCameraPermissionsAsync as jest.Mock).mockResolvedValueOnce({granted: false});
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
-      addPhoto('PUC');
+      await act(async () => press('rider-apply-start').props.onPress());
+      addPhoto('RC');
       await answer('Take a photo');
       expect(Alert.alert).toHaveBeenLastCalledWith('Allow the camera to take a photo of the document.', undefined, expect.any(Array));
       expect(riderApi.uploadDocument).not.toHaveBeenCalled();
     });
 
-    it("shows the server's message under the photo when the upload fails", async () => {
+    it("shows the server's message under the paper when the upload fails", async () => {
       (riderApi.uploadDocument as jest.Mock).mockRejectedValueOnce(
         new AppApiError('DOCUMENT_FILE_INVALID', 'Send a clear JPG, PNG or PDF of the document, under 10 MB.', 422),
       );
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
+      await act(async () => press('rider-apply-stage-vehicle').props.onPress());
+      await act(async () => press('rider-apply-later').props.onPress());
+      await act(async () => press('rider-apply-later').props.onPress());
       addPhoto('PUC');
       await answer('Take a photo');
-      expect(allText()).toContain('The photo is blurry. | Send a clear JPG, PNG or PDF of the document, under 10 MB. | Send a new photo');
+      expect(allText()).toContain('The photo is blurry. | Send a clear JPG, PNG or PDF of the document, under 10 MB.');
+      expect(allText()).not.toContain('Photo saved');
     });
 
     it('offers a retry when the application cannot load', async () => {
@@ -543,105 +640,156 @@ describe('Account status and the application', () => {
       expect(allText()).toContain("Craves isn't answering | The problem is on our side. Try again in a minute. | Try again");
       await act(async () => press('rider-retry').props.onPress());
       expect(riderApi.getProfile).toHaveBeenCalledTimes(2);
-      expect(press('rider-call-support')).toBeTruthy();
+      expect(press('rider-help')).toBeTruthy();
     });
 
-    it("goes back to correct the vehicle, also with the phone's back button, keeping the plate on file", async () => {
+    it("goes back a screen with the phone's back button, and corrects the vehicle keeping the plate on file", async () => {
       const backPress = jest.spyOn(BackHandler, 'addEventListener');
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
-      const [, onBack] = backPress.mock.calls[backPress.mock.calls.length - 1];
+      await act(async () => press('rider-apply-start').props.onPress());
+      const back = () => {
+        const [, onBack] = backPress.mock.calls[backPress.mock.calls.length - 1];
+        return (onBack as () => boolean)();
+      };
       await act(async () => {
-        expect((onBack as () => boolean)()).toBe(true);
+        expect(back()).toBe(true);
       });
-      expect(allText()).toContain('Step 2 of 4 | Your vehicle');
+      // The paper before: a licence ops already accepted has nothing to take again.
+      expect(allText()).toContain('Driving licence | Accepted');
+      expect(press('rider-upload-DL')).toBeUndefined();
+      await act(async () => {
+        expect(back()).toBe(true);
+      });
+      expect(allText()).toContain('Your vehicle');
       expect(input('rider-join-PETROL').props.selected).toBe(true);
-      expect(input('rider-join-plate').props.helperText).toBe('Leave empty to keep TS08xx4821.');
-      expect(input('rider-join-model').props.value).toBe('Honda Activa 6G');
+      expect(allText()).toContain('Leave empty to keep TS08xx4821.');
       (riderApi.signUp as jest.Mock).mockResolvedValueOnce(pending);
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(riderApi.signUp).toHaveBeenCalledWith({
-        name: 'Ravi Kumar',
-        language: 'en',
-        vehicleKind: 'PETROL',
-        vehicleRegNumber: '',
-        vehicleModel: 'Honda Activa 6G',
-        adult: true,
-      });
+      // No make and model sent: the one on file stays.
+      expect(riderApi.signUp).toHaveBeenCalledWith({name: 'Ravi Kumar', language: 'en', vehicleKind: 'PETROL', vehicleRegNumber: '', adult: true});
       await flush();
-      expect(allText()).toContain('Step 3 of 4 | Document photos');
+      expect(allText()).toContain('Vehicle RC');
       backPress.mockRestore();
+    });
+
+    it('sends a new name with the vehicle on file, and warns that the payout account goes again', async () => {
+      const withAccount = {...applying, payoutAccountSubmitted: 'ra****@okaxis'};
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(withAccount);
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, withAccount]]);
+      // A step that is done opens its first thing, to correct it.
+      await act(async () => press('rider-apply-stage-you').props.onPress());
+      expect(input('rider-join-name').props.value).toBe('Ravi Kumar');
+      // Applied already: the age was confirmed then.
+      expect(none('rider-join-adult')).toBe(true);
+      // The same name sends nothing: back to the steps, nothing left in this one.
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(riderApi.signUp).not.toHaveBeenCalled();
+      expect(allText()).toContain('2 steps left');
+
+      await act(async () => press('rider-apply-stage-you').props.onPress());
+      await act(async () => input('rider-join-name').props.onChangeText('Ravi Kumar Reddy'));
+      expect(allText()).toContain('Your payout account is in your old name. After you save, send it again in the new name.');
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Your vehicle');
+      (riderApi.signUp as jest.Mock).mockResolvedValueOnce({...pending, name: 'Ravi Kumar Reddy'});
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(riderApi.signUp).toHaveBeenCalledWith({name: 'Ravi Kumar Reddy', language: 'en', vehicleKind: 'PETROL', vehicleRegNumber: '', adult: true});
     });
   });
 
   describe('the payout account', () => {
-    it('comes once every photo is in, and sending it completes the application', async () => {
-      const photosIn = sent('PETROL', {payoutAccountSubmitted: undefined});
-      (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn);
-      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn]]);
-      expect(allText()).toContain('Step 4 of 4 | Payout account');
-      expect(allText()).toContain("Add a UPI ID or bank account in your own name, Ravi Kumar. We can't pay into anyone else's account.");
-      expect(input('rider-payout-holder').props.value).toBe('Ravi Kumar');
-      // Back to the photos, all in, and on again.
-      await act(async () => press('rider-apply-back').props.onPress());
-      expect(allText()).toContain('7 of 7 sent');
-      expect(press('rider-apply-next').props.disabled).toBe(false);
-      await act(async () => press('rider-apply-next').props.onPress());
+    const photosIn = () => sent('PETROL', {payoutAccountSubmitted: undefined});
 
+    it('checks a UPI ID as the server does, shows it back with the name, and sending it completes the application', async () => {
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn());
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn()]]);
+      expect(allText()).toContain('1 step left');
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Getting paid: 1 of 2');
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Choose one');
+
+      await act(async () => press('rider-payout-method-UPI').props.onPress());
       await act(async () => input('rider-payout-upi').props.onChangeText('not a upi'));
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Enter a UPI ID like name@bank');
+      expect(allText()).toContain('Like 9848022145@ybl');
       expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
 
-      (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
-      (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
       await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
       await act(async () => press('rider-apply-next').props.onPress());
+      // Shown back, with the name it must be in, before it goes.
+      expect(allText()).toContain('Is this your account? | ravi@okaxis | RAVI KUMAR');
+      await act(async () => press('rider-payout-no').props.onPress());
+      expect(allText()).not.toContain('Is this your account?');
+      expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
+
+      await act(async () => press('rider-apply-next').props.onPress());
+      (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
+      await act(async () => press('rider-payout-yes').props.onPress());
       expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'UPI', holderName: 'Ravi Kumar', upiId: 'ravi@okaxis'});
       await flush();
-      const text = allText();
-      expect(text).toContain('Your application | Not active yet');
-      expect(text).toContain('Your application | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
-      expect(text).toContain('Sent ra****@okaxis. | Checking');
+      expect(allText()).toContain('Application sent | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
+    });
+
+    it('checks a bank account typed twice and its IFSC, and says why the server refused it', async () => {
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn());
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn()]]);
+      await act(async () => press('rider-apply-start').props.onPress());
+      await act(async () => press('rider-payout-method-BANK').props.onPress());
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Enter your account number');
+      expect(allText()).toContain('Enter the IFSC code');
+
+      await act(async () => input('rider-payout-account-number').props.onChangeText('12345 678901'));
+      await act(async () => input('rider-payout-account-again').props.onChangeText('12345678900'));
+      await act(async () => input('rider-payout-ifsc').props.onChangeText('hdfc1234'));
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Does not match. Type it again.');
+      expect(allText()).toContain('Like HDFC0001234');
+
+      await act(async () => input('rider-payout-account-again').props.onChangeText('12345678901'));
+      await act(async () => input('rider-payout-ifsc').props.onChangeText('hdfc0001234'));
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Is this your account? | Account ending 8901 | RAVI KUMAR');
+      (riderApi.submitPayoutAccount as jest.Mock).mockRejectedValueOnce(
+        new AppApiError('PAYOUT_INVALID', 'This account could not be checked. Try another.', 422),
+      );
+      await act(async () => press('rider-payout-yes').props.onPress());
+      expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'BANK', holderName: 'Ravi Kumar', accountNumber: '12345678901', ifsc: 'HDFC0001234'});
+      expect(allText()).not.toContain('Is this your account?');
+      expect(allText()).toContain('This account could not be checked. Try another.');
     });
   });
 
   describe('sent: ops checks it', () => {
-    it('says whose turn it is, asks again when the rider comes back, and has nothing to upload', async () => {
+    it('says it went and when ops answers, asks again when the rider comes back, and has nothing to upload', async () => {
       // The test preset's AppState is a jest mock; spying on it and restoring would drop its implementation.
       const appState = AppState.addEventListener as jest.Mock;
       (riderApi.getMe as jest.Mock).mockResolvedValue(pending);
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
       const text = allText();
-      expect(text).toContain(
-        // The current step shows its number in its circle.
-        "Application sent | 2 | Ops checks your documents | Usually within a day | You're approved | Then you accept your pay terms, set up your phone and go online.",
-      );
-      expect(text).toContain('1 of 7 approved | Driving licence | Checking');
+      expect(text).toContain('Application sent | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
+      // Nothing to upload: the answer comes here by itself. Meanwhile the rate card is one tap away.
       expect(text).toContain('While you wait: read the rate card, so you can go online the moment you are approved. | Read the rate card');
-      expect(text).toContain('Bank proof | Name matches');
-      expect(text).toContain('Your details | Name | Ravi Kumar');
-      // The label keeps its own width and the value wraps in the rest, so a long name never squeezes "Name" to a sliver.
-      const [label, value] = ['Name', 'Ravi Kumar'].map(words =>
-        StyleSheet.flatten(tree.root.findAllByType(Text).find(node => node.props.children === words)?.props.style),
-      );
-      expect(label).toMatchObject({maxWidth: '50%'});
-      expect(label.flex).toBeUndefined();
-      expect(value).toMatchObject({flex: 1, textAlign: 'right'});
+      await act(async () => press('rider-application-rate-card').props.onPress());
+      expect(mockNavigation.navigate).toHaveBeenCalledWith('Terms', {mode: 'view'});
       expect(tree.root.findAll(node => String(node.props.testID).startsWith('rider-upload-'))).toHaveLength(0);
+      expect(text).not.toContain('Your details');
 
       const refetch = jest.spyOn(client, 'invalidateQueries');
-      expect(text).not.toContain('Checked at');
       await act(async () => press('rider-application-check').props.onPress());
       expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.me});
       expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.profile});
-      // A check that finds nothing new still says it looked, and when.
-      expect(allText()).toMatch(/Checked at \d{1,2}:\d\d [ap]m\. Ops is still checking your application\./);
+      // A check that finds nothing new still says it looked.
+      expect(allText()).toContain("Still checking. We'll tell you.");
       // One that couldn't look says why, never that nothing changed.
       (riderApi.getProfile as jest.Mock).mockRejectedValueOnce(new AppApiError('NETWORK_ERROR', 'No internet'));
       await act(async () => press('rider-application-check').props.onPress());
       expect(allText()).toContain('No internet. Check your connection and try again.');
-      expect(allText()).not.toContain('Checked at');
+      expect(allText()).not.toContain('Still checking');
       refetch.mockClear();
       const [, onChange] = appState.mock.calls.find(([event]) => event === 'change')!;
       await act(async () => (onChange as (state: string) => void)('active'));
@@ -694,7 +842,10 @@ describe('Account status and the application', () => {
       (riderDevice.requestNotifications as jest.Mock).mockResolvedValueOnce(true);
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
       await flush();
-      expect(allText()).toContain("Turn on notifications and we'll tell you the moment ops decides, even with the app closed.");
+      // Why, then the button.
+      expect(allText()).toContain(
+        "Turn on notifications and we'll tell you the moment ops decides, even with the app closed. | Turn on notifications",
+      );
       await act(async () => press('rider-application-notify-on').props.onPress());
       expect(riderDevice.requestNotifications).toHaveBeenCalled();
       expect(riderDevice.openAppSettings).not.toHaveBeenCalled();
@@ -719,12 +870,12 @@ describe('Account status and the application', () => {
         return {remove: jest.fn()} as never;
       });
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
-      expect(press('rider-call-support')).toBeTruthy();
+      expect(press('rider-application-check')).toBeTruthy();
       // async act: the footer's buttons, mounted again, read the reduce-motion setting inside it.
       await act(async () => listeners.keyboardDidShow());
-      expect(press('rider-call-support')).toBeUndefined();
+      expect(press('rider-application-check')).toBeUndefined();
       await act(async () => listeners.keyboardDidHide());
-      expect(press('rider-call-support')).toBeTruthy();
+      expect(press('rider-application-check')).toBeTruthy();
       keyboard.mockRestore();
     });
 
@@ -739,6 +890,8 @@ describe('Account status and the application', () => {
           payoutAccountSubmitted: '90****@axl',
         };
         const client = await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, bicycle]]);
+        // Out of the way until asked for.
+        await act(async () => press('rider-application-change').props.onPress());
         expect(allText()).toContain('Your details | Name | K Gopi | App language | English | Vehicle | Bicycle');
         expect(allText()).not.toContain('Number plate |');
 
@@ -770,15 +923,29 @@ describe('Account status and the application', () => {
         });
         expect(client.getQueryData(riderKeys.me)).toMatchObject({name: 'Kancharla Gopi Nishanth'});
         await flush();
-        const text = allText();
-        expect(text).toContain('Fix 1 thing to go on');
-        expect(text).toContain('Send your payout account again. It must be in your name and match your bank proof.');
-        expect(input('rider-payout-holder').props.value).toBe('Kancharla Gopi Nishanth');
+        expect(allText()).toContain(
+          'Fix 1 thing to go on | Ops checked your application and needs these again. Everything else is fine. | Bank / UPI | Send it again, in your name',
+        );
+        // Sent again in the new name: it is shown back with that name.
+        await act(async () => press('rider-fix-payout').props.onPress());
+        await act(async () => press('rider-payout-method-UPI').props.onPress());
+        await act(async () => input('rider-payout-upi').props.onChangeText('gopi@okaxis'));
+        await act(async () => press('rider-apply-next').props.onPress());
+        expect(allText()).toContain('gopi@okaxis | KANCHARLA GOPI NISHANTH');
       });
 
       it('keeps the plate on file when it is left empty, and Cancel sends nothing', async () => {
         await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, sent()]]);
+        await act(async () => press('rider-application-change').props.onPress());
         expect(allText()).toContain('Vehicle | Honda Activa 6G | Number plate | TS08xx4821');
+        // The label keeps its own width and the value wraps in the rest, so a long name never squeezes "Name" to a sliver.
+        const [label, value] = ['Name', 'K Gopi'].map(words =>
+          StyleSheet.flatten(tree.root.findAllByType(Text).find(node => node.props.children === words)?.props.style),
+        );
+        expect(label).toMatchObject({maxWidth: '50%'});
+        expect(label.flex).toBeUndefined();
+        expect(value).toMatchObject({flex: 1, textAlign: 'right'});
+
         await act(async () => press('rider-details-change').props.onPress());
         expect(input('rider-join-PETROL').props.selected).toBe(true);
         expect(input('rider-join-plate').props.helperText).toBe('Leave empty to keep TS08xx4821.');
@@ -801,6 +968,7 @@ describe('Account status and the application', () => {
 
       it("shows the server's words when ops already checked a document or account in the old name", async () => {
         await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, sent()]]);
+        await act(async () => press('rider-application-change').props.onPress());
         (riderApi.signUp as jest.Mock).mockRejectedValueOnce(
           new AppApiError('NAME_LOCKED', 'Ops has already checked your documents or payout account in this name. Call rider support to change it.', 422),
         );
@@ -813,6 +981,7 @@ describe('Account status and the application', () => {
 
       it("shows the server's words when ops already accepted the RC for this vehicle", async () => {
         await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, sent()]]);
+        await act(async () => press('rider-application-change').props.onPress());
         (riderApi.signUp as jest.Mock).mockRejectedValueOnce(
           new AppApiError('VEHICLE_LOCKED', 'Ops has already accepted your RC for this vehicle. Call rider support to change it.', 422),
         );
@@ -841,11 +1010,10 @@ describe('Account status and the application', () => {
       (riderApi.getProfile as jest.Mock).mockResolvedValue(fixes);
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, fixes]]);
       const text = allText();
-      expect(text).toContain('Fix 2 things to go on | Ops checked your application and needs these again. Everything else is fine.');
-      expect(text).toContain('Driving licence | Not accepted | The photo is blurry. Take it again in good light. | Send a new photo');
+      expect(text).toContain('Fix 2 things to go on');
+      expect(text).toContain('Driving licence | The photo is blurry. Take it again in good light.');
       expect(text).not.toContain('Vehicle RC');
-      expect(text).toContain('Send your payout account again. It must be in your name and match your bank proof.');
-      expect(input('rider-payout-holder').props.value).toBe('Ravi Kumar');
+      expect(text).toContain('Bank / UPI | Send it again, in your name');
 
       (riderApi.uploadDocument as jest.Mock).mockResolvedValueOnce(undefined);
       addPhoto('DL');
@@ -854,21 +1022,37 @@ describe('Account status and the application', () => {
       expect(allText()).toContain('Sent. Ops checks it again.');
     });
 
+    it('says why a fix could not go, under that paper, and sends one photo at a time', async () => {
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(fixes);
+      (riderApi.uploadDocument as jest.Mock).mockRejectedValueOnce(
+        new AppApiError('DOCUMENT_FILE_INVALID', 'Send a clear JPG, PNG or PDF of the document, under 10 MB.', 422),
+      );
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, fixes]]);
+      addPhoto('DL');
+      // A second tap while the first photo is open does nothing.
+      addPhoto('DL');
+      expect(Alert.alert).toHaveBeenCalledTimes(1);
+      await answer('Take a photo');
+      expect(allText()).toContain('Send a clear JPG, PNG or PDF of the document, under 10 MB.');
+      expect(allText()).not.toContain('Sent. Ops checks it again.');
+    });
+
     it('says the application went again once the last fix is in', async () => {
-      (riderApi.getProfile as jest.Mock).mockResolvedValue({...fixes, documents: requiredDocuments('PETROL').map(type => doc(type, 'VERIFIED'))});
-      await render(<AccountStatusScreen />, [
-        [riderKeys.me, pending],
-        [riderKeys.profile, {...fixes, documents: requiredDocuments('PETROL').map(type => doc(type, 'VERIFIED'))}],
-      ]);
+      const payoutOnly = {...fixes, documents: requiredDocuments('PETROL').map(type => doc(type, 'VERIFIED'))};
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(payoutOnly);
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, payoutOnly]]);
       expect(allText()).toContain('Fix 1 thing to go on');
-      expect(allText()).not.toContain('Ops checked your application and needs these again.');
+      // The main button opens the payout account, which says why it is back.
+      await act(async () => press('rider-fix-first').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name | Send it again, in your name');
+      await act(async () => press('rider-payout-method-UPI').props.onPress());
+      await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
+      await act(async () => press('rider-apply-next').props.onPress());
       (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
-      await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
-      await act(async () => press('rider-payout-submit').props.onPress());
+      await act(async () => press('rider-payout-yes').props.onPress());
       await flush();
-      expect(allText()).toContain('Application sent');
-      expect(allText()).toContain('Sent again. Ops checks it next, usually within a day.');
+      expect(allText()).toContain('Application sent | Sent again. Ops checks it next, usually within a day.');
 
       // Ops asks for something again: a new round starts without the note that the last fix went.
       (riderApi.getMe as jest.Mock).mockResolvedValue(pending);
@@ -927,8 +1111,13 @@ describe('Terms', () => {
   });
   const firstTime = {...me, termsVersion: '2026-10-v1', acceptedTermsVersion: undefined};
 
-  it('shows the version, the draft badge, the rate card and how pay works, then accepts that version', async () => {
+  it('opens the first terms on "You\'re approved", shows them on Read pay terms, then accepts that version', async () => {
     const client = await render(<TermsScreen {...props('accept')} />, [[riderKeys.terms, terms], [riderKeys.me, firstTime]]);
+    // A first acceptance comes right after approval: say so, and that this is the last step.
+    expect(allText()).toContain("You're approved | One last step before your first order: read how you are paid, then accept.");
+    expect(allText()).toContain('Read pay terms | Accept and start');
+    expect(allText()).not.toContain('Base pay');
+    await act(async () => press('rider-terms-read').props.onPress());
     const text = allText();
     expect(text).toContain('Version 2026-10-v1, in force from 19 Oct');
     expect(text).toContain('Draft pricing, not final');
@@ -937,8 +1126,7 @@ describe('Terms', () => {
     expect(text).toContain("How you're paid");
     expect(text).toContain('Complaints and appeals');
     expect(text).not.toContain('What changed');
-    // A first acceptance comes right after approval: say so, and that this is the last step.
-    expect(text).toContain("You're approved | One last step before your first order: read how you are paid, then accept.");
+    expect(text).toContain('Accept and start');
     (riderApi.acceptTerms as jest.Mock).mockResolvedValueOnce(undefined);
     const refetch = jest.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
     await act(async () => press('rider-terms-accept').props.onPress());
@@ -947,6 +1135,14 @@ describe('Terms', () => {
     // The first terms let the rider in: phone setup opens next, once.
     expect(takeAfterGate()).toBe('PhoneSetup');
     expect(takeAfterGate()).toBeNull();
+  });
+
+  it('accepts the first terms straight from the approved screen too', async () => {
+    (riderApi.acceptTerms as jest.Mock).mockResolvedValueOnce(undefined);
+    await render(<TermsScreen {...props('accept')} />, [[riderKeys.terms, terms], [riderKeys.me, firstTime]]);
+    await act(async () => press('rider-terms-accept').props.onPress());
+    expect(riderApi.acceptTerms).toHaveBeenCalledWith('2026-10-v1');
+    expect(takeAfterGate()).toBe('PhoneSetup');
   });
 
   it('sends a rider who accepted changed terms straight back to work', async () => {
@@ -1038,10 +1234,11 @@ describe('Terms', () => {
     await render(<TermsScreen {...props('accept')} />, [[riderKeys.me, firstTime]]);
     await flush();
     expect(allText()).toContain("Craves isn't answering | The problem is on our side. Try again in a minute. | Try again");
-    expect(press('rider-terms-accept')).toBeUndefined();
+    // Nothing to accept until the terms are here.
+    expect(press('rider-terms-accept').props.disabled).toBe(true);
     await act(async () => press('rider-retry').props.onPress());
     await flush();
-    expect(press('rider-terms-accept')).toBeTruthy();
+    expect(press('rider-terms-accept').props.disabled).toBe(false);
   });
 });
 
@@ -1051,12 +1248,12 @@ describe('Privacy notice (P2-09)', () => {
 
   it('opens the text in the language on screen, then accepts that version', async () => {
     const client = await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, status: 'PENDING', privacyNotice}]]);
-    // One shield, one line; the lawyer's full text is one tap away. Help calls rider support.
-    expect(allText()).toContain('Your privacy');
-    // What the rider agrees to stays on screen: the details used, the selfie checks, and the version.
-    expect(allText()).toContain('your location while you are online');
-    expect(allText()).toContain('A person compares them; software decides nothing.');
-    expect(allText()).toContain('Version 2027-05-v1');
+    // What Craves uses and why, in four short rows, and that customers never see the papers; the lawyer's full text is
+    // one tap away. Help calls rider support.
+    expect(allText()).toContain(
+      'Your privacy | What Craves uses, and why | Mobile number | To sign you in and call you | Documents and selfies | A person at Craves checks it is you | Location | Only while you are online | Bank or UPI | To pay you | Your documents and photos stay with Craves. Customers never see them.',
+    );
+    expect(allText()).toContain('Read full notice | I agree');
     expect(tree.root.findAll(node => node.props.testID === 'rider-help' && typeof node.props.onPress === 'function')).toHaveLength(1);
     await act(async () => press('rider-privacy-read').props.onPress());
     expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/riders/privacy/en');

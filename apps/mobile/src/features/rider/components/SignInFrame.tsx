@@ -1,10 +1,12 @@
 import React, {PropsWithChildren, ReactNode, useState} from 'react';
 import {Animated, ScrollView, StyleProp, Text, TextInput, TextInputProps, TextStyle, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {Icon, type IconName} from '../../../shared/components';
 import {borderWidth, colors, font, spacing, themedStyles, typography} from '../theme';
 import {useStrings} from '../strings/StringsProvider';
 import {ErrorLine, useShake} from './ErrorLine';
 import {TopBar} from './TopBar';
+import {useKeyboardShown} from './ui';
 
 /**
  * The sign-in screens as the prototype draws them (v15 "Start"): a round Back on top, one question, and the action
@@ -14,17 +16,31 @@ import {TopBar} from './TopBar';
 export function SignInFrame({
   onBack,
   supportPhone,
+  bar,
   footer,
+  keyboardHidesFooter = false,
   testID,
   children,
-}: PropsWithChildren<{onBack?: () => void; supportPhone?: string; footer?: ReactNode; testID: string}>) {
+}: PropsWithChildren<{
+  onBack?: () => void;
+  supportPhone?: string;
+  /** Between Back and Help, like the step bar while applying. */
+  bar?: ReactNode;
+  footer?: ReactNode;
+  /** For a screen with forms under its first view: the footer makes room while typing. */
+  keyboardHidesFooter?: boolean;
+  testID: string;
+}>) {
+  const keyboardShown = useKeyboardShown(keyboardHidesFooter);
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen} testID={testID}>
-      <TopBar onBack={onBack} supportPhone={supportPhone} />
+      <TopBar onBack={onBack} supportPhone={supportPhone}>
+        {bar}
+      </TopBar>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      {footer && !keyboardShown ? <View style={styles.footer}>{footer}</View> : null}
     </SafeAreaView>
   );
 }
@@ -69,6 +85,28 @@ export function SignInField({
         </View>
       </Animated.View>
       {error ? <ErrorLine key={attempt} text={error} testID="rider-field-error" /> : null}
+    </View>
+  );
+}
+
+/**
+ * A few things to know, one row each with its picture: a bold name with why under it, or one short line. Read at a
+ * glance instead of a paragraph; TalkBack reads each row as one.
+ */
+export function Points({items, testID}: {items: {icon: IconName; title?: string; text: string}[]; testID?: string}) {
+  return (
+    <View style={styles.points} testID={testID}>
+      {items.map(item => (
+        <View key={item.icon} accessible style={styles.point}>
+          <View style={styles.pointIcon}>
+            <Icon name={item.icon} size={22} color={colors.textPrimary} surface={false} />
+          </View>
+          <View style={styles.pointWords}>
+            {item.title ? <Text style={styles.pointTitle}>{item.title}</Text> : null}
+            <Text style={item.title ? styles.pointText : styles.pointLine}>{item.text}</Text>
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
@@ -119,5 +157,13 @@ const styles = themedStyles(c => ({
     fontVariant: ['tabular-nums'],
   },
   inputEmpty: {fontFamily: font.regular, fontSize: typography.body, letterSpacing: 0},
+  points: {gap: 14},
+  point: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+  // Not a button: a soft square with no edge, unlike the option rows.
+  pointIcon: {width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.muted},
+  pointWords: {flex: 1, gap: 2},
+  pointTitle: {fontFamily: font.bold, fontSize: 15, color: c.textPrimary},
+  pointText: {fontFamily: font.semibold, fontSize: typography.small, color: c.textSecondary},
+  pointLine: {fontFamily: font.semibold, fontSize: 15, color: c.textPrimary},
   footer: {paddingHorizontal: spacing.md, paddingTop: 10, paddingBottom: spacing.md, gap: 10, backgroundColor: c.surface},
 }));

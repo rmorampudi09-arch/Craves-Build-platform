@@ -7,7 +7,7 @@ import {elevation} from '../../../design/tokens';
 import {formatRupees} from '../domain/format';
 
 /** True while the soft keyboard is up; always false unless `enabled`. */
-function useKeyboardShown(enabled: boolean) {
+export function useKeyboardShown(enabled: boolean) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!enabled) {

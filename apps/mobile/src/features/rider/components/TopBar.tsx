@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {type PropsWithChildren} from 'react';
 import {Linking, Pressable, Text, View} from 'react-native';
 import {Icon} from '../../../shared/components';
 import {borderWidth, colors, font, iconSize, spacing, themedStyles, touchTarget} from '../theme';
@@ -8,7 +8,7 @@ import {useStrings} from '../strings/StringsProvider';
  * The prototype's top bar (v15): a round Back on the left and Help on the right, which calls rider support. Help
  * shows only when the support number is known, which is after sign-in (it comes with /me).
  */
-export function TopBar({onBack, supportPhone}: {onBack?: () => void; supportPhone?: string}) {
+export function TopBar({onBack, supportPhone, children}: PropsWithChildren<{onBack?: () => void; supportPhone?: string}>) {
   const {strings} = useStrings();
   return (
     <View style={styles.bar}>
@@ -22,6 +22,7 @@ export function TopBar({onBack, supportPhone}: {onBack?: () => void; supportPhon
           <Icon name="arrow-left" size={iconSize.lg} color={colors.textPrimary} surface={false} />
         </Pressable>
       ) : null}
+      {children ? <View style={styles.middle}>{children}</View> : null}
       {supportPhone ? (
         <Pressable
           accessibilityRole="button"
@@ -67,6 +68,8 @@ const styles = themedStyles(c => ({
     alignItems: 'center',
     gap: 6,
   },
+  // Between Back and Help: the step bar while applying.
+  middle: {flex: 1, marginHorizontal: spacing.sm},
   helpText: {fontFamily: font.bold, fontSize: 15, color: c.textPrimary},
   pressed: {backgroundColor: c.muted, transform: [{scale: 0.94}]},
 }));

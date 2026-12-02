@@ -81,7 +81,7 @@ export const kn: RiderStrings = {
     VEHICLE_LOCKED: 'ಈ ಗಾಡಿಯ RC ಅನ್ನು ಆಪ್ಸ್ ಟೀಮ್ ಈಗಾಗಲೇ ಒಪ್ಪಿದೆ. ಬದಲಿಸಲು ರೈಡರ್ ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ.',
     WITHDRAWAL_LIMIT: 'ದಿನಕ್ಕೆ ಒಮ್ಮೆ ಮಾತ್ರ ವಿತ್‌ಡ್ರಾ ಮಾಡಬಹುದು. ನಾಳೆ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ; ಉಳಿದದ್ದು ವಾರದ ಪೇಔಟ್‌ನಲ್ಲಿ ಬರುತ್ತದೆ.',
   } as Record<string, string>,
-  tabs: {home: 'ಹೋಮ್', earnings: 'ಗಳಿಕೆ', profile: 'ಪ್ರೊಫೈಲ್'},
+  tabs: {home: 'ಹೋಮ್', earnings: 'ಗಳಿಕೆ', profile: 'ಪ್ರೊಫೈಲ್', docAlert: 'ಒಂದು ಡಾಕ್ಯುಮೆಂಟ್ ನೋಡಬೇಕು'},
   status: {
     // The route strip's four stops (StepBar).
     route: ['ಕಿಚನ್‌ಗೆ', 'ಕಿಚನ್‌ನಲ್ಲಿ', 'ಗ್ರಾಹಕರಿಗೆ', 'ಹಸ್ತಾಂತರ'],
@@ -675,12 +675,10 @@ export const kn: RiderStrings = {
     week: 'ಈ ವಾರ',
     range: 'ಗಳಿಕೆಯ ಅವಧಿ',
     weekdays: ['ಭಾನು', 'ಸೋಮ', 'ಮಂಗಳ', 'ಬುಧ', 'ಗುರು', 'ಶುಕ್ರ', 'ಶನಿ'],
-    dated: (label: string, day: string) => `${label}, ${day}`,
     trips: (count: number) => `${count} ${count === 1 ? 'ಟ್ರಿಪ್' : 'ಟ್ರಿಪ್‌ಗಳು'}`,
     empty: 'ಈ ಅವಧಿಯಲ್ಲಿ ಇನ್ನೂ ಯಾವುದೇ ಟ್ರಿಪ್ ಇಲ್ಲ',
     emptyHint: 'ಡೆಲಿವರಿ ಮಾಡಿದ ತಕ್ಷಣ ಪ್ರತಿ ಟ್ರಿಪ್ ಅದರ ಹಣದ ಜೊತೆ ಇಲ್ಲಿ ಕಾಣುತ್ತದೆ.',
     status: {CREDITED: 'ಜಮೆ ಆಗಿದೆ', HELD: 'ಹೋಲ್ಡ್‌ನಲ್ಲಿದೆ', ADJUSTED: 'ಬದಲಾಗಿದೆ'},
-    payoutsTab: 'ಪೇಔಟ್‌ಗಳು',
     onlineFor: (online: string) => `${online} ಆನ್‌ಲೈನ್`,
     perOnlineHour: (amount: string) => `ಆನ್‌ಲೈನ್ ಗಂಟೆಗೆ ${amount}`,
     fleetLine: (amount: string) => `ಇಂದು ಫ್ಲೀಟ್ ಮಧ್ಯಮ ಗಂಟೆಗೆ ${amount}.`,
@@ -690,7 +688,10 @@ export const kn: RiderStrings = {
     addSide: 'ನಿಮ್ಮ ಕಡೆ ಹೇಳಿ',
     paidEvery: (account: string) => `ಪ್ರತಿ ಸೋಮವಾರ ${account} ಗೆ ಪಾವತಿ.`,
     lastPayout: (day: string, amount: string, utr?: string) => `ಕೊನೆಯ ಪೇಔಟ್ ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}.`,
-    freeWithdraw: 'ಪೇಔಟ್ ಟ್ಯಾಬ್‌ನಿಂದ ಯಾವ ದಿನವಾದರೂ ಉಚಿತ ವಿತ್‌ಡ್ರಾ.',
+    freeWithdraw: 'ಪೇಔಟ್‌ನಲ್ಲಿ ಯಾವ ದಿನವಾದರೂ ಉಚಿತ ವಿತ್‌ಡ್ರಾ.',
+    todayTotal: (amount: string) => `ಇಂದು ${amount}`,
+    weekTotal: (amount: string) => `ಈ ವಾರ ${amount}`,
+    byDay: 'ದಿನವಾರು ಗಳಿಕೆ',
     route: (from: string, to: string) => `${from} ಇಂದ ${to}`,
     seeWhy: 'ಯಾಕೆ ಎಂದು ನೋಡಲು ಒತ್ತಿ',
     loadingMore: 'ಇನ್ನಷ್ಟು ಟ್ರಿಪ್‌ಗಳು ಲೋಡ್ ಆಗುತ್ತಿವೆ',
@@ -723,6 +724,7 @@ export const kn: RiderStrings = {
     emptyHint: 'ಪ್ರತಿ ಪೇಔಟ್ ತನ್ನ ಬ್ಯಾಂಕ್ ರೆಫರೆನ್ಸ್ (UTR) ಜೊತೆ ಇಲ್ಲಿ ಕಾಣುತ್ತದೆ.',
     title: 'ಪೇಔಟ್',
     canWithdraw: 'ಪಾವತಿಗೆ ಸಿದ್ಧ',
+    readyTotal: (amount: string) => `${amount} ಪಾವತಿಗೆ ಸಿದ್ಧ`,
     withdrawNote: (today?: string) =>
       today
         ? `24 ಗಂಟೆಗಿಂತ ಹಿಂದೆ ಮುಗಿದ ಟ್ರಿಪ್‌ಗಳ ಹಣ. ಇಂದಿನ ${today} ನಾಳೆಯಿಂದ ವಿತ್‌ಡ್ರಾ ಮಾಡಬಹುದು.`
@@ -763,7 +765,6 @@ export const kn: RiderStrings = {
       'Craves ನಿಮ್ಮ ಬಗ್ಗೆ ಇಟ್ಟುಕೊಂಡಿರುವ ಎಲ್ಲದರ ಕಾಪಿ ಪಡೆಯಿರಿ: ಟ್ರಿಪ್‌ಗಳು, ಆಫರ್‌ಗಳು ಮತ್ತು ಅವು ನಿಮಗೆ ಯಾಕೆ ಬಂದವು, ಹಣ, ಶಿಫ್ಟ್‌ಗಳು ಮತ್ತು ಇನ್ನಷ್ಟು.',
     dataShare: 'ನನ್ನ ಡೇಟಾದ ಕಾಪಿ ಶೇರ್ ಮಾಡಿ',
     dataTooLarge: 'ನಿಮ್ಮ ಕಾಪಿ ಫೋನ್‌ನಿಂದ ಶೇರ್ ಮಾಡಲು ತುಂಬಾ ದೊಡ್ಡದಿದೆ. ರೈಡರ್ ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ, ಅವರು ನಿಮಗೆ ಕಳುಹಿಸುತ್ತಾರೆ.',
-    vehicle: 'ಗಾಡಿ',
     documents: 'ಡಾಕ್ಯುಮೆಂಟ್‌ಗಳು',
     docStatus: {
       VERIFIED: 'ವೆರಿಫೈ ಆಗಿದೆ',

@@ -62,6 +62,7 @@ export type IconName =
   | 'menu-down'
   | 'menu-right'
   | 'moped'
+  | 'navigation-variant'
   | 'navigation-variant-outline'
   | 'phone-outline'
   | 'progress-clock'
@@ -135,6 +136,7 @@ const GLYPHS: Record<IconName, string> = {
   'menu-down': 'menu-down',
   'menu-right': 'menu-right',
   'moped': 'moped',
+  'navigation-variant': 'navigation-variant',
   'navigation-variant-outline': 'navigation-variant-outline',
   'phone-outline': 'phone-outline',
   'progress-clock': 'progress-clock',

@@ -1,9 +1,25 @@
-import React, {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Animated, PanResponder, Pressable, Text, View, type LayoutChangeEvent} from 'react-native';
-import {Icon, LoadingIndicator} from '../../../shared/components';
-import {colors, font, iconSize, radius, spacing, themedStyles, typography} from '../theme';
-import {useReducedMotionPreference} from '../../../design/reducedMotion';
-import {useStrings} from '../strings/StringsProvider';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  PanResponder,
+  Pressable,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
+import { Icon, LoadingIndicator } from '../../../shared/components';
+import {
+  colors,
+  font,
+  iconSize,
+  radius,
+  spacing,
+  themedStyles,
+  typography,
+} from '../theme';
+import { useReducedMotionPreference } from '../../../design/reducedMotion';
+import { useStrings } from '../strings/StringsProvider';
 
 const KNOB = 56;
 const INSET = 4;
@@ -26,7 +42,7 @@ export function SlideToConfirm({
   disabled?: boolean;
   testID?: string;
 }) {
-  const {strings} = useStrings();
+  const { strings } = useStrings();
   const reduceMotion = useReducedMotionPreference();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -35,14 +51,23 @@ export function SlideToConfirm({
   const blocked = Boolean(disabled) || busy;
 
   // The pan responder lives for the component's life; it reads the latest render through this ref.
-  const live = useRef({blocked, confirm: () => {}, settle: () => {}, tap: () => {}});
+  const live = useRef({
+    blocked,
+    confirm: () => {},
+    settle: () => {},
+    tap: () => {},
+  });
   live.current.blocked = blocked;
   live.current.tap = () => (armed ? live.current.confirm() : setArmed(true));
   live.current.settle = () => {
     if (reduceMotion) {
       x.setValue(0);
     } else {
-      Animated.timing(x, {toValue: 0, duration: 180, useNativeDriver: true}).start();
+      Animated.timing(x, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }).start();
     }
   };
   live.current.confirm = () => {
@@ -68,7 +93,8 @@ export function SlideToConfirm({
     PanResponder.create({
       onStartShouldSetPanResponder: () => !live.current.blocked,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_e, g) => x.setValue(Math.max(0, Math.min(travel.current, g.dx))),
+      onPanResponderMove: (_e, g) =>
+        x.setValue(Math.max(0, Math.min(travel.current, g.dx))),
       onPanResponderRelease: (_e, g) => {
         if (travel.current > 0 && g.dx >= travel.current * 0.85) {
           x.setValue(travel.current);
@@ -108,7 +134,13 @@ export function SlideToConfirm({
   const reach = KNOB + INSET * 2; // the fill's right edge sits this far right of pos
   const text = armed ? strings.common.tapAgain : label;
   const inner = Math.max(0, width - BORDER * 2);
-  const fillOpacity = busy ? 1 : pos.interpolate({inputRange: [0, 8], outputRange: [0, 1], extrapolate: 'clamp'});
+  const fillOpacity = busy
+    ? 1
+    : pos.interpolate({
+        inputRange: [0, 8],
+        outputRange: [0, 1],
+        extrapolate: 'clamp',
+      });
   // While sending, the red covers the whole track, also after a tap or TalkBack confirm, where the knob never moved.
   const fillX = busy ? 0 : Animated.add(pos, reach - inner);
   const labelX = busy ? 0 : Animated.subtract(inner - reach, pos);
@@ -118,16 +150,22 @@ export function SlideToConfirm({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={strings.common.slideHint}
-      accessibilityState={{disabled: blocked, busy}}
-      accessibilityActions={[{name: 'activate'}]}
-      onAccessibilityAction={event => event.nativeEvent.actionName === 'activate' && live.current.confirm()}
+      accessibilityState={{ disabled: blocked, busy }}
+      accessibilityActions={[{ name: 'activate' }]}
+      onAccessibilityAction={event =>
+        event.nativeEvent.actionName === 'activate' && live.current.confirm()
+      }
       disabled={blocked}
       onPress={() => live.current.tap()}
       onLayout={onLayout}
       style={[styles.track, blocked && !busy && styles.trackOff]}
-      testID={testID}>
+      testID={testID}
+    >
       <View style={styles.labelBox} pointerEvents="none">
-        <Text style={[styles.label, blocked && !busy && styles.labelOff]} numberOfLines={2}>
+        <Text
+          style={[styles.label, blocked && !busy && styles.labelOff]}
+          numberOfLines={2}
+        >
           {text}
         </Text>
       </View>
@@ -137,9 +175,22 @@ export function SlideToConfirm({
           // TalkBack already reads the label once, from the track.
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[styles.fill, {width: inner, opacity: fillOpacity, transform: [{translateX: fillX}]}]}>
+          style={[
+            styles.fill,
+            {
+              width: inner,
+              opacity: fillOpacity,
+              transform: [{ translateX: fillX }],
+            },
+          ]}
+        >
           {/* The same label, white, held still while the red moves under it. */}
-          <Animated.View style={[styles.labelBox, {width: inner, transform: [{translateX: labelX}]}]}>
+          <Animated.View
+            style={[
+              styles.labelBox,
+              { width: inner, transform: [{ translateX: labelX }] },
+            ]}
+          >
             <Text style={[styles.label, styles.labelOnRed]} numberOfLines={2}>
               {text}
             </Text>
@@ -149,12 +200,27 @@ export function SlideToConfirm({
       <Animated.View
         {...pan.panHandlers}
         hitSlop={8}
-        style={[styles.knob, busy && styles.knobDone, blocked && !busy && styles.knobOff, {transform: [{translateX: pos}]}]}
-        testID={testID ? `${testID}-knob` : undefined}>
+        style={[
+          styles.knob,
+          busy && styles.knobDone,
+          blocked && !busy && styles.knobOff,
+          { transform: [{ translateX: pos }] },
+        ]}
+        testID={testID ? `${testID}-knob` : undefined}
+      >
         {busy ? (
-          <LoadingIndicator accessible={false} color={colors.flameRed} size="small" />
+          <LoadingIndicator
+            accessible={false}
+            color={colors.flameRed}
+            size="small"
+          />
         ) : (
-          <Icon name="chevron-right" size={iconSize.xl} color={blocked ? colors.placeholder : colors.onInverse} surface={false} />
+          <Icon
+            name="chevron-right"
+            size={iconSize.xl}
+            color={blocked ? colors.placeholder : colors.onInverse}
+            surface={false}
+          />
         )}
       </Animated.View>
     </Pressable>
@@ -172,14 +238,32 @@ const styles = themedStyles(c => ({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  trackOff: {backgroundColor: c.muted, borderColor: c.border},
+  trackOff: { backgroundColor: c.muted, borderColor: c.border },
   // The label keeps clear of the knob on the left and leaves room on the right; it wraps rather than shrinking.
-  labelBox: {paddingLeft: KNOB + INSET * 2 + spacing.xs, paddingRight: spacing.xl, paddingVertical: spacing.xs},
-  label: {fontFamily: font.bold, fontSize: typography.button, color: c.textPrimary, textAlign: 'center'},
-  labelOff: {color: c.textSecondary},
-  labelOnRed: {color: c.white},
+  labelBox: {
+    paddingLeft: KNOB + INSET * 2 + spacing.xs,
+    paddingRight: spacing.xl,
+    paddingVertical: spacing.xs,
+  },
+  label: {
+    fontFamily: font.bold,
+    fontSize: typography.button,
+    color: c.textPrimary,
+    textAlign: 'center',
+  },
+  labelOff: { color: c.textSecondary },
+  labelOnRed: { color: c.white },
   // The red, as wide as the track, slides in from the left; its right edge follows the knob.
-  fill: {position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center', overflow: 'hidden', borderRadius: radius.pill, backgroundColor: c.flameRed},
+  fill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: radius.pill,
+    backgroundColor: c.flameRed,
+  },
   // The knob is dark (light by Night) with a chevron in the opposite colour; white with a red spinner while it sends.
   knob: {
     position: 'absolute',
@@ -192,6 +276,6 @@ const styles = themedStyles(c => ({
     justifyContent: 'center',
     backgroundColor: c.inverse,
   },
-  knobDone: {backgroundColor: c.white},
-  knobOff: {backgroundColor: c.border},
+  knobDone: { backgroundColor: c.white },
+  knobOff: { backgroundColor: c.border },
 }));

@@ -123,10 +123,11 @@ One line per sensitive permission, each checked in the code:
 | `FOREGROUND_SERVICE_LOCATION` | `RiderOnlineService` (`foregroundServiceType="location"`) runs with the "You're online" notification from Go Online to Go offline. |
 | `USE_FULL_SCREEN_INTENT` | A ringing order offer opens over the lock screen (`RiderOffers.kt`), only if the rider allowed it in Phone setup (Android 14+). |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Phone setup's one-tap "Allow" so Android doesn't stop the online service (`RiderDeviceModule.openBatterySettings`). |
+| `SYSTEM_ALERT_WINDOW` | From app 1.4.4: on a trip, while Google Maps or another app is in front, a round Craves button floats over it and a tap brings the rider back to the trip (`RiderBubble.kt`). Only after the rider turns on "Display over other apps" in Phone setup, and never off a trip. |
 | `RECEIVE_BOOT_COMPLETED` | The saved trip-step queue (`RiderOutboxJob`, a persisted job) sends steps after a reboot. It doesn't restart the online service. |
 | `POST_NOTIFICATIONS` | Order offers, the "You're online" notice and trip updates (cancelled, reassigned). |
 | `WAKE_LOCK` | While online the phone holds a partial wake lock for the whole shift, so location uploads continue with the screen off. It is dropped only when the server sends `callbackUploads`, i.e. when `CRAVES_FLEET_CALLBACK_UPLOADS_ENABLED` is on; it is off (default `false` in integration-service `application.yml`) as far as the repo knows. Short wake locks (20 s at most) also cover each upload. |
-| `CAMERA` | The go-online selfie, document photos and a delivery photo, each when the rider taps. |
+| `CAMERA` | The go-online selfie and document photos (and, up to app 1.4.3, a delivery photo), each when the rider taps. |
 | `VIBRATE`, `FOREGROUND_SERVICE`, `ACCESS_NETWORK_STATE`, `INTERNET` | Offer ringing, the online service, waiting for a network, API calls. |
 
 Library permissions kept: `ACCESS_WIFI_STATE` (MapLibre map, used for the offer map), `READ_`/`WRITE_EXTERNAL_STORAGE` up to Android 12 only (expo-image-picker and expo-file-system: choosing a document photo from the gallery), `com.google.android.c2dm.permission.RECEIVE` (Firebase Cloud Messaging), `READ_GSERVICES` (Google reCAPTCHA through Firebase Auth). Removed in the rider manifest from the next build: `NFC`, `READ_BASIC_PHONE_STATE` (Razorpay), `USE_BIOMETRIC`, `USE_FINGERPRINT` (androidx.biometric). Build 71 still has them.

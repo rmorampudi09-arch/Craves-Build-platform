@@ -295,6 +295,8 @@ approved", then "One last step before your first order: read how you are paid, t
 
 ## 4. Phone setup — `04-PhoneSetup.png` (390 × 1120)
 
+**App 1.4.4:** a seventh setting, recommended, before the test ring: "Craves button over Google Maps", whose button "Allow over other apps" opens the phone's Display over other apps page. With it on, a round Craves button floats over Google Maps on a trip and brings the rider back (`docs/riders/NATIVE.md`, Back to Craves). An Android Go phone with Android 10 or later can't allow it, so there the step isn't listed (six settings).
+
 **Header:** variant A. Title "Phone setup", chip neutral "Offline". No tab bar.
 
 1. **Intro** 15/400 `colors.textPrimary`: "Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them."

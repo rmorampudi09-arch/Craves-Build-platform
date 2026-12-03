@@ -351,6 +351,7 @@ export const en = {
     battery: 'Battery: no restrictions for Craves Riders',
     autostart: 'Autostart on',
     recents: 'Lock Craves Riders in recent apps',
+    overlay: 'Craves button over Google Maps',
     testRing: 'Test ring',
     rang: 'Your phone rang and vibrated',
     locationSteps: 'Tap the button and allow location while using the app, with Precise on.',
@@ -359,6 +360,8 @@ export const en = {
       'Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
     batterySteps:
       'Tap the button and choose "Allow". If a list opens instead, find Craves Riders and choose "Don\'t optimise" or "No restrictions".',
+    overlaySteps:
+      'Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here.',
     ringSteps: 'Your phone rings and vibrates the way it does for an offer.',
     ringNotHeard: 'Turn off silent mode, turn the volume up, then ring again.',
     // Per manufacturer family: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus (ColorOS), Vivo/iQOO, Samsung, other.
@@ -380,6 +383,7 @@ export const en = {
     allowLocation: 'Allow location',
     allowNotifications: 'Allow notifications',
     allowLockScreen: 'Allow over the lock screen',
+    allowOverlay: 'Allow over other apps',
     openBattery: 'Open battery settings',
     openAutostart: 'Open autostart settings',
     locked: "I've locked it",
@@ -406,6 +410,7 @@ export const en = {
       battery: 'Battery set',
       autostart: 'Autostart on',
       recents: 'Locked in recent apps',
+      overlay: 'The Craves button shows over Maps',
     },
     allSetTitle: 'Your phone is ready',
     allSetSub: 'Offers ring even with the screen off.',

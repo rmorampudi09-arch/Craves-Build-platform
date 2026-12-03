@@ -357,6 +357,7 @@ export const hi: RiderStrings = {
     battery: 'बैटरी: Craves Riders पर कोई रोक नहीं',
     autostart: 'Autostart चालू',
     recents: 'Recent apps में Craves Riders को लॉक करें',
+    overlay: 'Google Maps पर Craves बटन',
     testRing: 'टेस्ट रिंग',
     rang: 'आपका फ़ोन बजा और वाइब्रेट हुआ',
     locationSteps: 'बटन दबाएँ और ऐप चलाते समय लोकेशन अलाउ करें, "Precise" चालू रखें।',
@@ -365,6 +366,8 @@ export const hi: RiderStrings = {
       'बटन दबाएँ और Craves Riders के लिए फ़ुल स्क्रीन नोटिफ़िकेशन अलाउ करें। फिर फ़ोन लॉक होने पर भी नया ऑफ़र अपने आप खुल जाएगा।',
     batterySteps:
       'बटन दबाएँ और "Allow" चुनें। अगर लिस्ट खुले, तो Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',
+    overlaySteps:
+      'बटन दबाएँ और Craves Riders के लिए Display over other apps चालू करें। फिर ट्रिप के दौरान Google Maps के ऊपर एक गोल Craves बटन दिखेगा: उसे दबाकर यहाँ वापस आएँ।',
     ringSteps: 'ऑफ़र आने पर जैसे बजता है, वैसे ही आपका फ़ोन बजेगा और वाइब्रेट होगा।',
     ringNotHeard: 'साइलेंट मोड बंद करें, वॉल्यूम बढ़ाएँ, फिर से बजाएँ।',
     autostartSteps: {
@@ -385,6 +388,7 @@ export const hi: RiderStrings = {
     allowLocation: 'लोकेशन अलाउ करें',
     allowNotifications: 'नोटिफ़िकेशन अलाउ करें',
     allowLockScreen: 'लॉक स्क्रीन पर अलाउ करें',
+    allowOverlay: 'दूसरे ऐप्स के ऊपर अलाउ करें',
     openBattery: 'बैटरी सेटिंग्स खोलें',
     openAutostart: 'Autostart सेटिंग्स खोलें',
     locked: 'लॉक कर दिया',
@@ -410,6 +414,7 @@ export const hi: RiderStrings = {
       battery: 'बैटरी सेट हो गई',
       autostart: 'Autostart चालू',
       recents: 'Recent apps में लॉक हो गया',
+      overlay: 'Maps पर Craves बटन दिखेगा',
     },
     allSetTitle: 'आपका फ़ोन तैयार है',
     allSetSub: 'स्क्रीन बंद होने पर भी ऑफ़र की घंटी बजेगी।',

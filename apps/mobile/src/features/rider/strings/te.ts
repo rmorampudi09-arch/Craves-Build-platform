@@ -358,6 +358,7 @@ export const te: RiderStrings = {
     battery: 'బ్యాటరీ: Craves Ridersకి రెస్ట్రిక్షన్ వద్దు',
     autostart: 'Autostart ఆన్',
     recents: 'Recent appsలో Craves Ridersని లాక్ చేయండి',
+    overlay: 'Google Maps పైన Craves బటన్',
     testRing: 'టెస్ట్ రింగ్',
     rang: 'మీ ఫోన్ రింగ్ అయి, వైబ్రేట్ అయింది',
     locationSteps: 'బటన్ నొక్కి, యాప్ వాడుతున్నప్పుడు లొకేషన్ అలౌ చేయండి. "Precise" ఆన్‌లో ఉంచండి.',
@@ -366,6 +367,8 @@ export const te: RiderStrings = {
       'బటన్ నొక్కి, Craves Ridersకి ఫుల్ స్క్రీన్ నోటిఫికేషన్లు అలౌ చేయండి. అప్పుడు ఫోన్ లాక్‌లో ఉన్నా కొత్త ఆఫర్ ఆటోమేటిక్‌గా ఓపెన్ అవుతుంది.',
     batterySteps:
       'బటన్ నొక్కి "Allow" ఎంచుకోండి. లిస్ట్ ఓపెన్ అయితే, Craves Riders వెతికి "Don\'t optimise" లేదా "No restrictions" ఎంచుకోండి.',
+    overlaySteps:
+      'బటన్ నొక్కి, Craves Ridersకి Display over other apps ఆన్ చేయండి. అప్పుడు ట్రిప్‌లో Google Maps పైన గుండ్రని Craves బటన్ కనిపిస్తుంది: అది నొక్కితే ఇక్కడికి తిరిగి వస్తారు.',
     ringSteps: 'ఆఫర్ వచ్చినప్పుడు ఎలా రింగ్, వైబ్రేట్ అవుతుందో అలాగే మీ ఫోన్ రింగ్ అవుతుంది.',
     ringNotHeard: 'సైలెంట్ మోడ్ ఆఫ్ చేసి, వాల్యూమ్ పెంచి, మళ్లీ రింగ్ చేయండి.',
     autostartSteps: {
@@ -387,6 +390,7 @@ export const te: RiderStrings = {
     allowLocation: 'లొకేషన్ అలౌ చేయండి',
     allowNotifications: 'నోటిఫికేషన్లు అలౌ చేయండి',
     allowLockScreen: 'లాక్ స్క్రీన్ పైన అలౌ చేయండి',
+    allowOverlay: 'ఇతర యాప్స్ పైన అలౌ చేయండి',
     openBattery: 'బ్యాటరీ సెట్టింగ్స్ తెరవండి',
     openAutostart: 'Autostart సెట్టింగ్స్ తెరవండి',
     locked: 'లాక్ చేశాను',
@@ -412,6 +416,7 @@ export const te: RiderStrings = {
       battery: 'బ్యాటరీ సెట్ అయింది',
       autostart: 'Autostart ఆన్',
       recents: 'Recent appsలో లాక్ అయింది',
+      overlay: 'Maps పైన Craves బటన్ కనిపిస్తుంది',
     },
     allSetTitle: 'మీ ఫోన్ సిద్ధంగా ఉంది',
     allSetSub: 'స్క్రీన్ ఆఫ్‌లో ఉన్నా ఆఫర్లు రింగ్ అవుతాయి.',

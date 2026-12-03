@@ -7,6 +7,10 @@ export interface DeviceState {
   notificationsEnabled: boolean;
   /** An offer may open over the lock screen: Android 14+ asks the rider; always true before (app 1.3.0). */
   fullScreenAllowed: boolean;
+  /** "Display over other apps", for Back to Craves over Google Maps on a trip (app 1.4.4, RiderBubble). */
+  overlayAllowed: boolean;
+  /** False on an Android Go phone from Android 10, which never allows it: phone setup leaves that step out. */
+  overlayPossible: boolean;
   manufacturer: string;
 }
 
@@ -28,6 +32,7 @@ interface NativeRiderDevice {
   openAutostartSettings(): Promise<boolean>;
   openAppSettings(): Promise<boolean>;
   openFullScreenSettings(): Promise<boolean>;
+  openOverlaySettings(): Promise<boolean>;
   getInstallationId(): Promise<string | null>;
   keepPhoto(uri: string): Promise<string>;
   deletePhoto(uri: string): Promise<boolean>;
@@ -57,6 +62,8 @@ export const riderDevice = {
   openAppSettings: async () => (native ? native.openAppSettings() : false),
   /** Android 14+: where the rider lets offers open over the lock screen. */
   openFullScreenSettings: async () => (native ? native.openFullScreenSettings() : false),
+  /** Where the rider turns on "Display over other apps" for Craves Riders (Back to Craves over Maps). */
+  openOverlaySettings: async () => (native ? native.openOverlaySettings() : false),
   /**
    * Calls back when location, battery saver or the app's notifications are switched, from the quick settings panel too
    * (RiderDeviceModule's riderDeviceChanged); returns the stop. Without the native module it never calls.

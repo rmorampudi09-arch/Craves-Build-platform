@@ -29,9 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnProperty(name="craves.cashfree.payouts.chefs-enabled",havingValue="true")
 public class CashfreeChefPayouts {
     private static final Logger LOG=LoggerFactory.getLogger(CashfreeChefPayouts.class);
-    // shortcut: the manual channel's journal names its actor HUMAN (V134 checks it); this fixed id is how to tell
-    // these entries were automatic. Give the channel a SERVICE actor if an auditor asks for it.
-    static final CravesPrincipal SYSTEM=new CravesPrincipal(UUID.fromString("ca5f0000-0000-4000-8000-00000000c4ef"),null,Set.of("PAYMENTS_ADMIN"));
+    static final CravesPrincipal SYSTEM=new CravesPrincipal(ManualChefSettlementService.AUTOMATIC,null,Set.of("PAYMENTS_ADMIN"));
     private static final String REASON="Automatic Cashfree payout";
     private final JdbcTemplate jdbc;private final ManualChefSettlementService manual;private final CashfreeTransfers transfers;
     private final BankDataCipher cipher;private final TransactionTemplate transaction;
@@ -43,11 +41,11 @@ public class CashfreeChefPayouts {
         if(!manual.enabled() || !cipher.ready()) return true;
         for(var row:jdbc.queryForList("SELECT i.id,i.manual_version,h.request_id FROM payment_schema.finance_payout_instruction i JOIN payment_schema.finance_bank_head h ON h.chef_identity_id=i.chef_identity_id JOIN payment_schema.finance_bank_request r ON r.id=h.request_id WHERE i.payout_channel='CRAVES_MANUAL' AND i.status='RESERVED' AND i.amount<=? AND r.state NOT IN ('VALIDATION_FAILED','NAME_MISMATCH','APPLICANT_ACTION_REQUIRED','SUPERSEDED') ORDER BY i.created_at,i.id LIMIT 25",transfers.limit()))
             act(row,"authorize",Action.AUTHORIZE_TRANSFER,"cashfree/"+row.get("request_id"),null,null,null);
-        for(var row:jdbc.queryForList("SELECT id,chef_identity_id,manual_version,amount,manual_destination_reference FROM payment_schema.finance_payout_instruction WHERE payout_channel='CRAVES_MANUAL' AND status='SUBMITTING' AND manual_destination_reference LIKE 'cashfree/%' ORDER BY manual_authorized_at,id LIMIT 50")) {
+        for(var row:jdbc.queryForList("SELECT id,chef_identity_id,manual_version,amount,manual_destination_reference,manual_authorized_at FROM payment_schema.finance_payout_instruction WHERE payout_channel='CRAVES_MANUAL' AND status='SUBMITTING' AND manual_destination_reference LIKE 'cashfree/%' ORDER BY manual_authorized_at,id LIMIT 50")) {
             UUID id=(UUID)row.get("id");
             try {
                 String amount=LedgerMoney.text((BigDecimal)row.get("amount"));
-                var result=transfers.step('c',id,amount,()->payee(row));
+                var result=transfers.step('c',id,amount,((java.sql.Timestamp)row.get("manual_authorized_at")).toInstant(),()->payee(row));
                 switch(result.step()) {
                     case PAID -> act(row,"paid",Action.CONFIRM_PAID,null,cut(result.evidence()),result.utr(),amount);
                     case FAILED -> act(row,"failed",Action.CONFIRM_NOT_SENT,null,cut(result.evidence()),null,null);
@@ -57,6 +55,21 @@ public class CashfreeChefPayouts {
             } catch(RuntimeException e) {LOG.warn("Cashfree chef payout {} left for the next look: {}",id,e.getClass().getSimpleName());}
         }
         return true;
+    }
+    /** Withdrawals this worker recorded paid in the last week: one the payee's bank has since returned is recorded reversed. */
+    public void recheck() {
+        if(!cipher.ready()) return;
+        for(var row:jdbc.queryForList("SELECT id,manual_version,amount FROM payment_schema.finance_payout_instruction WHERE payout_channel='CRAVES_MANUAL' AND status='PAID' AND manual_destination_reference LIKE 'cashfree/%' AND manual_paid_at>now()-interval '7 days' ORDER BY manual_paid_at,id LIMIT 200")) {
+            UUID id=(UUID)row.get("id");
+            try {
+                String amount=LedgerMoney.text((BigDecimal)row.get("amount"));
+                var result=transfers.recheck('c',id,amount);
+                if(result.step()==CashfreeTransfers.Step.FAILED) {
+                    LOG.error("CRAVES_ALERT alert=CASHFREE_PAYOUT_RETURNED chef payout={} the bank returned a paid withdrawal; the chef is on hold",id);
+                    act(row,"reversed",Action.CONFIRM_REVERSED,null,cut(result.evidence()),null,amount);
+                }
+            } catch(RuntimeException e) {LOG.warn("Cashfree chef payout {} not rechecked: {}",id,e.getClass().getSimpleName());}
+        }
     }
     /** The bank account the withdrawal was authorised to, even if the chef has saved another since. */
     private in.craves.integration.payout.bank.BankOnboardingModels.Details payee(Map<String,Object> row) {

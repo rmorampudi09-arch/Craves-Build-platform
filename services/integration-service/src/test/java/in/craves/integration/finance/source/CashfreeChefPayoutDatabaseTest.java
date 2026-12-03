@@ -61,7 +61,14 @@ class CashfreeChefPayoutDatabaseTest {
         automatic.run();automatic.run();
         verify(cashfree,times(1)).submit(any());assertEquals("PAID",status());
         assertEquals("123456789012",f.jdbc.queryForObject("SELECT transfer_reference FROM payment_schema.finance_payout_instruction",String.class));
-        assertEquals(1,f.count("ledger_transaction WHERE event_type='CHEF_MANUAL_PAYOUT_CONFIRMED'"));
+        assertEquals(1,f.count("ledger_transaction WHERE event_type='CHEF_MANUAL_PAYOUT_CONFIRMED' AND actor_type='SERVICE'"));
+        // Days later the chef's bank returns the money: the hourly recheck records the reversal once and holds the chef.
+        automatic.recheck();assertEquals("PAID",status());
+        when(cashfree.fetch(sent.getValue().transferId(),"338.52")).thenReturn(new Receipt("777","REVERSED","RETURNED_FROM_BENEFICIARY","123456789012"));
+        automatic.recheck();automatic.recheck();assertEquals("REVERSED",status());
+        assertEquals(1,f.count("ledger_transaction WHERE event_type='CHEF_MANUAL_PAYOUT_REVERSED' AND actor_type='SERVICE'"));
+        assertEquals(0,f.count("finance_payout_allocation WHERE active"));
+        assertTrue(f.jdbc.queryForObject("SELECT on_hold FROM payment_schema.finance_chef_payout_control WHERE chef_identity_id=?",Boolean.class,f.chef));
     }
     @Test void aSavedUpiIdIsPaidAsUpi() {
         saved("test.chef@okaxis",null);withdraw();assertTrue(automatic.run());

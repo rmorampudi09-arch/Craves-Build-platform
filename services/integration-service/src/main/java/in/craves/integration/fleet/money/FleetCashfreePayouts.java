@@ -68,7 +68,7 @@ public class FleetCashfreePayouts {
         for (UUID batch : mine("APPROVED")) {
             quietly("send", batch, () -> payouts.markSent(MAKER, key("sent", batch), batch));
         }
-        for (Map<String, Object> row : jdbc.queryForList("SELECT i.id, i.batch_id, i.rider_id, i.amount_paise, a.id AS account_id, "
+        for (Map<String, Object> row : jdbc.queryForList("SELECT i.id, i.batch_id, i.rider_id, i.amount_paise, b.sent_at, a.id AS account_id, "
             + "a.encrypted_details FROM fleet_schema.rider_payout_instruction i JOIN fleet_schema.rider_payout_batch b ON b.id = i.batch_id "
             + "JOIN fleet_schema.rider_payout_account a ON a.id = i.payout_account_id WHERE b.created_by = ? AND b.status = 'SENT' "
             + "AND i.state = 'PENDING' AND i.amount_paise <= ? ORDER BY i.id LIMIT 200", MAKER.id(),
@@ -77,7 +77,7 @@ public class FleetCashfreePayouts {
             UUID batch = (UUID) row.get("batch_id");
             try {
                 var result = transfers.step('r', id, BigDecimal.valueOf(((Number) row.get("amount_paise")).longValue(), 2).toPlainString(),
-                    () -> cipher.decrypt((UUID) row.get("account_id"), (UUID) row.get("rider_id"), (String) row.get("encrypted_details")));
+                    ((java.sql.Timestamp) row.get("sent_at")).toInstant(), () -> cipher.decrypt((UUID) row.get("account_id"), (UUID) row.get("rider_id"), (String) row.get("encrypted_details")));
                 switch (result.step()) {
                     case PAID -> quietly("mark paid", id, () -> payouts.markPaid(MAKER, key("paid", id), batch, id, result.utr()));
                     case FAILED -> quietly("mark failed", id,
@@ -93,6 +93,23 @@ public class FleetCashfreePayouts {
             }
         }
         return true;
+    }
+
+    /** Payouts this worker marked paid in the last week: one the rider's bank has since returned is recorded reversed. */
+    public void recheck() {
+        for (Map<String, Object> row : jdbc.queryForList("SELECT id, batch_id, amount_paise FROM fleet_schema.rider_payout_instruction "
+            + "WHERE state = 'PAID' AND marked_by = ? AND marked_at > now() - interval '7 days' ORDER BY id LIMIT 500", MAKER.id())) {
+            UUID id = (UUID) row.get("id");
+            try {
+                var result = transfers.recheck('r', id, BigDecimal.valueOf(((Number) row.get("amount_paise")).longValue(), 2).toPlainString());
+                if (result.step() == CashfreeTransfers.Step.FAILED) {
+                    quietly("reverse", id, () -> payouts.reverse(MAKER, key("reversed", id), (UUID) row.get("batch_id"), id,
+                        "Cashfree reports the bank returned this payout: " + result.evidence()));
+                }
+            } catch (RuntimeException exception) {
+                LOGGER.warn("Cashfree rider payout {} not rechecked: {}", id, exception.getClass().getSimpleName());
+            }
+        }
     }
 
     private void make(String kind, LocalDate date) {

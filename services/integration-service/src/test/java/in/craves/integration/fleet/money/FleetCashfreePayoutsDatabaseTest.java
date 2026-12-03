@@ -109,8 +109,30 @@ class FleetCashfreePayoutsDatabaseTest {
         assertThat(fleet.db.queryForMap("SELECT status, created_by_name, approved_by_name FROM fleet_schema.rider_payout_batch"))
             .containsEntry("status", "CLOSED").containsEntry("created_by_name", "Craves automatic payouts")
             .containsEntry("approved_by_name", "Craves automatic approval");
-        assertThat(fleet.db.queryForObject("SELECT count(*) FROM payment_schema.ledger_transaction WHERE event_type = 'RIDER_PAYOUT_PAID'",
-            Long.class)).isEqualTo(1);
+        assertThat(fleet.db.queryForObject("SELECT count(*) FROM payment_schema.ledger_transaction WHERE event_type = 'RIDER_PAYOUT_PAID' "
+            + "AND actor_type = 'SERVICE'", Long.class)).isEqualTo(1);
+
+        // Days later the rider's bank returns the money: the hourly recheck records the reversal once.
+        automatic.recheck();
+        assertThat(state()).isEqualTo("PAID");
+        when(cashfree.fetch(sent.getValue().transferId(), "50.00")).thenReturn(new Receipt("777", "REVERSED", "RETURNED_FROM_BENEFICIARY", "123456789012"));
+        automatic.recheck();
+        automatic.recheck();
+        assertThat(state()).isEqualTo("FAILED");
+        assertThat(fleet.db.queryForObject("SELECT count(*) FROM payment_schema.ledger_transaction WHERE event_type = 'RIDER_PAYOUT_REVERSED' "
+            + "AND actor_type = 'SERVICE'", Long.class)).isEqualTo(1);
+        assertThat(payouts.balance(ravi).withdrawable()).isGreaterThanOrEqualTo(5000L);
+    }
+
+    @Test
+    void moneySentButNeverConfirmedIsPaidAfterThreeDays() {
+        automatic.run(ten);
+        when(cashfree.fetch(anyString(), eq("50.00"))).thenReturn(new Receipt("777", "SUCCESS", "SENT_TO_BENEFICIARY", "123456789012"));
+        automatic.run(ten);
+        assertThat(state()).isEqualTo("PENDING");
+        fleet.db.update("UPDATE fleet_schema.rider_payout_batch SET sent_at = now() - interval '73 hours'");
+        automatic.run(ten);
+        assertThat(state()).isEqualTo("PAID");
     }
 
     @Test

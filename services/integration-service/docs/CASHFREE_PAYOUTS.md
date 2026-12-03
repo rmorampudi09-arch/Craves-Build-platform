@@ -27,7 +27,9 @@ To stop: set `CRAVES_CASHFREE_PAYOUT_ENABLED=false`. Transfers already sent stil
 
 ## Known limits
 
-- No Cashfree webhook: the worker asks Cashfree every five minutes. A bank that returns money after confirming the credit is recorded by an admin with the existing Reverse action.
-- No check that the account belongs to the payee beyond what exists today (a chef types the number twice; an admin confirms a rider's account).
-- Chef journal entries made by the worker carry the fixed id `ca5f0000-0000-4000-8000-00000000c4ef` and the reason "Automatic Cashfree payout"; the manual channel still labels its actor HUMAN.
+- No Cashfree webhook: the worker asks Cashfree every five minutes, and once an hour rechecks everything it recorded paid in the last seven days. Money a bank returns in that week is recorded as a reversal by itself (rider: payout failed, balance restored, payouts paused; chef: reversed, on hold). A return later than seven days is recorded by an admin with the existing Reverse action.
+- A transfer Cashfree reports as sent with a UTR but never confirmed or returned is recorded paid after 72 hours.
+- No check that the account belongs to the payee beyond what exists today (a chef types the number or UPI ID twice; an admin confirms a rider's account).
+- Journal entries made by the worker carry actor SERVICE and a fixed id (`ca5f0000-0000-4000-8000-00000000c4ef` for chefs, the `Craves automatic payouts` admin for riders).
 - Chefs are paid when they ask. Paying chefs on a timer without a request is not built.
+- The web app's request check (`bank-onboarding-contract.ts`) accepts digits only, so a UPI ID cannot be saved from the website until the form is changed.

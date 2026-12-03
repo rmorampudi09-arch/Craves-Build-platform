@@ -7,7 +7,6 @@ import in.craves.integration.delivery.command.DeliveryCommandRepository;
 import in.craves.integration.delivery.command.DeliveryCommandWake;
 import in.craves.integration.fleet.dispatch.FleetTimers;
 import in.craves.integration.fleet.FleetApiException;
-import in.craves.integration.fleet.FleetStorage;
 import in.craves.integration.fleet.client.DeliveryCodeClient;
 import in.craves.integration.fleet.client.RiderPushClient;
 import in.craves.integration.fleet.client.RoadDistanceClient;
@@ -45,7 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Offers and trips for riders (PLAN F9, F9b; rider-v1 /offers and /trips). An accept is decided by one conditional
@@ -60,7 +58,9 @@ public class FleetTripService {
     static final String ACTIVE_STATES = "('ASSIGNED', 'AT_PICKUP', 'PICKED_UP', 'AT_DROP')";
     private static final String VIEW = """
         SELECT t.*, o.pay_lines::text AS offer_lines, o.pay_paise AS offer_pay_paise, t.final_pay_lines::text AS final_lines,
-               rc.wait_free_minutes, rc.unreachable_wait_minutes, rc.wait_per_minute_paise
+               rc.wait_free_minutes, rc.unreachable_wait_minutes, rc.wait_per_minute_paise,
+               (SELECT min(c.created_at) FROM fleet_schema.trip_event c WHERE c.trip_id = t.id AND c.kind = 'OFFLINE_OTP_ALERTED')
+                 AS ops_check_since
         FROM fleet_schema.trip t
         LEFT JOIN fleet_schema.trip_offer o ON o.trip_id = t.id AND o.state = 'ACCEPTED'
         LEFT JOIN fleet_schema.rate_card rc ON rc.version = t.rate_card_version
@@ -69,16 +69,25 @@ public class FleetTripService {
     static final int KITCHEN_ZONE_M = 300;
     /** A step tapped offline counts from when it was tapped, at most this long before the request (blueprint A4). */
     static final Duration MAX_STEP_AGE = Duration.ofMinutes(30);
-    /** The door wait reads tap ages up to a shift's length; anything older is nonsense from the phone. */
-    static final long MAX_DOOR_TAP_AGE_MS = Duration.ofHours(12).toMillis();
     /** The tap's own fix speaks for the step when it was taken this close to the tap. */
     static final Duration FIX_NEAR_TAP = Duration.ofMinutes(2);
     /** An earlier arrival needs a real fix this accurate, this close to the kitchen (KITCHEN_ZONE_M) or the drop. */
     static final double EVIDENCE_ACCURACY_M = 100;
     static final int DROP_ZONE_M = 250;
-    static final int MAX_PHOTO_BYTES = 10 * 1024 * 1024;
     static final Set<String> FAIL_REASONS = Set.of("CUSTOMER_UNREACHABLE", "WRONG_ADDRESS", "CUSTOMER_REFUSED", "UNSAFE");
-    static final String PHOTO_HOLD = "Delivered with a photo. Ops checks the photo before this pay is released.";
+    /**
+     * Why Craves decides a delivery at the door (doorCheck): a code typed offline was refused, the code locked after five
+     * wrong tries, the order has no code (NO_CODE), nobody answers at the door, or an app before 1.4.4 said WRONG_ADDRESS
+     * or CUSTOMER_REFUSED there.
+     */
+    static final String OFFLINE_CODE = "OFFLINE_CODE";
+    static final String CODE_LOCKED = "CODE_LOCKED";
+    static final String NOT_ANSWERING = "NOT_ANSWERING";
+    /** 409 OPS_CHECKING: Craves decides this delivery, so the rider's own ending is refused. */
+    static final String CRAVES_DECIDES = "Craves is calling the customer now. Wait near the door: we'll call you.";
+    /** Why the trip failed when ops recorded that the customer didn't take the order, unless a refused offline code. */
+    public static final String NOT_HANDED_OVER = "The order wasn't handed over. Craves ops decided after calling the customer.";
+    public static final String NOT_HANDED_OVER_HOLD = "The order wasn't handed over. Ops checks with you before this pay is released.";
     /** The cancel reason riders see when the customer or the chef cancelled the order. */
     public static final String ORDER_CANCELLED = "The order was cancelled.";
     /** SQL true when trip t's order is cancelled: order-service's ORDER_CANCELLED or a refund (DeliveryCommandRepository.CANCELLED_ORDER). */
@@ -102,18 +111,16 @@ public class FleetTripService {
     private final FleetStatusBridge bridge;
     private final ObjectMapper json;
     private final DeliveryCodeClient codes;
-    private final FleetStorage storage;
     private final TransactionTemplate transaction;
     private final RiderPushClient alerts;
 
     public FleetTripService(JdbcTemplate jdbc, FleetTripPay pay, FleetStatusBridge bridge, ObjectMapper json, DeliveryCodeClient codes,
-                            FleetStorage storage, PlatformTransactionManager transactions, RiderPushClient alerts) {
+                            PlatformTransactionManager transactions, RiderPushClient alerts) {
         this.jdbc = jdbc;
         this.pay = pay;
         this.bridge = bridge;
         this.json = json;
         this.codes = codes;
-        this.storage = storage;
         this.transaction = new TransactionTemplate(transactions);
         this.alerts = alerts;
     }
@@ -333,10 +340,10 @@ public class FleetTripService {
     /**
      * Delivered with the customer's code, checked by order-service (never retried; the code is never stored or logged).
      * Wrong: 422 OTP_INVALID with attemptsLeft (4 to 1). The fifth wrong code and every code after it: 423 OTP_LOCKED, and
-     * the photo route opens; so it does at once for an order accepted before delivery codes existed (order-service 404),
-     * whose customer has no code. A repeated Idempotency-Key gets the first answer without asking order-service again.
-     * A code the app sent with capturedOffline (typed without signal, the rider told to go) that is refused alerts ops once
-     * per trip (FLEET_OFFLINE_OTP_INVALID, decision E4).
+     * Craves decides at the door (doorCheck); so it does at once for an order accepted before delivery codes existed
+     * (order-service 404), whose customer has no code. A repeated Idempotency-Key gets the first answer without asking
+     * order-service again. A code the app sent with capturedOffline (typed without signal, the rider told to go) that is
+     * refused leaves it to Craves too (decision E4). A right code still delivers while Craves decides.
      */
     public Trip deliveredByOtp(UUID identityId, UUID tripId, String otp, String key) {
         return deliveredByOtp(identityId, tripId, otp, key, Tap.NONE);
@@ -362,7 +369,12 @@ public class FleetTripService {
         Optional<String> lockedFor = jdbc.queryForList("SELECT COALESCE(detail ->> 'reason', '') FROM fleet_schema.trip_event WHERE trip_id = ? "
             + "AND kind = 'OTP_LOCKED' LIMIT 1", String.class, tripId).stream().findFirst();
         if (lockedFor.isPresent()) {
-            alertIfTypedOffline(tap, tripId, rider.id());
+            // A code locked before door checks existed gets one now, holding the trip as every door check does.
+            transaction.executeWithoutResult(status -> {
+                if ("AT_DROP".equals(lock(tripId, rider).state())) {
+                    doorCheck(tripId, rider.id(), lockedWhy(tap, lockedFor.get()));
+                }
+            });
             throw otpLockedError(lockedFor.get());
         }
         DeliveryCodeClient.Result result = codes.verify(trip.chefSubOrderId(), otp);
@@ -385,134 +397,155 @@ public class FleetTripService {
             boolean lockedNow = !reason.isEmpty() || result.outcome() == DeliveryCodeClient.Outcome.LOCKED || result.attemptsLeft() < 1;
             event(tripId, lockedNow ? "OTP_LOCKED" : "OTP_INVALID", rider.id(), key, request,
                 !lockedNow ? Map.of("attemptsLeft", result.attemptsLeft()) : reason.isEmpty() ? Map.of() : Map.of("reason", reason));
+            if (lockedNow || tap.capturedOffline()) {
+                doorCheck(tripId, rider.id(), lockedWhy(tap, reason));
+            }
             return Optional.of(lockedNow ? otpLockedError(reason) : otpInvalid(result.attemptsLeft()));
         });
         if (refusal.isPresent()) {
-            alertIfTypedOffline(tap, tripId, rider.id());
             throw refusal.get(); // after the attempt is stored, so a retried key gets the same answer
         }
         return view(tripId);
     }
 
+    /** Why Craves decides once a code is refused: typed offline (the rider has left), no code for the order, or five wrong. */
+    private static String lockedWhy(Tap tap, String reason) {
+        return tap.capturedOffline() ? OFFLINE_CODE : NO_CODE.equals(reason) ? NO_CODE : CODE_LOCKED;
+    }
+
     /**
-     * A code typed offline was refused: the rider has left the door, so ops sorts it out with the customer and the rider. The
-     * event's fixed key makes it once per trip; the alert goes on its own thread, so the rider's queue never waits for it.
+     * Craves decides this delivery at the door (rider-v1 Trip.opsCheckSince; admin-fleet-v1 /code-checks): ops calls the
+     * customer, then the rider, and records what the customer said (FleetOpsService.checkCode). The rider can't end the
+     * trip meanwhile (409 OPS_CHECKING), though a right code still delivers it. One event per trip, keeping the first why
+     * (detail.why); its kind and key are the first such case's, a refused code typed offline (decision E4), which is what a
+     * row without a why means. In the caller's transaction; ops hears once it commits, on a thread of its own, so the
+     * rider's request never waits for the alert.
      */
-    private void alertIfTypedOffline(Tap tap, UUID tripId, UUID riderId) {
-        if (!tap.capturedOffline() || jdbc.update("""
-            INSERT INTO fleet_schema.trip_event (id, trip_id, kind, actor_type, idempotency_key, trip_version)
-            SELECT ?, id, 'OFFLINE_OTP_ALERTED', 'SYSTEM', 'offline-otp-alert', version FROM fleet_schema.trip WHERE id = ?
-            ON CONFLICT (trip_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING""", UUID.randomUUID(), tripId) != 1) {
+    private void doorCheck(UUID tripId, UUID riderId, String why) {
+        if (jdbc.update("""
+            INSERT INTO fleet_schema.trip_event (id, trip_id, kind, actor_type, idempotency_key, trip_version, detail)
+            SELECT ?, id, 'OFFLINE_OTP_ALERTED', 'SYSTEM', 'offline-otp-alert', version, jsonb_build_object('why', CAST(? AS text))
+            FROM fleet_schema.trip WHERE id = ?
+            ON CONFLICT (trip_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING""", UUID.randomUUID(), why, tripId) != 1
+            || alerts == null) {
             return;
         }
         String orderCode = jdbc.queryForObject("SELECT order_code FROM fleet_schema.trip WHERE id = ?", String.class, tripId);
         Map<String, String> data = Map.of("tripId", tripId.toString(), "orderCode", String.valueOf(orderCode), "riderId", riderId.toString());
-        Thread.ofVirtual().name("fleet-offline-otp-alert").start(() -> alerts.opsAlert("FLEET_OFFLINE_OTP_INVALID",
-            "Delivery code typed offline didn't match, order " + orderCode,
-            "The rider typed the customer's code without signal and was told they could leave. The code didn't match. Call the "
-                + "customer to check they have the food, then the rider.", data));
+        boolean offline = OFFLINE_CODE.equals(why);
+        String title = switch (why) {
+            case OFFLINE_CODE -> "Delivery code typed offline didn't match, order ";
+            case CODE_LOCKED -> "Five wrong delivery codes at the door, order ";
+            case NO_CODE -> "No delivery code for order ";
+            case "WRONG_ADDRESS" -> "Rider can't find the customer's address, order ";
+            case "CUSTOMER_REFUSED" -> "Customer refused the order at the door, order ";
+            default -> "Customer not answering at the door, order ";
+        } + orderCode;
+        String body = offline
+            ? "The rider typed the customer's code without signal and was told they could leave. The code didn't match. Call the "
+                + "customer to check they have the food, then the rider."
+            : "The rider is waiting at the door. Call the customer: do they have the food? Then tell the rider to hand it over or "
+                + "come away, and record what the customer said under Deliveries to check.";
+        afterCommit(() -> Thread.ofVirtual().name("fleet-door-check-alert").start(() ->
+            alerts.opsAlert(offline ? "FLEET_OFFLINE_OTP_INVALID" : "FLEET_DOOR_CHECK", title, body, data)));
     }
 
     /**
-     * Delivered with a photo, for a customer who did not answer: only after two logged calls and the unreachable wait since
-     * arriving at the drop, or once the OTP is locked. The photo goes to private storage and the trip's pay is held for ops.
+     * ask-craves (app 1.4.4): nobody answers at the door, so the rider asks Craves to decide (doorCheck NOT_ANSWERING). Only
+     * at the drop. Asking again changes nothing, and an ended trip comes back as it is.
      */
-    public Trip deliveredByPhoto(UUID identityId, UUID tripId, Integer callsMade, MultipartFile photo, String key) {
-        return deliveredByPhoto(identityId, tripId, callsMade, photo, key, Tap.NONE);
+    public Trip askCraves(UUID identityId, UUID tripId) {
+        Rider rider = rider(identityId);
+        transaction.executeWithoutResult(status -> {
+            Locked trip = lock(tripId, rider);
+            if (!List.of("DELIVERED", "FAILED", "CANCELLED").contains(trip.state())) {
+                requireState(trip, "AT_DROP", "Tap \"I've reached the customer\" first.");
+                doorCheck(tripId, rider.id(), NOT_ANSWERING);
+            }
+        });
+        return view(tripId);
     }
 
-    /** As above; the unreachable wait is measured to when the photo was taken (the tap), not to when it reached us. */
-    public Trip deliveredByPhoto(UUID identityId, UUID tripId, Integer callsMade, MultipartFile photo, String key, Tap tap) {
+    /**
+     * delivered with a photo, from apps before 1.4.4. A photo delivers nothing now: Craves decides at the door, so this asks
+     * Craves as ask-craves does and answers 409 OPS_CHECKING. A delivered trip comes back as it is (a retry whose answer was
+     * lost, or the right code went through meanwhile); the key is still bound to the photo method.
+     */
+    public Trip deliveredByPhoto(UUID identityId, UUID tripId, String key) {
         Rider rider = rider(identityId);
-        byte[] read = readPhoto(photo);
         // Never the photo or callsMade: a retry may re-encode the photo, count the calls again or come without it (P1-07).
         String request = requestHash("/trips/" + tripId + "/delivered", "method", "PHOTO");
         Locked trip = transaction.execute(status -> {
             Locked locked = lock(tripId, rider);
             replay(tripId, key, request);
+            if (!"DELIVERED".equals(locked.state())) {
+                requireState(locked, "AT_DROP", "Tap \"I've reached the customer\" first.");
+                doorCheck(tripId, rider.id(), NOT_ANSWERING);
+            }
             return locked;
         });
         if ("DELIVERED".equals(trip.state())) {
-            return view(tripId); // a retry whose answer was lost gets the trip, with or without the photo it no longer has
+            return view(tripId);
         }
-        byte[] bytes = photoBytes(photo, read);
-        requireState(trip, "AT_DROP", "Tap \"I've reached the customer\" first.");
-        Map<String, Object> detail = new java.util.HashMap<>(Map.of("method", "PHOTO", "callsMade", callsMade == null ? 0 : callsMade));
-        if (!otpLocked(tripId)) {
-            if (callsMade == null || callsMade < 2) {
-                throw FleetApiException.unprocessable("CALLS_REQUIRED", "Call the customer twice before leaving the order.");
-            }
-            detail.put("doorWaitFrom", requireUnreachableWaitOver(tripId, trip, tap).toString());
-        }
-        String blob = "riders/" + rider.id() + "/trips/" + tripId + "/delivery-" + UUID.randomUUID()
-            + ("image/png".equals(photo.getContentType()) ? ".png" : ".jpg");
-        // shortcut: a trip that changes between upload and save leaves an unreferenced photo; sweep if it ever shows up.
-        storage.upload(blob, bytes, photo.getContentType(), false);
-        transaction.executeWithoutResult(status -> {
-            Locked now = lock(tripId, rider);
-            replay(tripId, key, request); // the same key may have landed during the upload
-            if (!"DELIVERED".equals(now.state())) {
-                requireState(now, "AT_DROP", "Tap \"I've reached the customer\" first.");
-                detail.put("photoBlob", blob);
-                deliver(tripId, rider.id(), key, request, withTap(detail, tap), tap.fix(), true, PHOTO_HOLD);
-            }
-        });
-        return view(tripId);
+        throw opsChecking(); // after the ask is stored
     }
 
     /**
-     * failed {reason, note}, only after pickup. CUSTOMER_UNREACHABLE needs the drop and the unreachable wait: full pay.
-     * WRONG_ADDRESS, CUSTOMER_REFUSED, UNSAFE: full pay plus the return to the kitchen. Either way held for ops to check.
+     * failed {reason, note}, only after pickup. The rider ends the trip only with UNSAFE, even while Craves decides at the
+     * door: full pay plus the return to the kitchen, held for ops to check. Every other reason (apps before 1.4.4) ends
+     * nothing now: at the drop it asks Craves as ask-craves does (409 OPS_CHECKING); before the drop, 409 STEP_CONFLICT.
      */
-    @Transactional
     public Trip failed(UUID identityId, UUID tripId, String reason, String note, String key) {
         return failed(identityId, tripId, reason, note, key, Tap.NONE);
     }
 
-    /** As above; CUSTOMER_UNREACHABLE's wait is measured to the tap. */
-    @Transactional
+    /** As above, with the tap. Not @Transactional: a refusal follows the stored ask (deliveredByOtp's pattern). */
     public Trip failed(UUID identityId, UUID tripId, String reason, String note, String key, Tap tap) {
         if (reason == null || !FAIL_REASONS.contains(reason)) {
             throw FleetApiException.invalid("Choose why the delivery failed.");
         }
         Rider rider = rider(identityId);
-        Locked trip = lock(tripId, rider);
         String request = requestHash("/trips/" + tripId + "/failed", "reason", reason, "note", note == null || note.isBlank() ? null : note);
-        if (replayed(tripId, key, request).isPresent() || "FAILED".equals(trip.state())) {
-            return view(tripId);
-        }
-        if (!"PICKED_UP".equals(trip.state()) && !"AT_DROP".equals(trip.state())) {
-            requireState(trip, "PICKED_UP", "You can only mark a trip failed after pickup.");
-        }
-        boolean unreachable = "CUSTOMER_UNREACHABLE".equals(reason);
-        Map<String, Object> detail = new java.util.HashMap<>();
-        if (unreachable) {
-            requireState(trip, "AT_DROP", "Tap \"I've reached the customer\" first.");
-            detail.put("doorWaitFrom", requireUnreachableWaitOver(tripId, trip, tap).toString());
-        }
-        jdbc.update("UPDATE fleet_schema.trip SET state = 'FAILED', cancel_reason = ?, finished_at = now(), version = version + 1, "
-            + "updated_at = now() WHERE id = ?", reason, tripId);
-        detail.put("reason", reason);
-        if (note != null && !note.isBlank()) {
-            detail.put("note", note.length() > 500 ? note.substring(0, 500) : note);
-        }
-        event(tripId, "FAILED", rider.id(), key, request, withTap(detail, tap), tap.fix());
-        pay.finalizePay(tripId, unreachable ? Ending.CUSTOMER_UNREACHABLE : Ending.FAILED_AFTER_PICKUP, true, FAILED_HOLD);
-        riderFree(tripId);
-        bridge.publish(tripId);
-        return view(tripId);
+        Optional<Trip> ended = transaction.execute(status -> {
+            Locked trip = lock(tripId, rider);
+            if (replayed(tripId, key, request).isPresent() || "FAILED".equals(trip.state())) {
+                return Optional.of(view(tripId));
+            }
+            if (!"PICKED_UP".equals(trip.state()) && !"AT_DROP".equals(trip.state())) {
+                requireState(trip, "PICKED_UP", "You can only mark a trip failed after pickup.");
+            }
+            if (!"UNSAFE".equals(reason)) {
+                requireState(trip, "AT_DROP", "Tap \"I've reached the customer\" first.");
+                doorCheck(tripId, rider.id(), "CUSTOMER_UNREACHABLE".equals(reason) ? NOT_ANSWERING : reason);
+                return Optional.<Trip>empty();
+            }
+            jdbc.update("UPDATE fleet_schema.trip SET state = 'FAILED', cancel_reason = ?, finished_at = now(), version = version + 1, "
+                + "updated_at = now() WHERE id = ?", reason, tripId);
+            Map<String, Object> detail = new java.util.HashMap<>(Map.of("reason", reason));
+            if (note != null && !note.isBlank()) {
+                detail.put("note", note.length() > 500 ? note.substring(0, 500) : note);
+            }
+            event(tripId, "FAILED", rider.id(), key, request, withTap(detail, tap), tap.fix());
+            pay.finalizePay(tripId, Ending.FAILED_AFTER_PICKUP, true, FAILED_HOLD);
+            riderFree(tripId);
+            bridge.publish(tripId);
+            return Optional.of(view(tripId));
+        });
+        return ended.orElseThrow(FleetTripService::opsChecking);
     }
 
     /**
-     * Ops called the customer about a delivery code typed offline that was refused (decision E4), in the caller's
-     * transaction, which holds the trip at the drop: they have the food (DELIVERED, full pay, not held) or they don't
-     * (FAILED, the same pay held while ops checks with the rider). Either reaches the order.
+     * Ops called the customer about a delivery Craves decides at the door (doorCheck), in the caller's transaction, which
+     * holds the trip at the drop: they have the food (DELIVERED, full pay, not held) or they don't (FAILED, the same pay
+     * held while ops checks with the rider). Either reaches the order.
      */
     public void checkedByOps(UUID tripId, boolean delivered) {
+        boolean offline = OFFLINE_CODE.equals(jdbc.queryForObject("SELECT COALESCE(min(detail ->> 'why'), 'OFFLINE_CODE') "
+            + "FROM fleet_schema.trip_event WHERE trip_id = ? AND kind = 'OFFLINE_OTP_ALERTED'", String.class, tripId));
         jdbc.update("UPDATE fleet_schema.trip SET state = ?, cancel_reason = ?, finished_at = now(), version = version + 1, updated_at = now() "
-            + "WHERE id = ?", delivered ? "DELIVERED" : "FAILED", delivered ? null : NOT_RECEIVED, tripId);
+            + "WHERE id = ?", delivered ? "DELIVERED" : "FAILED", delivered ? null : offline ? NOT_RECEIVED : NOT_HANDED_OVER, tripId);
         event(tripId, delivered ? "DELIVERED" : "FAILED", null, null, null, Map.of("method", "OPS_CHECKED"));
-        pay.finalizePay(tripId, Ending.DELIVERED, !delivered, delivered ? null : NOT_RECEIVED_HOLD);
+        pay.finalizePay(tripId, Ending.DELIVERED, !delivered, delivered ? null : offline ? NOT_RECEIVED_HOLD : NOT_HANDED_OVER_HOLD);
         riderFree(tripId);
         bridge.publish(tripId);
     }
@@ -603,6 +636,11 @@ public class FleetTripService {
                 LOGGER.warn("FLEET_TRIP_{}_PUSH trip={} failed: {}", what, tripId, exception.getClass().getSimpleName());
             }
         });
+        afterCommit(send);
+    }
+
+    /** Runs send once the caller's transaction commits (never, if it rolls back); at once outside one. */
+    private static void afterCommit(Runnable send) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -637,7 +675,8 @@ public class FleetTripService {
             unreachableMinutes == null ? 0 : unreachableMinutes * 60L, (Long) row.getObject("wait_per_minute_paise"),
             row.getString("cancel_reason"), lines, row.getBoolean("sealed"), instant(row.getTimestamp("chef_ready_at")),
             row.getString("rate_card_version"), (Long) row.getObject("offer_pay_paise"), (Integer) row.getObject("pickup_distance_m"),
-            (Integer) row.getObject("drop_distance_m"), instant(row.getTimestamp("picked_up_at")), instant(row.getTimestamp("finished_at")));
+            (Integer) row.getObject("drop_distance_m"), instant(row.getTimestamp("picked_up_at")), instant(row.getTimestamp("finished_at")),
+            instant(row.getTimestamp("ops_check_since")));
     }
 
     /**
@@ -721,68 +760,12 @@ public class FleetTripService {
         }
     }
 
-    private boolean otpLocked(UUID tripId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.trip_event WHERE trip_id = ? "
-            + "AND kind = 'OTP_LOCKED')", Boolean.class, tripId));
-    }
-
-    /**
-     * The unreachable wait must be over at this tap (the photo, or failed CUSTOMER_UNREACHABLE). It runs from the "I've
-     * reached the customer" tap to this one, both timed from the phone's tap ages (app 1.1.0), so a door with no signal
-     * still counts its wait when both steps sync later. The arrival's location evidence and the 30-minute cap decide
-     * arrived_drop_at, not this: a rider indoors without GPS must not lose a delivery they waited for. A tapped arrival
-     * never counts from before the accept (the server's own time). Photo and failed deliveries are held for ops either way, and
-     * the event keeps doorWaitFrom for that check. Without ages (older apps): arrived_drop_at to now, as before. Returns
-     * when the wait started.
-     */
-    private Instant requireUnreachableWaitOver(UUID tripId, Locked trip, Tap tap) {
-        Instant tapped = tap.ageMs() == null ? trip.now() : trip.now().minusMillis(Math.max(0, Math.min(MAX_DOOR_TAP_AGE_MS, tap.ageMs())));
-        Map<String, Object> wait = jdbc.queryForMap("""
-            SELECT CASE WHEN a.tapped IS NULL THEN t.arrived_drop_at ELSE GREATEST(a.tapped, t.accepted_at) END AS since,
-                   rc.unreachable_wait_minutes AS minutes
-            FROM fleet_schema.trip t
-            JOIN fleet_schema.rate_card rc ON rc.version = t.rate_card_version
-            LEFT JOIN LATERAL (SELECT e.created_at - make_interval(secs => LEAST(GREATEST((e.detail ->> 'ageMs')::float8, 0), ?) / 1000.0)
-                                 AS tapped
-                               FROM fleet_schema.trip_event e
-                               WHERE e.trip_id = t.id AND e.kind = 'ARRIVED_DROP' AND (e.detail ->> 'ageMs') IS NOT NULL
-                               ORDER BY e.created_at LIMIT 1) a ON true
-            WHERE t.id = ?""", (double) MAX_DOOR_TAP_AGE_MS, tripId);
-        Instant since = ((Timestamp) wait.get("since")).toInstant();
-        if (since.plus(Duration.ofMinutes(((Number) wait.get("minutes")).longValue())).isAfter(tapped)) {
-            throw FleetApiException.unprocessable("WAIT_NOT_OVER", "Wait at the door until the timer ends, then try again.");
-        }
-        return since;
-    }
-
     /** Metres from the kitchen by the rider's latest fix, if it is real (not mock) and under 2 minutes old; else null. */
     private Double metresFromKitchen(UUID riderId, Locked trip) {
         return jdbc.query("SELECT lat, lng FROM fleet_schema.rider_position_latest WHERE rider_id = ? AND NOT mock "
                 + "AND received_at > now() - INTERVAL '2 minutes'", (row, n) -> RoadDistanceClient.straightLineMetres(row.getDouble("lat"),
                 row.getDouble("lng"), trip.kitchenLat(), trip.kitchenLng()), riderId)
             .stream().findFirst().orElse(null);
-    }
-
-    /** The photo as sent, read once (up to one byte over the limit); null without one, or when it can't be read. */
-    private static byte[] readPhoto(MultipartFile photo) {
-        if (photo == null || photo.isEmpty() || photo.getSize() > MAX_PHOTO_BYTES) {
-            return null;
-        }
-        try (java.io.InputStream input = photo.getInputStream()) {
-            return input.readNBytes(MAX_PHOTO_BYTES + 1);
-        } catch (java.io.IOException exception) {
-            return null;
-        }
-    }
-
-    /** The bytes readPhoto read, once they are the whole JPEG or PNG under 10 MB; else 422 PHOTO_REQUIRED. */
-    private static byte[] photoBytes(MultipartFile photo, byte[] bytes) {
-        if (bytes == null || bytes.length != photo.getSize() || photo.getContentType() == null
-            || !List.of("image/jpeg", "image/png").contains(photo.getContentType())
-            || !FleetStorage.signatureMatches(photo.getContentType(), bytes)) {
-            throw FleetApiException.unprocessable("PHOTO_REQUIRED", "Take a clear photo of the order at the door, under 10 MB.");
-        }
-        return bytes;
     }
 
     static FleetApiException otpInvalid(int attemptsLeft) {
@@ -794,8 +777,14 @@ public class FleetTripService {
     }
 
     static FleetApiException otpLockedError(String reason) {
-        return new FleetApiException(423, "OTP_LOCKED", NO_CODE.equals(reason) ? "This order has no OTP. Use the photo option; ops will check it."
-            : "Too many wrong OTPs. Use the photo option; ops will check it.");
+        return new FleetApiException(423, "OTP_LOCKED", NO_CODE.equals(reason)
+            ? "This order has no delivery code. Wait near the door: Craves is calling the customer."
+            : "Too many wrong codes. Wait near the door: Craves is calling the customer.");
+    }
+
+    /** 409 OPS_CHECKING: Craves decides this delivery at the door (doorCheck), so the rider can't end it. */
+    static FleetApiException opsChecking() {
+        return FleetApiException.conflict("OPS_CHECKING", CRAVES_DECIDES);
     }
 
     private Trip notWon(UUID offerId, Rider rider) {

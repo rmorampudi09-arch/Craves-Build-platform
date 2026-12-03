@@ -12,6 +12,15 @@ import {
 import { ActionMessage, fieldClass, labelClass, ReasonAction, useFleetAction } from "./fleet-action";
 
 const LEVEL_ORDER = { CRITICAL: 0, WARNING: 1, INFO: 2 } as const;
+/** Why Craves decides a delivery at the door (CodeCheck.why); a check without one is a refused code typed offline. */
+const WHY: Record<NonNullable<CodeCheck["why"]>, string> = {
+  OFFLINE_CODE: "A code typed without signal didn't match. The rider was told they could go.",
+  CODE_LOCKED: "Five wrong codes. The rider is waiting at the door.",
+  NO_CODE: "This order has no delivery code. The rider is waiting at the door.",
+  NOT_ANSWERING: "The customer isn't answering. The rider is waiting at the door.",
+  WRONG_ADDRESS: "The rider can't find the address. The rider is waiting near the drop.",
+  CUSTOMER_REFUSED: "The rider says the customer refused the order. The rider is waiting at the door.",
+};
 
 export function FleetTrips() {
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -31,7 +40,7 @@ export function FleetTrips() {
         fleetGet("trips", tripsSchema), fleetGet("dispatch-queue", dispatchQueueSchema),
         // Positions are for operations admins only; support and audit admins still get trips and the queue.
         fleetGet("positions", positionsSchema).catch(failed("Rider positions are unavailable.")),
-        fleetGet("code-checks", codeChecksSchema).catch(failed("Delivery codes to check are unavailable.")),
+        fleetGet("code-checks", codeChecksSchema).catch(failed("Deliveries to check are unavailable.")),
       ]);
       setTrips(nextTrips.trips);
       setQueue([...nextQueue.items].sort((a, b) => LEVEL_ORDER[a.alertLevel] - LEVEL_ORDER[b.alertLevel] || a.queuedAt.localeCompare(b.queuedAt)));
@@ -83,9 +92,9 @@ export function FleetTrips() {
     </section>
 
     <section className="cr-panel space-y-3" aria-labelledby="fleet-code-checks-title">
-      <h2 id="fleet-code-checks-title" className="text-lg font-bold">Delivery codes to check</h2>
-      <p className="cr-muted">The rider typed the customer&apos;s code without signal and was told they could go, but the code didn&apos;t match. Call the customer: do they have the food? The rider gets no new orders until you record the answer.</p>
-      {checksError ? <p className="cr-empty" role="status">{checksError}</p> : checks.length === 0 ? <p className="cr-empty">No delivery codes to check.</p>
+      <h2 id="fleet-code-checks-title" className="text-lg font-bold">Deliveries to check</h2>
+      <p className="cr-muted">The rider couldn&apos;t hand these over with the customer&apos;s code, so Craves decides. Call the customer: do they have the food? Then call the rider and tell them to hand it over or come away. The rider gets no new orders until you record the answer.</p>
+      {checksError ? <p className="cr-empty" role="status">{checksError}</p> : checks.length === 0 ? <p className="cr-empty">No deliveries to check.</p>
         : checks.map(check => <CodeCheckItem key={check.tripId} check={check} onDone={done} />)}
     </section>
 
@@ -134,6 +143,7 @@ function CodeCheckItem({ check, onDone }: { check: CodeCheck; onDone: (notice: s
       <span>Rider: <Link className="underline" href={`/admin/riders/${check.riderId}`}>{check.riderName}</Link></span>
       <span className="cr-muted">alerted {formatAdminTimestamp(check.alertedAt)} · {check.wrongCodes} wrong code{check.wrongCodes === 1 ? "" : "s"}</span>
     </div>
+    <p className="mt-1">{WHY[check.why ?? "OFFLINE_CODE"]}</p>
     <div className="mt-2 flex flex-wrap items-start gap-2">
       <ReasonAction label="Customer has the food" action={action} onSubmit={reason => void record("DELIVERED", reason)} />
       <ReasonAction label="Customer didn't get it" action={action} onSubmit={reason => void record("NOT_DELIVERED", reason)} />

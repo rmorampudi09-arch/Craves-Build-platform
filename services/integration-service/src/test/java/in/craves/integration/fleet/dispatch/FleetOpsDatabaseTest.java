@@ -92,7 +92,7 @@ class FleetOpsDatabaseTest {
         DeliveryCommandRepository commands = new DeliveryCommandRepository(fleet.db, json);
         FleetStatusBridge bridge = new FleetStatusBridge(fleet.db, new DeliveryOutboxRepository(fleet.db, json), commands, statusUpdates, json);
         FleetTripPay pay = new FleetTripPay(fleet.db, policies, json, events::add);
-        trips = new FleetTripService(fleet.db, pay, bridge, json, mock(DeliveryCodeClient.class), mock(FleetStorage.class), fleet.transactions,
+        trips = new FleetTripService(fleet.db, pay, bridge, json, mock(DeliveryCodeClient.class), fleet.transactions,
             alerts);
         FleetAdminService admin = new FleetAdminService(fleet.db, json, mock(FleetStorage.class), mock(FleetRoleClient.class),
             mock(BankDataCipher.class));
@@ -406,6 +406,7 @@ class FleetOpsDatabaseTest {
             assertThat(check.riderId()).isEqualTo(near);
             assertThat(check.riderName()).isEqualTo("Ravi Kumar");
             assertThat(check.wrongCodes()).isOne();
+            assertThat(check.why()).as("a check stored before door checks had a why").isEqualTo("OFFLINE_CODE");
         });
         events.clear();
 
@@ -446,6 +447,31 @@ class FleetOpsDatabaseTest {
         ArgumentCaptor<TrackingSnapshot> published = ArgumentCaptor.forClass(TrackingSnapshot.class);
         verify(statusUpdates).processTracking(any(), published.capture());
         assertThat(published.getValue().delivery().status()).isEqualTo(DeliveryStatus.FAILED);
+    }
+
+    /** The rider asked Craves at the door (ask-craves): ops sees why, and an order not handed over says so, pay held. */
+    @Test
+    void aCustomerNotAnsweringAtTheDoorIsOpsToDecide() {
+        UUID tripId = accept(near);
+        fleet.db.update("UPDATE fleet_schema.trip SET state = 'AT_DROP', picked_up_at = now() - INTERVAL '20 minutes', "
+            + "arrived_drop_at = now() - INTERVAL '12 minutes' WHERE id = ?", tripId);
+        trips.askCraves(identity(near), tripId);
+        assertThat(service.codeChecks().items()).singleElement().satisfies(check -> {
+            assertThat(check.tripId()).isEqualTo(tripId);
+            assertThat(check.why()).isEqualTo("NOT_ANSWERING");
+            assertThat(check.wrongCodes()).isZero();
+        });
+        events.clear();
+
+        OpsTrip trip = (OpsTrip) service.checkCode(ops, UUID.randomUUID(), tripId, new CodeCheckInput("NOT_DELIVERED", "Customer never picked up"));
+
+        assertThat(trip.state()).isEqualTo("FAILED");
+        Map<String, Object> row = fleet.db.queryForMap("SELECT cancel_reason, pay_held, hold_reason FROM fleet_schema.trip WHERE id = ?", tripId);
+        assertThat(row.get("cancel_reason")).isEqualTo(FleetTripService.NOT_HANDED_OVER);
+        assertThat(row.get("pay_held")).isEqualTo(true);
+        assertThat(row.get("hold_reason")).isEqualTo(FleetTripService.NOT_HANDED_OVER_HOLD);
+        assertThat(events).singleElement().isInstanceOfSatisfying(FleetTripPayFinalized.class, paid -> assertThat(paid.held()).isTrue());
+        assertThat(service.codeChecks().items()).isEmpty();
     }
 
     @Test
@@ -636,7 +662,7 @@ class FleetOpsDatabaseTest {
         fleet.db.execute("ALTER TABLE fleet_schema.trip DROP CONSTRAINT IF EXISTS trip_chef_sub_order_id_key");
     }
 
-    /** near's trip at the drop with one code order-service refused; alerted: it was typed offline (alertIfTypedOffline). */
+    /** near's trip at the drop with one code order-service refused; alerted: it was typed offline (FleetTripService.doorCheck). */
     private UUID refusedOfflineCode(boolean alerted) {
         UUID tripId = accept(near);
         fleet.db.update("UPDATE fleet_schema.trip SET state = 'AT_DROP', picked_up_at = now() - INTERVAL '20 minutes', "

@@ -71,7 +71,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { area: "inbox", label: "Help requests", href: "/admin/support", module: "support", summary: "Help requests from customers and chefs. Reply, add a private note, and change the status." },
   { area: "orders", label: "Needs attention", href: "/admin/orders", summary: "Orders that need a person: refunds that failed and orders stuck in one step." },
   { area: "orders", label: "All orders", href: "/admin/explorer/orders", module: "order-explorer", summary: "Every order, with filters, charts and the full list." },
-  { area: "orders", label: "Live trips", href: "/admin/fleet-trips", module: "fleet-trips", summary: "Orders waiting for a rider, trips on the road, delivery codes to check and where riders are." },
+  { area: "orders", label: "Live trips", href: "/admin/fleet-trips", module: "fleet-trips", summary: "Orders waiting for a rider, trips on the road, deliveries to check and where riders are." },
   { area: "orders", label: "Delivery problems", href: "/admin/delivery-exceptions", module: "delivery-exceptions", summary: "Deliveries that went wrong. Take a case, ask for another delivery company and record how it ended." },
   { area: "orders", label: "Look up an order", href: "/admin/operations", module: "operations", summary: "Find one order, payment, refund or delivery and see what happened to it. Each lookup needs a reason." },
   { area: "orders", label: "Missed delivery & payment updates", href: "/admin/dead-letters", module: "dead-letters", summary: "Updates from delivery companies or Cashfree that our system couldn't process. A given-up delivery update can be tried once more." },

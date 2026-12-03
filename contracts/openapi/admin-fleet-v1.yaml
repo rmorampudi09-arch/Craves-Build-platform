@@ -475,8 +475,10 @@ paths:
       operationId: listCodeChecks
       x-roles: [PLATFORM_ADMIN, OPERATIONS_ADMIN, SUPPORT_ADMIN, AUDIT_ADMIN]
       description: >-
-        Delivery codes typed offline that order-service refused (decision E4), oldest first. The rider was told they
-        could go, so the trip waits at the drop, and the rider gets no new offers, until ops has called the customer.
+        Deliveries Craves decides at the door, oldest first (why): a code typed offline that order-service refused
+        (decision E4; the rider was told they could go), a code locked after five wrong tries, an order without a code,
+        a customer not answering (the rider asked Craves), or an older app's wrong address or refusal at the door. The
+        trip waits at the drop, and the rider gets no new offers, until ops has called the customer.
       responses:
         '200':
           description: Checks waiting.
@@ -493,8 +495,8 @@ paths:
       operationId: checkCode
       x-roles: [PLATFORM_ADMIN, OPERATIONS_ADMIN]
       description: >-
-        What the customer told ops about a refused code typed offline. DELIVERED: they have the food; the trip is
-        delivered with full pay, not held. NOT_DELIVERED: they don't; the trip fails with the same pay held while ops
+        What the customer told ops about a delivery Craves decides at the door. DELIVERED: they have the food; the trip
+        is delivered with full pay, not held. NOT_DELIVERED: they don't; the trip fails with the same pay held while ops
         checks with the rider. Either reaches the order.
       parameters: [{ $ref: '#/components/parameters/TripId' }, { $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
@@ -1758,8 +1760,8 @@ components:
         totalPaise: { type: integer, format: int64, minimum: 0 }
     CodeCheck:
       type: object
-      description: A delivery code typed offline that order-service refused; the trip waits at the drop.
-      required: [tripId, orderCode, kitchenName, dropArea, riderId, riderName, alertedAt, wrongCodes]
+      description: A delivery Craves decides at the door; the trip waits at the drop.
+      required: [tripId, orderCode, kitchenName, dropArea, riderId, riderName, alertedAt, wrongCodes, why]
       properties:
         tripId: { type: string, format: uuid }
         orderCode: { type: string, pattern: '^#[0-9A-F]{8}$' }
@@ -1767,8 +1769,15 @@ components:
         dropArea: { type: string, maxLength: 160 }
         riderId: { type: string, format: uuid }
         riderName: { type: string, maxLength: 120 }
-        alertedAt: { type: string, format: date-time, description: When ops was alerted (FLEET_OFFLINE_OTP_INVALID). }
+        alertedAt: { type: string, format: date-time, description: When ops was alerted (FLEET_OFFLINE_OTP_INVALID or FLEET_DOOR_CHECK). }
         wrongCodes: { type: integer, minimum: 0, description: Codes the server refused for this trip. }
+        why:
+          type: string
+          enum: [OFFLINE_CODE, CODE_LOCKED, NO_CODE, NOT_ANSWERING, WRONG_ADDRESS, CUSTOMER_REFUSED]
+          description: >-
+            OFFLINE_CODE: a code typed without signal didn't match and the rider has left. CODE_LOCKED: five wrong codes.
+            NO_CODE: the order has no code. NOT_ANSWERING: the rider asked Craves. WRONG_ADDRESS, CUSTOMER_REFUSED: what an
+            app before 1.4.4 said at the door. In all but the first the rider waits at the door for ops' call.
     DispatchQueueItem:
       type: object
       required: [tripId, orderCode, kitchenName, dropArea, queuedAt, alertLevel, alertMessage, attempts]

@@ -127,10 +127,11 @@ class FleetOpsSecurityTest {
     @Test
     void codeChecksAreReadByTripReadersAndDecidedByOperatorsWithAKey() throws Exception {
         when(ops.codeChecks()).thenReturn(new CodeCheckList(List.of(new CodeCheck(trip, "#0A1B2C3D", "Amma's Kitchen", "Kondapur",
-            UUID.randomUUID(), "Ravi Kumar", Instant.parse("2026-10-20T06:00:00Z"), 1))));
+            UUID.randomUUID(), "Ravi Kumar", Instant.parse("2026-10-20T06:00:00Z"), 1, "CODE_LOCKED"))));
         for (String role : List.of("PLATFORM_ADMIN", "OPERATIONS_ADMIN", "SUPPORT_ADMIN", "AUDIT_ADMIN")) {
             mvc.perform(as(get("/api/v1/admin/fleet/code-checks"), role)).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.items[0].wrongCodes").value(1));
+                .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.items[0].wrongCodes").value(1))
+                .andExpect(jsonPath("$.items[0].why").value("CODE_LOCKED"));
         }
         for (String role : List.of("COMPLIANCE_ADMIN", "PAYMENTS_ADMIN", "ADMIN", "RIDER")) {
             mvc.perform(as(get("/api/v1/admin/fleet/code-checks"), role)).andExpect(status().isForbidden());

@@ -437,10 +437,7 @@ export const en = {
     stayOnline: 'Stay online',
     noticeTitle: 'You have a notice',
     openNotice: 'Read it',
-    // A break while online (Phase 4).
-    takeBreak: 'Take a break',
-    breakHowLong: 'How long? You stay online, and no offers come.',
-    breakMinutes: (minutes: number) => `${minutes} min`,
+    // A break started before app 1.4.4 (Take a break is gone): it shows until it ends, or the rider says they're back.
     onBreak: (time: string) => `On a break until ${time}`,
     onBreakBody: 'No offers until then. Come back any time.',
     backNow: "I'm back",
@@ -752,13 +749,6 @@ export const en = {
     night: 'Night',
     screenNote: 'Night is darker, for riding after sunset. Change it any time.',
     title: 'Profile',
-    // Order preferences (Phase 4).
-    ordersTitle: 'Orders you hear of',
-    ordersBody: 'Only hear of orders within these distances. Fewer orders may reach you, and your choice never counts against you.',
-    pickupLimit: 'Ride to the kitchen, at most',
-    dropLimit: 'Kitchen to customer, at most',
-    anyDistance: 'Any',
-    km: (km: string) => `${km} km`,
     // A copy of your data (Phase 4).
     dataTitle: 'Your data',
     dataBody: 'Get a copy of everything Craves keeps about you: trips, offers and why they came to you, pay, shifts and more.',
@@ -790,13 +780,6 @@ export const en = {
     deleteAccount: 'Delete my account',
     signOut: 'Sign out',
     signOutBlocked: "You have trip updates that haven't synced. Connect to the internet first.",
-    // The home spot for heading home (Phase 5).
-    homeSpotTitle: 'Home spot for heading home',
-    homeSpotNone: 'At home? Save this spot. Craves keeps only an area about 1 km across, never your address.',
-    homeSpotSaved: (day: string) => `Saved on ${day}. Craves keeps only an area about 1 km across, never your address, and staff never see it.`,
-    saveHomeSpot: "I'm home: save this spot",
-    deleteHomeSpot: 'Delete home spot',
-    homeSpotNoFix: "We couldn't find where you are. Turn on location and try again.",
   },
   help: {
     noTripsHint: 'Trips from the last 7 days show here, so you can report a problem with one.',
@@ -804,11 +787,7 @@ export const en = {
     talkTitle: 'A person answers',
     talkBody: 'No bot, no ticket number you have to chase.',
     callSupport: 'Call Craves ops',
-    whatsapp: "Open the riders' WhatsApp group",
     hours: 'Open while riders are online. Telugu, Hindi and English.',
-    grievanceTitle: 'Not happy with an answer?',
-    grievanceBody: 'Write to the grievance officer. They must reply within 30 days, and the Telangana welfare board portal is the step after that.',
-    grievanceLink: 'Write to the grievance officer',
     faqTitle: 'Riders ask most',
     faqs: [
       {

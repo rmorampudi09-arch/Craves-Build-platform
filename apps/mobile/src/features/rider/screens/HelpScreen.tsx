@@ -80,15 +80,6 @@ export function HelpScreen() {
             testID="rider-help-call"
           />
         ) : null}
-        {me?.supportWhatsappUrl ? (
-          <BottomAction
-            label={h.whatsapp}
-            variant="outline"
-            size="compact"
-            onPress={() => openUrl(me.supportWhatsappUrl as string)}
-            testID="rider-help-whatsapp"
-          />
-        ) : null}
         <Text style={[styles.note, styles.center]}>{h.hours}</Text>
       </HeroCard>
       <Text accessibilityRole="header" style={[styles.heading, styles.section]}>
@@ -137,17 +128,6 @@ export function HelpScreen() {
       ) : (
         <StateCard icon="inbox-outline" title={h.noTrips} body={h.noTripsHint} testID="rider-help-no-trips" />
       )}
-      <Card>
-        <Text style={styles.strong}>{h.grievanceTitle}</Text>
-        <Text style={styles.note}>{h.grievanceBody}</Text>
-        <BottomAction
-          label={h.grievanceLink}
-          variant="outline"
-          size="compact"
-          onPress={() => navigation.navigate('Terms', {mode: 'view'})}
-          testID="rider-help-grievance"
-        />
-      </Card>
     </RiderScreen>
   );
 }
@@ -158,7 +138,6 @@ const styles = themedStyles(c => ({
   section: {marginTop: spacing.xs},
   note: {fontFamily: font.regular, fontSize: typography.body, color: c.textSecondary},
   center: {textAlign: 'center'},
-  strong: {fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
   call: {marginTop: spacing.xxs},
   list: {padding: 0, gap: 0, overflow: 'hidden'},
   divider: {borderTopWidth: borderWidth.standard, borderTopColor: c.border},

@@ -1623,11 +1623,9 @@ describe('Home', () => {
     expect(press('rider-offline-confirm')).toBeUndefined();
   });
 
-  it('starts no break during a trip, and the trip is one tap away', async () => {
-    const choosing = {...me, features: {...me.features, riderChoices: true}};
+  it('says which step of the trip the rider is on, and the trip is one tap away', async () => {
     const trip = {tripId: 't1', step: 'AT_KITCHEN'};
-    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, trip]]);
-    expect(press('rider-break-start')).toBeUndefined();
+    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, me], [riderKeys.activeTrip, trip]]);
     // The status says which step; going offline on a trip says the trip stays theirs, the safe answer first.
     expect(allText()).toContain('Trip · step 2 of 4 | On shift');
     await act(async () => press('rider-go-offline').props.onPress());
@@ -1635,22 +1633,14 @@ describe('Home', () => {
     await act(async () => press('rider-stay-online').props.onPress());
     await act(async () => press('rider-resume-trip').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Trip');
-    // Between trips a break starts again.
-    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, null]]);
-    expect(press('rider-break-start')).toBeDefined();
   });
 
-  it('takes a break of the chosen minutes, only when rider choices are on', async () => {
-    await render(<HomeScreen />, seed(onlineHome));
-    expect(press('rider-break-start')).toBeUndefined();
+  it('never offers Take a break on Home (removed in 1.4.4), even with rider choices on', async () => {
     const choosing = {...me, features: {...me.features, riderChoices: true}};
-    (riderApi.pauseShift as jest.Mock).mockResolvedValueOnce({offersPausedUntil: at(23)});
     await render(<HomeScreen />, seed(onlineHome, choosing));
-    await act(async () => press('rider-break-start').props.onPress());
-    expect(allText()).toContain('How long? You stay online, and no offers come. | 10 min | 20 min | 30 min');
-    await act(async () => press('rider-break-20').props.onPress());
-    expect(riderApi.pauseShift).toHaveBeenCalledWith(20);
-    expect(press('rider-break-20')).toBeUndefined();
+    expect(press('rider-break-start')).toBeUndefined();
+    expect(allText()).not.toMatch(/[Tt]ake a break/);
+    expect(riderApi.pauseShift).not.toHaveBeenCalled();
   });
 
   it('shows a running break and comes back from it, even with rider choices off', async () => {

@@ -33,6 +33,7 @@ import {OfferScreen} from '../../features/rider/screens/OfferScreen';
 import {PayoutsScreen} from '../../features/rider/screens/PayoutsScreen';
 import {PhoneSetupScreen} from '../../features/rider/screens/PhoneSetupScreen';
 import {PrivacyNoticeScreen} from '../../features/rider/screens/PrivacyNoticeScreen';
+import {ChooseLanguageScreen, InsuranceScreen, ScreenThemeScreen, YourDataScreen} from '../../features/rider/screens/ProfilePages';
 import {documentsNeedYou, ProfileScreen} from '../../features/rider/screens/ProfileScreen';
 import {SosScreen} from '../../features/rider/screens/SosScreen';
 import {TermsScreen} from '../../features/rider/screens/TermsScreen';
@@ -216,6 +217,12 @@ function SignedIn() {
             <Stack.Screen name="GoOnline" component={GoOnlineScreen} options={{presentation: 'fullScreenModal'}} />
             <Stack.Screen name="Help" component={HelpScreen} />
             <Stack.Screen name="Notice" component={NoticeScreen} />
+            {/* Profile's rows (app 1.4.4): How you get orders opened nothing here before, as it sat only with the gates. */}
+            <Stack.Screen name="Rules" component={RulesScreen} navigationKey={gate.kind} />
+            <Stack.Screen name="ChooseLanguage" component={ChooseLanguageScreen} />
+            <Stack.Screen name="ScreenTheme" component={ScreenThemeScreen} />
+            <Stack.Screen name="Insurance" component={InsuranceScreen} />
+            <Stack.Screen name="YourData" component={YourDataScreen} />
             <Stack.Screen name="AccountStatus" component={AccountStatusScreen} navigationKey={gate.kind} />
             <Stack.Screen name="Terms" component={TermsScreen} initialParams={{mode: 'view'}} navigationKey={gate.kind} />
             <Stack.Screen name="Sos" component={SosScreen} options={{presentation: 'modal'}} />

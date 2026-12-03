@@ -37,11 +37,12 @@ export interface RiderMe {
   /** The server's minimum; a live app raises it to the newest published version (riderApi.live.ts, getMe). */
   minAppVersion: string;
   supportPhone: string;
-  /** The riders' WhatsApp group, opened from Help. */
+  /** The riders' WhatsApp group; Help opened it until app 1.4.4, which shows no group (there is none). */
   supportWhatsappUrl?: string;
   /**
    * nativeTripOutbox (P2-02): trip steps go through the phone's native outbox, which sends them after a kill or reboot.
-   * riderChoices (Phase 4): the rider can take a break while online and choose the farthest pickup and drop.
+   * riderChoices (Phase 4): breaks and the farthest pickup and drop. App 1.4.4 offers none of them; a break or heading home
+   * started on an older app still shows on Home until it ends or the rider stops it.
    */
   /** maskedCalls (app 1.3.3): calls go through Craves's relay numbers, so the trip screen says so; off by default. */
   features: {payoutsEnabled: boolean; withdrawEnabled: boolean; nativeTripOutbox?: boolean; riderChoices?: boolean; maskedCalls?: boolean};

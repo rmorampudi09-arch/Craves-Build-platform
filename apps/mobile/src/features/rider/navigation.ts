@@ -25,6 +25,11 @@ export type RiderStackParamList = {
   Notice: undefined;
   /** How you get orders (app 1.3.3, R-06). */
   Rules: undefined;
+  /** Profile's own pages (app 1.4.4, ProfilePages): the app's language, Day or Night, the accident cover, the rider's data. */
+  ChooseLanguage: undefined;
+  ScreenTheme: undefined;
+  Insurance: undefined;
+  YourData: undefined;
   Sos: {tripId?: string};
   DevPanel: undefined;
 };

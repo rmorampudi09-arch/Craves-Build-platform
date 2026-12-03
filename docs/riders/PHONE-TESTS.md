@@ -87,7 +87,7 @@ The app keeps every trip step on the phone until the server has it, through a fo
 
    `ARRIVED_PICKUP`, `PICKED_UP`, `ARRIVED_DROP` and `DELIVERED` are all there, in that order, created within 60 s of step 5; each `age_ms` is about how long before then you tapped it.
 
-Run it three ways on each phone: as above; with a **reboot** instead of the force stop in step 3 (reboot with airplane mode still on, then reopen the app); and once with the **photo route** in step 4 (at the customer, tap Call twice and wait until "You can leave at …" has passed, then take the photo; the delivery goes with the photo the app kept).
+Run it three ways on each phone: as above; with a **reboot** instead of the force stop in step 3 (reboot with airplane mode still on, then reopen the app); and once with **Ask Craves** in step 4 (at the customer, tap Call twice, wait until "You can ask Craves at …" has passed, then Ask Craves; the screen says Craves is checking the order, and the ask reaches the console's "Deliveries to check" once the signal is back).
 
 **With the native outbox** (once the server's `CRAVES_FLEET_TRIP_SHIFT_CREDENTIAL_ENABLED` is on, the app keeps trip steps in the phone's native outbox, P2-02), run two more on each phone, online with a shift started:
 
@@ -143,11 +143,11 @@ Set-up:
 2. **The next round.** On that phone, tap **Decline**.
    - Within about 10 s the other phone rings, with "You're the next nearest free rider." or the fair-turns line.
    - Let it run out: the order goes to Borzo at the stage's end, and neither rider sees a warning or a count.
-3. **A break.** On A, Home → **Take a break** → 10 min.
+3. **A break** (app 1.4.3 and older only: 1.4.4 has no Take a break). On A, Home → **Take a break** → 10 min.
    - Home shows "On a break until …".
    - Place a test order: only B rings.
    - On A, tap **I'm back**, then place another: A can ring again.
-4. **Distances.** On A, Profile → "Orders you hear of" → kitchen at most 1 km, then stand about 2 km from the kitchen.
+4. **Distances** (app 1.4.3 and older only: 1.4.4 has no distance choices). On A, Profile → "Orders you hear of" → kitchen at most 1 km, then stand about 2 km from the kitchen.
    - A test order rings only B.
    - Set it back to **Any**.
 5. **The data copy.** On A, Profile → Your data → **Share a copy of my data**, and share it to yourself.
@@ -155,7 +155,7 @@ Set-up:
    - Ops downloads A's data from the rider's page in the console.
    - A's next copy lists that download under `opsActions`.
 
-6. **Heading home (Phase 5).** Have A stand at a spot about 4 km from the kitchen, on the far side from where test orders drop.
+6. **Heading home (Phase 5; app 1.4.3 and older only: 1.4.4 has no home spot).** Have A stand at a spot about 4 km from the kitchen, on the far side from where test orders drop.
    - Profile → "Home spot for heading home" → **I'm home: save this spot**. It reads "Saved on …".
    - Ride back near the kitchen. Home → **Head home**: Home shows "Heading home until …" (an hour from now).
    - A test order whose drop lies toward the saved spot rings A, with "On your way home: the drop leaves you … km nearer home."

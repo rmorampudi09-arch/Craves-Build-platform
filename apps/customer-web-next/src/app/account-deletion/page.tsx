@@ -19,7 +19,7 @@ export default function AccountDeletionPage() {
       <PolicySection title="How to ask">
         <PolicyList>
           <li>In the Craves app: customers go to Profile → Settings → Privacy &amp; security → Delete account. Chefs go to Profile → Login &amp; security → Delete my account.</li>
-          <li>In the Craves Riders app: delivery partners go to Profile → Delete my account, which opens this page. The steps are under Delivery partners below.</li>
+          <li>In the Craves Riders app: delivery partners go to Profile → Your data → Delete my account (before app 1.4.4: Profile → Delete my account), which opens this page. The steps are under Delivery partners below.</li>
           <li>On the website: sign in at <Link className={linkClass} href="/account/delete">craves.in/account/delete</Link> with the phone number on your account.</li>
           <li>If you can&apos;t sign in, or the website says Craves is opening soon, email {support} from the email on your account, or send the phone number on the account, and Craves will help.</li>
         </PolicyList>

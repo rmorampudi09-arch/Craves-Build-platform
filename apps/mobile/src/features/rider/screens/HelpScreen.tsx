@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Easing, Linking, Pressable, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {Icon} from '../../../shared/components';
-import {borderWidth, colors, font, iconSize, spacing, themedStyles, typography} from '../theme';
+import {colors, font, iconSize, spacing, themedStyles, typography} from '../theme';
 import {motionDuration} from '../../../design/motion';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
 import {BottomAction} from '../components/BottomAction';
@@ -17,7 +17,10 @@ import {LoadFailed} from './TripDetailScreen';
 
 const openUrl = (url: string) => Linking.openURL(url).catch(() => undefined);
 
-/** One question: the caret turns and the answer fades in (opacity and transform only, native driver, reduce motion honoured). */
+/**
+ * One question, as a v15 list row: the words, then a chevron that turns down as the answer fades in (opacity and
+ * transform only, native driver, reduce motion honoured).
+ */
 function Question({q, a, expanded, onToggle, divider}: {q: string; a: string; expanded: boolean; onToggle: () => void; divider: boolean}) {
   const reduceMotion = useReducedMotionPreference();
   const progress = useRef(new Animated.Value(expanded ? 1 : 0)).current;
@@ -42,11 +45,11 @@ function Question({q, a, expanded, onToggle, divider}: {q: string; a: string; ex
         accessibilityRole="button"
         accessibilityState={{expanded}}
         onPress={onToggle}
-        style={({pressed}) => [styles.question, pressed && styles.pressed]}>
-        <Animated.View style={[styles.caret, {transform: [{rotate}]}]}>
-          <Icon name="menu-right" size={iconSize.lg} color={colors.textPrimary} surface={false} />
+        style={({pressed}) => [styles.row, pressed && styles.pressed]}>
+        <Text style={styles.label}>{q}</Text>
+        <Animated.View style={{transform: [{rotate}]}}>
+          <Icon name="chevron-right" size={iconSize.lg} color={colors.textSecondary} surface={false} />
         </Animated.View>
-        <Text style={styles.questionText}>{q}</Text>
       </Pressable>
       {expanded ? <Animated.Text style={[styles.answer, {opacity: progress}]}>{a}</Animated.Text> : null}
     </View>
@@ -65,7 +68,7 @@ export function HelpScreen() {
   const [expanded, setExpanded] = useState(0);
 
   return (
-    <RiderScreen header={<RiderHeader title={h.title} back />} testID="rider-help">
+    <RiderScreen plain header={<RiderHeader title={h.title} back />} testID="rider-help">
       <HeroCard style={styles.talk}>
         <Text accessibilityRole="header" style={styles.heading}>
           {h.talkTitle}
@@ -82,7 +85,7 @@ export function HelpScreen() {
         ) : null}
         <Text style={[styles.note, styles.center]}>{h.hours}</Text>
       </HeroCard>
-      <Text accessibilityRole="header" style={[styles.heading, styles.section]}>
+      <Text accessibilityRole="header" style={styles.section}>
         {h.faqTitle}
       </Text>
       <Card style={styles.list}>
@@ -97,7 +100,7 @@ export function HelpScreen() {
           />
         ))}
       </Card>
-      <Text accessibilityRole="header" style={[styles.heading, styles.section]}>
+      <Text accessibilityRole="header" style={styles.section}>
         {h.reportTitle}
       </Text>
       {recent.isLoading ? (
@@ -116,9 +119,9 @@ export function HelpScreen() {
                 accessibilityLabel={`${label}, ${amount}`}
                 accessibilityHint={e.report}
                 onPress={() => navigation.navigate('TripDetail', {tripId: trip.tripId})}
-                style={({pressed}) => [styles.trip, index > 0 && styles.divider, pressed && styles.pressed]}
+                style={({pressed}) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}
                 testID={`rider-help-trip-${trip.tripId}`}>
-                <Text style={styles.tripText}>{label}</Text>
+                <Text style={styles.label}>{label}</Text>
                 <Text style={styles.amount}>{amount}</Text>
                 <Icon name="chevron-right" size={iconSize.lg} color={colors.textSecondary} surface={false} />
               </Pressable>
@@ -135,19 +138,17 @@ export function HelpScreen() {
 const styles = themedStyles(c => ({
   talk: {gap: spacing.sm},
   heading: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary},
-  section: {marginTop: spacing.xs},
+  // Section names as Profile draws them: small, bold and quiet, right above their list.
+  section: {marginTop: spacing.xs, marginBottom: -spacing.xs, fontSize: typography.small, fontFamily: font.bold, color: c.textSecondary},
   note: {fontFamily: font.regular, fontSize: typography.body, color: c.textSecondary},
   center: {textAlign: 'center'},
   call: {marginTop: spacing.xxs},
+  // Rows as Profile's lists draw them: 56 dp, 14 dp in, a 1.5 dp line between.
   list: {padding: 0, gap: 0, overflow: 'hidden'},
-  divider: {borderTopWidth: borderWidth.standard, borderTopColor: c.border},
+  divider: {borderTopWidth: 1.5, borderTopColor: c.border},
   pressed: {backgroundColor: c.muted},
-  question: {minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm},
-  // The glyph's own padding hangs into the card padding, so the triangle sits on the text edge.
-  caret: {marginLeft: -spacing.xs},
-  questionText: {flex: 1, fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
-  answer: {fontFamily: font.regular, paddingHorizontal: spacing.md, paddingBottom: spacing.md, fontSize: typography.body, color: c.textSecondary},
-  trip: {minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.md, paddingRight: spacing.sm},
-  tripText: {fontFamily: font.regular, flex: 1, fontSize: typography.body, color: c.textPrimary},
+  row: {minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 14, paddingVertical: 10},
+  label: {flex: 1, fontFamily: font.semibold, fontSize: 15, color: c.textPrimary},
+  answer: {fontFamily: font.regular, paddingHorizontal: 14, paddingBottom: 14, fontSize: typography.body, color: c.textSecondary},
   amount: {fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary, fontVariant: ['tabular-nums']},
 }));

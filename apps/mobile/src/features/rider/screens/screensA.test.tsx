@@ -31,7 +31,10 @@ import {PrivacyNoticeScreen} from './PrivacyNoticeScreen';
 import {TermsScreen} from './TermsScreen';
 import {te} from '../strings/te';
 
-const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true};
+// The stack the screen sits in: the app's has the tabs (Profile → Language); an account, terms or privacy gate's has none.
+const IN_APP = ['Tabs', 'Terms', 'Rules'];
+const mockStack = {routeNames: IN_APP};
+const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true, getState: () => mockStack};
 const mockSession = {
   beginPhone: jest.fn(async (_phone: string) => ({autoRead: false})),
   confirmOtp: jest.fn(async (_code: string, _beforeEntry?: () => Promise<void>) => undefined),
@@ -163,6 +166,7 @@ beforeEach(() => {
   // clearAllMocks keeps unused mock*Once values; never let one leak into the next test.
   mockSession.beginPhone.mockReset().mockResolvedValue({autoRead: false});
   mockSession.confirmOtp.mockReset().mockResolvedValue(undefined);
+  mockStack.routeNames = IN_APP;
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 });
 
@@ -1213,16 +1217,25 @@ describe('Terms', () => {
     expect(press('rider-back')).toBeUndefined();
   });
 
-  it('switches the app language from the chips', async () => {
-    await render(
-      <RiderStringsProvider>
-        <TermsScreen {...props('view')} />
-      </RiderStringsProvider>,
-      [[riderKeys.terms, terms], [riderKeys.me, me]],
-    );
+  it('switches the app language from the chips on terms to accept and on the gates, and leaves it to Profile in the app', async () => {
     // The Pressable inside the chip, which carries what TalkBack reads.
     const chip = (code: string) =>
       tree.root.findAll(node => node.props.testID === `rider-language-${code}` && node.props.accessibilityState)[0];
+    // Read from Profile: Profile → Language switches it, so no chips here.
+    await render(<TermsScreen {...props('view')} />, [[riderKeys.terms, terms], [riderKeys.me, me]]);
+    expect(chip('en')).toBeUndefined();
+    // Read from the account or privacy gate: no tabs, so no Profile; the chips stay.
+    mockStack.routeNames = ['Privacy', 'Sos', 'Terms', 'Rules'];
+    await render(<TermsScreen {...props('view')} />, [[riderKeys.terms, terms], [riderKeys.me, me]]);
+    expect(chip('en').props.accessibilityState).toEqual({checked: true});
+    // Terms to accept always have them.
+    mockStack.routeNames = IN_APP;
+    await render(
+      <RiderStringsProvider>
+        <TermsScreen {...props('accept')} />
+      </RiderStringsProvider>,
+      [[riderKeys.terms, terms], [riderKeys.me, me]],
+    );
     expect(chip('en').props.accessibilityState).toEqual({checked: true});
     expect(allText()).toContain('తెలుగు | हिन्दी | ಕನ್ನಡ');
     await act(async () => chip('te').props.onPress());

@@ -153,7 +153,7 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
   if (!trip) {
     if (active.isLoading) {
       return (
-        <RiderScreen header={<RiderHeader />} testID="rider-trip-loading">
+        <RiderScreen plain header={<RiderHeader />} testID="rider-trip-loading">
           <CardsSkeleton cards={3} />
         </RiderScreen>
       );
@@ -161,13 +161,14 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
     if (active.isError) {
       // Steps already tapped stay queued on the phone and go when it reaches Craves; the trip just can't be shown yet.
       return (
-        <RiderScreen header={<RiderHeader />} testID="rider-trip-error">
+        <RiderScreen plain header={<RiderHeader />} testID="rider-trip-error">
           <ProblemCard error={active.error} onRetry={() => active.refetch()} testID="rider-trip-problem" />
         </RiderScreen>
       );
     }
     return (
       <RiderScreen
+        plain
         header={<RiderHeader />}
         footer={<BottomAction label={t.backToWaiting} onPress={() => navigation.popTo('Tabs')} />}>
         <Title>{t.ended}</Title>

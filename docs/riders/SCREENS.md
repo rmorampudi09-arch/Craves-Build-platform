@@ -6,6 +6,7 @@ Source: the 21-page design PDF ("Craves Rider app screens"), rendered at 2x to `
 - **Weights.** 700 means bold. In the designs, Roboto shows only three weights: 400, 700 and 900. The shared components' `fontWeight.semibold` ('600') renders as Roboto Bold on Android, so 600 and 700 look the same.
 - **Colours** are tokens.ts names (`colors.X`). There is no raw hex in this file, except where no token exists, and those places are flagged.
 - **Sample data.** Ravi Kumar, Lakshmi's Kitchen, Anil, CR-4107 and all amounts are sample data. Every amount comes from the API in paise and is formatted with `formatRupees`.
+- **App 1.4.4 (round 9).** Every working screen is drawn plain, as prototype v15 draws Home and Profile: white (the surface colour), cards framed with a 2 dp line, section names small and bold right above their lists (DESIGN.md, "Redesign v15"). Where a section below says ground, cards with no line or 19/700 section titles, the plain look wins. The SOS screen keeps its alarm red.
 
 ---
 
@@ -259,6 +260,8 @@ your area", and outline-compact "Check again". The reason card and "Disagree?" a
 ## 3. Terms and rate card — `03-Terms.png` (390 × 1180)
 
 **Removed from the app in 1.3.4:** nothing on this screen; the guarantee line below comes from the server and goes with its own change.
+
+**App 1.4.4:** the language chips show only where Profile can't be reached: while the terms wait for the rider to accept them, and on Terms and How you get orders read from the account, terms or privacy gate. Read from Profile there are none: the language is changed on Profile → Language.
 
 **Header:** variant A. Title "Terms and rate card", chip neutral "Offline". No tab bar.
 

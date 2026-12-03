@@ -366,6 +366,7 @@ export const hi: RiderStrings = {
     batterySteps:
       'बटन दबाएँ और "Allow" चुनें। अगर लिस्ट खुले, तो Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',
     ringSteps: 'ऑफ़र आने पर जैसे बजता है, वैसे ही आपका फ़ोन बजेगा और वाइब्रेट होगा।',
+    ringNotHeard: 'साइलेंट मोड बंद करें, वॉल्यूम बढ़ाएँ, फिर से बजाएँ।',
     autostartSteps: {
       xiaomi: 'आपके Xiaomi में: Security खोलें, फिर Permissions, फिर Autostart, और Craves Riders चालू करें।',
       coloros: 'आपके Oppo, Realme या OnePlus में: Settings खोलें, फिर Apps, फिर Auto launch, और Craves Riders चालू करें।',

@@ -82,6 +82,7 @@ jest.mock('../native/riderDevice', () => ({
     notificationsGranted: jest.fn(async () => true),
     requestLocation: jest.fn(async () => true),
     requestNotifications: jest.fn(async () => true),
+    onChange: jest.fn(() => () => undefined),
   },
 }));
 

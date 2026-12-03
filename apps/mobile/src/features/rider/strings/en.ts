@@ -360,6 +360,7 @@ export const en = {
     batterySteps:
       'Tap the button and choose "Allow". If a list opens instead, find Craves Riders and choose "Don\'t optimise" or "No restrictions".',
     ringSteps: 'Your phone rings and vibrates the way it does for an offer.',
+    ringNotHeard: 'Turn off silent mode, turn the volume up, then ring again.',
     // Per manufacturer family: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus (ColorOS), Vivo/iQOO, Samsung, other.
     autostartSteps: {
       xiaomi: 'On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.',

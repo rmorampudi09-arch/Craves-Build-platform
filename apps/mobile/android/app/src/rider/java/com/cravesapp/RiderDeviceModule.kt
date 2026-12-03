@@ -1,9 +1,12 @@
 package com.cravesapp
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -13,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -33,6 +37,35 @@ class RiderDeviceModule(private val reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
 
   override fun getName(): String = "CravesRiderDevice"
+
+  /**
+   * Location, battery saver or this app's notifications switched, often from the quick settings panel: the app stays on
+   * screen then (under a pop-up it doesn't even get the screen's focus back), so JS reads the phone again on this event
+   * (riderDeviceChanged, usePhoneReadiness). Registered while the module lives; it only fires on such a switch.
+   */
+  private val changes = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (reactContext.hasActiveReactInstance()) reactContext.emitDeviceEvent(CHANGED_EVENT, null)
+    }
+  }
+
+  init {
+    val switches = IntentFilter().apply {
+      addAction(LocationManager.MODE_CHANGED_ACTION)
+      addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+      if (Build.VERSION.SDK_INT >= 28) {
+        addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
+        addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
+      }
+    }
+    // Only the system sends these: not exported, so no other app can.
+    runCatching { ContextCompat.registerReceiver(reactContext, changes, switches, ContextCompat.RECEIVER_NOT_EXPORTED) }
+  }
+
+  override fun invalidate() {
+    runCatching { reactContext.unregisterReceiver(changes) }
+    super.invalidate()
+  }
 
   @ReactMethod
   fun getDeviceState(promise: Promise) {
@@ -234,6 +267,8 @@ class RiderDeviceModule(private val reactContext: ReactApplicationContext) :
     }
 
   companion object {
+    const val CHANGED_EVENT = "riderDeviceChanged"
+
     /** Deletes a photo keepPhoto made (in filesDir/rider-photos), for JS and the native outbox; any other file is left alone. */
     fun deleteKeptPhoto(context: Context, uri: String): Boolean =
       try {

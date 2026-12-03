@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
-import {AccessibilityInfo, Alert, AppState, Pressable, Text, Vibration, View} from 'react-native';
+import {AccessibilityInfo, AppState, Pressable, Text, Vibration, View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon, type IconName} from '../../../shared/components';
@@ -8,6 +8,7 @@ import {borderWidth, colors, font, spacing, themedStyles, typography} from '../t
 import {BottomAction} from '../components/BottomAction';
 import {Pop, TickMark} from '../components/Picks';
 import {SetupDrawing, type SetupId} from '../components/SetupDrawing';
+import {Sheet} from '../components/Sheet';
 import {SignInFrame, SignInTitle, signInStyles} from '../components/SignInFrame';
 import {StageBar} from '../components/StageBar';
 import {riderDevice, type DeviceState} from '../native/riderDevice';
@@ -33,7 +34,10 @@ export interface PhoneReadiness {
   answer(key: keyof Answers, value: boolean): void;
 }
 
-/** Re-checked whenever the app comes back to the front (the rider may have just changed a setting). */
+/**
+ * Re-checked whenever the app comes back to the front or gets the screen back (the rider may have just changed a setting,
+ * on a settings page or in the quick settings panel).
+ */
 export function usePhoneReadiness(): PhoneReadiness {
   const [location, setLocation] = useState(false);
   const [notifications, setNotifications] = useState(false);
@@ -54,8 +58,17 @@ export function usePhoneReadiness(): PhoneReadiness {
     AsyncStorage.getItem(ANSWERS_KEY)
       .then(raw => setAnswers(raw ? JSON.parse(raw) : {}))
       .catch(() => undefined);
-    const subscription = AppState.addEventListener('change', state => state === 'active' && refresh());
-    return () => subscription.remove();
+    const subscriptions = [
+      AppState.addEventListener('change', state => state === 'active' && refresh()),
+      // Android: the quick settings panel or a popup closing gives the screen back without leaving the app (no 'change').
+      AppState.addEventListener('focus', refresh),
+    ];
+    // Location or battery saver switched in that panel, even while a pop-up keeps the screen's focus.
+    const stopChanges = riderDevice.onChange(refresh);
+    return () => {
+      subscriptions.forEach(subscription => subscription.remove());
+      stopChanges();
+    };
   }, [refresh]);
 
   const answer = useCallback((key: keyof Answers, value: boolean) => {
@@ -158,11 +171,13 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
   // The phone's Back goes from a setting to the list.
   useStepBack(setting ? () => setAt('list') : undefined);
 
-  const ask = (question: string, key: 'autostart' | 'ring') =>
-    Alert.alert(question, undefined, [
-      {text: s.notYet, style: 'cancel', onPress: () => phone.answer(key, false)},
-      {text: s.yes, onPress: () => phone.answer(key, true)},
-    ]);
+  // Android can't tell whether autostart is on or the test rang, so the rider says, in a sheet as prototype v15 asks.
+  // The question stays while its sheet slides away; `open` shows it.
+  const [ask, setAsk] = useState<{key: 'autostart' | 'ring'; open: boolean}>({key: 'autostart', open: false});
+  const reply = (yes: boolean) => {
+    phone.answer(ask.key, yes);
+    setAsk({...ask, open: false});
+  };
   // A permission the rider refused for good can only be turned on in the app's settings.
   const allow = async (request: () => Promise<boolean>) => {
     if (!(await request())) {
@@ -176,9 +191,10 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
     notifications: [s.allowNotifications, () => allow(riderDevice.requestNotifications)],
     lockScreen: [s.allowLockScreen, () => riderDevice.openFullScreenSettings()],
     battery: [s.openBattery, () => riderDevice.openBatterySettings()],
-    autostart: [s.openAutostart, () => riderDevice.openAutostartSettings().finally(() => ask(s.askAutostart, 'autostart'))],
+    // The sheet waits behind the phone's settings page, so the question is there when the rider comes back.
+    autostart: [s.openAutostart, () => riderDevice.openAutostartSettings().finally(() => setAsk({key: 'autostart', open: true}))],
     recents: [s.locked, () => phone.answer('recents', true)],
-    ring: [s.ring, () => ring().then(() => ask(s.askRing, 'ring'))],
+    ring: [phone.answers.ring === false ? s.ringAgain : s.ring, () => ring().then(() => setAsk({key: 'ring', open: true}))],
   };
   const name: Record<SetupId, string> = {
     location: s.location,
@@ -196,7 +212,8 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
     battery: s.batterySteps,
     autostart: s.autostartSteps[brand],
     recents: s.recentsSteps[brand],
-    ring: s.ringSteps,
+    // It didn't ring: what to check before ringing again.
+    ring: phone.answers.ring === false ? s.ringNotHeard : s.ringSteps,
   };
   /** After `from`: the next one still to do, or the list when none is left after it. */
   const advance = (from: SetupId) => setAt(ORDER.slice(ORDER.indexOf(from) + 1).find(id => !done[id]) ?? 'list');
@@ -228,24 +245,36 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
   if (setting) {
     const [label, run] = action[setting];
     return (
-      <SettingStep
-        key={setting}
-        id={setting}
-        done={done[setting]}
-        title={name[setting]}
-        how={how[setting]}
-        doneLine={setting === 'ring' ? s.rang : s.doneLines[setting]}
-        label={label}
-        run={run}
-        path={setting === 'autostart' ? AUTOSTART_PATH[brand] : undefined}
-        page={brand === 'other' ? undefined : AUTOSTART_PATH[brand][2]}
-        still={still}
-        supportPhone={supportPhone}
-        bar={<StageBar name={s.title} marks={ORDER.map(id => (id === setting ? 'now' : done[id] ? 'done' : 'todo'))} />}
-        onBack={() => setAt('list')}
-        onNext={() => advance(setting)}
-        onRingAgain={setting === 'ring' ? ring : undefined}
-      />
+      <>
+        <SettingStep
+          key={setting}
+          id={setting}
+          done={done[setting]}
+          title={name[setting]}
+          how={how[setting]}
+          doneLine={setting === 'ring' ? s.rang : s.doneLines[setting]}
+          label={label}
+          run={run}
+          path={setting === 'autostart' ? AUTOSTART_PATH[brand] : undefined}
+          page={brand === 'other' ? undefined : AUTOSTART_PATH[brand][2]}
+          still={still}
+          supportPhone={supportPhone}
+          bar={<StageBar name={s.title} marks={ORDER.map(id => (id === setting ? 'now' : done[id] ? 'done' : 'todo'))} />}
+          onBack={() => setAt('list')}
+          onNext={() => advance(setting)}
+          onRingAgain={setting === 'ring' ? ring : undefined}
+        />
+        <Sheet
+          visible={ask.open}
+          still={still}
+          modal
+          title={ask.key === 'ring' ? s.askRing : s.askAutostart}
+          onClose={() => setAsk({...ask, open: false})}
+          testID="rider-setup-ask">
+          <BottomAction label={s.yes} onPress={() => reply(true)} testID="rider-setup-yes" />
+          <BottomAction label={s.notYet} variant="outline" onPress={() => reply(false)} testID="rider-setup-not-yet" />
+        </Sheet>
+      </>
     );
   }
 

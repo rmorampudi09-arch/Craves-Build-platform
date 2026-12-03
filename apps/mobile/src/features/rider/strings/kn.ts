@@ -370,6 +370,7 @@ export const kn: RiderStrings = {
     batterySteps:
       'ಬಟನ್ ಒತ್ತಿ "Allow" ಆರಿಸಿ. ಲಿಸ್ಟ್ ಓಪನ್ ಆದರೆ, Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',
     ringSteps: 'ಆಫರ್ ಬಂದಾಗ ಹೇಗೆ ರಿಂಗ್ ಆಗುತ್ತದೋ, ಹಾಗೆಯೇ ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಆಗುತ್ತದೆ.',
+    ringNotHeard: 'ಸೈಲೆಂಟ್ ಮೋಡ್ ಆಫ್ ಮಾಡಿ, ವಾಲ್ಯೂಮ್ ಹೆಚ್ಚಿಸಿ, ಮತ್ತೆ ರಿಂಗ್ ಮಾಡಿ.',
     autostartSteps: {
       xiaomi: 'ನಿಮ್ಮ Xiaomi ಫೋನ್‌ನಲ್ಲಿ: Security ತೆರೆಯಿರಿ, ನಂತರ Permissions, ನಂತರ Autostart, ಮತ್ತು Craves Riders ಆನ್ ಮಾಡಿ.',
       coloros:

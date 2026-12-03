@@ -75,6 +75,7 @@ jest.mock('../native/riderDevice', () => ({
     openAutostartSettings: jest.fn(async () => true),
     openAppSettings: jest.fn(async () => true),
     openFullScreenSettings: jest.fn(async () => true),
+    onChange: jest.fn(() => () => undefined),
     installationId: jest.fn(async () => 'android-id-1'),
     faces: jest.fn(async () => null),
   },
@@ -1353,11 +1354,14 @@ describe('Phone setup', () => {
     expect(allText()).toContain('On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.');
     expect(input('rider-setup-path').props.accessibilityLabel).toBe('Where to find it: Security, Permissions, Autostart');
     expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 7');
+    expect(press('rider-setup-yes')).toBeUndefined();
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderDevice.openAutostartSettings).toHaveBeenCalled();
-    const [question, , buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect(question).toBe('Did you turn on autostart?');
-    await act(async () => buttons[1].onPress());
+    // Asked in the app's own sheet, which waits behind the settings page; never a native alert.
+    expect(allText()).toContain("Did you turn on autostart? | Yes, it's done | Not yet");
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await act(async () => press('rider-setup-yes').props.onPress());
+    expect(press('rider-setup-yes')).toBeUndefined();
     // A tick and its line for a beat, then the next setting by itself.
     expect(allText()).toContain('Autostart on | Recommended | Autostart on');
     await act(async () => {
@@ -1479,12 +1483,32 @@ describe('Phone setup', () => {
     expect(allText()).toContain('Test ring | Your phone rings and vibrates the way it does for an offer.');
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderOnlineService.testRing).toHaveBeenCalled();
-    const [question, , buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect(question).toBe('Did your phone ring and vibrate?');
-    await act(async () => buttons[1].onPress());
-    expect(allText()).toContain('Your phone rang and vibrated');
-    await act(async () => press('rider-ring-again').props.onPress());
+    expect(allText()).toContain("Did your phone ring and vibrate? | Yes, it's done | Not yet");
+    // Not yet: what to check, then ring again.
+    await act(async () => press('rider-setup-not-yet').props.onPress());
+    expect(press('rider-setup-not-yet')).toBeUndefined();
+    expect(allText()).toContain('Test ring | Turn off silent mode, turn the volume up, then ring again. | Ring again');
+    await act(async () => press('rider-setup-action').props.onPress());
     expect(riderOnlineService.testRing).toHaveBeenCalledTimes(2);
+    await act(async () => press('rider-setup-yes').props.onPress());
+    expect(allText()).toContain('Your phone rang and vibrated');
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rider.setup.v1', JSON.stringify({ring: true}));
+    await act(async () => press('rider-ring-again').props.onPress());
+    expect(riderOnlineService.testRing).toHaveBeenCalledTimes(3);
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('reads the phone again when the screen comes back from the quick settings panel', async () => {
+    // The test preset's AppState is a jest mock; spying on it and restoring would drop its implementation.
+    const appState = AppState.addEventListener as jest.Mock;
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
+    await render(<PhoneSetupScreen {...props} />);
+    expect(allText()).toContain('3 of 6 done');
+    // Switched on in the panel: the app never left the front, so only the focus comes back.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
+    const [, onFocus] = appState.mock.calls.filter(([event]) => event === 'focus').pop()!;
+    await act(async () => (onFocus as () => void)());
+    expect(allText()).toContain('4 of 6 done');
   });
 
   it('opens on "You\'re ready" right after the first pay terms', async () => {
@@ -1774,6 +1798,23 @@ describe('Home', () => {
       expect(allText()).toContain("Offers can't reach you | Location");
       await act(async () => press('rider-fix-gps').props.onPress());
       expect(Linking.sendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+    });
+
+    it('takes the pop-up away the moment location is switched on from the quick settings panel', async () => {
+      // Seen on first, so the pop-up from an earlier test is forgotten and pops up again.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({locationEnabled: false}));
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      expect(press('rider-sheet-fix-gps')).toBeDefined();
+      // Switched on in the panel, over the pop-up: no app state or focus change, only the phone's own event.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      const [onChange] = (riderDevice.onChange as jest.Mock).mock.calls.at(-1)!;
+      await act(async () => (onChange as () => void)());
+      expect(press('rider-sheet-fix-gps')).toBeUndefined();
+      expect(allText()).not.toContain('Location is off');
     });
 
     it('asks offline for location to be switched on soon, without locking Go online', async () => {

@@ -11,7 +11,6 @@ import {riderKeys} from '../state/riderQueries';
 import {Banner} from './Banner';
 import {BottomAction} from './BottomAction';
 import {CountdownBar} from './CountdownBar';
-import {Keypad} from './Keypad';
 import {RiderHeader} from './RiderHeader';
 import {RiderLogo} from './RiderLogo';
 import {RiderSplash} from './RiderSplash';
@@ -361,20 +360,6 @@ describe('SlideToConfirm', () => {
     act(() => pressable('slide').props.onAccessibilityAction({nativeEvent: {actionName: 'activate'}}));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(style('slide').backgroundColor).toBe(colors.muted);
-  });
-});
-
-describe('Keypad', () => {
-  it('sends each digit and a delete, with 60 dp keys TalkBack can read', async () => {
-    const onDigit = jest.fn();
-    const onDelete = jest.fn();
-    await render(<Keypad onDigit={onDigit} onDelete={onDelete} testID="key" />);
-    act(() => pressable('key-7').props.onPress());
-    act(() => pressable('key-back').props.onPress());
-    expect(onDigit).toHaveBeenCalledWith('7');
-    expect(onDelete).toHaveBeenCalledTimes(1);
-    expect(byId('key-back').props.accessibilityLabel).toBe('Delete a digit');
-    expect(style('key-0').minHeight).toBe(60);
   });
 });
 

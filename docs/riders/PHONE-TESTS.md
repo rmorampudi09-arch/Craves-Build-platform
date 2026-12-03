@@ -228,7 +228,7 @@ ContainerAppConsoleLogs_CL
 
 **Pass:** `p99` of the `fcm` rows at or under 2000 ms over the 100 offers, and every box ticked. A receipt whose offer came by `locations` first is counted apart: its `ms` holds the wait for that location call.
 
-## 10. Phone setup answers, switches and readable pop-ups (app 1.4.4)
+## 10. Phone setup answers, switches, readable pop-ups and Back to Craves (app 1.4.4)
 
 On a Xiaomi, Oppo, Vivo or Realme phone, with the phone's own **dark mode** on (Settings → Display):
 
@@ -236,6 +236,8 @@ On a Xiaomi, Oppo, Vivo or Realme phone, with the phone's own **dark mode** on (
 2. **Test ring.** Phone setup → Test ring → **Ring my phone**. The sheet asks "Did your phone ring and vibrate?". **Not yet**: the line under the title reads "Turn off silent mode, turn the volume up, then ring again.", and the button **Ring again**.
 3. **Quick settings.** Online on Home, switch location off from the quick settings panel and close it: the "Offers can't reach you" pop-up comes. Without touching it, switch location on from the panel again: the pop-up and "Location is off" go as the panel closes. Do the same with battery saver (offline: "Battery saver is on" goes).
 4. **Pop-up titles.** Airplane mode on, then Profile → Your data → **Share a copy of my data**: the pop-up's title is dark on white and whole, over more than one line if it needs it. Again in Telugu.
+
+5. **Back to Craves.** Phone setup → Craves button over Google Maps → **Allow over other apps**, and turn Display over other apps on for Craves Riders. Online, accept a test order, wait 30 s (the app learns of the trip at its next location call), then tap **Navigate**: over Google Maps a round Craves button shows on the right. Drag it to the left and let go: it settles at the left edge. Tap it: the trip screen comes back and the button goes. Press Home: it shows over the home screen; open the app again: it goes. With the trip screen in front, lock the phone and unlock it: no button. After the trip ends, wait 30 s, then open Google Maps: no button. With Display over other apps off, no button ever shows and the trip notification's Back to Craves still works. On a Xiaomi or Vivo phone, if a tap on the button does nothing, turn on Display pop-up windows while running in the background (App info → Other permissions) for Craves Riders, try again, and note it in the results. On an Android Go phone with Android 10 or later, Phone setup has no Craves button step (six settings): pass if it can still finish.
 
 **Pass:** every step as written, with the phone in dark mode and again in light mode.
 
@@ -311,8 +313,8 @@ On a Xiaomi, Oppo, Vivo or Realme phone, with the phone's own **dark mode** on (
 
 Keep each phone's logcat file and the query output with the results.
 
-### Phone setup answers, switches and pop-ups
+### Phone setup answers, switches, pop-ups and Back to Craves
 
-| Phone (model, Android, skin) | Date | Tester | Build | Autostart (1) | Test ring (2) | Quick settings (3) | Pop-up titles (4) | Dark and light mode | Pass |
-|---|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | | |
+| Phone (model, Android, skin) | Date | Tester | Build | Autostart (1) | Test ring (2) | Quick settings (3) | Pop-up titles (4) | Back to Craves (5) | Dark and light mode | Pass |
+|---|---|---|---|---|---|---|---|---|---|---|
+| | | | | | | | | | | |

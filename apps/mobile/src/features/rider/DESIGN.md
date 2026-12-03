@@ -456,6 +456,9 @@ older line in this file disagrees (the warm ground, cards with no line), this se
 - **Section names** sit right above their list: `{typography.small}`, bold, `textSecondary`.
 - **Lists** are one framed card of 56 dp rows, 14 dp in, a 1.5 dp line between rows, semibold 15 sp words and a chevron
   at the right (Profile, Your data, Help). A question that opens in place turns its chevron down.
+- **Back to Craves** (native, `RiderBubble`): over Google Maps on a trip, a 56 dp circle in the logo's red with the
+  white Craves logo and a 2 dp white ring (no shadow), on the right edge a little above the middle; dragged, it settles
+  at the nearer side.
 - **Off the plain look:** the SOS screen (alarm red), and sign-in, apply and phone setup, which have their own white
   frame (`SignInFrame`). The selfie screen is white too. The language chips stay only where Profile can't be reached:
   terms waiting to be accepted, and Terms and How you get orders read from the account, terms or privacy gate. Profile →

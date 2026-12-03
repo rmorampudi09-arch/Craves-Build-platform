@@ -361,6 +361,7 @@ export const kn: RiderStrings = {
     battery: 'ಬ್ಯಾಟರಿ: Craves Ridersಗೆ ಯಾವುದೇ ರೆಸ್ಟ್ರಿಕ್ಷನ್ ಬೇಡ',
     autostart: 'Autostart ಆನ್',
     recents: 'Recent apps ಲಿಸ್ಟ್‌ನಲ್ಲಿ Craves Riders ಲಾಕ್ ಮಾಡಿ',
+    overlay: 'Google Maps ಮೇಲೆ Craves ಬಟನ್',
     testRing: 'ಟೆಸ್ಟ್ ರಿಂಗ್',
     rang: 'ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಆಯಿತು, ವೈಬ್ರೇಟ್ ಆಯಿತು',
     locationSteps: 'ಬಟನ್ ಒತ್ತಿ, ಆ್ಯಪ್ ಬಳಸುವಾಗ ಲೊಕೇಶನ್ ಅಲೋ ಮಾಡಿ. "Precise" ಆನ್ ಇರಲಿ.',
@@ -369,6 +370,8 @@ export const kn: RiderStrings = {
       'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ ಫುಲ್ ಸ್ಕ್ರೀನ್ ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ. ಆಗ ಫೋನ್ ಲಾಕ್ ಆಗಿದ್ದರೂ ಹೊಸ ಆಫರ್ ತಾನಾಗೇ ಓಪನ್ ಆಗುತ್ತದೆ.',
     batterySteps:
       'ಬಟನ್ ಒತ್ತಿ "Allow" ಆರಿಸಿ. ಲಿಸ್ಟ್ ಓಪನ್ ಆದರೆ, Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',
+    overlaySteps:
+      'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ Display over other apps ಆನ್ ಮಾಡಿ. ಆಗ ಟ್ರಿಪ್‌ನಲ್ಲಿ Google Maps ಮೇಲೆ ದುಂಡಗಿನ Craves ಬಟನ್ ಕಾಣುತ್ತದೆ: ಅದನ್ನು ಒತ್ತಿದರೆ ಇಲ್ಲಿಗೆ ವಾಪಸ್ ಬರುತ್ತೀರಿ.',
     ringSteps: 'ಆಫರ್ ಬಂದಾಗ ಹೇಗೆ ರಿಂಗ್ ಆಗುತ್ತದೋ, ಹಾಗೆಯೇ ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಆಗುತ್ತದೆ.',
     ringNotHeard: 'ಸೈಲೆಂಟ್ ಮೋಡ್ ಆಫ್ ಮಾಡಿ, ವಾಲ್ಯೂಮ್ ಹೆಚ್ಚಿಸಿ, ಮತ್ತೆ ರಿಂಗ್ ಮಾಡಿ.',
     autostartSteps: {
@@ -390,6 +393,7 @@ export const kn: RiderStrings = {
     allowLocation: 'ಲೊಕೇಶನ್ ಅಲೋ ಮಾಡಿ',
     allowNotifications: 'ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ',
     allowLockScreen: 'ಲಾಕ್ ಸ್ಕ್ರೀನ್ ಮೇಲೆ ಅಲೋ ಮಾಡಿ',
+    allowOverlay: 'ಬೇರೆ ಆ್ಯಪ್‌ಗಳ ಮೇಲೆ ಅಲೋ ಮಾಡಿ',
     openBattery: 'ಬ್ಯಾಟರಿ ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ',
     openAutostart: 'Autostart ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ',
     locked: 'ಲಾಕ್ ಮಾಡಿದ್ದೇನೆ',
@@ -415,6 +419,7 @@ export const kn: RiderStrings = {
       battery: 'ಬ್ಯಾಟರಿ ಸೆಟ್ ಆಗಿದೆ',
       autostart: 'Autostart ಆನ್',
       recents: 'Recent apps ಲಿಸ್ಟ್‌ನಲ್ಲಿ ಲಾಕ್ ಆಗಿದೆ',
+      overlay: 'Maps ಮೇಲೆ Craves ಬಟನ್ ಕಾಣುತ್ತದೆ',
     },
     allSetTitle: 'ನಿಮ್ಮ ಫೋನ್ ಸಿದ್ಧವಾಗಿದೆ',
     allSetSub: 'ಸ್ಕ್ರೀನ್ ಆಫ್ ಇದ್ದರೂ ಆಫರ್‌ಗಳು ರಿಂಗ್ ಆಗುತ್ತವೆ.',

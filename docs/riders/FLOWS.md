@@ -182,7 +182,7 @@ changes, shifts and recent offers; and a warning if test mode is on and they are
 
 | Rider does | Screen | API | Data | Ops sees | Fails with |
 |---|---|---|---|---|---|
-| Sets up the phone | Phone setup: six checks for their phone brand | None (Android settings) | On the phone | Shift health on the rider page | Location and notifications block going online |
+| Sets up the phone | Phone setup: seven checks (six on Android Go from Android 10) and a test ring, with steps for their phone brand | None (Android settings) | On the phone | Shift health on the rider page | Location and notifications block going online |
 | Goes online | Go online: front-camera selfie | `POST /devices`, then `POST /shift/start` | `rider_shift` with its credential; the selfie | Selfie review (`/admin/riders/selfies`) | 403 `RIDER_NOT_ACTIVE`, `APP_UPDATE_REQUIRED`, `DOCUMENTS_EXPIRED`; 409 `DEVICE_NOT_BOUND` (ops approves the new phone), `SHIFT_OPEN`; 422 `SELFIE_INVALID` |
 | Gets an offer | Offer: locked pay, distances, why it came, the countdown | `POST /locations` answers offers | `trip_offer` | Recent offers, Fleet trips | Expired, taken |
 | Accepts | | `POST /offers/{id}/accept` | `trip` `ASSIGNED` | Fleet trips | 409 `OFFER_TAKEN`, `ORDER_CANCELLED`; 410 `OFFER_EXPIRED` |

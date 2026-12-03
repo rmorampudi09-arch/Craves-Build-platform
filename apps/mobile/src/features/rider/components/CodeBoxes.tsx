@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {type ReactNode} from 'react';
 import {Text, TextInput, View} from 'react-native';
 import {borderWidth, font, spacing, themedStyles, typography} from '../theme';
 import {useStrings} from '../strings/StringsProvider';
@@ -13,18 +13,21 @@ const LENGTH = 4;
  * keyboard stays down, so it never covers the customer's name or the escape routes.
  * - attemptsLeft, after a wrong code (422 OTP_INVALID): "Wrong code. N tries left."
  * - lockedMessage, after the last wrong code (423 OTP_LOCKED): the server's message, and the boxes stop taking input.
+ * - below: what sits between the boxes and the pad (the trip's "Customer not answering?"), so it shows without scrolling.
  */
 export function CodeBoxes({
   value,
   onChangeText,
   attemptsLeft,
   lockedMessage,
+  below,
   testID,
 }: {
   value: string;
   onChangeText: (digits: string) => void;
   attemptsLeft?: number;
   lockedMessage?: string;
+  below?: ReactNode;
   testID?: string;
 }) {
   const t = useStrings().strings.trip;
@@ -64,6 +67,7 @@ export function CodeBoxes({
       <View accessibilityLiveRegion="polite">
         {message ? <Banner tone="warning" text={message} inset testID={`${testID}-error`} /> : null}
       </View>
+      {below}
       <Keypad
         disabled={locked}
         onDigit={digit => onChangeText((value + digit).slice(0, LENGTH))}

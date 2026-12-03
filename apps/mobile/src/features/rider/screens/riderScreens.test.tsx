@@ -12,7 +12,7 @@ import {riderDevice} from '../native/riderDevice';
 import {HomeScreen} from './HomeScreen';
 import {OfferScreen} from './OfferScreen';
 import {TripScreen} from './TripScreen';
-import {documentBadge, ProfileScreen} from './ProfileScreen';
+import {documentBadge, documentsInOrder, documentsNeedYou, ProfileScreen} from './ProfileScreen';
 import {EarningsScreen} from './EarningsScreen';
 
 const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn()};
@@ -173,17 +173,14 @@ describe('Home', () => {
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
   });
 
-  it('sends the rider to phone setup when a required check fails', async () => {
+  it('locks Go online and shows the fix when a required check fails', async () => {
     (riderDevice.locationGranted as jest.Mock).mockResolvedValueOnce(false);
     await render(<HomeScreen />, [[riderKeys.home, home], [riderKeys.me, me], [riderKeys.activeTrip, null]]);
-    // What's left before the first order: approval and terms done, the phone next, then going online.
-    expect(allText()).toContain(
-      'Before you go online | Application approved | Pay terms accepted | 3 | Set up your phone | So offers ring even when the screen is off. | Phone setup | Go online | Tap Go online below when you are ready for orders.',
-    );
-    await act(async () => byId('rider-open-setup').props.onPress());
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup');
+    // What stops the rider, with its button, instead of a selfie that could not work.
+    expect(allText()).toContain("You can't go online yet | Location | Location is off. Turn it on to get orders. | Allow location");
     await act(async () => byId('rider-go-online').props.onPress());
-    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('PhoneSetup');
+    expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    expect(byId('rider-sheet-fix-location')).toBeTruthy();
   });
 
   it('shows the shift and Go offline when online', async () => {
@@ -240,8 +237,8 @@ describe('Offer', () => {
     const drawn = {...offer, kitchenName: "Lakshmi's Kitchen", pickupMinutes: 3, foodReadyInMinutes: 8, reason: {rule: 'SOONEST' as const, place: 1, riders: 4, atOnce: 1, round: 1}};
     await render(<OfferScreen route={{...route(), params: {offer: drawn, receivedAtMs: Date.now()}}} navigation={mockNavigation as never} />, []);
     const text = allText();
-    for (const line of ["New order · Lakshmi's Kitchen", 'You get at least this, plus any tip. Pay is locked before you accept.', 'To the kitchen', '1.2 km · 3 min',
-      'Kitchen to customer', '3.4 km · Kondapur', 'Food ready in', 'about 8 min', 'Whole trip', 'about 28 min', 'Not this one', 'Saying no is free. Nothing is counted.']) {
+    for (const line of ['New order', 'You get at least | ₹', 'Plus any tip. Pay is locked before you accept.', '4.6 km in all | about 28 min', '1.2 km · 3 min | To the kitchen',
+      '3.4 km | Kitchen to customer', "Lakshmi's Kitchen | Madhapur | Kondapur | Drop area", 'Food ready in', 'about 8 min', 'Not this one', 'Saying no is free. Nothing is counted.']) {
       expect(text).toContain(line);
     }
     expect(tree.root.findByProps({testID: 'rider-offer-why'}).props.children).toBe(
@@ -257,14 +254,14 @@ describe('Offer', () => {
       'From your drop to the kitchen', 'Food ready at', 'Take it after this drop', 'Saying no is free. Your current trip is not affected.']) {
       expect(text).toContain(line);
     }
-    expect(text).not.toContain('Whole trip');
+    expect(text).not.toContain('in all');
   });
 
   it('says when another rider took the order', async () => {
     (riderApi.acceptOffer as jest.Mock).mockRejectedValueOnce(new AppApiError('OFFER_TAKEN', 'taken', 409));
     await render(<OfferScreen route={route()} navigation={mockNavigation as never} />, []);
     await act(async () => byId('rider-offer-accept').props.onPress());
-    expect(allText()).toContain('Taken by another rider');
+    expect(allText()).toContain('Order taken | Another rider accepted it first. | Back to waiting');
   });
 
   it('closes on its own when time runs out, with no message', async () => {
@@ -273,7 +270,7 @@ describe('Offer', () => {
     await act(async () => {
       jest.advanceTimersByTime(40_500);
     });
-    expect(allText()).not.toContain('Offer expired');
+    expect(allText()).not.toContain('Too late by a moment');
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 });
@@ -301,14 +298,16 @@ describe('Trip', () => {
   it('keeps the photo fallback locked until two calls and the wait', async () => {
     await render(<TripScreen {...props} />, [[riderKeys.activeTrip, trip], [riderKeys.me, me], [riderKeys.home, home]]);
     await act(async () => byId('rider-unreachable').props.onPress());
-    expect(allText()).toContain('Unlocks when the timer ends');
-    expect(byId('rider-leave-photo').props.disabled).toBe(true);
+    expect(allText()).toContain('Unlocks when the wait ends');
+    // The first call is the one thing to do; the photo button waits for the calls and the wait.
+    expect(byId('rider-call-1')).toBeDefined();
+    expect(byId('rider-leave-photo')).toBeUndefined();
   });
 
   it('shows a big order code at the kitchen', async () => {
     await render(<TripScreen {...props} />, [[riderKeys.activeTrip, {...trip, step: 'AT_KITCHEN'}], [riderKeys.me, me], [riderKeys.home, home]]);
     expect(tree.root.findByProps({testID: 'rider-order-code'}).props.children).toBe('CR-4107');
-    expect(allText()).toContain("Food ready | the chef hasn't said yet"); // no chefReadyAt yet
+    expect(allText()).toContain("The chef hasn't said when the food will be ready"); // no chefReadyAt yet
     expect(allText()).not.toMatch(/[Ww]ait/);
   });
 });
@@ -319,6 +318,20 @@ describe('Profile', () => {
     expect(documentBadge({label: 'PUC', status: 'VERIFIED', expiresOn: '2026-10-01'}, now).label).toBe('EXPIRED');
     expect(documentBadge({label: 'Insurance', status: 'VERIFIED', expiresOn: '2026-11-01'}, now).label).toBe('SOON');
     expect(documentBadge({label: 'DL', status: 'VERIFIED', expiresOn: '2031-05-02'}, now).label).toBe('VERIFIED');
+  });
+
+  it('puts what needs the rider first and dots the tab for an expiring document', () => {
+    const now = Date.parse('2026-10-19');
+    const dl = {label: 'DL', status: 'VERIFIED', expiresOn: '2031-05-02'} as const;
+    const rc = {label: 'RC', status: 'PENDING'} as const;
+    const pan = {label: 'PAN', status: 'REJECTED', reason: 'Blurred'} as const;
+    const insurance = {label: 'Insurance', status: 'VERIFIED', expiresOn: '2026-11-01'} as const;
+    const puc = {label: 'PUC', status: 'VERIFIED', expiresOn: '2026-10-01'} as const;
+    const order = documentsInOrder([dl, rc, pan, insurance, puc], now).map(doc => doc.label);
+    expect(order).toEqual(['PUC', 'PAN', 'Insurance', 'DL', 'RC']);
+    expect(documentsNeedYou([dl, rc, pan], now)).toBe(false);
+    expect(documentsNeedYou([dl, insurance], now)).toBe(true);
+    expect(documentsNeedYou([], now)).toBe(false);
   });
 
   it('blocks sign-out while trip updates are waiting to sync', async () => {

@@ -14,6 +14,7 @@ import {riderKeys} from '../state/riderQueries';
 import {tripQueue} from '../state/tripQueue';
 import {RiderRuntime} from '../components/RiderRuntime';
 import {TripScreen} from './TripScreen';
+import {TripEnd} from './trip/TripEnd';
 
 const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn()};
 // False while SOS or an offer is open over the trip.
@@ -299,18 +300,26 @@ describe('Trip: to the kitchen (step 1)', () => {
   it('shows the kitchen, the order and the locked pay', async () => {
     await render(trip);
     const text = allText();
-    expect(text).toContain("Order #CR-4107 | Trip · step 1 of 4");
-    expect(text).toContain("₹67 locked · Lakshmi's Kitchen | Ride to | Lakshmi's Kitchen | Plot 41, Ayyappa Society | Madhapur | Landmark: near Image Gardens");
-    // No fix and no offer distance: no distance row; the chef hasn't said when the food is ready.
-    expect(text).toContain("Food ready | the chef hasn't said yet | Navigate | Call chef");
-    expect(text).toContain('Navigate opens Google Maps in two-wheeler mode. Come back here with the notification.');
-    expect(text).toContain("I've reached the kitchen | The app will ask you when you are within 50 m, so you tap less.");
+    // As drawn: the order over its locked pay, the route strip, the question, the address, the facts, then the buttons.
+    expect(text).toContain('Order #CR-4107 | ₹67 locked');
+    expect(text).toContain("Hand over | Pick up from Lakshmi's Kitchen | Plot 41, Ayyappa Society | Madhapur | Landmark: near Image Gardens");
+    // No fix and no offer distance: no distance line; the chef hasn't said when the food is ready.
+    expect(text).toContain("The chef hasn't said when the food will be ready | Navigate | Call chef | The app will ask you when you are within 50 m, so you tap less.");
+    expect(byId('rider-navigate').props.accessibilityHint).toBe('Navigate opens Google Maps in two-wheeler mode. Come back here with the notification.');
+    expect(text).toContain("I've reached the kitchen | Slide, or tap twice, to confirm");
+    // The route strip says the step; no status chip repeats it.
+    expect(text).not.toContain('Trip · step');
     expect(tree.root.findByProps({testID: 'rider-step-bar'}).props.accessibilityLabel).toBe('Trip step 1 of 4');
+  });
+
+  it('says when the kitchen gave no landmark, and to call the chef', async () => {
+    await render({...trip, kitchen: {...trip.kitchen, landmark: undefined}});
+    expect(allText()).toContain("Madhapur | No landmark given. Call the chef if you can't find it.");
   });
 
   it("shows the offer's distance and the chef's ready time when the server sends them", async () => {
     await render({...trip, pickupDistanceM: 600, chefReadyAt: new Date(2026, 10, 3, 20, 12).toISOString()});
-    expect(allText()).toContain('Landmark: near Image Gardens | 0.6 km, about 2 min | Food ready | about 8:12 pm');
+    expect(allText()).toContain('Landmark: near Image Gardens | 0.6 km, about 2 min | Food ready about 8:12 pm');
   });
 
   it('calls the chef and opens Google Maps in two-wheeler mode', async () => {
@@ -356,7 +365,8 @@ describe('Trip: to the kitchen (step 1)', () => {
     mockPending.offline = true;
     await press('rider-reached-kitchen');
     expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'arrived-pickup', tripId: 't1'}));
-    expect(allText()).toContain("Lakshmi's Kitchen | Trip · step 1 of 4");
+    expect(has('rider-pickup-check')).toBe(true);
+    expect(allText()).toContain("Match this code with the chef's screen");
     expect(allText()).toContain('Saved · will sync');
   });
 });
@@ -444,15 +454,19 @@ describe('Trip: at the kitchen (step 2)', () => {
   it('shows the order code big, on one line, spelled out for TalkBack', async () => {
     await render({...atKitchen, orderCode: '#0BDE0101'});
     const code = tree.root.findByProps({testID: 'rider-order-code'});
-    // As drawn: a space after the 4th character, the # left off; TalkBack hears the characters one by one.
-    expect(code.props.children).toBe('0BDE 0101');
+    // As drawn: the first four quiet over the last four big, the # left off; TalkBack hears the characters one by one.
+    expect(tree.root.findByProps({testID: 'rider-order-code-head'}).props.children).toBe('0BDE');
+    expect(code.props.children).toBe('0101');
     expect(code.props.numberOfLines).toBe(1);
     expect(code.props.adjustsFontSizeToFit).toBe(true);
-    expect(code.props.accessibilityLabel).toBe('Order code 0 B D E 0 1 0 1');
-    expect(allText()).toContain('Tell the chef this order number | 0BDE 0101 | 2 items · for Anil, Kondapur');
-    // A code of another shape stays as the server sends it.
+    expect(byId('rider-show-chef').props.accessibilityLabel).toBe('Order code 0 B D E 0 1 0 1');
+    expect(allText()).toContain(
+      "Match this code with the chef's screen | 0BDE | 0101 | Show to chef | 2 items from Lakshmi's Kitchen, for Anil, Kondapur",
+    );
+    // A code of another shape stays whole, as the server sends it.
     await render(atKitchen);
     expect(tree.root.findByProps({testID: 'rider-order-code'}).props.children).toBe('CR-4107');
+    expect(has('rider-order-code-head')).toBe(false);
     expect(tree.root.findByProps({testID: 'rider-step-bar'}).props.accessibilityLabel).toBe('Trip step 2 of 4');
   });
 
@@ -462,14 +476,14 @@ describe('Trip: at the kitchen (step 2)', () => {
       expect(has(gone)).toBe(false);
     }
     const text = allText();
-    expect(text).toMatch(/Food ready \| about \d/);
+    expect(text).toMatch(/Food ready about \d/);
     expect(text).not.toMatch(/[Ww]ait|sealed|a minute|Ops and the chef know/);
     expect(has('rider-call-chef')).toBe(true);
   });
 
   it("says the chef hasn't given a ready time yet", async () => {
     await render({...atKitchen, chefReadyAt: undefined});
-    expect(allText()).toContain("Food ready | the chef hasn't said yet");
+    expect(allText()).toContain("The chef hasn't said when the food will be ready");
   });
 
   it('moves on with Picked up', async () => {
@@ -485,13 +499,18 @@ describe('Trip: to the customer (step 3)', () => {
   it('shows the customer, the order and the no-deadline note, never a time', async () => {
     await render(toCustomer);
     const text = allText();
-    expect(text).toContain('Order #CR-4107 | Trip · step 3 of 4');
-    expect(text).toContain('₹67 locked | Deliver to | Anil | Flat 302, Sai Residency, Kothaguda | Kondapur | Landmark: opposite Botanical Garden gate');
-    expect(text).toContain('Hand over | Customer tells you a 4-digit code | Pay for this trip | ₹67 | Navigate | Call Anil');
-    expect(text).toContain("I'm at the door | No delivery deadline. Ride safely; your pay does not depend on speed.");
+    expect(text).toContain('Order #CR-4107 | ₹67 locked');
+    expect(text).toContain('Deliver to Anil | Flat 302, Sai Residency, Kothaguda | Kondapur | Landmark: opposite Botanical Garden gate');
+    expect(text).toContain('Pay for this trip: ₹67 | Navigate | Call Anil');
+    expect(text).toContain("No delivery deadline. Ride safely; your pay does not depend on speed. | I'm at the door | Slide, or tap twice, to confirm");
     expect(text).not.toMatch(/\d{1,2}:\d{2}\s?(am|pm)/); // no promised time anywhere
     // Calls go through Craves only when the server says the relay is on.
     expect(text).not.toContain('Calls go through Craves');
+  });
+
+  it('says when the bag was picked up, under the order', async () => {
+    await render({...toCustomer, pickedUpAt: new Date(2026, 10, 3, 20, 5).toISOString()});
+    expect(allText()).toContain('Order #CR-4107 | Picked up 8:05 pm');
   });
 
   it('says calls go through Craves only when the server turns masked calls on', async () => {
@@ -539,13 +558,16 @@ describe('Trip: deliver with the OTP (step 4)', () => {
     mockFix.value = nearFix;
     await render(atDrop);
     const text = allText();
-    expect(text).toContain('Anil | Trip · step 4 of 4');
-    expect(text).toContain('₹67 locked · Order #CR-4107 | Hand over | Anil | Flat 302, Sai Residency, Kothaguda, Kondapur');
-    expect(text).toContain('Near drop point');
-    expect(text).toContain("It is on the customer's order screen. Type it here, then hand over the bag. | Ask Anil for the 4-digit code");
-    expect(text).toContain("If Anil isn't answering | Call twice through the app. After 8 minutes at the door you are paid in full for this trip either way, and a photo of the bag at the door completes it. | Customer not answering?");
+    expect(text).toContain('Order #CR-4107 | ₹67 locked');
+    expect(text).toContain(
+      'Ask Anil for the 4-digit code | Use only the OTP Anil reads to you at the door. Craves never asks for it on a call. | Near drop point',
+    );
+    // At the drop point: no "the code still works" note.
+    expect(text).not.toContain('the code still works');
+    // The way out sits between the boxes and the pad, so it shows without scrolling.
+    expect(text).toMatch(/Customer not answering\? \| 1 \|/);
+    expect(text).toContain('Call Anil');
     expect(text).toContain('Delivered | Delivered is enabled once all 4 digits match.');
-    expect(text).toContain('Use only the OTP Anil reads to you at the door. Craves never asks for it on a call.');
     expect(tree.root.findByProps({testID: 'rider-step-bar'}).props.accessibilityLabel).toBe('Trip step 4 of 4');
     expect(byId('rider-delivered').props.disabled).toBe(true);
     await typeOtp('471');
@@ -561,7 +583,7 @@ describe('Trip: deliver with the OTP (step 4)', () => {
   it('says how far the drop point is, or nothing without a GPS fix', async () => {
     mockFix.value = {...nearFix, lat: 17.4483, lng: 78.3915};
     await render(atDrop);
-    expect(allText()).toMatch(/Far from drop point · \d+\.\d km/);
+    expect(allText()).toMatch(/Far from drop point · \d+\.\d km \| If you are at the right door, the code still works\. Ops sees where you are\./);
     act(() => tree.unmount());
     mockFix.value = null;
     await render(atDrop);
@@ -676,16 +698,18 @@ describe('Trip: customer not answering', () => {
   it('shows the paid-either-way steps with the photo locked', async () => {
     await openSteps();
     const text = allText();
-    expect(text).toContain('Customer not answering');
-    expect(text).toContain("Follow these steps and you're paid for this trip either way.");
-    expect(text).toContain('Call Anil');
-    expect(text).toContain('Unlocks when the timer ends');
-    expect(text).toContain('Anil gets it straight away, with a button to say it didn');
+    expect(text).toContain("Customer not answering | Follow these steps and you're paid for this trip either way.");
+    expect(text).toContain('Call Anil | Tap to call');
+    expect(text).toContain('Unlocks when the wait ends');
     expect(text).toContain('Not safe to leave it?');
+    // The photo's rules show once it can be taken.
+    expect(text).not.toContain('Anil gets it straight away');
     expect(has('rider-step-bar')).toBe(false);
-    expect(byId('rider-leave-photo').props.disabled).toBe(true);
-    expect(has('rider-fail')).toBe(false);
-    expect(byId('rider-call-2')).toBeUndefined(); // "Call again" waits for the first call
+    // One thing to do now, the first call: the photo, Mark failed and "Call again" wait.
+    expect(byId('rider-call-1')).toBeDefined();
+    expect(has('rider-leave-photo')).toBe(false);
+    expect(has('rider-mark-failed')).toBe(false);
+    expect(byId('rider-call-2')).toBeUndefined();
   });
 
   it('records each call, waits at the door, then unlocks the photo', async () => {
@@ -702,6 +726,9 @@ describe('Trip: customer not answering', () => {
     expect(tree.root.findByProps({testID: 'rider-leave-at'}).props.children).toBe(leaveAt);
     expect(tree.root.findAllByType(CountdownBar)).toHaveLength(0);
     expect(byId('rider-leave-photo').props.disabled).toBe(true);
+    // Calling again stays a tap away while the rider waits.
+    await press('rider-call-more');
+    expect(Linking.openURL).toHaveBeenCalledTimes(3);
     await act(async () => {
       jest.advanceTimersByTime(5 * 60_000 + 42_000);
     });
@@ -711,8 +738,9 @@ describe('Trip: customer not answering', () => {
       jest.advanceTimersByTime(2 * 60_000 + 18_000);
     });
     expect(has('rider-leave-at')).toBe(false);
-    expect(byId('rider-leave-photo').props.disabled).toBe(false);
+    expect(byId('rider-leave-photo').props.disabled).toBeFalsy();
     expect(allText()).toContain('You can leave the order now');
+    expect(allText()).toContain('Anil gets it straight away, with a button to say it didn');
     // The queue gets the copy kept in the app's files, not the camera's cache file (P1-07).
     const keep = jest.spyOn(riderDevice, 'keepPhoto').mockResolvedValue('file:///files/rider-photos/kept.jpg');
     await press('rider-leave-photo');
@@ -720,7 +748,7 @@ describe('Trip: customer not answering', () => {
     expect(tripQueue.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'delivered',
-        body: expect.objectContaining({method: 'PHOTO', photoUri: 'file:///files/rider-photos/kept.jpg', callsMade: 2}),
+        body: expect.objectContaining({method: 'PHOTO', photoUri: 'file:///files/rider-photos/kept.jpg', callsMade: 3}),
       }),
     );
     keep.mockRestore();
@@ -756,9 +784,11 @@ describe('Trip: customer not answering', () => {
 
   it('marks the trip failed with a reason, after asking', async () => {
     await unlock();
-    expect(byId('rider-mark-failed').props.disabled).toBe(true);
-    await press('rider-fail-WRONG_ADDRESS');
+    // Mark failed opens the reasons; a reason asks once more before the trip is marked.
+    expect(has('rider-fail-WRONG_ADDRESS')).toBe(false);
     await press('rider-mark-failed');
+    await press('rider-fail-WRONG_ADDRESS');
+    expect(Alert.alert).toHaveBeenCalledWith('Mark failed', 'Wrong address', expect.any(Array));
     const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as Array<{style?: string; onPress?: () => void}>;
     expect(tripQueue.enqueue).not.toHaveBeenCalled();
     await act(async () => buttons.find(button => button.style === 'destructive')?.onPress?.());
@@ -796,8 +826,10 @@ describe('Trip: customer not answering', () => {
       mockRejected.forEach(listener => listener({tripId: 't1', action: 'delivered'}, {code: 'OTP_LOCKED', message: 'Locked'}));
     });
     await press('rider-photo-route');
-    expect(byId('rider-leave-photo').props.disabled).toBe(false);
+    expect(byId('rider-leave-photo').props.disabled).toBeFalsy();
     expect(allText()).toContain('You can leave the order now');
+    // The customer may still come: calling stays a tap away.
+    expect(byId('rider-call-more')).toBeDefined();
     await press('rider-leave-photo');
     expect(tripQueue.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({action: 'delivered', body: expect.objectContaining({method: 'PHOTO', callsMade: 0})}),
@@ -816,12 +848,14 @@ describe('Trip: complete, failed and cancelled', () => {
   it('shows what was earned as one amount, and today so far', async () => {
     await render(delivered);
     const text = allText();
-    expect(text).toMatch(/Delivered to Anil · \d{1,2}:\d{2} (am|pm) \| ₹67 \| Added to today's earnings\. Paid on Monday\./);
+    expect(text).toContain('Trip complete');
+    expect(text).toMatch(/You earned \| ₹67 \| Delivered to Anil · \d{1,2}:\d{2} (am|pm) \| Added to today's earnings\. Paid on Monday\./);
+    expect(has('rider-done-tick')).toBe(true);
     expect(tree.root.findByProps({testID: 'rider-earned'}).props.paise).toBe(6700);
     // The server sends the parts (base, distance, kitchen ride); the rider sees only the one amount.
     expect(delivered.payLines?.length).toBeGreaterThan(0);
     expect(text).not.toMatch(/Base pay|Drop distance|Ride to the kitchen|Your pay/);
-    expect(text).toContain('Today | 6 trips | ₹414 | Ready for the next order | Report a problem with this trip');
+    expect(text).toContain('Today | 6 trips | ₹414 | Back to waiting | Report a problem with this trip');
     expect(has('rider-step-bar')).toBe(false);
   });
 
@@ -831,7 +865,7 @@ describe('Trip: complete, failed and cancelled', () => {
       {...home, todayTrips: 5, todayOnlineMinutes: 156},
     );
     const text = allText();
-    expect(text).toContain('Delivered to Anil · 8:31 pm | ₹67');
+    expect(text).toContain('₹67 | Delivered to Anil · 8:31 pm');
     expect(text).toContain('Paid on Monday. | Rate card 2026-11-v1. Distances are the ones on the offer, not the route you rode. Offer said at least ₹61.');
     expect(text).toContain('Today | 5 trips · 2 h 36 min online | ₹414');
   });
@@ -881,10 +915,24 @@ describe('Trip: complete, failed and cancelled', () => {
   it('shows a failed delivery in the same layout, with the reason and the held pay', async () => {
     await render({...delivered, step: 'FAILED', cancelReason: 'WRONG_ADDRESS'});
     const text = allText();
-    expect(text).toContain('Delivery not completed');
-    expect(text).toContain('Wrong address');
-    expect(text).toContain('₹67');
-    expect(text).toContain('Ops checks what happened before this pay is released.');
+    expect(text).toContain('Trip ended');
+    expect(text).toContain('Delivery not completed | ₹67 | Wrong address | Ops checks what happened before this pay is released.');
+    expect(text).not.toContain('You earned');
+    expect(has('rider-end-clock')).toBe(true);
+  });
+
+  it('says how the trip ended when ops ended it while its OTP still waited, never "Delivery saved"', async () => {
+    client = new QueryClient({defaultOptions: {queries: {retry: false, staleTime: Infinity}}});
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TripEnd trip={{...trip, step: 'CANCELLED'}} step="CANCELLED" syncing otpWaiting photoDelivery={false} onReport={jest.fn()} onBack={jest.fn()} />
+        </QueryClientProvider>,
+      );
+    });
+    expect(allText()).toContain('Trip ended');
+    expect(allText()).toContain('Trip cancelled');
+    expect(allText()).not.toContain('Delivery saved');
   });
 
   it('shows a cancelled trip with the step the server refused while offline', async () => {

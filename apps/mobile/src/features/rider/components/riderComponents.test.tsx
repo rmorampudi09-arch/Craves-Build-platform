@@ -12,7 +12,6 @@ import {Banner} from './Banner';
 import {BottomAction} from './BottomAction';
 import {CountdownBar} from './CountdownBar';
 import {Keypad} from './Keypad';
-import {PhasePanel} from './PhasePanel';
 import {RiderHeader} from './RiderHeader';
 import {RiderLogo} from './RiderLogo';
 import {RiderSplash} from './RiderSplash';
@@ -133,10 +132,10 @@ describe('RiderHeader', () => {
 });
 
 describe('StepBar', () => {
-  it('names the four stops, darkens the done ones, marks the current one red, and reads as one element', async () => {
+  it('names the four stops, bars the done ones green and the current one red, and reads as one element', async () => {
     await render(<StepBar step={2} />);
-    const fills = [1, 2, 3, 4].map(n => style(`rider-step-${n}`).backgroundColor);
-    expect(fills).toEqual([colors.textPrimary, colors.flameRed, colors.surface, colors.surface]);
+    const bars = [1, 2, 3, 4].map(n => style(`rider-step-${n}`).borderTopColor);
+    expect(bars).toEqual([colors.success, colors.flameRed, colors.border, colors.border]);
     expect(texts()).toEqual(['To kitchen', 'At kitchen', 'To customer', 'Hand over']);
     expect(byId('rider-step-bar').props.accessibilityLabel).toBe('Trip step 2 of 4');
   });
@@ -236,19 +235,19 @@ describe('StatusBadge', () => {
 });
 
 describe('BottomAction', () => {
-  it('is 64 dp flame red with a white 19 sp bold label and no shadow, and 72 dp when tall', async () => {
+  it('is 56 dp flame red with a white 19 sp bold label and no shadow, and 72 dp when tall', async () => {
     await render(<BottomAction label="Go online" onPress={jest.fn()} testID="go" />);
-    expect(style('go')).toMatchObject({minHeight: 64, borderRadius: 18, backgroundColor: colors.flameRed});
+    expect(style('go')).toMatchObject({minHeight: 56, borderRadius: 16, backgroundColor: colors.flameRed});
     expect(style('go').elevation).toBeUndefined();
     expect(StyleSheet.flatten(tree.root.findByType(Text).props.style)).toMatchObject({color: colors.white, fontSize: 19, fontFamily: font.bold});
     await render(<BottomAction label="Accept" size="tall" onPress={jest.fn()} testID="go" />);
     expect(style('go').minHeight).toBe(72);
   });
 
-  it('draws the outline with a 2 dp grey line and a dark label', async () => {
+  it('draws the second action white, with a 2 dp flame red line and a red label', async () => {
     await render(<BottomAction label="Go offline" variant="outline" onPress={jest.fn()} testID="go" />);
-    expect(style('go')).toMatchObject({borderColor: colors.borderStrong, borderWidth: 2, backgroundColor: 'transparent'});
-    expect(StyleSheet.flatten(tree.root.findByType(Text).props.style).color).toBe(colors.textPrimary);
+    expect(style('go')).toMatchObject({borderColor: colors.flameRed, borderWidth: 2, backgroundColor: colors.surface});
+    expect(StyleSheet.flatten(tree.root.findByType(Text).props.style).color).toBe(colors.redText);
   });
 
   it('looks locked and ignores taps when disabled', async () => {
@@ -381,27 +380,13 @@ describe('Keypad', () => {
 
 describe('Day and Night', () => {
   afterEach(() => act(() => setRiderTheme('day')));
-  const panel = <PhasePanel phase="kitchen" verb="Ride to" name="Lakshmi's Kitchen" testID="panel" />;
-  const nameColor = () => StyleSheet.flatten(tree.root.findAllByType(Text).find(node => node.props.children === "Lakshmi's Kitchen")?.props.style).color;
-
-  it('draws the kitchen panel peach by day and, as before, dark brown with white words by night', async () => {
-    await render(panel);
-    expect(style('panel').backgroundColor).toBe('#FFE4CC');
-    expect(nameColor()).toBe('#261A15');
-    act(() => setRiderTheme('night'));
-    await render(panel);
-    expect(style('panel').backgroundColor).toBe('#3A2B23');
-    expect(nameColor()).toBe('#FFFFFF');
-    await render(<PhasePanel phase="customer" verb="Deliver to" name="Anil" testID="panel" />);
-    expect(style('panel').backgroundColor).toBe('#0A5C43');
-  });
-
   it('repaints a screen that is already open when the rider switches', async () => {
     await render(<RiderHeader title="Hi, Ravi" />, [[riderKeys.home, offline], [riderKeys.activeTrip, null]]);
     expect(StyleSheet.flatten(byId('rider-status-chip').props.style).backgroundColor).toBe('#FFFFFF');
     act(() => setRiderTheme('night'));
     expect(StyleSheet.flatten(byId('rider-status-chip').props.style).backgroundColor).toBe('#1A1716');
-    expect(StyleSheet.flatten(byId('rider-header').props.style).backgroundColor).toBe('#0F0D0C');
+    // No fill of its own: the header takes the screen's colour, the ground or white on a plain screen.
+    expect(StyleSheet.flatten(byId('rider-header').props.style).backgroundColor).toBeUndefined();
   });
 });
 

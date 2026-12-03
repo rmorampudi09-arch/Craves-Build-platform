@@ -1,19 +1,21 @@
-// The customer-not-answering steps (docs/riders/SCREENS.md 13): two calls, a wait at the door, then a photo.
-import React, {useEffect, useState} from 'react';
-import {Alert, BackHandler, Linking, Pressable, Text, View} from 'react-native';
+// The customer-not-answering steps (docs/riders/SCREENS.md 13), as prototype v15: two calls, a wait at the door, then a
+// photo. The steps say where the rider is; the footer holds the one thing to do now.
+import React, {useEffect, useState, type ReactNode} from 'react';
+import {AccessibilityInfo, Alert, BackHandler, Linking, Pressable, Text, View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {Icon} from '../../../../shared/components';
-import {borderWidth, colors, font, iconSize, radius, spacing, themedStyles, typography} from '../../theme';
+import {useReducedMotionPreference} from '../../../../design/reducedMotion';
+import {colors, font, iconSize, spacing, themedStyles, typography} from '../../theme';
 import {Banner} from '../../components/Banner';
 import {BottomAction} from '../../components/BottomAction';
 import {RefusalNotices} from '../../components/RefusalNotices';
-import {Card, RiderScreen} from '../../components/ui';
-import {formatClock} from '../../domain/format';
+import {Sheet} from '../../components/Sheet';
+import {RiderScreen} from '../../components/ui';
+import {formatClock, formatRupees} from '../../domain/format';
 import {riderDevice} from '../../native/riderDevice';
 import {riderOnlineService} from '../../native/riderOnlineService';
 import {useStrings} from '../../strings/StringsProvider';
-import {call, SyncNote, text, TripHeader, type StepProps} from './parts';
-import {ChoiceChip} from '../../components/Choices';
+import {SyncNote, text, TripHeader, type StepProps} from './parts';
 
 const FAIL_REASONS = ['CUSTOMER_UNREACHABLE', 'WRONG_ADDRESS', 'CUSTOMER_REFUSED', 'UNSAFE'] as const;
 type FailReason = (typeof FAIL_REASONS)[number];
@@ -25,7 +27,6 @@ export function NotAnswering({
   syncing,
   callTimes,
   onCall,
-  supportPhone,
   otpLocked,
   onBack,
   onPhotoSent,
@@ -33,6 +34,7 @@ export function NotAnswering({
   /** When the rider tapped Call at the door, oldest first. */
   callTimes: number[];
   onCall: () => void;
+  /** Support is a tap away in the header's Help on every trip screen. */
   supportPhone?: string;
   otpLocked: boolean;
   /** Back to the OTP boxes. */
@@ -41,6 +43,7 @@ export function NotAnswering({
 }) {
   const {strings} = useStrings();
   const t = strings.trip;
+  const still = useReducedMotionPreference();
   const name = trip.customer.firstName;
   const [first, second] = callTimes;
   // The door wait starts at the second call (Trip.unreachableWaitSeconds).
@@ -50,7 +53,7 @@ export function NotAnswering({
   // After the OTP lock the server takes the photo at once, without the calls or the wait.
   const photoOpen = waitOver || otpLocked;
   const [problem, setProblem] = useState<'denied' | 'error' | null>(null);
-  const [failReason, setFailReason] = useState<FailReason | null>(null);
+  const [failing, setFailing] = useState(false);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -60,11 +63,17 @@ export function NotAnswering({
     return () => sub.remove();
   }, [onBack]);
 
+  // Shown above the photo button and read out at once: TalkBack misses a live region that appears with its text.
+  function showProblem(kind: 'denied' | 'error') {
+    setProblem(kind);
+    AccessibilityInfo.announceForAccessibility(kind === 'denied' ? t.cameraDenied : strings.common.error);
+  }
+
   async function leaveWithPhoto() {
     setProblem(null);
     try {
       if (!(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-        setProblem('denied');
+        showProblem('denied');
         return;
       }
       const shot = await ImagePicker.launchCameraAsync({mediaTypes: ['images'], quality: 0.5});
@@ -81,35 +90,84 @@ export function NotAnswering({
         fix: riderOnlineService.lastFix(),
       });
     } catch {
-      setProblem('error');
+      showProblem('error');
     }
   }
 
   function markFailed(reason: FailReason) {
     Alert.alert(t.markFailed, t.failReasons[reason], [
       {text: strings.common.cancel, style: 'cancel'},
-      {text: t.confirmFail, style: 'destructive', onPress: () => run('failed', {reason})},
+      {
+        text: t.confirmFail,
+        style: 'destructive',
+        onPress: () => {
+          setFailing(false);
+          run('failed', {reason});
+        },
+      },
     ]);
+  }
+
+  // One thing to do now: call, call again, wait (the photo stays locked), then the photo, with Mark failed once the wait
+  // is over. Calling again stays a tap away in the body.
+  let action: ReactNode;
+  if (photoOpen) {
+    action = (
+      <>
+        <BottomAction label={t.leavePhoto} leftIcon="camera-outline" onPress={leaveWithPhoto} testID="rider-leave-photo" />
+        {waitOver ? (
+          <BottomAction label={t.markFailed} variant="outline" size="compact" onPress={() => setFailing(true)} testID="rider-mark-failed" />
+        ) : null}
+      </>
+    );
+  } else if (first === undefined) {
+    action = <BottomAction label={t.callName(name)} leftIcon="phone-outline" onPress={onCall} testID="rider-call-1" />;
+  } else if (second === undefined) {
+    action = <BottomAction label={t.callAgain} leftIcon="phone-outline" onPress={onCall} testID="rider-call-2" />;
+  } else {
+    action = <BottomAction label={t.leavePhoto} leftIcon="lock-outline" disabled accessibilityHint={t.unlocksAfterTimer} onPress={leaveWithPhoto} testID="rider-leave-photo" />;
   }
 
   return (
     <RiderScreen
-      header={<TripHeader title={t.unreachableTitle} trip={trip} />}
+      plain
+      header={<TripHeader trip={trip} sub={t.lockedPay(formatRupees(trip.payPaise))} />}
       testID="rider-not-answering"
       footer={
-        otpLocked ? undefined : <BottomAction label={t.cameOut(name)} variant="outline" onPress={onBack} testID="rider-came-out" />
+        <View style={styles.tight}>
+          {problem ? (
+            <View style={styles.tight}>
+              <Banner tone="warning" text={problem === 'denied' ? t.cameraDenied : strings.common.error} testID="rider-camera-problem" />
+              {problem === 'denied' ? (
+                <BottomAction
+                  label={t.openSettings}
+                  variant="outline"
+                  size="compact"
+                  onPress={() => Linking.openSettings().catch(() => undefined)}
+                  testID="rider-open-settings"
+                />
+              ) : null}
+            </View>
+          ) : null}
+          {action}
+        </View>
       }>
       <SyncNote show={syncing} />
       <RefusalNotices tripId={trip.tripId} />
-      <Banner tone="success" text={t.paidEitherWay} />
-      <Card style={styles.steps}>
+      <View style={styles.tight}>
+        <Text accessibilityRole="header" style={text.title}>
+          {t.unreachableTitle}
+        </Text>
+        <Text style={text.sub}>{t.paidEitherWay}</Text>
+      </View>
+      <View style={styles.steps}>
+        {/* The call steps answer a tap, as before; the footer holds the same call. */}
         <StepRow
           n={1}
           state={first === undefined ? 'current' : 'done'}
           title={t.callName(name)}
           sub={first === undefined ? t.tapToCall : t.noAnswer(formatClock(first))}
           onPress={onCall}
-          testID="rider-call-1"
         />
         <StepRow
           n={2}
@@ -117,7 +175,6 @@ export function NotAnswering({
           title={t.callAgain}
           sub={second !== undefined ? t.noAnswer(formatClock(second)) : first !== undefined ? t.tapToCall : t.afterFirstCall}
           onPress={first === undefined ? undefined : onCall}
-          testID="rider-call-2"
         />
         {/* When the rider can leave, as a time: no countdown or bar runs at the door (decision E5). */}
         <StepRow
@@ -127,93 +184,48 @@ export function NotAnswering({
           sub={waitEnds === null ? t.afterSecondCall : t.stayNear}
           below={
             waitEnds !== null && !waitOver ? (
-              <Text style={[text.body, text.bold]} testID="rider-leave-at">
+              <Text style={styles.leaveAt} testID="rider-leave-at">
                 {t.leaveAt(formatClock(waitEnds))}
               </Text>
             ) : null
           }
           testID="rider-door-wait"
         />
-        <StepRow
-          n={4}
-          state={photoOpen ? 'current' : 'locked'}
-          title={t.photoRoute}
-          sub={photoOpen ? t.photoNow : t.unlocksAfterTimer}
-        />
-      </Card>
-      <Banner tone="info" icon="camera-outline" text={t.photoRules(name)} />
-      {problem ? (
-        <View style={styles.tight}>
-          <Banner tone="warning" text={problem === 'denied' ? t.cameraDenied : strings.common.error} testID="rider-camera-problem" />
-          {problem === 'denied' ? (
-            <BottomAction
-              label={t.openSettings}
-              variant="outline"
-              size="compact"
-              onPress={() => Linking.openSettings().catch(() => undefined)}
-              testID="rider-open-settings"
-            />
-          ) : null}
-        </View>
+        <StepRow n={4} state={photoOpen ? 'current' : 'locked'} title={t.photoRoute} sub={photoOpen ? t.photoNow : t.unlocksAfterTimer} />
+      </View>
+      {photoOpen ? <Text style={text.small}>{t.photoRules(name)}</Text> : null}
+      {waitOver ? null : <Text style={text.small}>{t.failNote}</Text>}
+      {second !== undefined || photoOpen ? (
+        <BottomAction label={t.callName(name)} variant="ghost" leftIcon="phone-outline" onPress={onCall} style={styles.link} testID="rider-call-more" />
       ) : null}
-      <BottomAction
-        label={t.leavePhoto}
-        leftIcon={photoOpen ? 'camera-outline' : 'lock-outline'}
-        disabled={!photoOpen}
-        accessibilityHint={photoOpen ? undefined : t.unlocksAfterTimer}
-        onPress={leaveWithPhoto}
-        testID="rider-leave-photo"
-      />
-      {supportPhone ? (
-        <BottomAction
-          label={t.callSupport}
-          variant="outline"
-          leftIcon="phone-outline"
-          onPress={() => call(supportPhone)}
-          testID="rider-call-support"
-        />
-      ) : null}
-      <Text style={text.small}>{t.failNote}</Text>
-      {waitOver ? (
-        <View style={styles.tight} testID="rider-fail">
-          <Text accessibilityRole="header" style={[text.body, text.bold]}>
-            {t.failTitle}
-          </Text>
-          <View style={styles.chips}>
-            {FAIL_REASONS.map(reason => (
-              <ChoiceChip
-                key={reason}
-                label={t.failReasons[reason]}
-                selected={failReason === reason}
-                onPress={() => setFailReason(reason)}
-                testID={`rider-fail-${reason}`}
-              />
-            ))}
-          </View>
-          <BottomAction
-            label={t.markFailed}
-            variant="outline"
-            disabled={!failReason}
-            onPress={() => {
-              if (failReason) {
-                markFailed(failReason);
-              }
-            }}
-            testID="rider-mark-failed"
-          />
-        </View>
-      ) : null}
+      {otpLocked ? null : <BottomAction label={t.cameOut(name)} variant="ghost" onPress={onBack} style={styles.link} testID="rider-came-out" />}
+      <Sheet visible={failing} still={still} title={t.failTitle} onClose={() => setFailing(false)} testID="rider-fail-sheet">
+        {FAIL_REASONS.map(reason => (
+          <Pressable
+            key={reason}
+            accessibilityRole="button"
+            onPress={() => markFailed(reason)}
+            style={({pressed}) => [styles.reason, pressed && styles.pressed]}
+            testID={`rider-fail-${reason}`}>
+            <Text style={styles.reasonText}>{t.failReasons[reason]}</Text>
+            <Icon name="chevron-right" size={iconSize.sm} color={colors.textSecondary} surface={false} />
+          </Pressable>
+        ))}
+        <BottomAction label={strings.common.cancel} variant="ghost" onPress={() => setFailing(false)} testID="rider-fail-cancel" />
+      </Sheet>
     </RiderScreen>
   );
 }
 
-/** One row of the steps card: a 28 dp circle, a title and a sub-line; call rows are buttons. */
+/**
+ * One step, as drawn: a 32 dp circle (green tick when done, flame red ring when it's now), the step and where it stands.
+ * A call step with `onPress` is a button.
+ */
 function StepRow({
   n,
   state,
   title,
   sub,
-  right,
   below,
   onPress,
   testID,
@@ -222,44 +234,38 @@ function StepRow({
   state: StepState;
   title: string;
   sub: string;
-  right?: React.ReactNode;
-  below?: React.ReactNode;
+  below?: ReactNode;
   onPress?: () => void;
   testID?: string;
 }) {
   const content = (
     <>
-      <View style={styles.rowLine}>
-        <View style={[styles.circle, circleStyle[state]]}>
-          {state === 'done' ? (
-            <Icon name="check" size={iconSize.xs} color={colors.onSuccess} surface={false} />
-          ) : (
-            <Text style={[styles.numeral, state === 'locked' && text.secondary]}>{n}</Text>
-          )}
-        </View>
-        <View style={styles.flex}>
-          <Text style={[text.body, text.bold]}>{title}</Text>
-          <Text style={text.small}>{sub}</Text>
-        </View>
-        {right}
-        {onPress && state === 'current' ? (
-          <Icon name="phone-outline" size={iconSize.lg} color={colors.textPrimary} surface={false} />
-        ) : null}
+      <View style={[styles.circle, circleStyle[state]]}>
+        {state === 'done' ? (
+          <Icon name="check" size={18} color={colors.onSuccess} surface={false} />
+        ) : (
+          <Text style={[styles.numeral, state === 'current' && styles.numeralNow]}>{n}</Text>
+        )}
       </View>
-      {below}
+      <View style={styles.words}>
+        <Text style={styles.stepTitle}>{title}</Text>
+        <Text style={styles.stepSub}>{sub}</Text>
+        {below}
+      </View>
     </>
   );
-  const rowStyle = [styles.row, n > 1 && styles.divider];
   return onPress ? (
+    // The 14 dp between steps counts as the row, so the target reaches 48 dp without moving the steps.
     <Pressable
       accessibilityRole="button"
+      hitSlop={{top: 7, bottom: 7}}
       onPress={onPress}
-      style={({pressed}) => [rowStyle, pressed && styles.pressed]}
+      style={({pressed}) => [styles.row, pressed && styles.rowPressed]}
       testID={testID}>
       {content}
     </Pressable>
   ) : (
-    <View accessible accessibilityState={{disabled: state === 'locked'}} style={rowStyle} testID={testID}>
+    <View accessible accessibilityState={{disabled: state === 'locked'}} style={styles.row} testID={testID}>
       {content}
     </View>
   );
@@ -285,20 +291,37 @@ function useHasPassed(at: number | null): boolean {
 }
 
 const styles = themedStyles(c => ({
-  flex: {flex: 1},
   tight: {gap: spacing.xs},
-  steps: {padding: 0, gap: 0},
-  row: {padding: spacing.md, gap: 10},
-  divider: {borderTopWidth: borderWidth.standard, borderTopColor: c.border},
+  steps: {gap: 14},
+  row: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm},
+  // As the ghost buttons under the steps press.
+  rowPressed: {opacity: 0.8},
+  circle: {width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center'},
+  numeral: {fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
+  numeralNow: {color: c.redText},
+  words: {flex: 1, gap: 2},
+  stepTitle: {fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
+  stepSub: {fontSize: typography.small, fontFamily: font.semibold, color: c.textSecondary},
+  leaveAt: {marginTop: 2, fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
+  link: {alignSelf: 'flex-start'},
+  // A reason, as drawn: a 56 dp row with a 2 dp line, the whole row one target.
+  reason: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: c.borderInteractive,
+    backgroundColor: c.surface,
+  },
   pressed: {backgroundColor: c.muted},
-  rowLine: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  circle: {width: 28, height: 28, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center'},
-  numeral: {fontSize: typography.small, fontFamily: font.bold, color: c.textPrimary},
-  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs},
+  reasonText: {flex: 1, fontSize: typography.body, fontFamily: font.semibold, color: c.textPrimary},
 }));
 
 const circleStyle = themedStyles(c => ({
   done: {backgroundColor: c.success},
-  current: {borderWidth: borderWidth.strong, borderColor: c.textPrimary},
-  locked: {borderWidth: borderWidth.strong, borderColor: c.borderStrong},
+  current: {borderWidth: 3, borderColor: c.flameRed},
+  locked: {borderWidth: 2, borderColor: c.borderInteractive},
 }));

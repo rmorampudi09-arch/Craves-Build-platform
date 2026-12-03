@@ -1,12 +1,12 @@
 import React, {useCallback, useEffect, useMemo} from 'react';
-import {Alert} from 'react-native';
+import {Alert, View} from 'react-native';
 import {createNavigationContainerRef, DarkTheme, DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {useQueryClient} from '@tanstack/react-query';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Icon} from '../../shared/components';
-import {borderWidth, colors, font, iconSize, typography, useRiderTheme} from '../../features/rider/theme';
+import {Icon, type IconName} from '../../shared/components';
+import {borderWidth, colors, font, iconSize, themedStyles, typography, useRiderTheme} from '../../features/rider/theme';
 import {BottomAction} from '../../features/rider/components/BottomAction';
 import {RiderRuntime} from '../../features/rider/components/RiderRuntime';
 import {riderOnlineService, type NotificationTap} from '../../features/rider/native/riderOnlineService';
@@ -17,10 +17,10 @@ import {resolveGate} from '../../features/rider/domain/gate';
 import type {ReceivedOffer} from '../../features/rider/domain/offerTiming';
 import {RiderShellContext, takeAfterGate, type RiderStackParamList, type RiderTabParamList} from '../../features/rider/navigation';
 import {isDemo, RIDER_APP_VERSION} from '../../features/rider/riderConfig';
-import {useActiveTrip, useRiderHome, useRiderMe} from '../../features/rider/state/riderQueries';
+import {useActiveTrip, useProfile, useRiderHome, useRiderMe} from '../../features/rider/state/riderQueries';
 import {riderSnapshot} from '../../features/rider/state/riderSnapshot';
 import {tripQueue} from '../../features/rider/state/tripQueue';
-import {useStrings} from '../../features/rider/strings/StringsProvider';
+import {RIDER_LANGUAGES, useStrings} from '../../features/rider/strings/StringsProvider';
 import {AccountStatusScreen} from '../../features/rider/screens/AccountStatusScreen';
 import {DevPanelScreen} from '../../features/rider/screens/DevPanelScreen';
 import {EarningsScreen} from '../../features/rider/screens/EarningsScreen';
@@ -33,11 +33,12 @@ import {OfferScreen} from '../../features/rider/screens/OfferScreen';
 import {PayoutsScreen} from '../../features/rider/screens/PayoutsScreen';
 import {PhoneSetupScreen} from '../../features/rider/screens/PhoneSetupScreen';
 import {PrivacyNoticeScreen} from '../../features/rider/screens/PrivacyNoticeScreen';
-import {ProfileScreen} from '../../features/rider/screens/ProfileScreen';
+import {documentsNeedYou, ProfileScreen} from '../../features/rider/screens/ProfileScreen';
 import {SosScreen} from '../../features/rider/screens/SosScreen';
 import {TermsScreen} from '../../features/rider/screens/TermsScreen';
 import {TripDetailScreen} from '../../features/rider/screens/TripDetailScreen';
 import {TripScreen} from '../../features/rider/screens/TripScreen';
+import {RiderLanguageScreen} from './signIn/RiderLanguageScreen';
 import {RiderOtpScreen} from './signIn/RiderOtpScreen';
 import {RiderPhoneScreen} from './signIn/RiderPhoneScreen';
 import {useRiderSession} from './useRiderSession';
@@ -49,15 +50,36 @@ const ENDED = ['DELIVERED', 'FAILED', 'CANCELLED'];
 // The demo panel exists only in demo builds and on a developer's machine: a live APK has no route to it at all.
 const DEMO_PANEL = isDemo || __DEV__;
 
-type TabIconProps = {color: string};
-const homeIcon = ({color}: TabIconProps) => <Icon name="home-outline" color={color} size={iconSize.lg} surface={false} />;
-const walletIcon = ({color}: TabIconProps) => <Icon name="wallet" color={color} size={iconSize.lg} surface={false} />;
-const accountIcon = ({color}: TabIconProps) => <Icon name="account-outline" color={color} size={iconSize.lg} surface={false} />;
+type TabIconProps = {color: string; focused: boolean};
 
-/** 64 dp above the system bar, a 1 dp top line, no shadow; the active tab is red (docs/riders/SCREENS.md 0.6). */
+/** A tab's picture as drawn: on a soft pill when it is the open tab; `dot` marks something there that needs the rider. */
+function TabPicture({name, color, focused, dot = false}: TabIconProps & {name: IconName; dot?: boolean}) {
+  return (
+    <View style={[tabStyles.pill, focused && tabStyles.pillOn]}>
+      <Icon name={name} color={color} size={iconSize.lg} surface={false} />
+      {dot ? <View style={tabStyles.dot} testID="rider-tab-profile-dot" /> : null}
+    </View>
+  );
+}
+
+const homeIcon = (props: TabIconProps) => <TabPicture name="home-outline" {...props} />;
+const walletIcon = (props: TabIconProps) => <TabPicture name="currency-inr" {...props} />;
+const accountIcon = (props: TabIconProps) => <TabPicture name="account-outline" {...props} />;
+const accountIconDot = (props: TabIconProps) => <TabPicture name="account-outline" dot {...props} />;
+
+const tabStyles = themedStyles(c => ({
+  pill: {width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center'},
+  pillOn: {backgroundColor: c.border},
+  dot: {position: 'absolute', top: 0, right: 12, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: c.surface, backgroundColor: c.error},
+}));
+
+/** 64 dp above the system bar, a 1 dp top line, no shadow; the open tab is red on its pill (prototype v15). */
 function RiderTabs() {
   const {strings} = useStrings();
   const {bottom} = useSafeAreaInsets();
+  // Profile's tab carries a red dot while a document needs the rider. It reads the profile already fetched (Earnings,
+  // Profile) and never asks the server itself.
+  const docAlert = documentsNeedYou(useProfile(false).data?.documents ?? []);
   return (
     <Tabs.Navigator
       screenOptions={{
@@ -87,7 +109,11 @@ function RiderTabs() {
       <Tabs.Screen
         name="Profile"
         component={ProfileScreen}
-        options={{title: strings.tabs.profile, tabBarIcon: accountIcon}}
+        options={{
+          title: strings.tabs.profile,
+          tabBarIcon: docAlert ? accountIconDot : accountIcon,
+          tabBarAccessibilityLabel: docAlert ? `${strings.tabs.profile}, ${strings.tabs.docAlert}` : undefined,
+        }}
       />
     </Tabs.Navigator>
   );
@@ -246,7 +272,9 @@ export function RiderNavigator() {
           />
         </RiderScreen>
       ) : (
-        <Stack.Navigator screenOptions={{headerShown: false}}>
+        // Language first, as drawn, whenever there is more than one to choose (live builds: once they are switched on).
+        <Stack.Navigator screenOptions={{headerShown: false}} initialRouteName={RIDER_LANGUAGES.length > 1 ? 'Language' : 'Phone'}>
+          <Stack.Screen name="Language" component={RiderLanguageScreen} />
           <Stack.Screen name="Phone" component={RiderPhoneScreen} />
           <Stack.Screen name="Otp" component={RiderOtpScreen} />
         </Stack.Navigator>

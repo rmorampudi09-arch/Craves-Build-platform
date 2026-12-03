@@ -151,6 +151,13 @@ describe('rider app in live mode', () => {
     (getIdToken as jest.Mock).mockResolvedValue('firebase-id-token');
     await start({me, home});
 
+    // A live build offers four languages, so sign-in starts by asking which.
+    expect(has('rider-language')).toBe(true);
+    await act(async () => press('rider-language-en').props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 400));
+    });
+    await settle();
     expect(has('rider-sign-in-phone')).toBe(true);
     await act(async () => input('rider-phone-input').props.onChangeText('9848012345'));
     await act(async () => press('rider-send-code').props.onPress());
@@ -164,6 +171,12 @@ describe('rider app in live mode', () => {
 
     // The sixth digit checks the code by itself (typed, pasted or filled in from the SMS); no Verify tap.
     await act(async () => input('rider-code-input').props.onChangeText('482913'));
+    await settle();
+    // "Code is right" stays a beat (0.7 s) before the app moves on.
+    expect(texts()).toContain('Code is right');
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 750));
+    });
     await settle();
     expect(JSON.parse(calls[1].data)).toEqual({challengeId: CHALLENGE, otp: '482913'});
     expect(calls[1].headers.get('X-Craves-Installation-Id')).toBe('android-id-1');

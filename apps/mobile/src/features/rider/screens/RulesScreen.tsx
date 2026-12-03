@@ -1,7 +1,7 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
-import {font, radius, spacing, themedStyles, touchTarget, typography} from '../theme';
+import {font, indicLine, radius, spacing, themedStyles, touchTarget, typography} from '../theme';
 import {RiderHeader} from '../components/RiderHeader';
 import {CardsSkeleton, ProblemCard} from '../components/StateCard';
 import {Card, RiderScreen} from '../components/ui';
@@ -17,7 +17,8 @@ import {LanguageChips} from './TermsScreen';
  * "Changes from <date>" only while newer terms wait (Terms.upcoming). The rate card and the grievance officer are on Terms.
  */
 export function RulesScreen() {
-  const {strings} = useStrings();
+  const {strings, language} = useStrings();
+  const indic = language !== 'en';
   const r = strings.rules;
   const navigation = useNavigation<RiderNav>();
   const terms = useTerms();
@@ -50,11 +51,11 @@ export function RulesScreen() {
         )
       ) : (
         <>
-          {lines.length === 0 ? <Text style={styles.body}>{r.none}</Text> : null}
+          {lines.length === 0 ? <Text style={[styles.body, indic && styles.lineIndic]}>{r.none}</Text> : null}
           {lines.map(line => (
             <View key={line} style={styles.rule}>
               <View style={styles.dot} />
-              <Text style={[styles.body, styles.flex]}>{line}</Text>
+              <Text style={[styles.body, indic && styles.lineIndic, styles.flex]}>{line}</Text>
             </View>
           ))}
           {data.upcoming ? (
@@ -64,11 +65,11 @@ export function RulesScreen() {
                 {r.changesFrom(formatDay(data.upcoming.effectiveFrom))}
               </Text>
               {data.upcoming.summaryOfChanges.map((line, index) => (
-                <Text key={`${index}-${line}`} style={styles.secondary}>
+                <Text key={`${index}-${line}`} style={[styles.secondary, indic && styles.lineIndic]}>
                   {line}
                 </Text>
               ))}
-                <Text style={styles.secondary}>{r.changesNote}</Text>
+                <Text style={[styles.secondary, indic && styles.lineIndic]}>{r.changesNote}</Text>
               </Card>
             </View>
           ) : null}
@@ -84,6 +85,7 @@ const styles = themedStyles(c => ({
   dot: {width: 8, height: 8, borderRadius: radius.pill, marginTop: 7, backgroundColor: c.inverse},
   body: {fontFamily: font.regular, fontSize: typography.body, lineHeight: 22, color: c.textPrimary},
   secondary: {fontFamily: font.regular, fontSize: typography.body, lineHeight: 20, color: c.textSecondary},
+  lineIndic: indicLine(typography.body),
   strong: {fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
   changes: {gap: spacing.xs},
   links: {flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm},

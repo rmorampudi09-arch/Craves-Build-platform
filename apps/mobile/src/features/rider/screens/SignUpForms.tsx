@@ -17,8 +17,8 @@ import {RIDER_LANGUAGES, serverLanguage, useStrings} from '../strings/StringsPro
 
 /** The same checks the server makes (FleetRules), so most mistakes never leave the phone. */
 const PLATE = /^([A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2})$/;
-const UPI = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/;
-const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const UPI = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/;
+export const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 /** The words of a name in any order or case: "Gopi K" is still "K Gopi" (the server's FleetRules.sameName). */
 export const nameWords = (name: string) => name.toLowerCase().split(/[\s.,'-]+/).filter(Boolean).sort().join(' ');

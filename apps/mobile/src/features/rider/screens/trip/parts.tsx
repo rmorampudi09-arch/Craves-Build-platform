@@ -1,12 +1,12 @@
-// Pieces shared by the trip steps (docs/riders/SCREENS.md 9–14).
+// Pieces shared by the trip steps (docs/riders/SCREENS.md 9–14), drawn as prototype v15.
 import React, {type ReactNode} from 'react';
-import {Linking, useWindowDimensions, View} from 'react-native';
-import {font, spacing, themedStyles, typography} from '../../theme';
+import {Linking, Text, View} from 'react-native';
+import {Icon, type IconName} from '../../../../shared/components';
+import {colors, font, spacing, themedStyles, typography} from '../../theme';
 import type {DeliverBody, FailBody, Place, Trip, TripAction} from '../../api/contract';
-import {PanelText, PhasePanel, type Phase} from '../../components/PhasePanel';
 import {RiderHeader} from '../../components/RiderHeader';
+import {SlideToConfirm} from '../../components/SlideToConfirm';
 import {RiderBadge} from '../../components/StatusBadge';
-import {StepBar} from '../../components/StepBar';
 import {Card, RateRow} from '../../components/ui';
 import {distanceMeters, formatKm, minutesFor} from '../../domain/format';
 import {riderOnlineService} from '../../native/riderOnlineService';
@@ -35,14 +35,13 @@ export function navigateTo(place: Place) {
   );
 }
 
-/** The rider header, plus the 4-segment step bar on steps 1–4. */
-export function TripHeader({title, trip, step}: {title?: string; trip: Trip; step?: number}) {
-  return (
-    <>
-      <RiderHeader title={title} tripId={trip.tripId} />
-      {step ? <StepBar step={step} /> : null}
-    </>
-  );
+/**
+ * The trip's header, as drawn: "Order #0BDE0101" over one quiet line ("₹86 locked"), then SOS and Help. No status chip:
+ * the route strip at the top of the body says the step.
+ */
+export function TripHeader({trip, sub, title}: {trip: Trip; sub?: string; title?: string}) {
+  const t = useStrings().strings.trip;
+  return <RiderHeader title={title ?? t.orderTitle(trip.orderCode)} sub={sub} tripId={trip.tripId} chip={false} help />;
 }
 
 /** "Saved · will sync" while steps wait in the offline queue. */
@@ -52,40 +51,54 @@ export function SyncNote({show}: {show: boolean}) {
 }
 
 /**
- * Two outline buttons 12 dp apart; they stack once large text makes each narrower than its label needs. Telugu, Hindi
- * and Kannada labels are longer and their script taller, so there they always stack, each full width, rather than sit
- * side by side at different heights.
+ * Where to go, as drawn: a soft square with the place's picture, the street line big, the area under it, and under a
+ * thin line the landmark (or `noLandmark`, when the server sent none and saying so helps).
  */
-export function TwoUp({left, right}: {left: ReactNode; right: ReactNode}) {
-  const {fontScale} = useWindowDimensions();
-  const {language} = useStrings();
-  const cell = {flexGrow: 1, flexBasis: language === 'en' ? 150 * fontScale : ('100%' as const)};
+export function AddressCard({icon, place, noLandmark}: {icon: IconName; place: Place; noLandmark?: string}) {
+  const t = useStrings().strings.trip;
+  const landmark = place.landmark ? t.landmark(place.landmark) : noLandmark;
   return (
-    <View style={styles.twoUp}>
-      <View style={cell}>{left}</View>
-      <View style={cell}>{right}</View>
+    <Card style={styles.address}>
+      <View style={styles.addressIcon}>
+        <Icon name={icon} size={22} color={colors.textPrimary} surface={false} />
+      </View>
+      <View style={styles.addressWords}>
+        <Text style={styles.street}>{place.address}</Text>
+        <Text style={styles.area}>{place.area}</Text>
+        {landmark ? (
+          <View style={styles.landmarkLine}>
+            <Text style={[styles.landmark, !place.landmark && styles.noLandmark]}>{landmark}</Text>
+          </View>
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
+/** One fact with its picture, bold, as the trip lists the distance, the food and the pay. */
+export function InfoLine({icon, children, testID}: {icon: IconName; children: ReactNode; testID?: string}) {
+  return (
+    <View style={styles.info} testID={testID}>
+      <Icon name={icon} size={20} color={colors.textSecondary} surface={false} />
+      <Text style={styles.infoText}>{children}</Text>
     </View>
   );
 }
 
-/** Where to go, on the phase's panel: "Ride to" / "Deliver to", the name, the address, the landmark and the distance. */
-export function PlaceCard({label, name, place, phase, distance}: {label: string; name: string; place: Place; phase: Phase; distance?: string | null}) {
-  const t = useStrings().strings.trip;
+/** The pinned step and, under it, how it works ("Slide, or tap twice, to confirm"); TalkBack hears that as the hint. */
+export function SlideFooter({label, onConfirm, testID}: {label: string; onConfirm: () => void; testID: string}) {
+  const {strings} = useStrings();
   return (
-    // The address as a rider reads it at a glance: the street line, then the area on its own line, then the landmark.
-    <PhasePanel phase={phase} verb={label} name={name} lines={[place.address, place.area]} note={place.landmark ? t.landmark(place.landmark) : null}>
-      {distance ? (
-        <View style={styles.distance}>
-          <PanelText phase={phase} strong>
-            {distance}
-          </PanelText>
-        </View>
-      ) : null}
-    </PhasePanel>
+    <View style={styles.slide}>
+      <SlideToConfirm label={label} onConfirm={onConfirm} testID={testID} />
+      <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[text.small, text.center]}>
+        {strings.common.slideHint}
+      </Text>
+    </View>
   );
 }
 
-/** Key–value rows in a warm grey card, as the trip screens draw them (app 1.3.3). */
+/** Key–value rows in a card ("Food ready · about 20:10" on the Reached sheet). */
 export function TripRows({rows}: {rows: [string, string][]}) {
   return (
     <Card style={styles.rows}>
@@ -109,13 +122,24 @@ export const text = themedStyles(c => ({
   bold: {fontFamily: font.bold},
   secondary: {color: c.textSecondary},
   center: {textAlign: 'center'},
-  name: {fontSize: typography.hero, fontFamily: font.bold, color: c.textPrimary},
+  // The step's question, as drawn: 26 bold.
+  title: {fontSize: typography.hero, fontFamily: font.bold, color: c.textPrimary},
+  // The one plain line under it.
+  sub: {fontFamily: font.semibold, fontSize: 15, color: c.textSecondary},
   heading: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary},
 }));
 
-const styles = themedStyles(() => ({
-  twoUp: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
-  // Key–value rows sit on a 28 dp pitch.
+const styles = themedStyles(c => ({
+  address: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: 14},
+  addressIcon: {width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.muted},
+  addressWords: {flex: 1, gap: 2},
+  street: {fontFamily: font.bold, fontSize: 18, color: c.textPrimary},
+  area: {fontFamily: font.semibold, fontSize: typography.body, color: c.textSecondary},
+  landmarkLine: {marginTop: 6, paddingTop: 6, borderTopWidth: 1.5, borderTopColor: c.border},
+  landmark: {fontFamily: font.semibold, fontSize: typography.small, color: c.textPrimary},
+  noLandmark: {color: c.textSecondary},
+  info: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+  infoText: {flex: 1, fontFamily: font.bold, fontSize: typography.body, color: c.textPrimary},
+  slide: {gap: spacing.xs},
   rows: {gap: 10},
-  distance: {marginTop: spacing.sm},
 }));

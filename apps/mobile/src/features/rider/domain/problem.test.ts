@@ -2,7 +2,7 @@
 import {AppApiError} from '../../../core/http/apiError';
 import {en} from '../strings/en';
 import {te} from '../strings/te';
-import {problemOf, riderMessage} from './problem';
+import {problemOf, riderMessage, signInMessage} from './problem';
 
 const api = (code: string, status?: number, message = 'The server says so.') => new AppApiError(code, message, status);
 
@@ -49,5 +49,24 @@ describe('riderMessage', () => {
     expect(riderMessage(api('HTTP_403', 403), en, 'en')).toBe(en.states.notAllowedAction);
     expect(riderMessage(api('RIDER_CHOICES_OFF', 409), en, 'en')).toBe(en.errors.RIDER_CHOICES_OFF);
     expect(riderMessage(new Error('undefined is not a function'), en, 'en')).toBe(en.common.error);
+  });
+});
+
+describe('signInMessage', () => {
+  it('keeps what an OTP code means, even one the phone made with no status', () => {
+    const expired = api('OTP_EXPIRED', undefined, 'This verification request has expired. Request a new code to continue.');
+    expect(signInMessage(expired, en, 'en')).toBe('This verification request has expired. Request a new code to continue.');
+    expect(signInMessage(expired, te, 'te')).toBe(te.errors.OTP_EXPIRED);
+    expect(signInMessage(api('OTP_UNAVAILABLE'), te, 'te')).toBe(te.errors.OTP_UNAVAILABLE);
+  });
+
+  it('reads a rate limit as one, not as Craves being down', () => {
+    expect(signInMessage(api('RATE_LIMITED', 429, 'Too many tries. Wait a minute.'), en, 'en')).toBe('Too many tries. Wait a minute.');
+    expect(signInMessage(api('RATE_LIMITED', 429), te, 'te')).toBe(te.errors.OTP_RATE_LIMIT);
+  });
+
+  it('reads everything else as any other failure', () => {
+    expect(signInMessage(api('NETWORK_ERROR'), te, 'te')).toBe(te.states.offlineAction);
+    expect(signInMessage(api('HTTP_503', 503), en, 'en')).toBe(en.states.unavailableAction);
   });
 });

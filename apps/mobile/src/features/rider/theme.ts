@@ -20,6 +20,8 @@ const day = {
   placeholder: '#7D7570',
   border: '#E3DDD8',
   borderStrong: '#CDC4BE',
+  // Lines around things you tap (fields, back, Help, tiles, code boxes): 3:1 or better, so they survive sun glare.
+  borderInteractive: '#8F817D',
   white: '#FFFFFF', // text and drawings on red; never a surface (that is `surface`)
   onWhite: '#261A15', // the dark mark on something white in both themes (the slide's knob)
   ground: '#F2EFEC', // behind the cards
@@ -65,6 +67,7 @@ const night: RiderPalette = {
   placeholder: '#9C918A',
   border: '#2E2926',
   borderStrong: '#4A423E',
+  borderInteractive: '#8F817D',
   white: '#FFFFFF',
   onWhite: '#261A15',
   ground: '#0F0D0C',
@@ -158,6 +161,12 @@ const subscribe = (listener: () => void) => {
 
 /** Re-renders the caller when the rider switches Day/Night (useStrings calls it, so every rider screen does). */
 export const useRiderTheme = () => useSyncExternalStore(subscribe, riderTheme, riderTheme);
+
+/**
+ * A taller line for Telugu, Hindi and Kannada, whose vowel signs reach above and below the letters: a line height set for
+ * Latin text cuts them off on Android. A style with a fixed lineHeight takes this variant when the language isn't English.
+ */
+export const indicLine = (fontSize: number) => ({lineHeight: Math.round(fontSize * 1.6)});
 
 /** StyleSheet.create, once per theme: each `styles.x` read returns the current theme's style. */
 export function themedStyles<T extends StyleSheet.NamedStyles<T> | StyleSheet.NamedStyles<any>>(

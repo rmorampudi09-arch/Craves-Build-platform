@@ -41,6 +41,11 @@ public class BankOnboardingController {
         var request=bounded(body,BankOnboardingModels.Submission.class);
         return ResponseEntity.ok().header("Cache-Control","no-store").body(service.submit(actor,request));
     }
+    /** Same body as saving; saves nothing. Answers with the bank's name for the account or UPI ID, for the chef to confirm. */
+    @PostMapping("/api/v1/chef-onboarding/bank/name")
+    public ResponseEntity<in.craves.integration.payout.CashfreePayeeVerifier.Shown> name(@AuthenticationPrincipal CravesPrincipal actor,@RequestBody byte[] body) {
+        return ResponseEntity.ok().header("Cache-Control","private, no-store").body(service.bankName(actor,bounded(body,BankOnboardingModels.Submission.class)));
+    }
     @GetMapping("/api/v1/admin/finance/bank-onboarding")
     public BankOnboardingService.Controls controls(@AuthenticationPrincipal CravesPrincipal actor) {return service.controls(actor);}
     @PostMapping("/api/v1/admin/finance/bank-onboarding")

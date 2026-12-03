@@ -41,6 +41,15 @@ public class BankOnboardingService {
         this.jdbc=jdbc; this.cipher=cipher; this.applicants=applicants; this.provider=provider;
         this.branches=branches;this.tx=new TransactionTemplate(manager); this.workerDeployed=workerDeployed;
     }
+    private in.craves.integration.payout.CashfreePayeeVerifier names;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void payeeNames(in.craves.integration.payout.CashfreePayeeVerifier names) {this.names=names;}
+    /** The bank's name for the details a chef is about to save, so they can see it is their own account before saving. */
+    public in.craves.integration.payout.CashfreePayeeVerifier.Shown bankName(CravesPrincipal actor,Submission request) {
+        requireIdentity(actor);
+        if(names==null || !available()) return new in.craves.integration.payout.CashfreePayeeVerifier.Shown("UNAVAILABLE",null);
+        return names.show(BankOnboardingModels.details(request,applicants.fetch(actor.identityId())));
+    }
     public Status status(CravesPrincipal actor) {
         requireIdentity(actor);
         var rows=jdbc.query("SELECT r.* FROM payment_schema.finance_bank_head h JOIN payment_schema.finance_bank_request r ON r.id=h.request_id WHERE h.chef_identity_id=?",

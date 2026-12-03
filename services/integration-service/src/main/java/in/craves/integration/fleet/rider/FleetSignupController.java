@@ -37,4 +37,11 @@ public class FleetSignupController {
         service.submitPayoutAccount(identity(principal), body);
         return ResponseEntity.noContent().build();
     }
+
+    /** Same body as /payout-account; saves nothing. Answers with the bank's name for the account or UPI ID, for the rider to confirm. */
+    @PostMapping("/payout-account/name")
+    public ResponseEntity<in.craves.integration.payout.CashfreePayeeVerifier.Shown> payoutAccountName(@AuthenticationPrincipal CravesPrincipal principal,
+                                                                                          @RequestBody PayoutAccountInput body) {
+        return noStore(service.payoutAccountName(identity(principal), body));
+    }
 }

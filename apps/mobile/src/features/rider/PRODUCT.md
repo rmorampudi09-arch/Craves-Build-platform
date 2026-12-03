@@ -44,7 +44,7 @@ These follow Telangana's gig-worker Act (Act 21 of 2026) and set Craves apart fr
 - **Joining:** phone OTP sign-in; manual document checks by ops (no DigiLocker); a background check; then in-person training, a ride-along, and a free bag and T-shirt.
 - **Phone setup:** a one-time checklist (location, notifications, battery, autostart, lock in recent apps, a test ring), with per-manufacturer steps.
 - **Shift:** go online with a selfie (ops checks identity; customers never see it), then wait for offers. Booked slots and their hourly guarantee: removed in 1.3.4.
-- **Trip:** offer (40 s) → to kitchen → at kitchen (order code, when the food is ready, Call chef; no wait timer, seal tick or checklist) → to customer → OTP handover, or the customer-not-answering flow (two calls, a wait timer, photo drop-off; pay may be held for ops review).
+- **Trip:** offer (40 s) → to kitchen → at kitchen (order code, when the food is ready, Call chef; no wait timer, seal tick or checklist) → to customer → OTP handover, or the customer-not-answering flow (two calls and a wait at the door, then Craves decides: ops calls the customer, then the rider; five wrong codes also hand it to Craves; pay may be held for ops review).
 - **Navigation** happens in the Google Maps app (two-wheeler mode). The rider app shows addresses and landmarks, not a map.
 - **Money:** pay is credited at handover and withdrawable after 24 hours. A weekly payout goes out every Monday by 3 pm to UPI or bank, plus one free withdrawal a day, each with a bank reference (UTR).
 - **Safety:** SOS on every working screen (call Craves ops, call 112) and 24×7 group accident cover.

@@ -271,12 +271,6 @@ components:
     typography: "{typography.orderCode}"
     rounded: 24px
     padding: "{spacing.md}"
-  keypad-key:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.textPrimary}"
-    typography: "{typography.title}"
-    rounded: 16px
-    height: 60px
   button-sos-call:
     backgroundColor: "{colors.error}"
     textColor: "{colors.white}"
@@ -442,8 +436,8 @@ below disagrees, this section and `theme.ts` win.
 - **Slide to confirm** (`SlideToConfirm`) for I've reached the kitchen, Picked up and I'm at the door: slide the knob,
   or tap and tap again within 3 s; TalkBack's double tap confirms at once (WCAG 2.5.7).
 - **Code board** at the kitchen: the order number on a tile on the kitchen panel, with "Show to chef" for a
-  full-screen copy. **Keypad** at the door: the app's own 60 dp number pad under the OTP boxes; the system keyboard
-  stays down.
+  full-screen copy. **Code boxes** at the door: a tap opens the phone's own number keyboard, which goes down once all
+  four digits are in.
 - **Buttons.** Primary 64 dp, radius 18, white 19 sp bold on flame red (passes as large text, 3.9:1); Accept 72 dp;
   outline 56 dp with a 2 dp line. Red text uses `redText` (#C4230F day, #FF7B66 night), never flame red.
 - **Light selfie screen** (the camera window on the ground, a red "Take selfie" button); **SOS screen** on fixed alarm
@@ -816,7 +810,7 @@ There is no tablet layout; the rider app is phone-only.
 
 - **Night** is designed (R1). Shared components the rider app still uses keep their light look by night: the `InputField` box (its label, error and helper are drawn by `RiderField`), `Icon` glyphs take a colour, and `LoadingIndicator` takes a colour.
 - **How it adds up** (the earnings breakdown in the prototype) waits for the server to send the breakdown: the app never adds money up.
-- **States now built from "States" above,** not from a PNG: app update required, suspended account, selfie refused or too large, permission denied on going online, offer taken or expired, wrong OTP and lockout, the "This week" earnings tab, empty earnings and payouts, offline and server-down on every screen. Still without a design: decline reasons, the photo-taken confirmation and mark-failed reasons (built from SCREENS.md prose).
+- **States now built from "States" above,** not from a PNG: app update required, suspended account, selfie refused or too large, permission denied on going online, offer taken or expired, wrong OTP and lockout, the "This week" earnings tab, empty earnings and payouts, offline and server-down on every screen. Still without a design: decline reasons (built from SCREENS.md prose). The photo drop-off and mark-failed reasons are gone since app 1.4.4: Craves decides at the door.
 - **Telugu, Hindi and Kannada** are offered to riders in live builds, after a full review on 3 Dec 2026 (`REVIEWED_LANGUAGES` in `strings/StringsProvider.tsx`); demo builds show all four too. The server stores only en, te or hi, so a Kannada reader is English there (`serverLanguage`): its own messages (terms summary, refusals the app has no words for) arrive in English.
 - **Some values are estimates.** The OTP digit size (36) and the SOS label weight (800) were read from pixels, not from a source file.
 - **Not in Stitch's 8-prop component schema.** Borders and the selfie screen's dashed oval guide and shutter are described in prose only, because the schema has no line or stroke property.

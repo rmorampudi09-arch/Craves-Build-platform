@@ -11,9 +11,9 @@ import {useRiderShell, type RiderScreenProps} from '../navigation';
 import {riderOnlineService, type ReachedPrompt} from '../native/riderOnlineService';
 import {riderKeys, useActiveTrip, useRiderMe} from '../state/riderQueries';
 import {displayedStep} from '../domain/tripSteps';
-import {tripQueue, usePendingEntries} from '../state/tripQueue';
+import {tripQueue, usePendingEntries, useRefusals} from '../state/tripQueue';
 import {useStrings} from '../strings/StringsProvider';
-import {Deliver, ToCustomer, type OtpError} from './trip/Dropoff';
+import {CravesChecking, Deliver, ToCustomer, type OtpError} from './trip/Dropoff';
 import {NotAnswering} from './trip/NotAnswering';
 import {call} from './trip/parts';
 import {AtKitchen, ToKitchen} from './trip/Pickup';
@@ -34,9 +34,10 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
   const [otp, setOtp] = useState('');
   const [otpError, setOtpError] = useState<OtpError | null>(null);
   const [notAnswering, setNotAnswering] = useState(false);
+  // The customer came out while Craves decides: back to the code boxes, until the rider turns away again.
+  const [typingCode, setTypingCode] = useState(false);
   // When the rider tapped Call at the door; the customer-not-answering steps show each time.
   const [callTimes, setCallTimes] = useState<number[]>([]);
-  const [photoDelivery, setPhotoDelivery] = useState(false);
   // A step on its way to the server: with the native outbox its first try is not in `entries`.
   const [sending, setSending] = useState(false);
   // "Reached <kitchen>?" from the native service (R-03); the heads-up's Yes arrives already answered.
@@ -47,6 +48,8 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
   const entries = usePendingEntries(riderId, trip?.tripId);
   const queued = entries.filter(e => e.deferred);
   const pending = queued.length;
+  // Only a code typed offline is kept refused (tripQueue keepRefusal): the rider was told to go, so they aren't at the door.
+  const awayFromDoor = useRefusals(riderId, trip?.tripId).some(r => r.code === 'OTP_INVALID' || r.code === 'OTP_LOCKED');
 
   useEffect(() => {
     if (active.data) {
@@ -120,6 +123,29 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
       off();
     };
   }, [tripId]);
+
+  // Another trip on this screen (an offer accepted over it): nothing from the last door carries over.
+  useEffect(() => {
+    setOtp('');
+    setOtpError(null);
+    setNotAnswering(false);
+    setTypingCode(false);
+    setCallTimes([]);
+  }, [tripId]);
+
+  // Craves decided at the door: the server no longer lists the trip as active, but its location answer says how it ended,
+  // so the rider sees that here instead of being sent back to waiting with no word (also any other ending it reports).
+  useEffect(
+    () =>
+      riderOnlineService.onTripChanged(change => {
+        if (change.step === 'DELIVERED' || change.step === 'FAILED') {
+          setTrip(shown =>
+            shown && shown.tripId === change.tripId && change.version > shown.version ? {...shown, step: change.step, version: change.version} : shown,
+          );
+        }
+      }),
+    [],
+  );
 
   // Stable, so the not-answering view keeps one system Back listener.
   const showDeliver = useCallback(() => setNotAnswering(false), []);
@@ -197,7 +223,6 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
         step={step}
         syncing={pending > 0}
         otpWaiting={queued.some(e => e.action === 'delivered' && (e.body as DeliverBody | undefined)?.method === 'OTP')}
-        photoDelivery={photoDelivery}
         onReport={() => navigation.navigate('TripDetail', {tripId: trip.tripId})}
         onBack={backToWaiting}
       />
@@ -227,26 +252,35 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
     return <ToCustomer trip={trip} run={run} syncing={pending > 0} />;
   }
 
-  // AT_DROP: the customer's OTP first; the photo only after two calls and the wait.
+  // AT_DROP: the customer's OTP first. When nobody answers (two calls and the wait, then ask-craves), or the code can't be
+  // used any more, Craves decides: ops calls the customer, then the rider. Only the right code or ops ends the trip.
   const callCustomer = () => {
     setCallTimes(list => [...list, Date.now()]);
     call(trip.customer.phone);
   };
+  const codeLocked = otpError?.lockedMessage !== undefined;
+  const cravesChecking = trip.opsCheckSince !== undefined || codeLocked || queued.some(e => e.action === 'ask-craves');
 
-  if (notAnswering) {
+  if (cravesChecking && (codeLocked || !typingCode)) {
     return (
-      <NotAnswering
+      <CravesChecking
         trip={trip}
-        run={run}
         syncing={pending > 0}
-        callTimes={callTimes}
-        onCall={callCustomer}
+        locked={codeLocked}
+        away={awayFromDoor}
         supportPhone={supportPhone}
-        otpLocked={otpError?.lockedMessage !== undefined}
-        onBack={showDeliver}
-        onPhotoSent={() => setPhotoDelivery(true)}
+        onCall={callCustomer}
+        onCode={() => {
+          setTypingCode(true);
+          // If the ask is refused after all, "Customer not answering?" starts from the boxes, not mid-steps.
+          setNotAnswering(false);
+        }}
       />
     );
+  }
+
+  if (notAnswering && !cravesChecking) {
+    return <NotAnswering trip={trip} run={run} syncing={pending > 0} callTimes={callTimes} onCall={callCustomer} onBack={showDeliver} />;
   }
 
   return (
@@ -258,7 +292,7 @@ export function TripScreen({navigation}: RiderScreenProps<'Trip'>) {
       setOtp={setOtp}
       otpError={otpError}
       onCall={callCustomer}
-      onNotAnswering={() => setNotAnswering(true)}
+      onNotAnswering={() => (cravesChecking ? setTypingCode(false) : setNotAnswering(true))}
     />
   );
 }

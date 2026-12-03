@@ -1,7 +1,5 @@
 package in.craves.integration.fleet.trip;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -70,13 +68,19 @@ class FleetTripCredentialControllerTest {
                 .content("{\"method\":\"OTP\",\"otp\":\"4821\",\"ageMs\":90000,\"capturedOffline\":true}"))
             .andExpect(status().isOk());
 
-        when(trips.deliveredByPhoto(eq(identity), eq(TRIP), eq(2), any(), eq("p1"), eq(Tap.NONE))).thenReturn(FleetTripControllerTest.trip());
+        when(trips.deliveredByPhoto(identity, TRIP, "p1")).thenReturn(FleetTripControllerTest.trip());
         mvc.perform(multipart("/api/v1/rider/trips/" + TRIP + "/delivered")
                 .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff}))
                 .param("method", "PHOTO").param("callsMade", "2").header(FleetShiftService.SHIFT_CREDENTIAL, CREDENTIAL)
                 .header("Idempotency-Key", "p1"))
             .andExpect(status().isOk());
-        verify(trips).deliveredByPhoto(eq(identity), eq(TRIP), eq(2), any(), eq("p1"), eq(Tap.NONE));
+        verify(trips).deliveredByPhoto(identity, TRIP, "p1");
+
+        when(trips.askCraves(identity, TRIP)).thenReturn(FleetTripControllerTest.trip());
+        mvc.perform(post("/api/v1/rider/trips/" + TRIP + "/ask-craves").header(FleetShiftService.SHIFT_CREDENTIAL, CREDENTIAL)
+                .header("Idempotency-Key", "a1"))
+            .andExpect(status().isOk());
+        verify(trips).askCraves(identity, TRIP);
     }
 
     @Test

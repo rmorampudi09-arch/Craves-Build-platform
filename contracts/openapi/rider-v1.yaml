@@ -186,12 +186,13 @@ paths:
     post:
       summary: |
         One trip step. arrived-pickup, food-not-ready, picked-up and arrived-drop take no body, or only the tap.
-        delivered takes the customer's OTP (JSON) or, only after two logged calls and the wait timer,
-        a photo (multipart; pay held until ops checks it). failed takes a reason. 4xx means the server's
-        state wins: the app drops its queued steps for this trip and shows the message.
+        delivered takes the customer's OTP (JSON). ask-craves (app 1.4.4), only at the drop, takes no body: nobody
+        answers, so Craves decides the delivery (Trip.opsCheckSince). Ops calls the customer, then the rider.
+        failed takes a reason, and only UNSAFE ends the trip (after pickup, even while Craves decides). 4xx means the
+        server's state wins: the app drops its queued steps for this trip and shows the message.
         A wrong OTP returns 422 OTP_INVALID with attemptsLeft (4, 3, 2, 1). The fifth wrong OTP, and every
-        OTP after it, returns 423 OTP_LOCKED; the photo route stays open. An order with no delivery code (accepted
-        before codes existed) returns 423 OTP_LOCKED at once.
+        OTP after it, returns 423 OTP_LOCKED, and Craves decides at the door. An order with no delivery code (accepted
+        before codes existed) returns 423 OTP_LOCKED at once, and Craves decides too.
       description: |
         A repeated key, or a step the trip already took, returns the trip. The key is bound to the request it first came
         with: the same key with another step, delivery method (OTP or PHOTO), reason or note is 422
@@ -199,15 +200,16 @@ paths:
         a retry with them changed gets the key's first answer. 409 STEP_CONFLICT (out of order) or
         TRIP_NOT_ACTIVE (the trip ended or went to another courier); 404 TRIP_NOT_FOUND (not this rider's trip);
         422 OTP_INVALID with attemptsLeft; 423 OTP_LOCKED; 503 OTP_UNAVAILABLE (the code could not be checked; try again).
-        Photo: 422 CALLS_REQUIRED (fewer than two calls), WAIT_NOT_OVER (the unreachable wait since arriving is still
-        running) or PHOTO_REQUIRED (no JPEG or PNG, or over 10 MB); once the OTP is locked the photo needs neither calls
-        nor the wait. failed: CUSTOMER_UNREACHABLE needs the drop and the wait (422 WAIT_NOT_OVER). 400 VALIDATION_FAILED
-        (unknown step, an OTP that is not 4 digits, an unknown failure reason) or IDEMPOTENCY_KEY_REQUIRED.
+        While Craves decides at the door the right OTP still delivers. ask-craves again changes nothing, and on an ended
+        trip returns it. Apps before 1.4.4: the photo (multipart) and failed CUSTOMER_UNREACHABLE, WRONG_ADDRESS or
+        CUSTOMER_REFUSED end nothing now; at the drop each asks Craves as ask-craves does and returns 409 OPS_CHECKING
+        (before the drop, 409 STEP_CONFLICT). 400 VALIDATION_FAILED (unknown step, an OTP that is not 4 digits, an
+        unknown failure reason) or IDEMPOTENCY_KEY_REQUIRED (also for the reserved key offline-otp-alert).
         The tap (app 1.1.0, all optional): ageMs, how long before this request the rider tapped, and fix, the phone's fix
         then with its own ageMs. The step counts from the tap (at most 30 minutes back, never before the previous step);
-        an earlier arrival at the kitchen or the drop counts only with a real fix there accurate to 100 m. The photo's
-        unreachable wait is measured to the tap. An OTP sent with capturedOffline (typed without signal; the app told
-        the rider they could go) that is refused also alerts ops, once per trip (FLEET_OFFLINE_OTP_INVALID).
+        an earlier arrival at the kitchen or the drop counts only with a real fix there accurate to 100 m. An OTP sent
+        with capturedOffline (typed without signal; the app told the rider they could go) that is refused also leaves
+        it to Craves and alerts ops, once per trip (FLEET_OFFLINE_OTP_INVALID).
         The shift credential instead of a Bearer token (the phone's native outbox, P2-01): only once
         CRAVES_FLEET_TRIP_SHIFT_CREDENTIAL_ENABLED is on, and only for the credential's rider's trip in progress or one
         that ended during that shift (404 TRIP_NOT_FOUND otherwise); 401 SHIFT_CREDENTIAL_INVALID once the shift ended.
@@ -215,7 +217,7 @@ paths:
       security: [{bearer: []}, {shiftCredential: []}]
       parameters:
         - {$ref: '#/components/parameters/TripId'}
-        - {name: action, in: path, required: true, schema: {type: string, enum: [arrived-pickup, food-not-ready, picked-up, arrived-drop, delivered, failed]}}
+        - {name: action, in: path, required: true, schema: {type: string, enum: [arrived-pickup, food-not-ready, picked-up, arrived-drop, ask-craves, delivered, failed]}}
         - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
         content:
@@ -227,7 +229,7 @@ paths:
                 - {type: object, required: [reason], properties: {reason: {type: string, enum: [CUSTOMER_UNREACHABLE, WRONG_ADDRESS, CUSTOMER_REFUSED, UNSAFE]}, note: {type: string, maxLength: 500}, ageMs: {type: integer, minimum: 0}, fix: {$ref: '#/components/schemas/RiderFix'}}}
                 - {$ref: '#/components/schemas/StepTap'}
           multipart/form-data:
-            schema: {type: object, required: [method, callsMade], properties: {method: {type: string, enum: [PHOTO]}, callsMade: {type: integer, minimum: 2}, photo: {type: string, format: binary}, ageMs: {type: integer, minimum: 0, description: 'When the photo was taken, ms before this request'}, fix: {type: string, description: RiderFix as JSON}}}
+            schema: {type: object, required: [method], description: 'Apps before 1.4.4 (delivered by photo): asks Craves and returns 409 OPS_CHECKING; nothing but method is read', properties: {method: {type: string, enum: [PHOTO]}}}
       responses: {'200': {description: The updated trip, content: {application/json: {schema: {$ref: '#/components/schemas/Trip'}}}}, '400': {$ref: '#/components/responses/Error'}, '401': {$ref: '#/components/responses/Error'}, '404': {$ref: '#/components/responses/Error'}, '409': {$ref: '#/components/responses/Error'}, '422': {$ref: '#/components/responses/Error'}, '423': {$ref: '#/components/responses/Error'}, '503': {$ref: '#/components/responses/Error'}}
   /slots:
     get:
@@ -312,7 +314,7 @@ components:
             TERMS_CHANGED, TERMS_UNAVAILABLE, DOCUMENT_TYPE_NOT_ALLOWED, DOCUMENT_FILE_INVALID,
             RIDER_NOT_ACTIVE, DEVICE_NOT_BOUND, APP_UPDATE_REQUIRED, DOCUMENTS_EXPIRED, SELFIE_INVALID, SHIFT_OPEN, SHIFT_CREDENTIAL_INVALID,
             OFFER_TAKEN, OFFER_EXPIRED, OFFER_NOT_FOUND, ORDER_CANCELLED, TRIP_IN_PROGRESS, TRIP_NOT_FOUND, TRIP_NOT_ACTIVE, STEP_CONFLICT,
-            OTP_INVALID, OTP_LOCKED, OTP_UNAVAILABLE, CALLS_REQUIRED, WAIT_NOT_OVER, PHOTO_REQUIRED,
+            OTP_INVALID, OTP_LOCKED, OTP_UNAVAILABLE, OPS_CHECKING,
             WITHDRAWAL_LIMIT, AMOUNT_OVER_BALANCE, PAYOUT_ACCOUNT_REQUIRED, PAYOUTS_PAUSED, PAYOUT_NOT_FOUND, NOT_ONLINE, RIDER_CHOICES_OFF, HOME_NOT_SAVED]
         message: {type: string}
         attemptsLeft: {type: integer, minimum: 1, description: Only on 422 OTP_INVALID}
@@ -574,6 +576,7 @@ components:
         dropDistanceM: {type: integer, description: 'App 1.3.3: the offer distance kitchen to customer'}
         pickedUpAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time, description: 'When the trip ended (delivered, failed or cancelled)'}
+        opsCheckSince: {type: string, format: date-time, description: 'App 1.4.4: since when Craves decides (or decided) this delivery at the door: ask-craves, a locked or missing code, a refused code typed offline, or an older app''s failure at the door. Left out when Craves never did'}
         waitPayPerMinutePaise: {$ref: '#/components/schemas/Paise'}
         cancelReason: {type: string}
         payLines: {type: array, items: {$ref: '#/components/schemas/PayLine'}}

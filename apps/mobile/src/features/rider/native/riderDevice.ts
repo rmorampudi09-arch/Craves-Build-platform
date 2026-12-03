@@ -1,4 +1,4 @@
-import {NativeModules, PermissionsAndroid, Platform} from 'react-native';
+import {DeviceEventEmitter, NativeModules, PermissionsAndroid, Platform} from 'react-native';
 
 export interface DeviceState {
   ignoringBatteryOptimizations: boolean;
@@ -57,6 +57,14 @@ export const riderDevice = {
   openAppSettings: async () => (native ? native.openAppSettings() : false),
   /** Android 14+: where the rider lets offers open over the lock screen. */
   openFullScreenSettings: async () => (native ? native.openFullScreenSettings() : false),
+  /**
+   * Calls back when location, battery saver or the app's notifications are switched, from the quick settings panel too
+   * (RiderDeviceModule's riderDeviceChanged); returns the stop. Without the native module it never calls.
+   */
+  onChange(cb: () => void): () => void {
+    const subscription = DeviceEventEmitter.addListener('riderDeviceChanged', cb);
+    return () => subscription.remove();
+  },
   /** Android's ANDROID_ID, which binds the rider to this phone; null without the rider native module (no made-up id). */
   async installationId(): Promise<string | null> {
     try {

@@ -444,6 +444,23 @@ below disagrees, this section and `theme.ts` win.
   red #C72C21 in both themes; **Trip complete** header on fixed deep green #0B6B4D with white words.
 - **Home** shows what is ready to pay out and the next weekly payout under Today (the server's figures only).
 
+## Redesign v15 (Dec 2026): the plain white screen
+
+Prototype v15 drew Home, Profile and the trip on one plain look; app 1.4.4 puts every working screen on it. Where an
+older line in this file disagrees (the warm ground, cards with no line), this section wins.
+
+- **`RiderScreen plain`.** The screen is the surface colour (white by day, #1A1716 by night), content 20 dp from the
+  sides, and no line above the bottom bar.
+- **Framed cards.** On a plain screen `Card` draws a 2 dp `borderInteractive` line at radius 18 by itself; the hero
+  card keeps its 2 dp dark line.
+- **Section names** sit right above their list: `{typography.small}`, bold, `textSecondary`.
+- **Lists** are one framed card of 56 dp rows, 14 dp in, a 1.5 dp line between rows, semibold 15 sp words and a chevron
+  at the right (Profile, Your data, Help). A question that opens in place turns its chevron down.
+- **Off the plain look:** the SOS screen (alarm red), and sign-in, apply and phone setup, which have their own white
+  frame (`SignInFrame`). The selfie screen is white too. The language chips stay only where Profile can't be reached:
+  terms waiting to be accepted, and Terms and How you get orders read from the account, terms or privacy gate. Profile →
+  Language changes the language everywhere else.
+
 ## Overview
 
 Craves Riders is the Android app delivery partners use to go online, take an offer, carry one order from a home kitchen to a customer, and see what they earned. The rider holds the phone one-handed, often on a moving scooter in Hyderabad sun or rain, wearing a helmet, on a mid-range Xiaomi, Oppo, Vivo, Realme or Samsung phone. The design answers that scene with a quiet, high-contrast working surface.

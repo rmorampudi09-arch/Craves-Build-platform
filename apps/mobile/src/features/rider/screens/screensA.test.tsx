@@ -78,6 +78,7 @@ jest.mock('../native/riderDevice', () => ({
     openAutostartSettings: jest.fn(async () => true),
     openAppSettings: jest.fn(async () => true),
     openFullScreenSettings: jest.fn(async () => true),
+    openOverlaySettings: jest.fn(async () => true),
     onChange: jest.fn(() => () => undefined),
     installationId: jest.fn(async () => 'android-id-1'),
     faces: jest.fn(async () => null),
@@ -1327,6 +1328,9 @@ describe('Phone setup', () => {
     locationEnabled: true,
     notificationsEnabled: true,
     fullScreenAllowed: true,
+    // Not on yet: Back to Craves over Maps is the newest setting (app 1.4.4).
+    overlayAllowed: false,
+    overlayPossible: true,
   });
   /** The answers the rider gave on this phone before (autostart, recents lock, test ring). */
   const answered = (answers: Record<string, boolean>) =>
@@ -1340,16 +1344,16 @@ describe('Phone setup', () => {
     expect(['samsung', 'motorola', undefined].map(phoneBrand)).toEqual(['samsung', 'other', 'other']);
   });
 
-  it('lists what is needed to go online, what is recommended and the test ring, and counts the six settings', async () => {
+  it('lists what is needed to go online, what is recommended and the test ring, and counts the seven settings', async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
     await render(<PhoneSetupScreen {...props} />);
     const text = allText();
     expect(text).toContain(
-      'Make sure offers reach you | Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them. | 4 of 6 done',
+      'Make sure offers reach you | Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them. | 4 of 7 done',
     );
     expect(text).toContain('Needed to go online | Location while using the app | Done | Notifications | Done');
     expect(text).toContain(
-      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Test ring',
+      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Craves button over Google Maps | Test ring',
     );
     expect(input('setup-autostart').props.accessibilityLabel).toBe('Autostart on: Not done yet');
     // Location and notifications are on: the rest can wait.
@@ -1366,7 +1370,7 @@ describe('Phone setup', () => {
     expect(allText()).toContain('Autostart on | Recommended | Security | Permissions | Autostart');
     expect(allText()).toContain('On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.');
     expect(input('rider-setup-path').props.accessibilityLabel).toBe('Where to find it: Security, Permissions, Autostart');
-    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 7');
+    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 8');
     expect(press('rider-setup-yes')).toBeUndefined();
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderDevice.openAutostartSettings).toHaveBeenCalled();
@@ -1406,7 +1410,7 @@ describe('Phone setup', () => {
   it('advises showing offers over the lock screen, never needs it to go online, and opens its settings', async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
     await render(<PhoneSetupScreen {...props} />);
-    expect(allText()).toContain('3 of 6 done');
+    expect(allText()).toContain('3 of 7 done');
     expect(press('rider-setup-done')).toBeTruthy();
     await act(async () => press('setup-lock-screen').props.onPress());
     expect(allText()).toContain(
@@ -1425,7 +1429,7 @@ describe('Phone setup', () => {
     try {
       await render(<PhoneSetupScreen {...props} />);
       await flush();
-      expect(allText()).toContain('1 of 6 done | Needed to go online | Location while using the app | Notifications | Done');
+      expect(allText()).toContain('1 of 7 done | Needed to go online | Location while using the app | Notifications | Done');
       // Not ready to go online: no Done for now; Continue opens location first.
       expect(press('rider-setup-done')).toBeUndefined();
       await act(async () => press('rider-setup-start').props.onPress());
@@ -1516,12 +1520,12 @@ describe('Phone setup', () => {
     const appState = AppState.addEventListener as jest.Mock;
     (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
     await render(<PhoneSetupScreen {...props} />);
-    expect(allText()).toContain('3 of 6 done');
+    expect(allText()).toContain('3 of 7 done');
     // Switched on in the panel: the app never left the front, so only the focus comes back.
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
     const [, onFocus] = appState.mock.calls.filter(([event]) => event === 'focus').pop()!;
     await act(async () => (onFocus as () => void)());
-    expect(allText()).toContain('4 of 6 done');
+    expect(allText()).toContain('4 of 7 done');
   });
 
   it('opens on "You\'re ready" right after the first pay terms', async () => {
@@ -1556,15 +1560,53 @@ describe('Phone setup', () => {
     expect(mockNavigation.popTo).not.toHaveBeenCalled();
   });
 
-  it('says the phone is ready once all six and the test ring are done', async () => {
-    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('vivo'));
+  it("recommends Back to Craves over Google Maps and opens the phone's Display over other apps", async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
+    await render(<PhoneSetupScreen {...props} />);
+    expect(input('setup-overlay').props.accessibilityLabel).toBe('Craves button over Google Maps: Not done yet');
+    await act(async () => press('setup-overlay').props.onPress());
+    expect(allText()).toContain(
+      'Craves button over Google Maps | Recommended | Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here. | Allow over other apps | Not now',
+    );
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.openOverlaySettings).toHaveBeenCalled();
+    // Turned on: the phone answers when the rider comes back, and the step says so.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), overlayAllowed: true});
+    const [, onActive] = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').pop()!;
+    await act(async () => (onActive as (state: string) => void)('active'));
+    expect(allText()).toContain('The Craves button shows over Maps');
+  });
+
+  it('says the phone is ready once all seven and the test ring are done', async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('vivo'), overlayAllowed: true});
+    answered({autostart: true, recents: true, ring: true});
+    await render(<PhoneSetupScreen {...props} />);
+    await flush();
+    expect(allText()).toContain('7 of 7 done');
+    expect(allText()).not.toContain('Done for now');
+    await act(async () => press('rider-setup-done').props.onPress());
+    expect(allText()).toContain('Your phone is ready | Offers ring even with the screen off. | Done');
+  });
+
+  it("leaves the Craves button over Maps out on an Android Go phone, which can't allow it, so setup still finishes", async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), overlayPossible: false});
+    await render(<PhoneSetupScreen {...props} />);
+    expect(allText()).toContain('4 of 6 done');
+    expect(allText()).toContain(
+      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Test ring',
+    );
+    expect(tree.root.findAll(node => node.props.testID === 'setup-overlay')).toHaveLength(0);
+    await act(async () => press('setup-autostart').props.onPress());
+    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 7');
+
+    // The rest done: ready, with nothing left that this phone can't do.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('vivo'), overlayPossible: false});
     answered({autostart: true, recents: true, ring: true});
     await render(<PhoneSetupScreen {...props} />);
     await flush();
     expect(allText()).toContain('6 of 6 done');
-    expect(allText()).not.toContain('Done for now');
     await act(async () => press('rider-setup-done').props.onPress());
-    expect(allText()).toContain('Your phone is ready | Offers ring even with the screen off. | Done');
+    expect(allText()).toContain('Your phone is ready');
   });
 });
 
@@ -1753,6 +1795,8 @@ describe('Home', () => {
       locationEnabled: true,
       notificationsEnabled: true,
       fullScreenAllowed: true,
+      overlayAllowed: true,
+      overlayPossible: true,
       ...overrides,
     });
     /** The phone's answers, then the moment the pop-up waits. */

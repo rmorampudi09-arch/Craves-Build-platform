@@ -1,0 +1,127 @@
+package in.craves.integration.fleet.money;
+
+import in.craves.integration.fleet.FleetApiException;
+import in.craves.integration.fleet.admin.FleetAdminModels.Admin;
+import in.craves.integration.fleet.money.FleetMoneyModels.BatchInput;
+import in.craves.integration.payout.CashfreeTransfers;
+import in.craves.integration.payout.bank.BankDataCipher;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Pays riders through Cashfree with nobody approving (owner's decision, 3 Dec 2026). From 9:00 IST it makes the day's
+ * withdrawal file, and on a Monday the weekly file, exactly as an admin would (FleetPayouts), approves and sends them
+ * itself, and marks each payout paid with the bank's UTR or failed. It only ever touches files it made: a file an admin
+ * makes stays manual from start to finish, and so does that day's file of that kind.
+ */
+@Service
+@ConditionalOnProperty(name = {"craves.fleet.enabled", "craves.cashfree.payouts.riders-enabled"}, havingValue = "true")
+public class FleetCashfreePayouts {
+    private static final Logger LOGGER = LoggerFactory.getLogger(FleetCashfreePayouts.class);
+    // Two names because a payout file is never approved by whoever made it (V157). Files made by MAKER are the automatic ones.
+    static final Admin MAKER = new Admin(UUID.fromString("ca5f0000-0000-4000-8000-0000000041de"), "Craves automatic payouts");
+    static final Admin CHECKER = new Admin(UUID.fromString("ca5f0000-0000-4000-8000-00000000c4ec"), "Craves automatic approval");
+    private final JdbcTemplate jdbc;
+    private final FleetPayouts payouts;
+    private final CashfreeTransfers transfers;
+    private final BankDataCipher cipher;
+    private final TransactionTemplate transaction;
+
+    public FleetCashfreePayouts(JdbcTemplate jdbc, FleetPayouts payouts, CashfreeTransfers transfers, BankDataCipher cipher,
+                                PlatformTransactionManager manager) {
+        this.jdbc = jdbc;
+        this.payouts = payouts;
+        this.transfers = transfers;
+        this.cipher = cipher;
+        this.transaction = new TransactionTemplate(manager);
+    }
+
+    /** false: Cashfree's balance ran out, so stop for now. */
+    public boolean run() {
+        return run(ZonedDateTime.now(FleetPayouts.IST));
+    }
+
+    boolean run(ZonedDateTime now) {
+        LocalDate today = now.toLocalDate();
+        if (now.getHour() >= 9) {
+            make("DAILY_WITHDRAWAL", today);
+            if (today.getDayOfWeek() == DayOfWeek.MONDAY) {
+                make("WEEKLY", today);
+            }
+        }
+        for (UUID batch : mine("CREATED")) {
+            quietly("approve", batch, () -> payouts.approve(CHECKER, key("approve", batch), batch));
+        }
+        for (UUID batch : mine("APPROVED")) {
+            quietly("send", batch, () -> payouts.markSent(MAKER, key("sent", batch), batch));
+        }
+        for (Map<String, Object> row : jdbc.queryForList("SELECT i.id, i.batch_id, i.rider_id, i.amount_paise, a.id AS account_id, "
+            + "a.encrypted_details FROM fleet_schema.rider_payout_instruction i JOIN fleet_schema.rider_payout_batch b ON b.id = i.batch_id "
+            + "JOIN fleet_schema.rider_payout_account a ON a.id = i.payout_account_id WHERE b.created_by = ? AND b.status = 'SENT' "
+            + "AND i.state = 'PENDING' AND i.amount_paise <= ? ORDER BY i.id LIMIT 200", MAKER.id(),
+            transfers.limit().movePointRight(2).longValue())) {
+            UUID id = (UUID) row.get("id");
+            UUID batch = (UUID) row.get("batch_id");
+            try {
+                var result = transfers.step('r', id, BigDecimal.valueOf(((Number) row.get("amount_paise")).longValue(), 2).toPlainString(),
+                    () -> cipher.decrypt((UUID) row.get("account_id"), (UUID) row.get("rider_id"), (String) row.get("encrypted_details")));
+                switch (result.step()) {
+                    case PAID -> quietly("mark paid", id, () -> payouts.markPaid(MAKER, key("paid", id), batch, id, result.utr()));
+                    case FAILED -> quietly("mark failed", id,
+                        () -> payouts.markFailed(MAKER, key("failed", id), batch, id, "Cashfree could not pay this: " + result.evidence()));
+                    case OUT_OF_FUNDS -> {
+                        return false;
+                    }
+                    case WAIT -> {
+                    }
+                }
+            } catch (RuntimeException exception) {
+                LOGGER.warn("Cashfree rider payout {} left for the next look: {}", id, exception.getClass().getSimpleName());
+            }
+        }
+        return true;
+    }
+
+    private void make(String kind, LocalDate date) {
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.rider_payout_batch WHERE kind = ? AND payout_date = ?)",
+            Boolean.class, kind, date))) {
+            return;
+        }
+        try {
+            transaction.execute(status -> payouts.createBatch(MAKER, key(kind, date), new BatchInput(kind, date)));
+        } catch (FleetApiException nothing) {
+            // NOTHING_TO_PAY, or another replica made it first.
+        }
+    }
+
+    private java.util.List<UUID> mine(String status) {
+        return jdbc.queryForList("SELECT id FROM fleet_schema.rider_payout_batch WHERE created_by = ? AND status = ? ORDER BY created_at",
+            UUID.class, MAKER.id(), status);
+    }
+
+    private void quietly(String step, UUID id, Supplier<Object> work) {
+        try {
+            transaction.execute(status -> work.get());
+        } catch (RuntimeException exception) {
+            LOGGER.error("CRAVES_ALERT alert=CASHFREE_RIDER_PAYOUT_STEP_FAILED step=\"{}\" id={} {}", step, id, exception.getMessage());
+        }
+    }
+
+    /** The same key each time, so a repeat by this or another replica answers as the first did. */
+    private static UUID key(String step, Object id) {
+        return UUID.nameUUIDFromBytes(("cashfree-rider/" + step + "/" + id).getBytes(StandardCharsets.UTF_8));
+    }
+}

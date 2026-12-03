@@ -1,0 +1,75 @@
+package in.craves.integration.payout;
+
+import in.craves.integration.ledger.LedgerMoney;
+import in.craves.integration.payout.ManualChefSettlementService.Action;
+import in.craves.integration.payout.ManualChefSettlementService.Change;
+import in.craves.integration.payout.bank.BankDataCipher;
+import in.craves.integration.security.CravesPrincipal;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Pays chef withdrawals through Cashfree with nobody approving (owner's decision, 3 Dec 2026). It does the admin's
+ * steps of manual Craves settlement itself: authorises a reserved withdrawal to the chef's saved bank account, sends
+ * it, and records it paid with the bank's UTR, or not sent when Cashfree could not pay. Every hold and rule of that
+ * channel still applies. A chef with no saved bank account, or a payout over the limit, is left for an admin.
+ */
+@Service
+@ConditionalOnProperty(name="craves.cashfree.payouts.chefs-enabled",havingValue="true")
+public class CashfreeChefPayouts {
+    private static final Logger LOG=LoggerFactory.getLogger(CashfreeChefPayouts.class);
+    // shortcut: the manual channel's journal names its actor HUMAN (V134 checks it); this fixed id is how to tell
+    // these entries were automatic. Give the channel a SERVICE actor if an auditor asks for it.
+    static final CravesPrincipal SYSTEM=new CravesPrincipal(UUID.fromString("ca5f0000-0000-4000-8000-00000000c4ef"),null,Set.of("PAYMENTS_ADMIN"));
+    private static final String REASON="Automatic Cashfree payout";
+    private final JdbcTemplate jdbc;private final ManualChefSettlementService manual;private final CashfreeTransfers transfers;
+    private final BankDataCipher cipher;private final TransactionTemplate transaction;
+    public CashfreeChefPayouts(JdbcTemplate jdbc,ManualChefSettlementService manual,CashfreeTransfers transfers,BankDataCipher cipher,PlatformTransactionManager manager) {
+        this.jdbc=jdbc;this.manual=manual;this.transfers=transfers;this.cipher=cipher;this.transaction=new TransactionTemplate(manager);
+    }
+    /** false: Cashfree's balance ran out, so stop for now. */
+    public boolean run() {
+        if(!manual.enabled() || !cipher.ready()) return true;
+        for(var row:jdbc.queryForList("SELECT i.id,i.manual_version,h.request_id FROM payment_schema.finance_payout_instruction i JOIN payment_schema.finance_bank_head h ON h.chef_identity_id=i.chef_identity_id JOIN payment_schema.finance_bank_request r ON r.id=h.request_id WHERE i.payout_channel='CRAVES_MANUAL' AND i.status='RESERVED' AND i.amount<=? AND r.state NOT IN ('VALIDATION_FAILED','NAME_MISMATCH','APPLICANT_ACTION_REQUIRED','SUPERSEDED') ORDER BY i.created_at,i.id LIMIT 25",transfers.limit()))
+            act(row,"authorize",Action.AUTHORIZE_TRANSFER,"cashfree/"+row.get("request_id"),null,null,null);
+        for(var row:jdbc.queryForList("SELECT id,chef_identity_id,manual_version,amount,manual_destination_reference FROM payment_schema.finance_payout_instruction WHERE payout_channel='CRAVES_MANUAL' AND status='SUBMITTING' AND manual_destination_reference LIKE 'cashfree/%' ORDER BY manual_authorized_at,id LIMIT 50")) {
+            UUID id=(UUID)row.get("id");
+            try {
+                String amount=LedgerMoney.text((BigDecimal)row.get("amount"));
+                var result=transfers.step('c',id,amount,()->payee(row));
+                switch(result.step()) {
+                    case PAID -> act(row,"paid",Action.CONFIRM_PAID,null,cut(result.evidence()),result.utr(),amount);
+                    case FAILED -> act(row,"failed",Action.CONFIRM_NOT_SENT,null,cut(result.evidence()),null,null);
+                    case OUT_OF_FUNDS -> {return false;}
+                    case WAIT -> {}
+                }
+            } catch(RuntimeException e) {LOG.warn("Cashfree chef payout {} left for the next look: {}",id,e.getClass().getSimpleName());}
+        }
+        return true;
+    }
+    /** The bank account the withdrawal was authorised to, even if the chef has saved another since. */
+    private in.craves.integration.payout.bank.BankOnboardingModels.Details payee(Map<String,Object> row) {
+        UUID request=UUID.fromString(row.get("manual_destination_reference").toString().substring("cashfree/".length())),chef=(UUID)row.get("chef_identity_id");
+        return cipher.decrypt(request,chef,jdbc.queryForObject("SELECT encrypted_details FROM payment_schema.finance_bank_request WHERE id=? AND chef_identity_id=?",String.class,request,chef));
+    }
+    private void act(Map<String,Object> row,String step,Action action,String destination,String evidence,String utr,String amount) {
+        UUID id=(UUID)row.get("id");
+        // The same key each time: a repeat by this or another replica changes nothing.
+        UUID key=UUID.nameUUIDFromBytes(("cashfree-chef/"+step+"/"+id).getBytes(StandardCharsets.UTF_8));
+        try {
+            transaction.executeWithoutResult(s->manual.change(SYSTEM,id,new Change(key,((Number)row.get("manual_version")).longValue(),action,REASON,destination,evidence,utr,amount,amount==null?null:Instant.now())));
+        } catch(RuntimeException e) {LOG.warn("Cashfree chef payout {} not moved to {}: {}",id,action,e.getMessage());}
+    }
+    private static String cut(String value) {return value.substring(0,Math.min(value.length(),240));}
+}

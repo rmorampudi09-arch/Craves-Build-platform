@@ -19,10 +19,14 @@ export const riderPositionSchema = z.object({
   recordedAt: instant, ageSeconds: z.number().int().nonnegative(), onShift: z.boolean(), onTrip: z.boolean(),
   tripId: id.nullable(), mock: z.boolean(),
 });
-/** A delivery code typed offline that the server refused: the trip waits at the drop until ops calls the customer. */
+/**
+ * A delivery Craves decides at the door: the trip waits at the drop until ops calls the customer. why is missing from a
+ * server before door checks, whose only case was a refused code typed offline.
+ */
 export const codeCheckSchema = z.object({
   tripId: id, orderCode, kitchenName: z.string().max(160), dropArea: z.string().max(160), riderId: id, riderName: personName,
   alertedAt: instant, wrongCodes: z.number().int().nonnegative(),
+  why: z.enum(["OFFLINE_CODE", "CODE_LOCKED", "NO_CODE", "NOT_ANSWERING", "WRONG_ADDRESS", "CUSTOMER_REFUSED"]).optional(),
 });
 export const codeChecksSchema = z.object({ items: z.array(codeCheckSchema).max(200) });
 export const codeCheckInputSchema = z.object({ outcome: z.enum(["DELIVERED", "NOT_DELIVERED"]), reason: reasonText });

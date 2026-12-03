@@ -304,7 +304,7 @@ public class FleetPayouts {
             String money = LedgerMoney.text(BigDecimal.valueOf(((Number) payout.get("amount_paise")).longValue(), 2));
             String ledgerKey = "fleet-payout/" + payoutId + "/paid";
             var receipt = ledger.post(new LedgerJournal.Entry(ledgerKey, UUID.nameUUIDFromBytes(ledgerKey.getBytes(StandardCharsets.UTF_8)),
-                "craves-fleet", "RIDER_PAYOUT_PAID", null, null, "INR", Instant.now(), "utr/" + reference, null, "HUMAN", by.id().toString(),
+                "craves-fleet", "RIDER_PAYOUT_PAID", null, null, "INR", Instant.now(), "utr/" + reference, null, actor(by), by.id().toString(),
                 List.of(new LedgerJournal.Line("RIDER_PAYABLE", "INR", money, "0.00", null, null, "craves_fleet", null, null, payoutId),
                     new LedgerJournal.Line("BANK", "INR", "0.00", money, null, null, "craves_fleet", null, null, payoutId))));
             if (receipt.outcome() == LedgerJournal.Outcome.CONFLICT) {
@@ -369,7 +369,7 @@ public class FleetPayouts {
             String ledgerKey = "fleet-payout/" + payoutId + "/reversed";
             var receipt = ledger.post(new LedgerJournal.Entry(ledgerKey, UUID.nameUUIDFromBytes(ledgerKey.getBytes(StandardCharsets.UTF_8)),
                 "craves-fleet", "RIDER_PAYOUT_REVERSED", null, null, "INR", Instant.now(), "utr/" + payout.get("utr") + "/reversed", paidJournal,
-                "HUMAN", by.id().toString(),
+                actor(by), by.id().toString(),
                 List.of(new LedgerJournal.Line("RIDER_PAYABLE", "INR", "0.00", money, null, null, "craves_fleet", null, null, payoutId),
                     new LedgerJournal.Line("BANK", "INR", money, "0.00", null, null, "craves_fleet", null, null, payoutId))));
             if (receipt.outcome() == LedgerJournal.Outcome.CONFLICT) {
@@ -507,6 +507,11 @@ public class FleetPayouts {
             row.getString("status"), row.getLong("total"), row.getInt("payouts"), row.getString("created_by_name"),
             creator.equals(viewer.id()), row.getTimestamp("created_at").toInstant(), row.getString("approved_by_name"),
             approved == null ? null : approved.toInstant(), sent == null ? null : sent.toInstant(), payouts);
+    }
+
+    /** The journal's actor: automatic Cashfree payouts are a service, everyone else a person. */
+    private static String actor(Admin by) {
+        return FleetCashfreePayouts.MAKER.id().equals(by.id()) ? "SERVICE" : "HUMAN";
     }
 
     private static String cut(String text, int max) {

@@ -61,6 +61,7 @@ export const kn: RiderStrings = {
     OFFER_EXPIRED: 'ಈ ಆಫರ್ ಟೈಮ್ ಮುಗಿಯಿತು. ಮುಂದಿನ ಆರ್ಡರ್‌ಗಾಗಿ ಕಾಯಿರಿ.',
     OFFER_NOT_FOUND: 'ಈ ಆರ್ಡರ್ ಈಗ ಸಿಗುತ್ತಿಲ್ಲ.',
     OFFER_TAKEN: 'ಈ ಆರ್ಡರ್ ಅನ್ನು ಬೇರೆ ರೈಡರ್ ತೆಗೆದುಕೊಂಡರು.',
+    OPS_CHECKING: 'Craves ಟೀಮ್ ಈಗ ಕಸ್ಟಮರ್‌ಗೆ ಕಾಲ್ ಮಾಡುತ್ತಿದೆ. ಬಾಗಿಲ ಬಳಿ ಕಾಯಿರಿ: ನಾವು ನಿಮಗೆ ಕಾಲ್ ಮಾಡುತ್ತೇವೆ.',
     ORDER_CANCELLED: 'ಈ ಆರ್ಡರ್ ಕ್ಯಾನ್ಸಲ್ ಆಗಿದೆ. ಮುಂದಿನದಕ್ಕಾಗಿ ಕಾಯಿರಿ.',
     OTP_EXPIRED: 'ಈ ಕೋಡ್ ಟೈಮ್ ಮುಗಿಯಿತು. ಹೊಸ ಕೋಡ್ ಕೇಳಿ.',
     OTP_RATE_LIMIT: 'ತುಂಬಾ ಸಲ ಟ್ರೈ ಮಾಡಿದ್ದೀರಿ. ಕೆಲವು ನಿಮಿಷ ಬಿಟ್ಟು ಮತ್ತೆ ಟ್ರೈ ಮಾಡಿ.',
@@ -537,10 +538,9 @@ export const kn: RiderStrings = {
     whyHome: (km: string) => `ನಿಮ್ಮ ಮನೆ ದಾರಿಯಲ್ಲಿ: ಈ ಡ್ರಾಪ್ ನಂತರ ನೀವು ಮನೆಗೆ ${km} ಕಿ.ಮೀ ಹತ್ತಿರವಾಗುತ್ತೀರಿ.`,
   },
   trip: {
-    // The kitchen's code board and the hand-over keypad (redesign R1).
+    // The kitchen's code board (redesign R1).
     showChef: 'ಶೆಫ್‌ಗೆ ತೋರಿಸಿ',
     showChefNote: 'ಫೋನ್ ಅನ್ನು ಶೆಫ್ ಕಡೆ ಹಿಡಿಯಿರಿ. ಮುಚ್ಚಲು ಎಲ್ಲಿಯಾದರೂ ಟ್ಯಾಪ್ ಮಾಡಿ.',
-    deleteDigit: 'ಒಂದು ಅಂಕಿ ಡಿಲೀಟ್ ಮಾಡಿ',
     titles: {
       TO_KITCHEN: 'ಕಿಚನ್‌ಗೆ ಹೋಗಿ',
       AT_KITCHEN: 'ಕಿಚನ್‌ನಲ್ಲಿ',
@@ -607,7 +607,6 @@ export const kn: RiderStrings = {
     nearDrop: 'ಡ್ರಾಪ್ ಜಾಗದ ಹತ್ತಿರ',
     farDrop: (distance: string) => `ಡ್ರಾಪ್ ಜಾಗದಿಂದ ದೂರ · ${distance}`,
     notAnswering: 'ಕಸ್ಟಮರ್ ಕಾಲ್ ಎತ್ತುತ್ತಿಲ್ಲವಾ?',
-    photoRoute: 'ಫೋಟೋ ತೆಗೆದು ಆರ್ಡರ್ ಇಟ್ಟು ಬನ್ನಿ',
     unreachableTitle: 'ಕಸ್ಟಮರ್ ಕಾಲ್ ಎತ್ತುತ್ತಿಲ್ಲ',
     paidEitherWay: 'ಈ ಸ್ಟೆಪ್‌ಗಳನ್ನು ಫಾಲೋ ಮಾಡಿದರೆ, ಏನೇ ಆದರೂ ಈ ಟ್ರಿಪ್ ಹಣ ನಿಮಗೆ ಸಿಗುತ್ತದೆ.',
     callAgain: 'ಮತ್ತೆ ಕಾಲ್ ಮಾಡಿ',
@@ -617,33 +616,33 @@ export const kn: RiderStrings = {
     waitAtDoor: 'ಬಾಗಿಲ ಬಳಿ ಕಾಯಿರಿ',
     stayNear: 'ಡ್ರಾಪ್ ಜಾಗದ ಹತ್ತಿರವೇ ಇರಿ',
     afterSecondCall: 'ಎರಡನೇ ಕಾಲ್ ನಂತರ ಶುರುವಾಗುತ್ತದೆ',
-    leaveAt: (time: string) => `${time} ಆದ ಮೇಲೆ ನೀವು ಹೊರಡಬಹುದು`,
     unlocksAfterTimer: 'ಕಾಯುವುದು ಮುಗಿದ ಮೇಲೆ ಸಿಗುತ್ತದೆ',
-    photoNow: 'ಈಗ ಆರ್ಡರ್ ಇಟ್ಟು ಹೊರಡಬಹುದು',
-    photoRules: (name: string) =>
-      `ಫೋಟೋದಲ್ಲಿ ಊಟ ಮತ್ತು ಬಾಗಿಲು ಅಥವಾ ಮನೆ ನಂಬರ್ ಕಾಣಬೇಕು. ರಾತ್ರಿ ಫ್ಲ್ಯಾಶ್ ಬಳಸಿ. ${name} ಅವರಿಗೆ ಇದು ತಕ್ಷಣ ಹೋಗುತ್ತದೆ, ಆರ್ಡರ್ ಬಂದಿಲ್ಲ ಎಂದು ಹೇಳುವ ಬಟನ್ ಜೊತೆ.`,
-    leavePhoto: 'ಫೋಟೋ ತೆಗೆದು ಆರ್ಡರ್ ಇಟ್ಟು ಬನ್ನಿ',
-    cameraDenied: 'ಫೋಟೋ ತೆಗೆಯಲು ಕ್ಯಾಮೆರಾ ಅಲೋ ಮಾಡಿ. Settings → Permissions → Camera.',
-    openSettings: 'ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ',
     callSupport: 'Craves ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ',
-    failNote:
-      'ಇಟ್ಟು ಹೋಗುವುದು ಸುರಕ್ಷಿತ ಅಲ್ಲವಾ? ಕಾಯುವುದು ಮುಗಿದ ನಂತರ ಕಾರಣ ಹೇಳಿ ಟ್ರಿಪ್ ಫೇಲ್ ಎಂದು ಗುರುತಿಸಬಹುದು. ಊಟವನ್ನು ಏನು ಮಾಡಬೇಕು ಎಂದು ಆಪ್ಸ್ ಟೀಮ್ ನಿರ್ಧರಿಸುತ್ತದೆ.',
     cameOut: (name: string) => `${name} ಅವರು ಹೊರಗೆ ಬಂದರು: OTP ಹಾಕಿ`,
-    photoHeld: 'ಆಪ್ಸ್ ಟೀಮ್ ಫೋಟೋ ಚೆಕ್ ಮಾಡಿದ ಮೇಲೆ ಫೋಟೋ ಡೆಲಿವರಿ ಹಣ ಸಿಗುತ್ತದೆ.',
-    markFailed: 'ಫೇಲ್ ಎಂದು ಗುರುತಿಸಿ',
-    failTitle: 'ಡೆಲಿವರಿ ಯಾಕೆ ಆಗಲಿಲ್ಲ?',
+    askAt: (time: string) => `${time} ಆದ ಮೇಲೆ Craves ಟೀಮ್‌ಗೆ ಹೇಳಬಹುದು`,
+    askCraves: (name: string) => `${name} ಅವರಿಗೆ ಕಾಲ್ ಮಾಡಲು Craves ಟೀಮ್‌ಗೆ ಹೇಳಿ`,
+    askCravesNow: 'Craves ಟೀಮ್ ಅವರಿಗೆ ಕಾಲ್ ಮಾಡಿ, ಏನು ಮಾಡಬೇಕು ಎಂದು ನಿಮಗೆ ಹೇಳುತ್ತದೆ.',
+    // Craves decides at the door (Trip.opsCheckSince, or a locked code): ops calls the customer, then the rider.
+    opsCheckTitle: 'Craves ಟೀಮ್ ಈ ಆರ್ಡರ್ ಚೆಕ್ ಮಾಡುತ್ತಿದೆ',
+    opsCheckBody: (name: string) =>
+      `ನಾವು ಈಗ ${name} ಅವರಿಗೆ ಕಾಲ್ ಮಾಡುತ್ತಿದ್ದೇವೆ. ಬಾಗಿಲ ಬಳಿಯೇ ಇರಿ, ಆರ್ಡರ್ ನಿಮ್ಮ ಬಳಿಯೇ ಇಟ್ಟುಕೊಳ್ಳಿ. ನಾವು ನಿಮಗೆ ಕಾಲ್ ಮಾಡಿ ಏನು ಮಾಡಬೇಕು ಎಂದು ಹೇಳುತ್ತೇವೆ.`,
+    // A code typed offline came back wrong after the rider was told to go: Craves checks without them at the door.
+    opsCheckAway: (name: string) =>
+      `ಈ ಆರ್ಡರ್ ಚೆಕ್ ಮಾಡಲು ನಾವು ${name} ಅವರಿಗೆ ಕಾಲ್ ಮಾಡುತ್ತಿದ್ದೇವೆ. ನಾವು ನಿಮಗೆ ಕಾಲ್ ಮಾಡಿ ಏನು ಮಾಡಬೇಕು ಎಂದು ಹೇಳುತ್ತೇವೆ.`,
+    checkingSince: (time: string) => `${time}ರಿಂದ ಚೆಕ್ ಮಾಡುತ್ತಿದ್ದೇವೆ`,
+    codeClosed: 'ಈ ಆರ್ಡರ್‌ಗೆ ಇನ್ನು ಕೋಡ್ ಹಾಕಲು ಆಗುವುದಿಲ್ಲ.',
+    opsDecided: 'Craves ಟೀಮ್ ಕಸ್ಟಮರ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ, ಈ ಆರ್ಡರ್ ಕೊಟ್ಟಿಲ್ಲ ಎಂದು ತೀರ್ಮಾನಿಸಿದೆ.',
     failReasons: {
       CUSTOMER_UNREACHABLE: 'ಕಸ್ಟಮರ್ ಸಿಗಲಿಲ್ಲ',
       WRONG_ADDRESS: 'ತಪ್ಪು ಅಡ್ರೆಸ್',
       CUSTOMER_REFUSED: 'ಕಸ್ಟಮರ್ ಆರ್ಡರ್ ತೆಗೆದುಕೊಳ್ಳಲಿಲ್ಲ',
       UNSAFE: 'ಸುರಕ್ಷಿತ ಅನಿಸಲಿಲ್ಲ',
     },
-    confirmFail: 'ಫೇಲ್ ಎಂದು ಗುರುತಿಸಿ',
     completeTitle: 'ಟ್ರಿಪ್ ಪೂರ್ಣಗೊಂಡಿತು',
     deliverySavedTitle: 'ಡೆಲಿವರಿ ಸೇವ್ ಆಗಿದೆ',
     deliverySavedBody: 'ಇಂಟರ್ನೆಟ್ ಬಂದಾಗ ಕೋಡ್ ಚೆಕ್ ಮಾಡುತ್ತೇವೆ. ನೀವು ಹೋಗಬಹುದು.',
     offlineOtpRefused: 'ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದಾಗ ಹಾಕಿದ ಕಸ್ಟಮರ್ OTP ಮ್ಯಾಚ್ ಆಗಲಿಲ್ಲ. ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ.',
-    photoMissing: 'ಡೆಲಿವರಿ ಫೋಟೋ ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಲ್ಲ. ಫೋಟೋ ಮತ್ತೆ ತೆಗೆಯಿರಿ.',
+    photoMissing: 'ಡೆಲಿವರಿ ಫೋಟೋ ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಲ್ಲ. ಈ ಆರ್ಡರ್ ಬಗ್ಗೆ ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ.',
     deliveredTo: (code: string, name: string, time: string) => `${code} · ${name} ಅವರಿಗೆ ಡೆಲಿವರಿ ಆಯಿತು · ${time}`,
     youEarned: 'ನಿಮ್ಮ ಗಳಿಕೆ',
     linesPending: 'ಸಿಂಕ್ ಆದ ಮೇಲೆ ಹಣದ ವಿವರ ಕಾಣುತ್ತದೆ.',
@@ -826,7 +825,7 @@ export const kn: RiderStrings = {
       },
       {
         q: 'ಕಸ್ಟಮರ್ ಕಾಲ್ ಎತ್ತದಿದ್ದರೆ?',
-        a: 'ಎರಡು ಸಲ ಕಾಲ್ ಮಾಡಿ, ಟೈಮರ್ ಮುಗಿಯುವವರೆಗೆ ಕಾಯಿರಿ, ನಂತರ ಫೋಟೋ ತೆಗೆದು ಆರ್ಡರ್ ಇಟ್ಟು ಬನ್ನಿ. ಏನೇ ಆದರೂ ಟ್ರಿಪ್ ಹಣ ನಿಮಗೆ ಸಿಗುತ್ತದೆ.',
+        a: 'ಎರಡು ಸಲ ಕಾಲ್ ಮಾಡಿ, ತೋರಿಸಿದ ಸಮಯದವರೆಗೆ ಬಾಗಿಲ ಬಳಿಯೇ ಇರಿ. ನಂತರ ಆ್ಯಪ್‌ನಲ್ಲಿ Craves ಟೀಮ್‌ಗೆ ಹೇಳಿ: ನಾವು ಕಸ್ಟಮರ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ, ಏನು ಮಾಡಬೇಕು ಎಂದು ನಿಮಗೆ ಹೇಳುತ್ತೇವೆ. ಆರ್ಡರ್ ನಿಮ್ಮ ಬಳಿಯೇ ಇಟ್ಟುಕೊಳ್ಳಿ. ಏನೇ ಆದರೂ ಟ್ರಿಪ್ ಹಣ ನಿಮಗೆ ಸಿಗುತ್ತದೆ.',
       },
       {
         q: 'ನನಗೆ ಹಣ ಯಾವಾಗ ಸಿಗುತ್ತದೆ?',

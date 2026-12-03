@@ -1,9 +1,11 @@
-// Steps 3 and 4 of the trip: ride to the customer, then hand over (docs/riders/SCREENS.md 11 and 12), as prototype v15.
-import React from 'react';
-import {Text, View} from 'react-native';
+// Steps 3 and 4 of the trip: ride to the customer, then hand over (docs/riders/SCREENS.md 11 and 12), as prototype v15;
+// when the code can't be used or nobody answers, Craves decides at the door (CravesChecking).
+import React, {useEffect} from 'react';
+import {AccessibilityInfo, Text, View} from 'react-native';
 import {Icon} from '../../../../shared/components';
 import {colors, font, iconSize, radius, spacing, themedStyles, typography} from '../../theme';
 import {DEMO_OTP} from '../../api/riderApi.mock';
+import {Banner} from '../../components/Banner';
 import {BottomAction} from '../../components/BottomAction';
 import {CodeBoxes} from '../../components/CodeBoxes';
 import {RefusalNotices} from '../../components/RefusalNotices';
@@ -98,7 +100,6 @@ export function Deliver({
   const fix = riderOnlineService.lastFix();
   const distance = fix ? distanceMeters(fix, trip.customer) : null;
   const near = distance !== null && distance <= NEAR_DROP_M;
-  const locked = otpError?.lockedMessage !== undefined;
 
   async function deliver() {
     if (!(await run('delivered', {method: 'OTP', otp, fix: riderOnlineService.lastFix()}))) {
@@ -112,14 +113,10 @@ export function Deliver({
       header={<TripHeader trip={trip} sub={t.lockedPay(formatRupees(trip.payPaise))} />}
       testID="rider-deliver"
       footer={
-        locked ? (
-          <BottomAction label={t.photoRoute} leftIcon="camera-outline" onPress={onNotAnswering} testID="rider-photo-route" />
-        ) : (
-          <View style={styles.tight}>
-            <BottomAction label={t.delivered} disabled={otp.length !== 4} onPress={deliver} testID="rider-delivered" />
-            <Text style={[text.small, text.center]}>{t.deliveredWhen}</Text>
-          </View>
-        )
+        <View style={styles.tight}>
+          <BottomAction label={t.delivered} disabled={otp.length !== 4} onPress={deliver} testID="rider-delivered" />
+          <Text style={[text.small, text.center]}>{t.deliveredWhen}</Text>
+        </View>
       }>
       <StepBar step={4} />
       <SyncNote show={syncing} />
@@ -141,12 +138,85 @@ export function Deliver({
         onChangeText={setOtp}
         attemptsLeft={otpError?.attemptsLeft}
         lockedMessage={otpError?.lockedMessage}
-        // The way out when nobody comes to the door, above the pad as drawn.
-        below={locked ? null : <BottomAction label={t.notAnswering} variant="ghost" onPress={onNotAnswering} style={styles.link} testID="rider-unreachable" />}
+        // The way out when nobody comes to the door, right under the boxes.
+        below={<BottomAction label={t.notAnswering} variant="ghost" onPress={onNotAnswering} style={styles.link} testID="rider-unreachable" />}
         testID="rider-otp-input"
       />
       {isDemo ? <Text style={text.small}>{t.demoOtp(DEMO_OTP)}</Text> : null}
       <BottomAction label={t.callName(name)} variant="outline" size="compact" leftIcon="phone-outline" onPress={onCall} testID="rider-call-customer" />
+    </RiderScreen>
+  );
+}
+
+/**
+ * Craves decides this delivery at the door (Trip.opsCheckSince, or a code locked after five wrong tries): ops calls the
+ * customer, then the rider. Nothing the rider taps ends the trip meanwhile; the right code still delivers it while the
+ * code isn't locked and the rider is at the door.
+ */
+export function CravesChecking({
+  trip,
+  syncing,
+  locked,
+  away,
+  supportPhone,
+  onCall,
+  onCode,
+}: Pick<StepProps, 'trip' | 'syncing'> & {
+  /** The code can't be tried again (423 OTP_LOCKED): no way back to the boxes. */
+  locked: boolean;
+  /** A code typed offline came back wrong after the rider was told to go: no "stay near the door", no way back to the boxes. */
+  away: boolean;
+  supportPhone?: string;
+  onCall: () => void;
+  /** Back to the code boxes: the customer came out. */
+  onCode: () => void;
+}) {
+  const t = useStrings().strings.trip;
+  const name = trip.customer.firstName;
+  const body = away ? t.opsCheckAway(name) : t.opsCheckBody(name);
+  // It takes the place of the screen the rider was on, so TalkBack says what happens now.
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(`${t.opsCheckTitle}. ${body}`);
+  }, [t.opsCheckTitle, body]);
+  return (
+    <RiderScreen
+      plain
+      header={<TripHeader trip={trip} sub={t.lockedPay(formatRupees(trip.payPaise))} />}
+      testID="rider-craves-checking"
+      footer={
+        <View style={styles.tight}>
+          <BottomAction
+            label={t.callSupport}
+            leftIcon="phone-outline"
+            disabled={!supportPhone}
+            onPress={() => {
+              if (supportPhone) {
+                call(supportPhone);
+              }
+            }}
+            testID="rider-call-support"
+          />
+          <BottomAction label={t.callName(name)} variant="outline" size="compact" leftIcon="phone-outline" onPress={onCall} testID="rider-call-customer" />
+        </View>
+      }>
+      <StepBar step={4} />
+      <SyncNote show={syncing} />
+      <RefusalNotices tripId={trip.tripId} />
+      <View style={styles.tight}>
+        <Text accessibilityRole="header" style={text.title}>
+          {t.opsCheckTitle}
+        </Text>
+        <Text style={text.sub}>{body}</Text>
+      </View>
+      {locked ? <Banner tone="warning" text={t.codeClosed} testID="rider-code-closed" /> : null}
+      {trip.opsCheckSince ? (
+        <Text style={text.small} testID="rider-checking-since">
+          {t.checkingSince(formatClock(trip.opsCheckSince))}
+        </Text>
+      ) : null}
+      {locked || away ? null : (
+        <BottomAction label={t.cameOut(name)} variant="ghost" onPress={onCode} style={styles.link} testID="rider-came-out" />
+      )}
     </RiderScreen>
   );
 }

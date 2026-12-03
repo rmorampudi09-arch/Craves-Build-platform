@@ -61,6 +61,7 @@ export const en = {
     OFFER_EXPIRED: 'This offer has ended. Watch for the next one.',
     OFFER_NOT_FOUND: 'This order is no longer available.',
     OFFER_TAKEN: 'Another rider took this order.',
+    OPS_CHECKING: "Craves is calling the customer now. Wait near the door: we'll call you.",
     ORDER_CANCELLED: 'This order was cancelled. Watch for the next one.',
     OTP_EXPIRED: 'This code has expired. Ask for a new code.',
     OTP_RATE_LIMIT: 'Too many tries. Wait a few minutes and try again.',
@@ -533,10 +534,9 @@ export const en = {
     whyHome: (km: string) => `On your way home: the drop leaves you ${km} km nearer home.`,
   },
   trip: {
-    // The kitchen's code board and the hand-over keypad (redesign R1).
+    // The kitchen's code board (redesign R1).
     showChef: 'Show to chef',
     showChefNote: 'Hold the phone up for the chef. Tap anywhere to close.',
-    deleteDigit: 'Delete a digit',
     titles: {
       TO_KITCHEN: 'Go to the kitchen',
       AT_KITCHEN: 'At the kitchen',
@@ -603,7 +603,6 @@ export const en = {
     nearDrop: 'Near drop point',
     farDrop: (distance: string) => `Far from drop point · ${distance}`,
     notAnswering: 'Customer not answering?',
-    photoRoute: 'Leave the order with a photo',
     unreachableTitle: 'Customer not answering',
     paidEitherWay: "Follow these steps and you're paid for this trip either way.",
     callAgain: 'Call again',
@@ -613,33 +612,32 @@ export const en = {
     waitAtDoor: 'Wait at the door',
     stayNear: 'Stay near the drop point',
     afterSecondCall: 'Starts after the second call',
-    leaveAt: (time: string) => `You can leave at ${time}`,
     unlocksAfterTimer: 'Unlocks when the wait ends',
-    photoNow: 'You can leave the order now',
-    photoRules: (name: string) =>
-      `The photo must show the food and the door or house number. Use the flash at night. ${name} gets it straight away, with a button to say it didn't arrive.`,
-    leavePhoto: 'Take a photo and leave the order',
-    cameraDenied: 'Allow the camera to take the photo. Open settings, then Permissions, then Camera.',
-    openSettings: 'Open settings',
     callSupport: 'Call Craves support',
-    failNote:
-      'Not safe to leave it? After the wait you can mark the trip failed with a reason. Ops decides what happens to the food.',
     cameOut: (name: string) => `${name} came out: enter the OTP`,
-    photoHeld: 'Pay for a photo delivery is released after ops checks the photo.',
-    markFailed: 'Mark failed',
-    failTitle: 'Why did the delivery fail?',
+    askAt: (time: string) => `You can ask Craves at ${time}`,
+    askCraves: (name: string) => `Ask Craves to call ${name}`,
+    askCravesNow: 'Craves calls them and tells you what to do.',
+    // Craves decides at the door (Trip.opsCheckSince, or a locked code): ops calls the customer, then the rider.
+    opsCheckTitle: 'Craves is checking this order',
+    opsCheckBody: (name: string) =>
+      `We're calling ${name} now. Stay near the door and keep the order with you. We'll call you and tell you what to do.`,
+    // A code typed offline came back wrong after the rider was told to go: Craves checks without them at the door.
+    opsCheckAway: (name: string) => `We're calling ${name} to check this order. We'll call you and tell you what to do.`,
+    checkingSince: (time: string) => `Checking since ${time}`,
+    codeClosed: 'No more tries with the code for this order.',
+    opsDecided: "Craves called the customer and decided this order wasn't handed over.",
     failReasons: {
       CUSTOMER_UNREACHABLE: 'Customer not reachable',
       WRONG_ADDRESS: 'Wrong address',
       CUSTOMER_REFUSED: 'Customer refused the order',
       UNSAFE: "Didn't feel safe",
     },
-    confirmFail: 'Mark failed',
     completeTitle: 'Trip complete',
     deliverySavedTitle: 'Delivery saved',
     deliverySavedBody: "We'll check the code when you're back online. You can go.",
     offlineOtpRefused: "The customer's OTP entered offline didn't match. Call support.",
-    photoMissing: 'The delivery photo is gone from this phone. Take the photo again.',
+    photoMissing: 'The delivery photo is gone from this phone. Call support about this order.',
     deliveredTo: (code: string, name: string, time: string) => `${code} delivered to ${name} at ${time}`,
     youEarned: 'You earned',
     linesPending: 'Pay details appear once this syncs.',
@@ -819,7 +817,7 @@ export const en = {
       },
       {
         q: "What if the customer doesn't answer?",
-        a: "Call twice, wait for the timer, then take a photo and leave the order. You're paid for the trip either way.",
+        a: "Call twice and wait at the door until the time shown. Then ask Craves in the app: we call the customer and tell you what to do. Keep the order with you. You're paid for the trip either way.",
       },
       {
         q: 'When am I paid?',

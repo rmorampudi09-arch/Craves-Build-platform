@@ -18,6 +18,11 @@ describe('displayedStep', () => {
     expect(displayedStep('AT_KITCHEN', queued('food-not-ready'))).toBe('AT_KITCHEN');
   });
 
+  it('stays at the door while asking Craves waits to send, and the right code still delivers after it', () => {
+    expect(displayedStep('AT_DROP', queued('ask-craves'))).toBe('AT_DROP');
+    expect(displayedStep('AT_DROP', queued('ask-craves', 'delivered'))).toBe('DELIVERED');
+  });
+
   it('skips an action that does not fit, and the server step wins when it moved on or ended', () => {
     expect(displayedStep('TO_KITCHEN', queued('picked-up'))).toBe('TO_KITCHEN');
     expect(displayedStep('AT_KITCHEN', queued('arrived-pickup', 'picked-up'))).toBe('PICKED_UP');

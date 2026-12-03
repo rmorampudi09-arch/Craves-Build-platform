@@ -68,6 +68,7 @@ jest.mock('../native/riderOnlineService', () => ({
     stopRinging: jest.fn(),
     lastFix: () => ({lat: 17.4615, lng: 78.3657, accuracyM: 10, at: '2026-10-19T10:00:00Z'}),
     onReached: () => () => undefined,
+    onTripChanged: () => () => undefined,
     pendingReached: async () => null,
     reachedNotYet: jest.fn(),
     reachedDone: jest.fn(),
@@ -295,13 +296,13 @@ describe('Trip', () => {
     expect(allText()).toContain('Delivery saved');
   });
 
-  it('keeps the photo fallback locked until two calls and the wait', async () => {
+  it('keeps asking Craves locked until two calls and the wait', async () => {
     await render(<TripScreen {...props} />, [[riderKeys.activeTrip, trip], [riderKeys.me, me], [riderKeys.home, home]]);
     await act(async () => byId('rider-unreachable').props.onPress());
-    expect(allText()).toContain('Unlocks when the wait ends');
-    // The first call is the one thing to do; the photo button waits for the calls and the wait.
+    expect(allText()).toMatch(/Ask Craves to call \S+ \| Unlocks when the wait ends/);
+    // The first call is the one thing to do; asking Craves waits for the calls and the wait.
     expect(byId('rider-call-1')).toBeDefined();
-    expect(byId('rider-leave-photo')).toBeUndefined();
+    expect(byId('rider-ask-craves')).toBeUndefined();
   });
 
   it('shows a big order code at the kitchen', async () => {

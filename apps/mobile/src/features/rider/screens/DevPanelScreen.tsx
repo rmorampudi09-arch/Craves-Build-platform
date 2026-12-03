@@ -29,6 +29,9 @@ export function DevPanelScreen({navigation}: RiderScreenProps<'DevPanel'>) {
       <Button label="Next call fails (offline)" variant="outline" onPress={act(c.failNextCall)} />
       <Button label="Next device check fails: phone not approved" variant="outline" onPress={act(c.failNextDeviceCheck)} />
       <Button label="Customer cancels the active trip" variant="outline" onPress={act(c.cancelActiveTrip, true)} />
+      {/* Craves decides at the door (wrong codes or nobody answering): ops' answer after calling the customer. */}
+      <Button label="Ops: the customer has the food" variant="outline" onPress={act(() => c.opsDecides(true), true)} />
+      <Button label="Ops: the customer didn't get it" variant="outline" onPress={act(() => c.opsDecides(false), true)} />
       <Button label="Ops ends my shift" variant="outline" onPress={act(c.stopShift, true)} />
       <Button label="Give / clear a 7-day notice" variant="outline" onPress={act(c.giveNotice)} />
       <Button label="Suspend me" variant="outline" onPress={act(() => c.setStatus('SUSPENDED'))} />

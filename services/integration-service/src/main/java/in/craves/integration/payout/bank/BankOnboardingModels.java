@@ -20,6 +20,7 @@ public final class BankOnboardingModels {
         public boolean approved() { return "APPROVED".equals(status); }
         @Override public String toString() { return "BankIdentity[redacted]"; }
     }
+    /** ifsc null: accountNumber is a UPI ID. */
     public record Details(UUID chefId, UUID applicationId, String name, String email, String phone,
                           String accountNumber, String ifsc) {
         @Override public String toString() { return "BankDetails[redacted]"; }
@@ -43,11 +44,19 @@ public final class BankOnboardingModels {
         if (request == null || request.requestKey() == null || !request.consent()
                 || !CONSENT_VERSION.equals(request.consentVersion()))
             throw new IllegalArgumentException("Bank validation consent and request identity are required");
-        if (request.accountNumber() == null || !request.accountNumber().matches("[0-9]{6,24}")
-                || !request.accountNumber().equals(request.accountNumberConfirmation()))
-            throw new IllegalArgumentException("Enter matching bank account numbers");
+        // A UPI ID (name@bank) is typed twice in the account number fields, with no IFSC (the same rule as a rider's).
+        boolean upi = request.accountNumber() != null && request.accountNumber().contains("@");
         String ifsc = request.ifsc() == null ? "" : request.ifsc().trim().toUpperCase(Locale.ROOT);
-        if (!ifsc.matches("[A-Z]{4}0[A-Z0-9]{6}")) throw new IllegalArgumentException("Invalid IFSC format");
+        if (upi) {
+            if (!request.accountNumber().matches("[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}")
+                    || !request.accountNumber().equals(request.accountNumberConfirmation()) || !ifsc.isEmpty())
+                throw new IllegalArgumentException("Enter matching UPI IDs like name@bank, without an IFSC");
+        } else {
+            if (request.accountNumber() == null || !request.accountNumber().matches("[0-9]{6,24}")
+                    || !request.accountNumber().equals(request.accountNumberConfirmation()))
+                throw new IllegalArgumentException("Enter matching bank account numbers");
+            if (!ifsc.matches("[A-Z]{4}0[A-Z0-9]{6}")) throw new IllegalArgumentException("Invalid IFSC format");
+        }
         if (identity == null || identity.chefId() == null || identity.applicationId() == null
                 || !java.util.Set.of("PENDING", "APPROVED").contains(identity.status())
                 || identity.name() == null || identity.name().length() > 120
@@ -61,7 +70,8 @@ public final class BankOnboardingModels {
         String phone = identity.phone() == null ? "" : identity.phone().replaceFirst("^\\+91", "");
         if (!phone.matches("[6-9][0-9]{9}")) throw new IllegalArgumentException("Verified Indian phone is required");
         return new Details(identity.chefId(), identity.applicationId(), identity.name().trim(),
-                identity.email(), phone, request.accountNumber(), ifsc);
+                identity.email(), phone, upi ? request.accountNumber().toLowerCase(Locale.ROOT) : request.accountNumber(),
+                upi ? null : ifsc);
     }
 
     /** Deliberately not fuzzy matching: initials or a different business name do not silently pass. */

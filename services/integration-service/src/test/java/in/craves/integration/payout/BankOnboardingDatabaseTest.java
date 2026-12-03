@@ -54,6 +54,15 @@ class BankOnboardingDatabaseTest {
         assertFalse(encrypted.contains("001234567890"));assertFalse(encrypted.contains("chef@example.invalid"));
         assertEquals("001234567890",cipher.decrypt(status.id(),f.chef.identityId(),encrypted).accountNumber());
         assertFalse(status.toString().contains("001234567890"));verify(provider,never()).create(any(),any());
+        // Kept in this test: CI pins the number of tests in this class. A UPI ID replaces the account, typed twice, with no IFSC.
+        var upi=banks.submit(f.chef,new Submission(UUID.randomUUID(),status.id(),"Test Chef","Test.Chef@okaxis","Test.Chef@okaxis",null,true,CONSENT_VERSION));
+        assertEquals("QUEUED",upi.state());assertNull(upi.lastFour());assertNull(upi.ifsc());assertEquals("UPI",upi.bankName());assertEquals("te****@okaxis",upi.branchName());
+        var saved=cipher.decrypt(upi.id(),f.chef.identityId(),f.jdbc.queryForObject("SELECT encrypted_details FROM payment_schema.finance_bank_request WHERE id=?",String.class,upi.id()));
+        assertEquals("test.chef@okaxis",saved.accountNumber());assertNull(saved.ifsc());
+        due();assertFalse(banks.processOne());verify(provider,never()).create(any(),any());verify(branches,times(1)).lookup(anyString());
+        assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","two@okaxis",null,true,CONSENT_VERSION)));
+        assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","one@okaxis","HDFC0000053",true,CONSENT_VERSION)));
+        assertEquals(2,f.count("finance_bank_request"));
     }
     @Test void identicalClientRetryAndNewAliasDoNotCreateAnotherBankValidation() {
         var request=request(UUID.randomUUID(),null,"001234567890");var first=banks.submit(f.chef,request);

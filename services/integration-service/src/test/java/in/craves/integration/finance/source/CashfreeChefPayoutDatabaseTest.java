@@ -42,9 +42,10 @@ class CashfreeChefPayoutDatabaseTest {
         automatic=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,new BigDecimal("25000")),cipher,f.tx.getTransactionManager());
     }
     void withdraw() {f.tx.execute(s->balances.withdraw(new CravesPrincipal(f.chef,"",Set.of("CHEF")),new ChefPayoutService.Withdrawal(UUID.randomUUID(),"338.52")));}
-    void savedBankAccount() {
-        UUID id=UUID.randomUUID();var details=new BankOnboardingModels.Details(f.chef,UUID.randomUUID(),"Test Chef","chef@example.test","9876543210","123456789012","HDFC0001234");
-        f.jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state) VALUES (?,?,?,?,'9012','HDFC0001234','TEST','QUEUED')",id,f.chef,cipher.encrypt(id,f.chef,details),cipher.fingerprint(details));
+    void savedBankAccount() {saved("123456789012","HDFC0001234");}
+    void saved(String account,String ifsc) {
+        UUID id=UUID.randomUUID();var details=new BankOnboardingModels.Details(f.chef,UUID.randomUUID(),"Test Chef","chef@example.test","9876543210",account,ifsc);
+        f.jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state) VALUES (?,?,?,?,?,?,'TEST','QUEUED')",id,f.chef,cipher.encrypt(id,f.chef,details),cipher.fingerprint(details),ifsc==null?null:"9012",ifsc);
         f.jdbc.update("INSERT INTO payment_schema.finance_bank_head(chef_identity_id,request_id) VALUES (?,?)",f.chef,id);
     }
     String status() {return f.jdbc.queryForObject("SELECT status FROM payment_schema.finance_payout_instruction",String.class);}
@@ -61,6 +62,11 @@ class CashfreeChefPayoutDatabaseTest {
         verify(cashfree,times(1)).submit(any());assertEquals("PAID",status());
         assertEquals("123456789012",f.jdbc.queryForObject("SELECT transfer_reference FROM payment_schema.finance_payout_instruction",String.class));
         assertEquals(1,f.count("ledger_transaction WHERE event_type='CHEF_MANUAL_PAYOUT_CONFIRMED'"));
+    }
+    @Test void aSavedUpiIdIsPaidAsUpi() {
+        saved("test.chef@okaxis",null);withdraw();assertTrue(automatic.run());
+        var sent=ArgumentCaptor.forClass(Transfer.class);verify(cashfree).submit(sent.capture());
+        assertEquals("test.chef@okaxis",sent.getValue().account());assertNull(sent.getValue().ifsc());assertEquals("SUBMITTING",status());
     }
     @Test void aChefWithNoSavedBankAccountIsLeftForAnAdmin() {
         withdraw();assertTrue(automatic.run());

@@ -7,6 +7,7 @@ Cashfree does the bank transfer; nothing else about the money changed. The amoun
 ## What happens
 
 - **Chefs.** A chef asks to withdraw (once a day, as before). Within five minutes the worker authorises it to the bank account the chef saved, sends it, and when the chef's bank confirms the credit records it paid with the UTR. A chef with no saved bank account, or a withdrawal over the limit, waits for an admin as before.
+- **Chef UPI.** A chef may save a UPI ID instead of a bank account: `POST` the same bank-details request with the UPI ID in `accountNumber` and `accountNumberConfirmation` and no `ifsc`. The status answer then has no `lastFour` or `ifsc`; `bankName` is `UPI` and `branchName` is the masked ID. It is paid as a UPI transfer. RazorpayX bank validation skips it.
 - **Riders.** From 9:00 IST the worker makes the day's withdrawal file, and on a Monday the weekly file, approves and sends them, and marks each payout paid with its UTR. A file an admin makes is never sent automatically, and the worker makes no second file of that kind for that day.
 - **A payout that fails.** The account is wrong or the bank refused: the money goes back to the balance, the rider's payouts pause or the chef is put on hold, exactly as when an admin marks a failure. A bank or network fault is tried twice more first.
 - **Cashfree balance empty.** Nothing fails. Payouts stop for an hour, the log carries `CASHFREE_PAYOUT_BALANCE_LOW`, and they go out once money is added.

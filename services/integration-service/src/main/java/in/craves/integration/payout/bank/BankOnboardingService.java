@@ -61,7 +61,9 @@ public class BankOnboardingService {
         if(!available()) throw unavailable("Bank enrollment is not currently available. Check your finance balance for eligible payout options.");
         var identity=applicants.fetch(actor.identityId());
         var details=BankOnboardingModels.details(request,identity);
-        var branch=branches.lookup(details.ifsc());
+        // A UPI ID has no branch: the read model shows "UPI" and the masked ID where the bank and branch go.
+        String account=details.accountNumber();int at=account.indexOf('@');
+        var branch=details.ifsc()==null?new IfscLookupClient.Branch(null,"UPI",account.substring(0,Math.min(2,at))+"****"+account.substring(at)):branches.lookup(details.ifsc());
         tx.execute(s->save(actor.identityId(),request,details,branch));
         return status(actor);
     }
@@ -96,7 +98,7 @@ public class BankOnboardingService {
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state,bank_name,branch_name) VALUES (?,?,?,?,?,?,?,'QUEUED',?,?)",
                 id,chef,cipher.encrypt(id,chef,details),cipher.fingerprint(details),
-                details.accountNumber().substring(details.accountNumber().length()-4),details.ifsc(),CONSENT_VERSION,branch.bankName(),branch.branchName());
+                details.ifsc()==null?null:details.accountNumber().substring(details.accountNumber().length()-4),details.ifsc(),CONSENT_VERSION,branch.bankName(),branch.branchName());
         if(current!=null) jdbc.update("UPDATE payment_schema.finance_bank_request SET state='SUPERSEDED',lease_id=NULL,lease_until=NULL,updated_at=now() WHERE id=?",current);
         jdbc.update("INSERT INTO payment_schema.finance_bank_head(chef_identity_id,request_id) VALUES (?,?) ON CONFLICT(chef_identity_id) DO UPDATE SET request_id=EXCLUDED.request_id",chef,id);
         jdbc.update("INSERT INTO payment_schema.finance_chef_payout_control(chef_identity_id,on_hold,hold_reason) VALUES (?,false,NULL) ON CONFLICT DO NOTHING",chef);
@@ -162,7 +164,8 @@ public class BankOnboardingService {
         boolean enabled=Boolean.TRUE.equals(jdbc.queryForObject("SELECT validation_enabled FROM payment_schema.finance_bank_automation_control WHERE singleton=true",Boolean.class));
         if(!enabled) return null;
         jdbc.update("UPDATE payment_schema.finance_bank_request SET state='UNKNOWN',lease_id=NULL,lease_until=NULL,last_error='INTERRUPTED_SUBMISSION',updated_at=now() WHERE state='SUBMITTING' AND lease_until<now()");
-        var rows=jdbc.queryForList("SELECT r.* FROM payment_schema.finance_bank_request r JOIN payment_schema.finance_bank_head h ON h.request_id=r.id WHERE r.state IN ('QUEUED','VALIDATING','UNKNOWN','WAITING_APPROVAL','VERIFIED') AND r.next_attempt_at<=now() AND (r.lease_until IS NULL OR r.lease_until<now()) ORDER BY r.next_attempt_at,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED");
+        // RazorpayX validates bank accounts only; a saved UPI ID stays QUEUED.
+        var rows=jdbc.queryForList("SELECT r.* FROM payment_schema.finance_bank_request r JOIN payment_schema.finance_bank_head h ON h.request_id=r.id WHERE r.ifsc IS NOT NULL AND r.state IN ('QUEUED','VALIDATING','UNKNOWN','WAITING_APPROVAL','VERIFIED') AND r.next_attempt_at<=now() AND (r.lease_until IS NULL OR r.lease_until<now()) ORDER BY r.next_attempt_at,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED");
         if(rows.isEmpty()) return null;
         var row=rows.getFirst();UUID id=(UUID)row.get("id"),lease=UUID.randomUUID();String old=row.get("state").toString();
         jdbc.update("UPDATE payment_schema.finance_bank_request SET lease_id=?,lease_until=now()+interval '300 seconds',attempts=attempts+1,updated_at=now() WHERE id=?",lease,id);

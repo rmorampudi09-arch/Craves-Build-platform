@@ -23,20 +23,34 @@ public class CashfreeTransfers {
     public enum Step {PAID,FAILED,WAIT,OUT_OF_FUNDS}
     public record Result(Step step,String utr,String evidence) {}
     private static final Result WAIT=new Result(Step.WAIT,null,null);
-    private final JdbcTemplate jdbc;private final CashfreePayoutClient client;private final BigDecimal limit;
-    public CashfreeTransfers(JdbcTemplate jdbc,CashfreePayoutClient client,@Value("${craves.cashfree.payouts.max-transfer-rupees:25000}") BigDecimal limit) {
-        this.jdbc=jdbc;this.client=client;this.limit=limit;
+    private final JdbcTemplate jdbc;private final CashfreePayoutClient client;private final CashfreePayeeVerifier verifier;private final BigDecimal limit;
+    public CashfreeTransfers(JdbcTemplate jdbc,CashfreePayoutClient client,CashfreePayeeVerifier verifier,@Value("${craves.cashfree.payouts.max-transfer-rupees:25000}") BigDecimal limit) {
+        this.jdbc=jdbc;this.client=client;this.verifier=verifier;this.limit=limit;
     }
     public boolean ready() {return client.ready();}
     /** The most one automatic transfer may carry; a larger payout is left for an admin to pay by hand. */
     public BigDecimal limit() {return limit;}
-    /** kind: 'c' chef, 'r' rider. sentAt: when the payout was released. payee is read only when the transfer has to be sent. */
-    public Result step(char kind,UUID payout,String amount,Instant sentAt,Supplier<BankOnboardingModels.Details> payee) {
+    /**
+     * kind: 'c' chef, 'r' rider. sentAt: when the payout was released. account: the id of the saved payout details.
+     * payee is read only when the transfer has to be sent, and nothing is sent until the payee's bank has confirmed the
+     * account is theirs (CashfreePayeeVerifier): a wrong name or a dead account is a failure, no answer yet is a wait.
+     */
+    public Result step(char kind,UUID payout,String amount,Instant sentAt,UUID account,Supplier<BankOnboardingModels.Details> payee) {
         if(new BigDecimal(amount).compareTo(limit)>0) throw new IllegalArgumentException("Payout is over the automatic transfer limit");
         int attempt=attempt(payout);String id=id(kind,payout,attempt);
         var receipt=client.fetch(id,amount);
         if(receipt==null) {
-            var to=payee.get();client.submit(new CashfreePayoutClient.Transfer(id,to.name(),to.accountNumber(),to.ifsc(),amount));return WAIT;
+            var to=payee.get();
+            if(verifier.required()) {
+                var verdict=verifier.check(account,to);
+                switch(verdict.outcome()) {
+                    case MATCH -> {}
+                    case UNKNOWN -> {return WAIT;}
+                    case MISMATCH -> {return new Result(Step.FAILED,null,"the bank's name for this account is not the payee's name (Cashfree verification "+verdict.reference()+")");}
+                    case INVALID -> {return new Result(Step.FAILED,null,"the bank says this account cannot receive money (Cashfree verification "+verdict.reference()+")");}
+                }
+            }
+            client.submit(new CashfreePayoutClient.Transfer(id,to.name(),to.accountNumber(),to.ifsc(),amount));return WAIT;
         }
         String evidence="cashfree/"+receipt.cfTransferId()+"/"+receipt.status()+"/"+receipt.statusCode();
         return switch(receipt.outcome()) {

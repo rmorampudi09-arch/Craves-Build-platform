@@ -31,6 +31,7 @@ class CashfreeChefPayoutDatabaseTest {
     OrderFinancialFinalizationDatabaseTest f;
     ChefPayoutService balances;CashfreeChefPayouts automatic;BankDataCipher cipher;
     final CashfreePayoutClient cashfree=mock(CashfreePayoutClient.class);
+    final in.craves.integration.payout.CashfreePayeeVerifier verifier=mock(in.craves.integration.payout.CashfreePayeeVerifier.class);
     @BeforeEach void setup() {
         assertEquals("true",System.getenv("CRAVES_DISPOSABLE_TEST_DATABASE"),"Disposable CI database acknowledgement is required before schema reset");
         f=new OrderFinancialFinalizationDatabaseTest();f.setup();
@@ -39,7 +40,8 @@ class CashfreeChefPayoutDatabaseTest {
         var manual=new ManualChefSettlementService(f.jdbc,f.json,f.policies,ledger,true);
         balances=new ChefPayoutService(f.jdbc,f.json,f.policies,ledger,mock(RazorpayXPayoutClient.class),manual);
         cipher=new BankDataCipher(f.json,"k1","{\"k1\":\""+Base64.getEncoder().encodeToString(new byte[32])+"\"}");
-        automatic=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,new BigDecimal("25000")),cipher,f.tx.getTransactionManager());
+        when(verifier.required()).thenReturn(true);when(verifier.check(any(),any())).thenReturn(verdict("MATCH"));
+        automatic=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager());
     }
     void withdraw() {f.tx.execute(s->balances.withdraw(new CravesPrincipal(f.chef,"",Set.of("CHEF")),new ChefPayoutService.Withdrawal(UUID.randomUUID(),"338.52")));}
     void savedBankAccount() {saved("123456789012","HDFC0001234");}
@@ -48,6 +50,7 @@ class CashfreeChefPayoutDatabaseTest {
         f.jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state) VALUES (?,?,?,?,?,?,'TEST','QUEUED')",id,f.chef,cipher.encrypt(id,f.chef,details),cipher.fingerprint(details),ifsc==null?null:"9012",ifsc);
         f.jdbc.update("INSERT INTO payment_schema.finance_bank_head(chef_identity_id,request_id) VALUES (?,?)",f.chef,id);
     }
+    in.craves.integration.payout.CashfreePayeeVerifier.Verdict verdict(String outcome) {return new in.craves.integration.payout.CashfreePayeeVerifier.Verdict(in.craves.integration.payout.CashfreePayeeVerifier.Outcome.valueOf(outcome),"9001");}
     String status() {return f.jdbc.queryForObject("SELECT status FROM payment_schema.finance_payout_instruction",String.class);}
     @Test void aWithdrawalIsSentToTheSavedAccountOnceAndRecordedPaidWithTheUtr() {
         savedBankAccount();withdraw();
@@ -74,6 +77,15 @@ class CashfreeChefPayoutDatabaseTest {
         saved("test.chef@okaxis",null);withdraw();assertTrue(automatic.run());
         var sent=ArgumentCaptor.forClass(Transfer.class);verify(cashfree).submit(sent.capture());
         assertEquals("test.chef@okaxis",sent.getValue().account());assertNull(sent.getValue().ifsc());assertEquals("SUBMITTING",status());
+    }
+    @Test void nothingIsSentUntilTheBankConfirmsTheAccountIsTheChefs() {
+        savedBankAccount();withdraw();
+        when(verifier.check(any(),any())).thenReturn(verdict("UNKNOWN"));
+        assertTrue(automatic.run());assertEquals("SUBMITTING",status());
+        when(verifier.check(any(),any())).thenReturn(verdict("MISMATCH"));
+        assertTrue(automatic.run());verify(cashfree,never()).submit(any());assertEquals("FAILED",status());
+        assertEquals(0,f.count("finance_payout_allocation WHERE active"));
+        assertTrue(f.jdbc.queryForObject("SELECT on_hold FROM payment_schema.finance_chef_payout_control WHERE chef_identity_id=?",Boolean.class,f.chef));
     }
     @Test void aChefWithNoSavedBankAccountIsLeftForAnAdmin() {
         withdraw();assertTrue(automatic.run());

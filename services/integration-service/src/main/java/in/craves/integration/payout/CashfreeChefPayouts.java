@@ -45,7 +45,7 @@ public class CashfreeChefPayouts {
             UUID id=(UUID)row.get("id");
             try {
                 String amount=LedgerMoney.text((BigDecimal)row.get("amount"));
-                var result=transfers.step('c',id,amount,((java.sql.Timestamp)row.get("manual_authorized_at")).toInstant(),()->payee(row));
+                var result=transfers.step('c',id,amount,((java.sql.Timestamp)row.get("manual_authorized_at")).toInstant(),request(row),()->payee(row));
                 switch(result.step()) {
                     case PAID -> act(row,"paid",Action.CONFIRM_PAID,null,cut(result.evidence()),result.utr(),amount);
                     case FAILED -> act(row,"failed",Action.CONFIRM_NOT_SENT,null,cut(result.evidence()),null,null);
@@ -73,9 +73,10 @@ public class CashfreeChefPayouts {
     }
     /** The bank account the withdrawal was authorised to, even if the chef has saved another since. */
     private in.craves.integration.payout.bank.BankOnboardingModels.Details payee(Map<String,Object> row) {
-        UUID request=UUID.fromString(row.get("manual_destination_reference").toString().substring("cashfree/".length())),chef=(UUID)row.get("chef_identity_id");
+        UUID request=request(row),chef=(UUID)row.get("chef_identity_id");
         return cipher.decrypt(request,chef,jdbc.queryForObject("SELECT encrypted_details FROM payment_schema.finance_bank_request WHERE id=? AND chef_identity_id=?",String.class,request,chef));
     }
+    private static UUID request(Map<String,Object> row) {return UUID.fromString(row.get("manual_destination_reference").toString().substring("cashfree/".length()));}
     private void act(Map<String,Object> row,String step,Action action,String destination,String evidence,String utr,String amount) {
         UUID id=(UUID)row.get("id");
         // The same key each time: a repeat by this or another replica changes nothing.

@@ -24,6 +24,9 @@ import in.craves.integration.fleet.pay.FleetPay.Ending;
 import in.craves.integration.fleet.trip.FleetTripPay;
 import in.craves.integration.fleet.trip.FleetTripPayFinalized;
 import in.craves.integration.ledger.LedgerPostingService;
+import in.craves.integration.payout.CashfreePayeeVerifier;
+import in.craves.integration.payout.CashfreePayeeVerifier.Outcome;
+import in.craves.integration.payout.CashfreePayeeVerifier.Verdict;
 import in.craves.integration.payout.CashfreePayoutClient;
 import in.craves.integration.payout.CashfreePayoutClient.Receipt;
 import in.craves.integration.payout.CashfreePayoutClient.Transfer;
@@ -47,6 +50,7 @@ class FleetCashfreePayoutsDatabaseTest {
     final BankDataCipher cipher = new BankDataCipher(json, "k1", "{\"k1\":\"" + Base64.getEncoder().encodeToString(new byte[32]) + "\"}");
     final Admin person = new Admin(UUID.randomUUID(), "Admin +91 98xxxxx210");
     final CashfreePayoutClient cashfree = mock(CashfreePayoutClient.class);
+    final CashfreePayeeVerifier verifier = mock(CashfreePayeeVerifier.class);
     // Ten in the morning on a day that is not a Monday (yesterday, on a Monday), so only the withdrawal file is made.
     final ZonedDateTime ten = ZonedDateTime.now(FleetPayouts.IST).withHour(10)
         .minusDays(ZonedDateTime.now(FleetPayouts.IST).getDayOfWeek() == java.time.DayOfWeek.MONDAY ? 1 : 0);
@@ -60,7 +64,7 @@ class FleetCashfreePayoutsDatabaseTest {
         LedgerPostingService ledger = new LedgerPostingService(fleet.db, json, true);
         FleetEarnings earnings = new FleetEarnings(fleet.db, json, ledger, admin, fleet.transactions, Runnable::run, false, "", 0, 0, true);
         payouts = new FleetPayouts(fleet.db, ledger, admin, earnings, cipher, FleetDatabase.properties(true), 500, true);
-        automatic = new FleetCashfreePayouts(fleet.db, payouts, new CashfreeTransfers(fleet.db, cashfree, new BigDecimal("25000")), cipher,
+        automatic = new FleetCashfreePayouts(fleet.db, payouts, new CashfreeTransfers(fleet.db, cashfree, verifier, new BigDecimal("25000")), cipher,
             fleet.transactions);
         FleetTripPay pay = new FleetTripPay(fleet.db, new FleetPolicyStore(fleet.db, json), json,
             event -> earnings.onTripPayFinalized((FleetTripPayFinalized) event));
@@ -76,6 +80,8 @@ class FleetCashfreePayoutsDatabaseTest {
         payouts.withdraw(ravi, "rider-withdraw-1", 5000L);
         fleet.db.update("UPDATE fleet_schema.rider_payout_instruction SET payout_date = ?", ten.toLocalDate());
         when(cashfree.ready()).thenReturn(true);
+        when(verifier.required()).thenReturn(true);
+        when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.MATCH, "9001"));
     }
 
     String state() {
@@ -156,6 +162,22 @@ class FleetCashfreePayoutsDatabaseTest {
         assertThat(automatic.run(ten)).isTrue();
         assertThat(fleet.db.queryForMap("SELECT state, failure_reason FROM fleet_schema.rider_payout_instruction")).containsEntry("state", "FAILED")
             .containsEntry("failure_reason", "Cashfree could not pay this: cashfree/777/FAILED/INVALID_BENE_ACCOUNT_OR_IFSC");
+        assertThat(fleet.db.queryForObject("SELECT payouts_paused_at IS NOT NULL FROM fleet_schema.rider_payout_account", Boolean.class)).isTrue();
+        assertThat(payouts.balance(ravi).withdrawable()).isGreaterThanOrEqualTo(5000L);
+    }
+
+    @Test
+    void nothingIsSentUntilTheBankConfirmsTheAccountIsTheRiders() {
+        when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.UNKNOWN, null));
+        assertThat(automatic.run(ten)).isTrue();
+        assertThat(state()).isEqualTo("PENDING");
+
+        when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.MISMATCH, "9002"));
+        assertThat(automatic.run(ten)).isTrue();
+        verify(cashfree, never()).submit(any());
+        assertThat(fleet.db.queryForMap("SELECT state, failure_reason FROM fleet_schema.rider_payout_instruction")).containsEntry("state", "FAILED")
+            .containsEntry("failure_reason", "Cashfree could not pay this: the bank's name for this account is not the payee's name "
+                + "(Cashfree verification 9002)");
         assertThat(fleet.db.queryForObject("SELECT payouts_paused_at IS NOT NULL FROM fleet_schema.rider_payout_account", Boolean.class)).isTrue();
         assertThat(payouts.balance(ravi).withdrawable()).isGreaterThanOrEqualTo(5000L);
     }

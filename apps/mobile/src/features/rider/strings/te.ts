@@ -367,6 +367,7 @@ export const te: RiderStrings = {
     batterySteps:
       'బటన్ నొక్కి "Allow" ఎంచుకోండి. లిస్ట్ ఓపెన్ అయితే, Craves Riders వెతికి "Don\'t optimise" లేదా "No restrictions" ఎంచుకోండి.',
     ringSteps: 'ఆఫర్ వచ్చినప్పుడు ఎలా రింగ్, వైబ్రేట్ అవుతుందో అలాగే మీ ఫోన్ రింగ్ అవుతుంది.',
+    ringNotHeard: 'సైలెంట్ మోడ్ ఆఫ్ చేసి, వాల్యూమ్ పెంచి, మళ్లీ రింగ్ చేయండి.',
     autostartSteps: {
       xiaomi: 'మీ Xiaomiలో: Security తెరిచి, తర్వాత Permissions, తర్వాత Autostart తెరిచి, Craves Ridersని ఆన్ చేయండి.',
       coloros:

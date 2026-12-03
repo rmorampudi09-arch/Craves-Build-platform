@@ -5,11 +5,9 @@ import static in.craves.integration.fleet.dispatch.FleetDispatchFixtures.KITCHEN
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
@@ -25,7 +23,6 @@ import in.craves.integration.delivery.status.DeliveryStatusUpdateService;
 import in.craves.integration.fleet.FleetApiException;
 import in.craves.integration.fleet.FleetDatabase;
 import in.craves.integration.fleet.FleetPolicyStore;
-import in.craves.integration.fleet.FleetStorage;
 import in.craves.integration.fleet.FleetTestMode;
 import in.craves.integration.fleet.client.DeliveryCodeClient;
 import in.craves.integration.fleet.client.DeliveryCodeClient.Outcome;
@@ -46,17 +43,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Trip steps and the delivery code (PLAN F9b) against a real database. */
 @EnabledIfEnvironmentVariable(named = "LEDGER_TEST_JDBC_URL", matches = ".+")
 class FleetTripStepsDatabaseTest {
-    static final byte[] JPEG = {(byte) 0xff, (byte) 0xd8, (byte) 0xff, 0x00, 0x01};
     final FleetDatabase fleet = new FleetDatabase();
     final ObjectMapper json = JsonMapper.builder().findAndAddModules().build();
     final DeliveryCodeClient codes = mock(DeliveryCodeClient.class);
-    final FleetStorage storage = mock(FleetStorage.class);
     final RiderPushClient alerts = mock(RiderPushClient.class);
     final DeliveryStatusUpdateService statusUpdates = mock(DeliveryStatusUpdateService.class);
     final List<Object> events = new ArrayList<>();
@@ -75,7 +69,7 @@ class FleetTripStepsDatabaseTest {
             new FleetTestMode(fleet.db, FleetDatabase.properties(true)), roads, mock(RiderPushClient.class), json);
         FleetStatusBridge bridge = new FleetStatusBridge(fleet.db, new DeliveryOutboxRepository(fleet.db, json),
             new DeliveryCommandRepository(fleet.db, json), statusUpdates, json);
-        trips = new FleetTripService(fleet.db, new FleetTripPay(fleet.db, policies, json, events::add), bridge, json, codes, storage,
+        trips = new FleetTripService(fleet.db, new FleetTripPay(fleet.db, policies, json, events::add), bridge, json, codes,
             fleet.transactions, alerts);
         FleetDispatchFixtures.policy(fleet.db, "live");
         rider = FleetDispatchFixtures.riderOnShift(fleet, "+919800000001", KITCHEN_LAT, KITCHEN_LNG, 5, false);
@@ -158,8 +152,9 @@ class FleetTripStepsDatabaseTest {
         assertThat(trips.active(identity)).isEmpty();
     }
 
+    /** Five wrong codes lock the code and Craves decides at the door: no photo or failure of the rider's ends the trip meanwhile. */
     @Test
-    void wrongCodesLockAfterFiveThenThePhotoDeliversWithPayHeldForOps() {
+    void fiveWrongCodesLockTheCodeAndCravesDecidesAtTheDoor() {
         toDrop();
         for (int left = 4; left >= 1; left--) {
             int expected = left;
@@ -170,23 +165,28 @@ class FleetTripStepsDatabaseTest {
                     assertThat(error.attemptsLeft()).isEqualTo(expected);
                 });
         }
-        refused(() -> trips.deliveredByOtp(identity, tripId, "1111", "rider-delivered-0"), 423, "OTP_LOCKED");
+        assertThat(trips.active(identity).orElseThrow().opsCheckSince()).as("a wrong code is the rider's to try again").isNull();
+        assertThatThrownBy(() -> trips.deliveredByOtp(identity, tripId, "1111", "rider-delivered-0"))
+            .isInstanceOfSatisfying(FleetApiException.class, error -> {
+                assertThat(error.status()).isEqualTo(423);
+                assertThat(error.code()).isEqualTo("OTP_LOCKED");
+                assertThat(error.getMessage()).isEqualTo("Too many wrong codes. Wait near the door: Craves is calling the customer.");
+            });
         refused(() -> trips.deliveredByOtp(identity, tripId, "4821", "rider-delivered-after"), 423, "OTP_LOCKED");
         assertThatThrownBy(() -> trips.deliveredByOtp(identity, tripId, "1111", "rider-delivered-3"))
             .as("a repeated key gets its first answer").isInstanceOfSatisfying(FleetApiException.class,
                 error -> assertThat(error.attemptsLeft()).isEqualTo(3));
         verify(codes, times(5)).verify(any(), anyString());
+        assertThat(doorCheck()).isEqualTo("CODE_LOCKED");
+        assertThat(trips.active(identity).orElseThrow().opsCheckSince()).isNotNull();
+        verify(alerts, timeout(2000)).opsAlert(eq("FLEET_DOOR_CHECK"), eq("Five wrong delivery codes at the door, order #0BDE0101"),
+            anyString(), eq(Map.of("tripId", tripId.toString(), "orderCode", "#0BDE0101", "riderId", rider.toString())));
 
-        Trip delivered = trips.deliveredByPhoto(identity, tripId, 0, new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG), "photo-1");
-
-        assertThat(delivered.step()).as("allowed after the OTP lock, without the wait").isEqualTo("DELIVERED");
-        assertThat(trips.deliveredByPhoto(identity, tripId, 0, null, "photo-1").step())
-            .as("a retry whose answer was lost gets the trip, even without the photo (P1-07)").isEqualTo("DELIVERED");
-        verify(storage).upload(startsWith("riders/" + rider + "/trips/" + tripId + "/delivery-"), eq(JPEG), eq("image/jpeg"), anyBoolean());
-        assertThat(events).singleElement().isInstanceOfSatisfying(FleetTripPayFinalized.class, event -> {
-            assertThat(event.held()).isTrue();
-            assertThat(event.holdReason()).isEqualTo(FleetTripService.PHOTO_HOLD);
-        });
+        refused(() -> trips.deliveredByPhoto(identity, tripId, "photo-1"), 409, "OPS_CHECKING");
+        refused(() -> trips.failed(identity, tripId, "CUSTOMER_REFUSED", null, "f1"), 409, "OPS_CHECKING");
+        assertThat(doorCheck()).as("one per trip, keeping the first why").isEqualTo("CODE_LOCKED");
+        assertThat(trips.active(identity).orElseThrow().step()).isEqualTo("AT_DROP");
+        assertThat(events).as("no pay until ops decides").isEmpty();
     }
 
     @Test
@@ -200,6 +200,7 @@ class FleetTripStepsDatabaseTest {
         refused(() -> trips.deliveredByOtp(identity, tripId, "1111", "rider-delivered-2", offline), 422, "OTP_INVALID");
         refused(() -> trips.deliveredByOtp(identity, tripId, "2222", "rider-delivered-3", offline), 422, "OTP_INVALID");
         assertThat(fleet.db.queryForObject(offlineAlerts, Integer.class, tripId)).as("once per trip").isEqualTo(1);
+        assertThat(doorCheck()).isEqualTo("OFFLINE_CODE");
         verify(alerts, timeout(2000)).opsAlert(eq("FLEET_OFFLINE_OTP_INVALID"), eq("Delivery code typed offline didn't match, order #0BDE0101"),
             anyString(), eq(Map.of("tripId", tripId.toString(), "orderCode", "#0BDE0101", "riderId", rider.toString())));
 
@@ -207,115 +208,152 @@ class FleetTripStepsDatabaseTest {
     }
 
     @Test
-    void anOrderAcceptedBeforeDeliveryCodesExistedOpensThePhotoRouteAtOnce() {
+    void anOrderAcceptedBeforeDeliveryCodesExistedLeavesItToCravesAtOnce() {
         toDrop();
         when(codes.verify(any(), anyString())).thenReturn(new DeliveryCodeClient.Result(Outcome.NOT_FOUND, 0));
         assertThatThrownBy(() -> trips.deliveredByOtp(identity, tripId, "1234", "rider-delivered-1"))
             .isInstanceOfSatisfying(FleetApiException.class, error -> {
                 assertThat(error.status()).isEqualTo(423);
                 assertThat(error.code()).isEqualTo("OTP_LOCKED");
-                assertThat(error.getMessage()).isEqualTo("This order has no OTP. Use the photo option; ops will check it.");
+                assertThat(error.getMessage()).isEqualTo("This order has no delivery code. Wait near the door: Craves is calling the customer.");
             });
         refused(() -> trips.deliveredByOtp(identity, tripId, "1234", "rider-delivered-1"), 423, "OTP_LOCKED");
         refused(() -> trips.deliveredByOtp(identity, tripId, "5678", "rider-delivered-2"), 423, "OTP_LOCKED");
         verify(codes, times(1)).verify(any(), anyString());
+        assertThat(doorCheck()).isEqualTo("NO_CODE");
+        verify(alerts, timeout(2000)).opsAlert(eq("FLEET_DOOR_CHECK"), eq("No delivery code for order #0BDE0101"), anyString(), any());
 
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
-        assertThat(trips.deliveredByPhoto(identity, tripId, 0, photo, "photo-1").step()).as("no calls or wait needed").isEqualTo("DELIVERED");
-        assertThat(events).singleElement().isInstanceOfSatisfying(FleetTripPayFinalized.class, event -> assertThat(event.held()).isTrue());
+        refused(() -> trips.deliveredByPhoto(identity, tripId, "photo-1"), 409, "OPS_CHECKING");
+        assertThat(events).isEmpty();
     }
 
+    /**
+     * Apps before 1.4.4 send a photo, or fail as unreachable, when nobody answers: neither ends the trip now. Each asks
+     * Craves (409 OPS_CHECKING), as any other reason at the door but UNSAFE does; the right code still delivers.
+     */
     @Test
-    void thePhotoNeedsTwoCallsAndTheUnreachableWait() {
-        toDrop();
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
-        refused(() -> trips.deliveredByPhoto(identity, tripId, 1, photo, "p1"), 422, "CALLS_REQUIRED");
-        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p2"), 422, "WAIT_NOT_OVER");
-        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, new MockMultipartFile("photo", "x.jpg", "image/jpeg", new byte[] {1, 2}),
-            "p3"), 422, "PHOTO_REQUIRED");
-        fleet.db.update("UPDATE fleet_schema.trip SET arrived_drop_at = now() - INTERVAL '10 minutes 1 second' WHERE id = ?", tripId);
-        assertThat(trips.deliveredByPhoto(identity, tripId, 2, photo, "p4").step()).isEqualTo("DELIVERED");
+    void anOlderAppsPhotoOrUnreachableAsksCravesAndEndsNothing() {
+        trips.step(identity, tripId, "arrived-pickup", "k1");
+        trips.step(identity, tripId, "picked-up", "k2");
+        refused(() -> trips.deliveredByPhoto(identity, tripId, "p0"), 409, "STEP_CONFLICT");
+        trips.step(identity, tripId, "arrived-drop", "k3");
+        assertThatThrownBy(() -> trips.deliveredByPhoto(identity, tripId, "p1")).isInstanceOfSatisfying(FleetApiException.class, error -> {
+            assertThat(error.status()).isEqualTo(409);
+            assertThat(error.code()).isEqualTo("OPS_CHECKING");
+            assertThat(error.getMessage()).isEqualTo("Craves is calling the customer now. Wait near the door: we'll call you.");
+        });
+        refused(() -> trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f1"), 409, "OPS_CHECKING");
+        refused(() -> trips.failed(identity, tripId, "WRONG_ADDRESS", null, "f2"), 409, "OPS_CHECKING");
+        assertThat(doorCheck()).as("the first why stays").isEqualTo("NOT_ANSWERING");
+        verify(alerts, timeout(2000)).opsAlert(eq("FLEET_DOOR_CHECK"), eq("Customer not answering at the door, order #0BDE0101"),
+            anyString(), any());
+        Trip waiting = trips.active(identity).orElseThrow();
+        assertThat(waiting.step()).isEqualTo("AT_DROP");
+        assertThat(waiting.opsCheckSince()).isNotNull();
+        assertThat(events).isEmpty();
+
+        assertThat(trips.deliveredByOtp(identity, tripId, "4821", "d1").step()).as("the customer came with the code").isEqualTo("DELIVERED");
+        assertThat(trips.deliveredByPhoto(identity, tripId, "p1").step()).as("a retry gets the delivered trip").isEqualTo("DELIVERED");
+        assertThat(events).singleElement().isInstanceOfSatisfying(FleetTripPayFinalized.class, paid -> assertThat(paid.held()).isFalse());
     }
 
+    /**
+     * App 1.4.4: nobody answers at the door, so the rider asks Craves (ask-craves), only at the drop; asking again changes
+     * nothing. Ops records that the customer didn't take the order: the trip fails with full pay, held while ops checks.
+     */
     @Test
-    void failedOnlyAfterPickupWithFullPayAndTheReturnHeldForOps() {
-        refused(() -> trips.failed(identity, tripId, "WRONG_ADDRESS", null, "f1"), 409, "STEP_CONFLICT");
+    void theRiderAsksCravesAtTheDoorAndOpsDecides() {
+        trips.step(identity, tripId, "arrived-pickup", "k1");
+        trips.step(identity, tripId, "picked-up", "k2");
+        refused(() -> trips.askCraves(identity, tripId), 409, "STEP_CONFLICT");
+        trips.step(identity, tripId, "arrived-drop", "k3");
+
+        Trip asked = trips.askCraves(identity, tripId);
+
+        assertThat(asked.step()).isEqualTo("AT_DROP");
+        assertThat(asked.opsCheckSince()).isNotNull();
+        assertThat(trips.askCraves(identity, tripId).opsCheckSince()).as("asking again").isEqualTo(asked.opsCheckSince());
+        assertThat(doorCheck()).isEqualTo("NOT_ANSWERING");
+        verify(alerts, timeout(2000)).opsAlert(eq("FLEET_DOOR_CHECK"), eq("Customer not answering at the door, order #0BDE0101"),
+            anyString(), eq(Map.of("tripId", tripId.toString(), "orderCode", "#0BDE0101", "riderId", rider.toString())));
+        refused(() -> trips.failed(identity, tripId, "WRONG_ADDRESS", null, "f1"), 409, "OPS_CHECKING");
+
+        new TransactionTemplate(fleet.transactions).executeWithoutResult(status -> trips.checkedByOps(tripId, false));
+
+        Trip failed = trips.view(tripId);
+        assertThat(failed.step()).isEqualTo("FAILED");
+        assertThat(failed.cancelReason()).isEqualTo(FleetTripService.NOT_HANDED_OVER);
+        assertThat(failed.payLines()).extracting(PayLine::component).containsExactly("base", "drop-km");
+        assertThat(events).singleElement().isInstanceOfSatisfying(FleetTripPayFinalized.class, paid -> {
+            assertThat(paid.held()).isTrue();
+            assertThat(paid.holdReason()).isEqualTo(FleetTripService.NOT_HANDED_OVER_HOLD);
+        });
+        assertThat(trips.askCraves(identity, tripId).step()).as("an ended trip as it is").isEqualTo("FAILED");
+        assertThat(trips.active(identity)).as("free for the next order").isEmpty();
+    }
+
+    /** Only UNSAFE ends a trip by the rider, and only after pickup: full pay and the return, held for ops. */
+    @Test
+    void onlyUnsafeEndsATripAfterPickupWithFullPayAndTheReturnHeldForOps() {
+        refused(() -> trips.failed(identity, tripId, "UNSAFE", null, "f1"), 409, "STEP_CONFLICT");
         trips.step(identity, tripId, "arrived-pickup", "k1");
         trips.step(identity, tripId, "picked-up", "k2");
         refused(() -> trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f2"), 409, "STEP_CONFLICT");
+        refused(() -> trips.failed(identity, tripId, "WRONG_ADDRESS", null, "f2b"), 409, "STEP_CONFLICT");
         refused(() -> trips.failed(identity, tripId, "LATE", null, "f3"), 400, "VALIDATION_FAILED");
 
-        Trip failed = trips.failed(identity, tripId, "WRONG_ADDRESS", "Gate locked, no flat 2", "f4");
+        Trip failed = trips.failed(identity, tripId, "UNSAFE", "Dogs loose at the gate", "f4");
 
         assertThat(failed.step()).isEqualTo("FAILED");
-        assertThat(failed.cancelReason()).isEqualTo("WRONG_ADDRESS");
+        assertThat(failed.cancelReason()).isEqualTo("UNSAFE");
         assertThat(failed.payLines()).extracting(PayLine::component).containsExactly("base", "drop-km", "return-km");
         assertThat(failed.payPaise()).isEqualTo(4000 + 1350 + 3150);
         assertThat(events).singleElement().isInstanceOfSatisfying(FleetTripPayFinalized.class, event -> assertThat(event.held()).isTrue());
-        assertThat(trips.failed(identity, tripId, "WRONG_ADDRESS", "Gate locked, no flat 2", "f4").step()).isEqualTo("FAILED");
+        assertThat(trips.failed(identity, tripId, "UNSAFE", "Dogs loose at the gate", "f4").step()).isEqualTo("FAILED");
         refused(() -> trips.step(identity, tripId, "arrived-drop", "k9"), 409, "TRIP_NOT_ACTIVE");
     }
 
+    /**
+     * At the door an app before 1.4.4 may still say the customer refused: Craves decides that too. A rider who doesn't feel
+     * safe can always leave, even while Craves decides.
+     */
     @Test
-    void anUnreachableCustomerMeansFullPayAfterTheWait() {
+    void aRefusalAtTheDoorAsksCravesButARiderWhoIsntSafeCanLeave() {
         toDrop();
-        refused(() -> trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f1"), 422, "WAIT_NOT_OVER");
-        fleet.db.update("UPDATE fleet_schema.trip SET arrived_drop_at = now() - INTERVAL '11 minutes' WHERE id = ?", tripId);
-        Trip failed = trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f2");
-        assertThat(failed.payLines()).extracting(PayLine::component).containsExactly("base", "drop-km");
+        refused(() -> trips.failed(identity, tripId, "CUSTOMER_REFUSED", "Says it's the wrong order", "f1"), 409, "OPS_CHECKING");
+        assertThat(doorCheck()).isEqualTo("CUSTOMER_REFUSED");
+        verify(alerts, timeout(2000)).opsAlert(eq("FLEET_DOOR_CHECK"), eq("Customer refused the order at the door, order #0BDE0101"),
+            anyString(), any());
+        assertThat(events).isEmpty();
+
+        Trip failed = trips.failed(identity, tripId, "UNSAFE", "Shouted at me", "f2");
+
+        assertThat(failed.step()).isEqualTo("FAILED");
+        assertThat(failed.cancelReason()).isEqualTo("UNSAFE");
         assertThat(events).singleElement().isInstanceOfSatisfying(FleetTripPayFinalized.class, event -> assertThat(event.held()).isTrue());
+        assertThat(trips.active(identity)).isEmpty();
     }
 
     /**
      * Blueprint A2, A4: a trip done in airplane mode syncs at once when the signal returns. Each step counts from its tap,
-     * and the arrival at the drop, backed by a fix at the door, starts the door wait then: the photo isn't WAIT_NOT_OVER.
+     * the arrival at the drop too when a fix at the door backs it.
      */
     @Test
-    void stepsTappedOfflineCountFromTheTapAndTheDoorWaitFromAnArrivalBackedByAFixAtTheDoor() {
+    void stepsTappedOfflineCountFromTheTapAndTheArrivalFromAFixAtTheDoor() {
         fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '40 minutes' WHERE id = ?", tripId);
         trips.step(identity, tripId, "arrived-pickup", "k1", tap(25, KITCHEN_LAT + 0.001, KITCHEN_LNG, false));
         trips.step(identity, tripId, "picked-up", "k2", new Tap(20 * 60_000L, null));
         trips.step(identity, tripId, "arrived-drop", "k3", tap(11, 17.4601, 78.3601, false));
         assertThat(minutesAgo("arrived_kitchen_at")).isBetween(24.9, 25.2);
         assertThat(minutesAgo("picked_up_at")).isBetween(19.9, 20.2);
-        assertThat(minutesAgo("arrived_drop_at")).as("the 10-minute door wait is over").isBetween(10.9, 11.2);
+        assertThat(minutesAgo("arrived_drop_at")).as("backed by the fix at the door").isBetween(10.9, 11.2);
 
-        Trip delivered = trips.deliveredByPhoto(identity, tripId, 2, new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG), "p1");
+        Trip delivered = trips.deliveredByOtp(identity, tripId, "4821", "d1");
 
         assertThat(delivered.step()).isEqualTo("DELIVERED");
         assertThat(fleet.db.queryForMap("SELECT lat, lng, mock, (detail ->> 'ageMs')::bigint AS age_ms FROM fleet_schema.trip_event "
             + "WHERE trip_id = ? AND idempotency_key = 'k3'", tripId)).containsEntry("lat", 17.4601).containsEntry("lng", 78.3601)
             .containsEntry("mock", false).containsEntry("age_ms", 11 * 60_000L);
-    }
-
-    /** Reached the door with no signal and no usable fix, both steps synced later: the wait still runs between the two taps. */
-    @Test
-    void theDoorWaitRunsBetweenTheArrivalAndPhotoTapsEvenWithoutAFixAtTheDoor() {
-        fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '40 minutes' WHERE id = ?", tripId);
-        trips.step(identity, tripId, "arrived-pickup", "k1");
-        trips.step(identity, tripId, "picked-up", "k2");
-        trips.step(identity, tripId, "arrived-drop", "k3", new Tap(15 * 60_000L, null));
-        assertThat(minutesAgo("arrived_drop_at")).as("no fix at the door: the arrival itself counts from now").isLessThan(0.2);
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
-        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p1", new Tap(11 * 60_000L, null)), 422, "WAIT_NOT_OVER");
-        refused(() -> trips.failed(identity, tripId, "CUSTOMER_UNREACHABLE", null, "f1", new Tap(11 * 60_000L, null)), 422, "WAIT_NOT_OVER");
-        assertThat(trips.deliveredByPhoto(identity, tripId, 2, photo, "p2", new Tap(5 * 60_000L, null)).step())
-            .as("10 minutes after the arrival tap, though both reached the server just now").isEqualTo("DELIVERED");
-        assertThat(fleet.db.queryForObject("SELECT (detail ->> 'doorWaitFrom')::timestamptz < now() - INTERVAL '14 minutes' "
-            + "FROM fleet_schema.trip_event WHERE trip_id = ? AND kind = 'DELIVERED'", Boolean.class, tripId))
-            .as("the delivery keeps when the wait started, for ops' check").isTrue();
-    }
-
-    /** A phone can't put the arrival before the trip existed: the wait never starts before the accept (the server's time). */
-    @Test
-    void anArrivalTappedBeforeTheAcceptCountsFromTheAccept() {
-        trips.step(identity, tripId, "arrived-pickup", "k1");
-        trips.step(identity, tripId, "picked-up", "k2");
-        trips.step(identity, tripId, "arrived-drop", "k3", new Tap(12 * 3_600_000L, null));
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
-        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "p1"), 422, "WAIT_NOT_OVER");
-        fleet.db.update("UPDATE fleet_schema.trip SET accepted_at = now() - INTERVAL '10 minutes 1 second' WHERE id = ?", tripId);
-        assertThat(trips.deliveredByPhoto(identity, tripId, 2, photo, "p2").step()).isEqualTo("DELIVERED");
     }
 
     /** An arrival's earlier time needs evidence; a step's age is capped at 30 minutes and never goes before the step before. */
@@ -391,48 +429,26 @@ class FleetTripStepsDatabaseTest {
                 error -> assertThat(error.attemptsLeft()).isEqualTo(4));
         assertThatThrownBy(() -> trips.deliveredByOtp(identity, tripId, "4821", "d1")).as("another code: the key's first answer")
             .isInstanceOfSatisfying(FleetApiException.class, error -> assertThat(error.attemptsLeft()).isEqualTo(4));
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
-        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "d1"), 422, "IDEMPOTENCY_KEY_REUSED");
+        refused(() -> trips.deliveredByPhoto(identity, tripId, "d1"), 422, "IDEMPOTENCY_KEY_REUSED");
         assertThat(fleet.db.queryForObject("SELECT request_hash FROM fleet_schema.trip_event WHERE trip_id = ? AND idempotency_key = 'd1'",
             String.class, tripId)).as("no code in it").isEqualTo(FleetTripService.requestHash("/trips/" + tripId + "/delivered", "method", "OTP"));
         verify(codes, times(1)).verify(any(), anyString());
 
         assertThat(trips.deliveredByOtp(identity, tripId, "4821", "d2").step()).isEqualTo("DELIVERED");
         assertThat(trips.deliveredByOtp(identity, tripId, "4821", "d2", new Tap(30_000L, null, true)).step()).isEqualTo("DELIVERED");
-        refused(() -> trips.deliveredByPhoto(identity, tripId, 2, photo, "d2"), 422, "IDEMPOTENCY_KEY_REUSED");
+        refused(() -> trips.deliveredByPhoto(identity, tripId, "d2"), 422, "IDEMPOTENCY_KEY_REUSED");
         verify(codes, times(2)).verify(any(), anyString());
-        verify(storage, times(0)).upload(anyString(), any(), anyString(), anyBoolean());
-    }
-
-    /**
-     * The key is bound to delivering by photo, not to the photo's bytes or the calls: a retry whose photo was re-encoded,
-     * that counts the calls again, or that comes without its photo (P1-07) gets the delivered trip; the OTP under the key is 422.
-     */
-    @Test
-    void aPhotoDeliverysKeyIsBoundToThePhotoMethodNotItsBytesOrCalls() {
-        toDrop();
-        fleet.db.update("UPDATE fleet_schema.trip SET arrived_drop_at = now() - INTERVAL '11 minutes' WHERE id = ?", tripId);
-        MockMultipartFile photo = new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG);
-        assertThat(trips.deliveredByPhoto(identity, tripId, 2, photo, "p1", new Tap(1_000L, null)).step()).isEqualTo("DELIVERED");
-        assertThat(trips.deliveredByPhoto(identity, tripId, 2, photo, "p1", new Tap(9_000L, null)).step())
-            .as("the same photo sent again, its tap aged").isEqualTo("DELIVERED");
-        MockMultipartFile reencoded = new MockMultipartFile("photo", "door.jpg", "image/jpeg",
-            new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff, 0x00, 0x02});
-        assertThat(trips.deliveredByPhoto(identity, tripId, 2, reencoded, "p1").step()).as("re-encoded").isEqualTo("DELIVERED");
-        assertThat(trips.deliveredByPhoto(identity, tripId, 3, photo, "p1").step()).as("the calls counted again").isEqualTo("DELIVERED");
-        assertThat(trips.deliveredByPhoto(identity, tripId, 2, null, "p1").step()).isEqualTo("DELIVERED");
-        refused(() -> trips.deliveredByOtp(identity, tripId, "4821", "p1"), 422, "IDEMPOTENCY_KEY_REUSED");
-        verify(storage, times(1)).upload(anyString(), any(), anyString(), anyBoolean());
+        assertThat(doorCheck()).as("a refused key asks nobody").isNull();
     }
 
     @Test
     void aFailuresKeyIsBoundToItsReasonAndNote() {
         trips.step(identity, tripId, "arrived-pickup", "k1");
         trips.step(identity, tripId, "picked-up", "k2");
-        assertThat(trips.failed(identity, tripId, "WRONG_ADDRESS", "Gate locked", "f1", new Tap(4_000L, null)).step()).isEqualTo("FAILED");
-        assertThat(trips.failed(identity, tripId, "WRONG_ADDRESS", "Gate locked", "f1", new Tap(60_000L, null)).step()).isEqualTo("FAILED");
-        refused(() -> trips.failed(identity, tripId, "UNSAFE", "Gate locked", "f1"), 422, "IDEMPOTENCY_KEY_REUSED");
-        refused(() -> trips.failed(identity, tripId, "WRONG_ADDRESS", "Wrong flat", "f1"), 422, "IDEMPOTENCY_KEY_REUSED");
+        assertThat(trips.failed(identity, tripId, "UNSAFE", "Gate locked", "f1", new Tap(4_000L, null)).step()).isEqualTo("FAILED");
+        assertThat(trips.failed(identity, tripId, "UNSAFE", "Gate locked", "f1", new Tap(60_000L, null)).step()).isEqualTo("FAILED");
+        refused(() -> trips.failed(identity, tripId, "WRONG_ADDRESS", "Gate locked", "f1"), 422, "IDEMPOTENCY_KEY_REUSED");
+        refused(() -> trips.failed(identity, tripId, "UNSAFE", "Wrong flat", "f1"), 422, "IDEMPOTENCY_KEY_REUSED");
         assertThat(events).hasSize(1);
     }
 
@@ -456,6 +472,14 @@ class FleetTripStepsDatabaseTest {
         trips.step(identity, tripId, "arrived-pickup", "k1");
         trips.step(identity, tripId, "picked-up", "k2");
         trips.step(identity, tripId, "arrived-drop", "k3");
+    }
+
+    /** Why Craves decides the trip at the door, or null; a trip has one such check at most. */
+    private String doorCheck() {
+        List<String> whys = fleet.db.queryForList("SELECT detail ->> 'why' FROM fleet_schema.trip_event WHERE trip_id = ? "
+            + "AND kind = 'OFFLINE_OTP_ALERTED'", String.class, tripId);
+        assertThat(whys).hasSizeLessThanOrEqualTo(1);
+        return whys.isEmpty() ? null : whys.get(0);
     }
 
     /** A step tapped minutesAgo with the phone's fix then (taken 3 s before the tap). */

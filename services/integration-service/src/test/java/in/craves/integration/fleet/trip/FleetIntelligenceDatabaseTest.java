@@ -33,7 +33,6 @@ import in.craves.integration.delivery.status.DeliveryStatusRepository;
 import in.craves.integration.delivery.status.DeliveryStatusUpdateService;
 import in.craves.integration.fleet.FleetDatabase;
 import in.craves.integration.fleet.FleetPolicyStore;
-import in.craves.integration.fleet.FleetStorage;
 import in.craves.integration.fleet.FleetTestMode;
 import in.craves.integration.fleet.client.DeliveryCodeClient;
 import in.craves.integration.fleet.client.DeliveryCodeClient.Outcome;
@@ -85,7 +84,7 @@ class FleetIntelligenceDatabaseTest {
         DeliveryCodeClient codes = mock(DeliveryCodeClient.class);
         when(codes.verify(any(), anyString())).thenReturn(new DeliveryCodeClient.Result(Outcome.VERIFIED, 0));
         trips = new FleetTripService(fleet.db, new FleetTripPay(fleet.db, policies, json, event -> { }), bridge, json, codes,
-            mock(FleetStorage.class), fleet.transactions, mock(RiderPushClient.class));
+            fleet.transactions, mock(RiderPushClient.class));
         // One rider at a time, 20 s each, no limit on rounds in a 300 s stage.
         FleetDispatchFixtures.policy(fleet.db, "live", 20, 300, 1, 0, 0);
         nearest = FleetDispatchFixtures.riderOnShift(fleet, "+919800000001", KITCHEN_LAT + 0.001, KITCHEN_LNG, 5, false);

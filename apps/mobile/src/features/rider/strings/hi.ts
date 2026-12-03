@@ -60,6 +60,7 @@ export const hi: RiderStrings = {
     OFFER_EXPIRED: 'इस ऑफ़र का समय खत्म हो गया। अगले ऑर्डर का इंतज़ार करें।',
     OFFER_NOT_FOUND: 'यह ऑर्डर अब अवेलेबल नहीं है।',
     OFFER_TAKEN: 'यह ऑर्डर दूसरे राइडर ने ले लिया।',
+    OPS_CHECKING: 'Craves टीम अभी कस्टमर को कॉल कर रही है। दरवाज़े के पास रुकें: हम आपको कॉल करेंगे।',
     ORDER_CANCELLED: 'यह ऑर्डर कैंसिल हो गया। अगले का इंतज़ार करें।',
     OTP_EXPIRED: 'इस कोड का टाइम खत्म हो गया। नया कोड मँगाएँ।',
     OTP_RATE_LIMIT: 'बहुत बार कोशिश हो गई। कुछ मिनट रुककर फिर से कोशिश करें।',
@@ -532,10 +533,9 @@ export const hi: RiderStrings = {
     whyHome: (km: string) => `आपके घर के रास्ते में: इस ड्रॉप के बाद आप घर से ${km} कि.मी. और पास होंगे।`,
   },
   trip: {
-    // The kitchen's code board and the hand-over keypad (redesign R1).
+    // The kitchen's code board (redesign R1).
     showChef: 'शेफ़ को दिखाएँ',
     showChefNote: 'फ़ोन शेफ़ की ओर दिखाएँ। बंद करने के लिए कहीं भी टैप करें।',
-    deleteDigit: 'एक अंक मिटाएँ',
     titles: {
       TO_KITCHEN: 'किचन जाएँ',
       AT_KITCHEN: 'किचन पर',
@@ -598,7 +598,6 @@ export const hi: RiderStrings = {
     nearDrop: 'ड्रॉप पॉइंट के पास',
     farDrop: (distance: string) => `ड्रॉप पॉइंट से दूर · ${distance}`,
     notAnswering: 'कस्टमर कॉल नहीं उठा रहे?',
-    photoRoute: 'फ़ोटो लेकर ऑर्डर छोड़ दें',
     unreachableTitle: 'कस्टमर कॉल नहीं उठा रहे',
     paidEitherWay: 'ये स्टेप पूरे करें, तो इस ट्रिप के पैसे आपको पक्का मिलेंगे।',
     callAgain: 'फिर से कॉल करें',
@@ -608,33 +607,33 @@ export const hi: RiderStrings = {
     waitAtDoor: 'दरवाज़े पर इंतज़ार करें',
     stayNear: 'ड्रॉप पॉइंट के पास ही रहें',
     afterSecondCall: 'दूसरी कॉल के बाद शुरू होगा',
-    leaveAt: (time: string) => `आप ${time} पर निकल सकते हैं`,
     unlocksAfterTimer: 'इंतज़ार खत्म होने पर खुलेगा',
-    photoNow: 'अब आप ऑर्डर छोड़ सकते हैं',
-    photoRules: (name: string) =>
-      `फ़ोटो में खाना और दरवाज़ा या मकान नंबर दिखना चाहिए। रात में फ़्लैश ऑन करें। ${name} को यह तुरंत मिलेगी, "ऑर्डर नहीं मिला" बताने के बटन के साथ।`,
-    leavePhoto: 'फ़ोटो लेकर ऑर्डर छोड़ें',
-    cameraDenied: 'फ़ोटो लेने के लिए कैमरा अलाउ करें। Settings → Permissions → Camera।',
-    openSettings: 'सेटिंग्स खोलें',
     callSupport: 'Craves सपोर्ट को कॉल करें',
-    failNote:
-      'छोड़ना सुरक्षित नहीं? इंतज़ार के बाद आप वजह बताकर ट्रिप को फ़ेल मार्क कर सकते हैं। खाने का क्या होगा, यह ऑप्स टीम तय करेगी।',
     cameOut: (name: string) => `${name} दरवाज़े पर हैं: OTP डालें`,
-    photoHeld: 'फ़ोटो डिलीवरी के पैसे ऑप्स टीम के फ़ोटो चेक करने के बाद मिलेंगे।',
-    markFailed: 'फ़ेल मार्क करें',
-    failTitle: 'डिलीवरी क्यों नहीं हुई?',
+    askAt: (time: string) => `आप ${time} पर Craves टीम से कह सकते हैं`,
+    askCraves: (name: string) => `Craves टीम से ${name} को कॉल करने को कहें`,
+    askCravesNow: 'Craves टीम उन्हें कॉल करके आपको बताएगी कि क्या करना है।',
+    // Craves decides at the door (Trip.opsCheckSince, or a locked code): ops calls the customer, then the rider.
+    opsCheckTitle: 'Craves टीम यह ऑर्डर चेक कर रही है',
+    opsCheckBody: (name: string) =>
+      `हम अभी ${name} को कॉल कर रहे हैं। दरवाज़े के पास ही रहें और ऑर्डर अपने पास रखें। हम आपको कॉल करके बताएँगे कि क्या करना है।`,
+    // A code typed offline came back wrong after the rider was told to go: Craves checks without them at the door.
+    opsCheckAway: (name: string) =>
+      `इस ऑर्डर को चेक करने के लिए हम ${name} को कॉल कर रहे हैं। हम आपको कॉल करके बताएँगे कि क्या करना है।`,
+    checkingSince: (time: string) => `${time} से चेक कर रहे हैं`,
+    codeClosed: 'इस ऑर्डर के लिए अब कोड नहीं डाल सकते।',
+    opsDecided: 'Craves टीम ने कस्टमर को कॉल करके तय किया कि यह ऑर्डर नहीं दिया गया।',
     failReasons: {
       CUSTOMER_UNREACHABLE: 'कस्टमर से बात नहीं हो पाई',
       WRONG_ADDRESS: 'गलत एड्रेस',
       CUSTOMER_REFUSED: 'कस्टमर ने ऑर्डर लेने से मना किया',
       UNSAFE: 'सुरक्षित नहीं लगा',
     },
-    confirmFail: 'फ़ेल मार्क करें',
     completeTitle: 'ट्रिप पूरी हुई',
     deliverySavedTitle: 'डिलीवरी सेव हो गई',
     deliverySavedBody: 'इंटरनेट आते ही हम कोड चेक कर लेंगे। आप जा सकते हैं।',
     offlineOtpRefused: 'ऑफ़लाइन डाला गया कस्टमर का OTP मैच नहीं हुआ। सपोर्ट को कॉल करें।',
-    photoMissing: 'डिलीवरी की फ़ोटो इस फ़ोन से हट गई है। फ़ोटो फिर से लें।',
+    photoMissing: 'डिलीवरी की फ़ोटो इस फ़ोन से हट गई है। इस ऑर्डर के बारे में सपोर्ट को कॉल करें।',
     deliveredTo: (code: string, name: string, time: string) => `${code} ${time} पर ${name} को डिलीवर हुआ`,
     youEarned: 'आपकी कमाई',
     linesPending: 'सिंक होने के बाद कमाई की डिटेल दिखेगी।',
@@ -814,7 +813,7 @@ export const hi: RiderStrings = {
       },
       {
         q: 'कस्टमर कॉल न उठाएँ तो?',
-        a: 'दो बार कॉल करें, टाइमर पूरा होने दें, फिर फ़ोटो लेकर ऑर्डर छोड़ दें। ट्रिप के पैसे आपको पक्का मिलेंगे।',
+        a: 'दो बार कॉल करें और दिखाए गए समय तक दरवाज़े के पास रुकें। फिर ऐप में Craves टीम से कहें: हम कस्टमर को कॉल करके आपको बताएँगे कि क्या करना है। ऑर्डर अपने पास रखें। ट्रिप के पैसे आपको पक्का मिलेंगे।',
       },
       {
         q: 'मुझे पैसे कब मिलते हैं?',

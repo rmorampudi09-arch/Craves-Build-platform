@@ -60,6 +60,7 @@ export const te: RiderStrings = {
     OFFER_EXPIRED: 'ఈ ఆఫర్ టైమ్ అయిపోయింది. తర్వాతి ఆర్డర్ కోసం చూడండి.',
     OFFER_NOT_FOUND: 'ఈ ఆర్డర్ ఇప్పుడు లేదు.',
     OFFER_TAKEN: 'ఈ ఆర్డర్‌ని వేరే రైడర్ తీసుకున్నారు.',
+    OPS_CHECKING: 'Craves టీమ్ ఇప్పుడు కస్టమర్‌కి కాల్ చేస్తోంది. తలుపు దగ్గరే ఉండండి: మేము మీకు కాల్ చేస్తాం.',
     ORDER_CANCELLED: 'ఈ ఆర్డర్ క్యాన్సిల్ అయింది. తర్వాతి దాని కోసం చూడండి.',
     OTP_EXPIRED: 'ఈ కోడ్ టైమ్ అయిపోయింది. కొత్త కోడ్ అడగండి.',
     OTP_RATE_LIMIT: 'చాలాసార్లు ట్రై చేశారు. కొన్ని నిమిషాలు ఆగి మళ్లీ ట్రై చేయండి.',
@@ -534,10 +535,9 @@ export const te: RiderStrings = {
     whyHome: (km: string) => `మీ ఇంటి దారిలో: ఈ డ్రాప్ తర్వాత మీరు ఇంటికి ${km} కి.మీ దగ్గరవుతారు.`,
   },
   trip: {
-    // The kitchen's code board and the hand-over keypad (redesign R1).
+    // The kitchen's code board (redesign R1).
     showChef: 'చెఫ్‌కు చూపించండి',
     showChefNote: 'ఫోన్‌ను చెఫ్ వైపు పట్టుకోండి. మూసేందుకు ఎక్కడైనా నొక్కండి.',
-    deleteDigit: 'ఒక అంకె డిలీట్ చేయండి',
     titles: {
       TO_KITCHEN: 'కిచెన్‌కి వెళ్లండి',
       AT_KITCHEN: 'కిచెన్ దగ్గర',
@@ -602,7 +602,6 @@ export const te: RiderStrings = {
     nearDrop: 'డ్రాప్ పాయింట్ దగ్గర',
     farDrop: (distance: string) => `డ్రాప్ పాయింట్‌కి దూరంగా · ${distance}`,
     notAnswering: 'కస్టమర్ కాల్ ఎత్తడం లేదా?',
-    photoRoute: 'ఫోటో తీసి ఆర్డర్ అక్కడే పెట్టండి',
     unreachableTitle: 'కస్టమర్ కాల్ ఎత్తడం లేదు',
     paidEitherWay: 'ఈ స్టెప్స్ ఫాలో అయితే, ఏం జరిగినా ఈ ట్రిప్ డబ్బులు మీకు వస్తాయి.',
     callAgain: 'మళ్లీ కాల్ చేయండి',
@@ -612,33 +611,33 @@ export const te: RiderStrings = {
     waitAtDoor: 'తలుపు దగ్గర ఎదురుచూడండి',
     stayNear: 'డ్రాప్ పాయింట్ దగ్గరే ఉండండి',
     afterSecondCall: 'రెండో కాల్ తర్వాత మొదలవుతుంది',
-    leaveAt: (time: string) => `మీరు ${time}కి వెళ్లిపోవచ్చు`,
     unlocksAfterTimer: 'ఎదురుచూసే సమయం అయిపోయాక ఓపెన్ అవుతుంది',
-    photoNow: 'ఇప్పుడు ఆర్డర్ వదిలి వెళ్లవచ్చు',
-    photoRules: (name: string) =>
-      `ఫోటోలో ఫుడ్, తలుపు లేదా ఇంటి నంబర్ కనిపించాలి. రాత్రి ఫ్లాష్ వాడండి. ${name}కి ఇది వెంటనే వెళ్తుంది, ఆర్డర్ అందలేదని చెప్పే బటన్‌తో.`,
-    leavePhoto: 'ఫోటో తీసి ఆర్డర్ అక్కడే పెట్టండి',
-    cameraDenied: 'ఫోటో తీయడానికి కెమెరా అలౌ చేయండి. Settings → Permissions → Camera.',
-    openSettings: 'సెట్టింగ్స్ తెరవండి',
     callSupport: 'Craves సపోర్ట్‌కి కాల్ చేయండి',
-    failNote:
-      'వదిలేయడం సురక్షితం కాదా? ఎదురుచూసిన తర్వాత కారణం చెప్పి ట్రిప్ ఫెయిల్ అని మార్క్ చేయవచ్చు. ఫుడ్ ఏం చేయాలో ఆప్స్ టీమ్ నిర్ణయిస్తుంది.',
     cameOut: (name: string) => `${name} బయటికి వచ్చారు: OTP టైప్ చేయండి`,
-    photoHeld: 'ఫోటో డెలివరీ డబ్బులు ఆప్స్ టీమ్ ఫోటో చెక్ చేశాక రిలీజ్ అవుతాయి.',
-    markFailed: 'ఫెయిల్ అని మార్క్ చేయండి',
-    failTitle: 'డెలివరీ ఎందుకు కాలేదు?',
+    askAt: (time: string) => `${time}కి Craves టీమ్‌ని అడగవచ్చు`,
+    askCraves: (name: string) => `${name}కి కాల్ చేయమని Craves టీమ్‌ని అడగండి`,
+    askCravesNow: 'Craves టీమ్ వాళ్లకి కాల్ చేసి, ఏం చేయాలో మీకు చెబుతుంది.',
+    // Craves decides at the door (Trip.opsCheckSince, or a locked code): ops calls the customer, then the rider.
+    opsCheckTitle: 'Craves టీమ్ ఈ ఆర్డర్‌ని చెక్ చేస్తోంది',
+    opsCheckBody: (name: string) =>
+      `మేము ఇప్పుడే ${name}కి కాల్ చేస్తున్నాం. తలుపు దగ్గరే ఉండండి, ఆర్డర్ మీ దగ్గరే ఉంచుకోండి. మేము మీకు కాల్ చేసి ఏం చేయాలో చెబుతాం.`,
+    // A code typed offline came back wrong after the rider was told to go: Craves checks without them at the door.
+    opsCheckAway: (name: string) =>
+      `ఈ ఆర్డర్ గురించి చెక్ చేయడానికి మేము ${name}కి కాల్ చేస్తున్నాం. మేము మీకు కాల్ చేసి ఏం చేయాలో చెబుతాం.`,
+    checkingSince: (time: string) => `${time} నుంచి చెక్ చేస్తున్నాం`,
+    codeClosed: 'ఈ ఆర్డర్‌కి ఇక కోడ్ ట్రై చేయలేరు.',
+    opsDecided: 'Craves టీమ్ కస్టమర్‌కి కాల్ చేసి, ఈ ఆర్డర్ ఇవ్వలేదని నిర్ణయించింది.',
     failReasons: {
       CUSTOMER_UNREACHABLE: 'కస్టమర్ అందుబాటులో లేరు',
       WRONG_ADDRESS: 'తప్పు అడ్రస్',
       CUSTOMER_REFUSED: 'కస్టమర్ ఆర్డర్ వద్దన్నారు',
       UNSAFE: 'సురక్షితంగా అనిపించలేదు',
     },
-    confirmFail: 'ఫెయిల్ అని మార్క్ చేయండి',
     completeTitle: 'ట్రిప్ పూర్తయింది',
     deliverySavedTitle: 'డెలివరీ సేవ్ అయింది',
     deliverySavedBody: 'నెట్ రాగానే కోడ్ చెక్ చేస్తాం. మీరు వెళ్లొచ్చు.',
     offlineOtpRefused: 'ఆఫ్‌లైన్‌లో ఎంటర్ చేసిన కస్టమర్ OTP మ్యాచ్ కాలేదు. సపోర్ట్‌కి కాల్ చేయండి.',
-    photoMissing: 'డెలివరీ ఫోటో ఈ ఫోన్‌లో లేదు. మళ్లీ ఫోటో తీయండి.',
+    photoMissing: 'డెలివరీ ఫోటో ఈ ఫోన్‌లో లేదు. ఈ ఆర్డర్ గురించి సపోర్ట్‌కి కాల్ చేయండి.',
     deliveredTo: (code: string, name: string, time: string) => `${code} · ${name}కి ${time}కి డెలివరీ అయింది`,
     youEarned: 'మీ సంపాదన',
     linesPending: 'సింక్ అయ్యాక పే వివరాలు కనిపిస్తాయి.',
@@ -819,7 +818,7 @@ export const te: RiderStrings = {
       },
       {
         q: 'కస్టమర్ కాల్ ఎత్తకపోతే?',
-        a: 'రెండుసార్లు కాల్ చేసి, టైమర్ అయిపోయే వరకు ఆగి, తర్వాత ఫోటో తీసి ఆర్డర్ అక్కడే పెట్టండి. ఏం జరిగినా ఆ ట్రిప్ డబ్బులు మీకు వస్తాయి.',
+        a: 'రెండుసార్లు కాల్ చేసి, చూపించిన టైమ్ వరకు తలుపు దగ్గరే ఉండండి. తర్వాత యాప్‌లో Craves టీమ్‌ని అడగండి: మేము కస్టమర్‌కి కాల్ చేసి, ఏం చేయాలో మీకు చెబుతాం. ఆర్డర్ మీ దగ్గరే ఉంచుకోండి. ఏం జరిగినా ఆ ట్రిప్ డబ్బులు మీకు వస్తాయి.',
       },
       {
         q: 'నాకు డబ్బులు ఎప్పుడు వస్తాయి?',

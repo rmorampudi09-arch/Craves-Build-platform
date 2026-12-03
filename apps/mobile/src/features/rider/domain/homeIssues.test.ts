@@ -8,6 +8,8 @@ const device = (overrides: Partial<DeviceState> = {}): DeviceState => ({
   locationEnabled: true,
   notificationsEnabled: true,
   fullScreenAllowed: true,
+  overlayAllowed: true,
+  overlayPossible: true,
   ...overrides,
 });
 const base = {checked: true, location: true, notifications: true, device: device(), online: false, notice: false};

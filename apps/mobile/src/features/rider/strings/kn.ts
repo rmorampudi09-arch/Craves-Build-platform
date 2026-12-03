@@ -61,6 +61,7 @@ export const kn: RiderStrings = {
     OFFER_EXPIRED: 'ಈ ಆಫರ್ ಟೈಮ್ ಮುಗಿಯಿತು. ಮುಂದಿನ ಆರ್ಡರ್‌ಗಾಗಿ ಕಾಯಿರಿ.',
     OFFER_NOT_FOUND: 'ಈ ಆರ್ಡರ್ ಈಗ ಸಿಗುತ್ತಿಲ್ಲ.',
     OFFER_TAKEN: 'ಈ ಆರ್ಡರ್ ಅನ್ನು ಬೇರೆ ರೈಡರ್ ತೆಗೆದುಕೊಂಡರು.',
+    OPS_CHECKING: 'Craves ಟೀಮ್ ಈಗ ಕಸ್ಟಮರ್‌ಗೆ ಕಾಲ್ ಮಾಡುತ್ತಿದೆ. ಬಾಗಿಲ ಬಳಿ ಕಾಯಿರಿ: ನಾವು ನಿಮಗೆ ಕಾಲ್ ಮಾಡುತ್ತೇವೆ.',
     ORDER_CANCELLED: 'ಈ ಆರ್ಡರ್ ಕ್ಯಾನ್ಸಲ್ ಆಗಿದೆ. ಮುಂದಿನದಕ್ಕಾಗಿ ಕಾಯಿರಿ.',
     OTP_EXPIRED: 'ಈ ಕೋಡ್ ಟೈಮ್ ಮುಗಿಯಿತು. ಹೊಸ ಕೋಡ್ ಕೇಳಿ.',
     OTP_RATE_LIMIT: 'ತುಂಬಾ ಸಲ ಟ್ರೈ ಮಾಡಿದ್ದೀರಿ. ಕೆಲವು ನಿಮಿಷ ಬಿಟ್ಟು ಮತ್ತೆ ಟ್ರೈ ಮಾಡಿ.',
@@ -360,6 +361,7 @@ export const kn: RiderStrings = {
     battery: 'ಬ್ಯಾಟರಿ: Craves Ridersಗೆ ಯಾವುದೇ ರೆಸ್ಟ್ರಿಕ್ಷನ್ ಬೇಡ',
     autostart: 'Autostart ಆನ್',
     recents: 'Recent apps ಲಿಸ್ಟ್‌ನಲ್ಲಿ Craves Riders ಲಾಕ್ ಮಾಡಿ',
+    overlay: 'Google Maps ಮೇಲೆ Craves ಬಟನ್',
     testRing: 'ಟೆಸ್ಟ್ ರಿಂಗ್',
     rang: 'ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಆಯಿತು, ವೈಬ್ರೇಟ್ ಆಯಿತು',
     locationSteps: 'ಬಟನ್ ಒತ್ತಿ, ಆ್ಯಪ್ ಬಳಸುವಾಗ ಲೊಕೇಶನ್ ಅಲೋ ಮಾಡಿ. "Precise" ಆನ್ ಇರಲಿ.',
@@ -368,7 +370,10 @@ export const kn: RiderStrings = {
       'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ ಫುಲ್ ಸ್ಕ್ರೀನ್ ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ. ಆಗ ಫೋನ್ ಲಾಕ್ ಆಗಿದ್ದರೂ ಹೊಸ ಆಫರ್ ತಾನಾಗೇ ಓಪನ್ ಆಗುತ್ತದೆ.',
     batterySteps:
       'ಬಟನ್ ಒತ್ತಿ "Allow" ಆರಿಸಿ. ಲಿಸ್ಟ್ ಓಪನ್ ಆದರೆ, Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',
+    overlaySteps:
+      'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ Display over other apps ಆನ್ ಮಾಡಿ. ಆಗ ಟ್ರಿಪ್‌ನಲ್ಲಿ Google Maps ಮೇಲೆ ದುಂಡಗಿನ Craves ಬಟನ್ ಕಾಣುತ್ತದೆ: ಅದನ್ನು ಒತ್ತಿದರೆ ಇಲ್ಲಿಗೆ ವಾಪಸ್ ಬರುತ್ತೀರಿ.',
     ringSteps: 'ಆಫರ್ ಬಂದಾಗ ಹೇಗೆ ರಿಂಗ್ ಆಗುತ್ತದೋ, ಹಾಗೆಯೇ ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಆಗುತ್ತದೆ.',
+    ringNotHeard: 'ಸೈಲೆಂಟ್ ಮೋಡ್ ಆಫ್ ಮಾಡಿ, ವಾಲ್ಯೂಮ್ ಹೆಚ್ಚಿಸಿ, ಮತ್ತೆ ರಿಂಗ್ ಮಾಡಿ.',
     autostartSteps: {
       xiaomi: 'ನಿಮ್ಮ Xiaomi ಫೋನ್‌ನಲ್ಲಿ: Security ತೆರೆಯಿರಿ, ನಂತರ Permissions, ನಂತರ Autostart, ಮತ್ತು Craves Riders ಆನ್ ಮಾಡಿ.',
       coloros:
@@ -388,6 +393,7 @@ export const kn: RiderStrings = {
     allowLocation: 'ಲೊಕೇಶನ್ ಅಲೋ ಮಾಡಿ',
     allowNotifications: 'ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ',
     allowLockScreen: 'ಲಾಕ್ ಸ್ಕ್ರೀನ್ ಮೇಲೆ ಅಲೋ ಮಾಡಿ',
+    allowOverlay: 'ಬೇರೆ ಆ್ಯಪ್‌ಗಳ ಮೇಲೆ ಅಲೋ ಮಾಡಿ',
     openBattery: 'ಬ್ಯಾಟರಿ ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ',
     openAutostart: 'Autostart ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ',
     locked: 'ಲಾಕ್ ಮಾಡಿದ್ದೇನೆ',
@@ -413,6 +419,7 @@ export const kn: RiderStrings = {
       battery: 'ಬ್ಯಾಟರಿ ಸೆಟ್ ಆಗಿದೆ',
       autostart: 'Autostart ಆನ್',
       recents: 'Recent apps ಲಿಸ್ಟ್‌ನಲ್ಲಿ ಲಾಕ್ ಆಗಿದೆ',
+      overlay: 'Maps ಮೇಲೆ Craves ಬಟನ್ ಕಾಣುತ್ತದೆ',
     },
     allSetTitle: 'ನಿಮ್ಮ ಫೋನ್ ಸಿದ್ಧವಾಗಿದೆ',
     allSetSub: 'ಸ್ಕ್ರೀನ್ ಆಫ್ ಇದ್ದರೂ ಆಫರ್‌ಗಳು ರಿಂಗ್ ಆಗುತ್ತವೆ.',
@@ -444,9 +451,6 @@ export const kn: RiderStrings = {
     stayOnline: 'ಆನ್‌ಲೈನ್‌ನಲ್ಲೇ ಇರಿ',
     noticeTitle: 'ನಿಮಗೆ ಒಂದು ನೋಟಿಸ್ ಇದೆ',
     openNotice: 'ಓದಿ',
-    takeBreak: 'ಬ್ರೇಕ್ ತೆಗೆದುಕೊಳ್ಳಿ',
-    breakHowLong: 'ಎಷ್ಟು ಹೊತ್ತು? ನೀವು ಆನ್‌ಲೈನ್‌ನಲ್ಲೇ ಇರುತ್ತೀರಿ, ಆದರೆ ಆಫರ್ ಬರುವುದಿಲ್ಲ.',
-    breakMinutes: (minutes: number) => `${minutes} ನಿಮಿಷ`,
     onBreak: (time: string) => `${time} ವರೆಗೆ ಬ್ರೇಕ್‌ನಲ್ಲಿದ್ದೀರಿ`,
     onBreakBody: 'ಅಲ್ಲಿಯವರೆಗೆ ಆಫರ್ ಬರುವುದಿಲ್ಲ. ಯಾವಾಗ ಬೇಕಾದರೂ ವಾಪಸ್ ಬನ್ನಿ.',
     backNow: 'ನಾನು ವಾಪಸ್ ಬಂದೆ',
@@ -537,10 +541,9 @@ export const kn: RiderStrings = {
     whyHome: (km: string) => `ನಿಮ್ಮ ಮನೆ ದಾರಿಯಲ್ಲಿ: ಈ ಡ್ರಾಪ್ ನಂತರ ನೀವು ಮನೆಗೆ ${km} ಕಿ.ಮೀ ಹತ್ತಿರವಾಗುತ್ತೀರಿ.`,
   },
   trip: {
-    // The kitchen's code board and the hand-over keypad (redesign R1).
+    // The kitchen's code board (redesign R1).
     showChef: 'ಶೆಫ್‌ಗೆ ತೋರಿಸಿ',
     showChefNote: 'ಫೋನ್ ಅನ್ನು ಶೆಫ್ ಕಡೆ ಹಿಡಿಯಿರಿ. ಮುಚ್ಚಲು ಎಲ್ಲಿಯಾದರೂ ಟ್ಯಾಪ್ ಮಾಡಿ.',
-    deleteDigit: 'ಒಂದು ಅಂಕಿ ಡಿಲೀಟ್ ಮಾಡಿ',
     titles: {
       TO_KITCHEN: 'ಕಿಚನ್‌ಗೆ ಹೋಗಿ',
       AT_KITCHEN: 'ಕಿಚನ್‌ನಲ್ಲಿ',
@@ -607,7 +610,6 @@ export const kn: RiderStrings = {
     nearDrop: 'ಡ್ರಾಪ್ ಜಾಗದ ಹತ್ತಿರ',
     farDrop: (distance: string) => `ಡ್ರಾಪ್ ಜಾಗದಿಂದ ದೂರ · ${distance}`,
     notAnswering: 'ಕಸ್ಟಮರ್ ಕಾಲ್ ಎತ್ತುತ್ತಿಲ್ಲವಾ?',
-    photoRoute: 'ಫೋಟೋ ತೆಗೆದು ಆರ್ಡರ್ ಇಟ್ಟು ಬನ್ನಿ',
     unreachableTitle: 'ಕಸ್ಟಮರ್ ಕಾಲ್ ಎತ್ತುತ್ತಿಲ್ಲ',
     paidEitherWay: 'ಈ ಸ್ಟೆಪ್‌ಗಳನ್ನು ಫಾಲೋ ಮಾಡಿದರೆ, ಏನೇ ಆದರೂ ಈ ಟ್ರಿಪ್ ಹಣ ನಿಮಗೆ ಸಿಗುತ್ತದೆ.',
     callAgain: 'ಮತ್ತೆ ಕಾಲ್ ಮಾಡಿ',
@@ -617,33 +619,33 @@ export const kn: RiderStrings = {
     waitAtDoor: 'ಬಾಗಿಲ ಬಳಿ ಕಾಯಿರಿ',
     stayNear: 'ಡ್ರಾಪ್ ಜಾಗದ ಹತ್ತಿರವೇ ಇರಿ',
     afterSecondCall: 'ಎರಡನೇ ಕಾಲ್ ನಂತರ ಶುರುವಾಗುತ್ತದೆ',
-    leaveAt: (time: string) => `${time} ಆದ ಮೇಲೆ ನೀವು ಹೊರಡಬಹುದು`,
     unlocksAfterTimer: 'ಕಾಯುವುದು ಮುಗಿದ ಮೇಲೆ ಸಿಗುತ್ತದೆ',
-    photoNow: 'ಈಗ ಆರ್ಡರ್ ಇಟ್ಟು ಹೊರಡಬಹುದು',
-    photoRules: (name: string) =>
-      `ಫೋಟೋದಲ್ಲಿ ಊಟ ಮತ್ತು ಬಾಗಿಲು ಅಥವಾ ಮನೆ ನಂಬರ್ ಕಾಣಬೇಕು. ರಾತ್ರಿ ಫ್ಲ್ಯಾಶ್ ಬಳಸಿ. ${name} ಅವರಿಗೆ ಇದು ತಕ್ಷಣ ಹೋಗುತ್ತದೆ, ಆರ್ಡರ್ ಬಂದಿಲ್ಲ ಎಂದು ಹೇಳುವ ಬಟನ್ ಜೊತೆ.`,
-    leavePhoto: 'ಫೋಟೋ ತೆಗೆದು ಆರ್ಡರ್ ಇಟ್ಟು ಬನ್ನಿ',
-    cameraDenied: 'ಫೋಟೋ ತೆಗೆಯಲು ಕ್ಯಾಮೆರಾ ಅಲೋ ಮಾಡಿ. Settings → Permissions → Camera.',
-    openSettings: 'ಸೆಟ್ಟಿಂಗ್ಸ್ ತೆರೆಯಿರಿ',
     callSupport: 'Craves ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ',
-    failNote:
-      'ಇಟ್ಟು ಹೋಗುವುದು ಸುರಕ್ಷಿತ ಅಲ್ಲವಾ? ಕಾಯುವುದು ಮುಗಿದ ನಂತರ ಕಾರಣ ಹೇಳಿ ಟ್ರಿಪ್ ಫೇಲ್ ಎಂದು ಗುರುತಿಸಬಹುದು. ಊಟವನ್ನು ಏನು ಮಾಡಬೇಕು ಎಂದು ಆಪ್ಸ್ ಟೀಮ್ ನಿರ್ಧರಿಸುತ್ತದೆ.',
     cameOut: (name: string) => `${name} ಅವರು ಹೊರಗೆ ಬಂದರು: OTP ಹಾಕಿ`,
-    photoHeld: 'ಆಪ್ಸ್ ಟೀಮ್ ಫೋಟೋ ಚೆಕ್ ಮಾಡಿದ ಮೇಲೆ ಫೋಟೋ ಡೆಲಿವರಿ ಹಣ ಸಿಗುತ್ತದೆ.',
-    markFailed: 'ಫೇಲ್ ಎಂದು ಗುರುತಿಸಿ',
-    failTitle: 'ಡೆಲಿವರಿ ಯಾಕೆ ಆಗಲಿಲ್ಲ?',
+    askAt: (time: string) => `${time} ಆದ ಮೇಲೆ Craves ಟೀಮ್‌ಗೆ ಹೇಳಬಹುದು`,
+    askCraves: (name: string) => `${name} ಅವರಿಗೆ ಕಾಲ್ ಮಾಡಲು Craves ಟೀಮ್‌ಗೆ ಹೇಳಿ`,
+    askCravesNow: 'Craves ಟೀಮ್ ಅವರಿಗೆ ಕಾಲ್ ಮಾಡಿ, ಏನು ಮಾಡಬೇಕು ಎಂದು ನಿಮಗೆ ಹೇಳುತ್ತದೆ.',
+    // Craves decides at the door (Trip.opsCheckSince, or a locked code): ops calls the customer, then the rider.
+    opsCheckTitle: 'Craves ಟೀಮ್ ಈ ಆರ್ಡರ್ ಚೆಕ್ ಮಾಡುತ್ತಿದೆ',
+    opsCheckBody: (name: string) =>
+      `ನಾವು ಈಗ ${name} ಅವರಿಗೆ ಕಾಲ್ ಮಾಡುತ್ತಿದ್ದೇವೆ. ಬಾಗಿಲ ಬಳಿಯೇ ಇರಿ, ಆರ್ಡರ್ ನಿಮ್ಮ ಬಳಿಯೇ ಇಟ್ಟುಕೊಳ್ಳಿ. ನಾವು ನಿಮಗೆ ಕಾಲ್ ಮಾಡಿ ಏನು ಮಾಡಬೇಕು ಎಂದು ಹೇಳುತ್ತೇವೆ.`,
+    // A code typed offline came back wrong after the rider was told to go: Craves checks without them at the door.
+    opsCheckAway: (name: string) =>
+      `ಈ ಆರ್ಡರ್ ಚೆಕ್ ಮಾಡಲು ನಾವು ${name} ಅವರಿಗೆ ಕಾಲ್ ಮಾಡುತ್ತಿದ್ದೇವೆ. ನಾವು ನಿಮಗೆ ಕಾಲ್ ಮಾಡಿ ಏನು ಮಾಡಬೇಕು ಎಂದು ಹೇಳುತ್ತೇವೆ.`,
+    checkingSince: (time: string) => `${time}ರಿಂದ ಚೆಕ್ ಮಾಡುತ್ತಿದ್ದೇವೆ`,
+    codeClosed: 'ಈ ಆರ್ಡರ್‌ಗೆ ಇನ್ನು ಕೋಡ್ ಹಾಕಲು ಆಗುವುದಿಲ್ಲ.',
+    opsDecided: 'Craves ಟೀಮ್ ಕಸ್ಟಮರ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ, ಈ ಆರ್ಡರ್ ಕೊಟ್ಟಿಲ್ಲ ಎಂದು ತೀರ್ಮಾನಿಸಿದೆ.',
     failReasons: {
       CUSTOMER_UNREACHABLE: 'ಕಸ್ಟಮರ್ ಸಿಗಲಿಲ್ಲ',
       WRONG_ADDRESS: 'ತಪ್ಪು ಅಡ್ರೆಸ್',
       CUSTOMER_REFUSED: 'ಕಸ್ಟಮರ್ ಆರ್ಡರ್ ತೆಗೆದುಕೊಳ್ಳಲಿಲ್ಲ',
       UNSAFE: 'ಸುರಕ್ಷಿತ ಅನಿಸಲಿಲ್ಲ',
     },
-    confirmFail: 'ಫೇಲ್ ಎಂದು ಗುರುತಿಸಿ',
     completeTitle: 'ಟ್ರಿಪ್ ಪೂರ್ಣಗೊಂಡಿತು',
     deliverySavedTitle: 'ಡೆಲಿವರಿ ಸೇವ್ ಆಗಿದೆ',
     deliverySavedBody: 'ಇಂಟರ್ನೆಟ್ ಬಂದಾಗ ಕೋಡ್ ಚೆಕ್ ಮಾಡುತ್ತೇವೆ. ನೀವು ಹೋಗಬಹುದು.',
     offlineOtpRefused: 'ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದಾಗ ಹಾಕಿದ ಕಸ್ಟಮರ್ OTP ಮ್ಯಾಚ್ ಆಗಲಿಲ್ಲ. ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ.',
-    photoMissing: 'ಡೆಲಿವರಿ ಫೋಟೋ ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಲ್ಲ. ಫೋಟೋ ಮತ್ತೆ ತೆಗೆಯಿರಿ.',
+    photoMissing: 'ಡೆಲಿವರಿ ಫೋಟೋ ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಲ್ಲ. ಈ ಆರ್ಡರ್ ಬಗ್ಗೆ ಸಪೋರ್ಟ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ.',
     deliveredTo: (code: string, name: string, time: string) => `${code} · ${name} ಅವರಿಗೆ ಡೆಲಿವರಿ ಆಯಿತು · ${time}`,
     youEarned: 'ನಿಮ್ಮ ಗಳಿಕೆ',
     linesPending: 'ಸಿಂಕ್ ಆದ ಮೇಲೆ ಹಣದ ವಿವರ ಕಾಣುತ್ತದೆ.',
@@ -753,13 +755,6 @@ export const kn: RiderStrings = {
     night: 'ರಾತ್ರಿ',
     screenNote: '"ರಾತ್ರಿ" ಸ್ಕ್ರೀನ್ ಹೆಚ್ಚು ಕಪ್ಪಾಗಿರುತ್ತದೆ, ಸೂರ್ಯ ಮುಳುಗಿದ ಮೇಲೆ ಗಾಡಿ ಓಡಿಸಲು. ಯಾವಾಗ ಬೇಕಾದರೂ ಬದಲಿಸಿ.',
     title: 'ಪ್ರೊಫೈಲ್',
-    ordersTitle: 'ನಿಮಗೆ ಬರುವ ಆರ್ಡರ್‌ಗಳು',
-    ordersBody:
-      'ಈ ದೂರದೊಳಗಿನ ಆರ್ಡರ್‌ಗಳು ಮಾತ್ರ ನಿಮಗೆ ಬರುತ್ತವೆ. ಕಡಿಮೆ ಆರ್ಡರ್ ಬರಬಹುದು, ಆದರೆ ನಿಮ್ಮ ಈ ಆಯ್ಕೆ ಎಂದಿಗೂ ನಿಮ್ಮ ವಿರುದ್ಧ ಲೆಕ್ಕಕ್ಕೆ ಬರುವುದಿಲ್ಲ.',
-    pickupLimit: 'ಕಿಚನ್‌ಗೆ, ಹೆಚ್ಚೆಂದರೆ',
-    dropLimit: 'ಕಿಚನ್‌ನಿಂದ ಕಸ್ಟಮರ್‌ಗೆ, ಹೆಚ್ಚೆಂದರೆ',
-    anyDistance: 'ಎಷ್ಟಾದರೂ',
-    km: (km: string) => `${km} ಕಿ.ಮೀ`,
     dataTitle: 'ನಿಮ್ಮ ಡೇಟಾ',
     dataBody:
       'Craves ನಿಮ್ಮ ಬಗ್ಗೆ ಇಟ್ಟುಕೊಂಡಿರುವ ಎಲ್ಲದರ ಕಾಪಿ ಪಡೆಯಿರಿ: ಟ್ರಿಪ್‌ಗಳು, ಆಫರ್‌ಗಳು, ಅವು ನಿಮಗೆ ಯಾಕೆ ಬಂದವು, ಹಣ, ಶಿಫ್ಟ್‌ಗಳು ಮತ್ತು ಇನ್ನಷ್ಟು.',
@@ -798,14 +793,6 @@ export const kn: RiderStrings = {
     deleteAccount: 'ನನ್ನ ಅಕೌಂಟ್ ಡಿಲೀಟ್ ಮಾಡಿ',
     signOut: 'ಸೈನ್ ಔಟ್',
     signOutBlocked: 'ನಿಮ್ಮ ಕೆಲವು ಟ್ರಿಪ್ ಅಪ್‌ಡೇಟ್‌ಗಳು ಇನ್ನೂ ಸಿಂಕ್ ಆಗಿಲ್ಲ. ಮೊದಲು ಇಂಟರ್ನೆಟ್‌ಗೆ ಕನೆಕ್ಟ್ ಆಗಿ.',
-    homeSpotTitle: 'ಮನೆ ಕಡೆ ಹೋಗಲು ಮನೆ ಲೊಕೇಶನ್',
-    homeSpotNone:
-      'ಮನೆಯಲ್ಲಿದ್ದೀರಾ? ಈ ಲೊಕೇಶನ್ ಸೇವ್ ಮಾಡಿ. Craves ಸುಮಾರು 1 ಕಿ.ಮೀ ಏರಿಯಾ ಮಾತ್ರ ಇಟ್ಟುಕೊಳ್ಳುತ್ತದೆ, ನಿಮ್ಮ ಅಡ್ರೆಸ್ ಎಂದಿಗೂ ಅಲ್ಲ.',
-    homeSpotSaved: (day: string) =>
-      `${day} ರಂದು ಸೇವ್ ಮಾಡಿದ್ದೀರಿ. Craves ಸುಮಾರು 1 ಕಿ.ಮೀ ಏರಿಯಾ ಮಾತ್ರ ಇಟ್ಟುಕೊಳ್ಳುತ್ತದೆ, ನಿಮ್ಮ ಅಡ್ರೆಸ್ ಅಲ್ಲ. ಸ್ಟಾಫ್ ಇದನ್ನು ಎಂದಿಗೂ ನೋಡುವುದಿಲ್ಲ.`,
-    saveHomeSpot: 'ನಾನು ಮನೆಯಲ್ಲಿದ್ದೇನೆ: ಈ ಜಾಗ ಸೇವ್ ಮಾಡಿ',
-    deleteHomeSpot: 'ಮನೆ ಲೊಕೇಶನ್ ಡಿಲೀಟ್ ಮಾಡಿ',
-    homeSpotNoFix: 'ನೀವು ಎಲ್ಲಿದ್ದೀರಿ ಎಂದು ಗೊತ್ತಾಗಲಿಲ್ಲ. ಲೊಕೇಶನ್ ಆನ್ ಮಾಡಿ ಮತ್ತೆ ಟ್ರೈ ಮಾಡಿ.',
   },
   help: {
     noTripsHint: 'ಕಳೆದ 7 ದಿನಗಳ ಟ್ರಿಪ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ, ಯಾವುದರ ಬಗ್ಗೆಯಾದರೂ ಸಮಸ್ಯೆ ತಿಳಿಸಬಹುದು.',
@@ -813,11 +800,7 @@ export const kn: RiderStrings = {
     talkTitle: 'ನೇರವಾಗಿ ಮನುಷ್ಯರೇ ಉತ್ತರಿಸುತ್ತಾರೆ',
     talkBody: 'ಬಾಟ್ ಇಲ್ಲ, ಹಿಂದೆ ಬೀಳಬೇಕಾದ ಟಿಕೆಟ್ ನಂಬರ್ ಇಲ್ಲ.',
     callSupport: 'Craves ಆಪ್ಸ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ',
-    whatsapp: 'ರೈಡರ್‌ಗಳ WhatsApp ಗ್ರೂಪ್ ತೆರೆಯಿರಿ',
     hours: 'ರೈಡರ್‌ಗಳು ಆನ್‌ಲೈನ್ ಇದ್ದಾಗ ತೆರೆದಿರುತ್ತದೆ. ತೆಲುಗು, ಹಿಂದಿ ಮತ್ತು ಇಂಗ್ಲಿಷ್.',
-    grievanceTitle: 'ಉತ್ತರದಿಂದ ಸಮಾಧಾನ ಆಗಲಿಲ್ಲವಾ?',
-    grievanceBody: 'ಗ್ರೀವೆನ್ಸ್ ಆಫೀಸರ್ (ದೂರು ಅಧಿಕಾರಿ) ಅವರಿಗೆ ಬರೆಯಿರಿ. ಅವರು 30 ದಿನಗಳೊಳಗೆ ಉತ್ತರಿಸಬೇಕು, ಆಮೇಲೆ ತೆಲಂಗಾಣ ವೆಲ್ಫೇರ್ ಬೋರ್ಡ್ ಪೋರ್ಟಲ್ ಇದೆ.',
-    grievanceLink: 'ಗ್ರೀವೆನ್ಸ್ ಆಫೀಸರ್‌ಗೆ ಬರೆಯಿರಿ',
     faqTitle: 'ರೈಡರ್‌ಗಳು ಹೆಚ್ಚು ಕೇಳುವುದು',
     faqs: [
       {
@@ -826,7 +809,7 @@ export const kn: RiderStrings = {
       },
       {
         q: 'ಕಸ್ಟಮರ್ ಕಾಲ್ ಎತ್ತದಿದ್ದರೆ?',
-        a: 'ಎರಡು ಸಲ ಕಾಲ್ ಮಾಡಿ, ಟೈಮರ್ ಮುಗಿಯುವವರೆಗೆ ಕಾಯಿರಿ, ನಂತರ ಫೋಟೋ ತೆಗೆದು ಆರ್ಡರ್ ಇಟ್ಟು ಬನ್ನಿ. ಏನೇ ಆದರೂ ಟ್ರಿಪ್ ಹಣ ನಿಮಗೆ ಸಿಗುತ್ತದೆ.',
+        a: 'ಎರಡು ಸಲ ಕಾಲ್ ಮಾಡಿ, ತೋರಿಸಿದ ಸಮಯದವರೆಗೆ ಬಾಗಿಲ ಬಳಿಯೇ ಇರಿ. ನಂತರ ಆ್ಯಪ್‌ನಲ್ಲಿ Craves ಟೀಮ್‌ಗೆ ಹೇಳಿ: ನಾವು ಕಸ್ಟಮರ್‌ಗೆ ಕಾಲ್ ಮಾಡಿ, ಏನು ಮಾಡಬೇಕು ಎಂದು ನಿಮಗೆ ಹೇಳುತ್ತೇವೆ. ಆರ್ಡರ್ ನಿಮ್ಮ ಬಳಿಯೇ ಇಟ್ಟುಕೊಳ್ಳಿ. ಏನೇ ಆದರೂ ಟ್ರಿಪ್ ಹಣ ನಿಮಗೆ ಸಿಗುತ್ತದೆ.',
       },
       {
         q: 'ನನಗೆ ಹಣ ಯಾವಾಗ ಸಿಗುತ್ತದೆ?',

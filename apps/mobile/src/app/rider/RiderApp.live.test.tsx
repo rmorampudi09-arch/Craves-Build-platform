@@ -211,6 +211,42 @@ describe('rider app in live mode', () => {
     expect(calls.every(c => c.baseURL === 'https://api.example.invalid')).toBe(true);
   });
 
+  describe("Profile's rows, signed in and working", () => {
+    beforeEach(() => {
+      secure.set('craves_refresh_session_v1', JSON.stringify({refreshToken: 'refresh-0', expiresAt: '2099-01-01T00:00:00Z'}));
+    });
+    /** The tab button that holds this label: the bottom tabs draw the label as text inside it. */
+    const tab = (label: string) => {
+      let node: ReactTestInstance | null = tree.root.findAll(found => found.type === Text && [found.props.children].flat().join('') === label)[0] ?? null;
+      while (node && typeof node.props.onPress !== 'function') {
+        node = node.parent;
+      }
+      return node;
+    };
+
+    it('opens How you get orders, Screen and Your data from Profile through the real screens (1.4.4)', async () => {
+      await start({me: {...me, acceptedTermsVersion: 'v2'}, home});
+      expect(has('rider-home')).toBe(true);
+      await act(async () => tab('Profile')?.props.onPress());
+      await settle();
+      expect(has('rider-profile')).toBe(true);
+      // Before 1.4.4 How you get orders was registered only for the gate screens, so this row opened nothing here.
+      const pages: [string, string][] = [
+        ['rider-open-rules', 'rider-rules'],
+        ['rider-open-screen', 'rider-screen-theme'],
+        ['rider-open-data', 'rider-your-data'],
+      ];
+      for (const [row, page] of pages) {
+        await act(async () => press(row).props.onPress());
+        await settle();
+        expect([row, has(page)]).toEqual([row, true]);
+        await act(async () => press('rider-back').props.onPress());
+        await settle();
+        expect(has('rider-profile')).toBe(true);
+      }
+    });
+  });
+
   describe('an app older than minAppVersion, with a saved session', () => {
     const old = {...me, acceptedTermsVersion: 'v2', minAppVersion: '9.0.0'};
     beforeEach(() => {

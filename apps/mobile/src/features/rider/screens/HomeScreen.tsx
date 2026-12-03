@@ -233,11 +233,12 @@ export function HomeScreen() {
   const me = useRiderMe();
   const trip = useActiveTrip();
   const phone = usePhoneReadiness();
-  const [sheet, setSheet] = useState<'issues' | 'break' | 'offline' | null>(null);
+  const [sheet, setSheet] = useState<'issues' | 'offline' | null>(null);
 
   const tripInProgress = Boolean(trip.data && !ENDED.includes(trip.data.step));
   const online = home.data?.online ?? false;
   const pausedUntil = home.data?.offersPausedUntil;
+  // No break starts from the app since 1.4.4; one started before still shows here and can always be ended.
   const onBreak = online && Boolean(pausedUntil && Date.parse(pausedUntil) > Date.now());
   // The break ends by itself: redraw then (and ask the server), so Home stops saying "On a break".
   const [, setBreakOver] = useState(0);
@@ -252,8 +253,6 @@ export function HomeScreen() {
     }, left + 500);
     return () => clearTimeout(timer);
   }, [pausedUntil, queryClient]);
-  // A break starts between trips, with rider choices on; one already running can always be ended.
-  const breakable = online && !onBreak && !tripInProgress && Boolean(me.data?.features.riderChoices);
   const notice = me.data?.notice;
   const refresh = () => queryClient.invalidateQueries({queryKey: riderKeys.all});
   const refreshHome = () => queryClient.invalidateQueries({queryKey: riderKeys.home});
@@ -494,9 +493,6 @@ export function HomeScreen() {
       {banner ? <Banner tone={banner.tone} text={banner.text} testID="rider-home-banner" /> : null}
       {/* One order per ride: no offer rings during a trip, so the line waits for the next wait. */}
       {online && !onBreak && !stops.length && !tripInProgress ? <Text style={styles.small}>{h.ringsScreenOff}</Text> : null}
-      {breakable ? (
-        <BottomAction label={h.takeBreak} leftIcon="pause" variant="outline" size="compact" onPress={() => setSheet('break')} testID="rider-break-start" />
-      ) : null}
       {home.data ? (
         <>
           {online ? <HeadingHomeCard home={home.data} onChange={refreshHome} /> : null}
@@ -521,23 +517,6 @@ export function HomeScreen() {
         ))}
         <BottomAction label={h.notNow} variant="ghost" onPress={close} style={styles.center} testID="rider-issues-later" />
       </Sheet>
-      <Sheet visible={focused && sheet === 'break' && breakable} still={still} title={h.takeBreak} onClose={close} testID="rider-break-sheet">
-        <Text style={styles.secondary}>{h.breakHowLong}</Text>
-        <View style={styles.choices}>
-          {[10, 20, 30].map(minutes => (
-            <BottomAction
-              key={minutes}
-              label={h.breakMinutes(minutes)}
-              variant="outline"
-              size="compact"
-              onPress={() => run(() => riderApi.pauseShift(minutes))}
-              style={styles.flex}
-              testID={`rider-break-${minutes}`}
-            />
-          ))}
-        </View>
-        <BottomAction label={strings.common.cancel} variant="ghost" onPress={close} testID="rider-break-cancel" />
-      </Sheet>
       <Sheet
         visible={focused && sheet === 'offline'}
         still={still}
@@ -553,11 +532,9 @@ export function HomeScreen() {
 }
 
 const styles = themedStyles(c => ({
-  flex: {flex: 1},
   grow: {flex: 1, gap: 2},
   tight: {gap: spacing.xxs},
   card: {gap: spacing.md},
-  choices: {flexDirection: 'row', gap: 10},
   center: {textAlign: 'center', alignSelf: 'center'},
   // The status: 26 sp bold, after its dot or picture.
   statusRow: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm},

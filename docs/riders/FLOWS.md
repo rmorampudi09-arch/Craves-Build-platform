@@ -182,12 +182,12 @@ changes, shifts and recent offers; and a warning if test mode is on and they are
 
 | Rider does | Screen | API | Data | Ops sees | Fails with |
 |---|---|---|---|---|---|
-| Sets up the phone | Phone setup: six checks for their phone brand | None (Android settings) | On the phone | Shift health on the rider page | Location and notifications block going online |
+| Sets up the phone | Phone setup: seven checks (six on Android Go from Android 10) and a test ring, with steps for their phone brand | None (Android settings) | On the phone | Shift health on the rider page | Location and notifications block going online |
 | Goes online | Go online: front-camera selfie | `POST /devices`, then `POST /shift/start` | `rider_shift` with its credential; the selfie | Selfie review (`/admin/riders/selfies`) | 403 `RIDER_NOT_ACTIVE`, `APP_UPDATE_REQUIRED`, `DOCUMENTS_EXPIRED`; 409 `DEVICE_NOT_BOUND` (ops approves the new phone), `SHIFT_OPEN`; 422 `SELFIE_INVALID` |
 | Gets an offer | Offer: locked pay, distances, why it came, the countdown | `POST /locations` answers offers | `trip_offer` | Recent offers, Fleet trips | Expired, taken |
 | Accepts | | `POST /offers/{id}/accept` | `trip` `ASSIGNED` | Fleet trips | 409 `OFFER_TAKEN`, `ORDER_CANCELLED`; 410 `OFFER_EXPIRED` |
 | Rides the trip | Trip: to kitchen, at kitchen, picked up, at drop | `POST /trips/{id}/{action}` | `trip`, `trip_event`; the customer and chef see each status | Fleet trips | 409 `STEP_CONFLICT`, `TRIP_NOT_ACTIVE`; steps queue offline |
-| Delivers | The customer's 4-digit code, or a photo after two calls and the wait | `delivered` | Pay lines on the trip | Delivery codes to check | 422 `OTP_INVALID` (tries left), 423 `OTP_LOCKED` → photo |
+| Delivers | The customer's 4-digit code; nobody answers after two calls and the wait: Ask Craves (app 1.4.4) | `delivered`, `ask-craves` | Pay lines on the trip; the door check (`Trip.opsCheckSince`) | Deliveries to check: ops calls the customer, then decides | 422 `OTP_INVALID` (tries left), 423 `OTP_LOCKED` → Craves decides |
 | (The order is cancelled) | "The customer's order was cancelled. You're paid for the trip so far." within 5 s, also with the app closed | `TRIP_ENDED` push; `/locations` | `order_cancelled`; `trip` `CANCELLED`; a Borzo or Pidge courier is cancelled (`courier_cancel`) | Fleet trips; `FLEET_COURIER_CANCEL_FAILED` when Borzo or Pidge won't cancel theirs | An accept: 409 `ORDER_CANCELLED` |
 
 Test mode: dispatch offers trips only to pilot riders and kitchens. Approval adds the rider; kitchens are added in Rider

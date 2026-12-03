@@ -126,7 +126,7 @@ export function GoOnlineScreen({navigation}: RiderScreenProps<'GoOnline'>) {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen} testID="rider-go-online-screen">
-      <StatusBar barStyle={theme === 'night' ? 'light-content' : 'dark-content'} backgroundColor={colors.ground} />
+      <StatusBar barStyle={theme === 'night' ? 'light-content' : 'dark-content'} backgroundColor={colors.surface} />
       <View style={styles.top}>
         <Pressable
           accessibilityRole="button"
@@ -194,9 +194,9 @@ export function GoOnlineScreen({navigation}: RiderScreenProps<'GoOnline'>) {
   );
 }
 
-// Light by day, like every other screen: the old espresso camera screen read as a dead end in the sun.
+// White by day, as Home: the old espresso camera screen read as a dead end in the sun.
 const styles = themedStyles(c => ({
-  screen: {flex: 1, backgroundColor: c.ground},
+  screen: {flex: 1, backgroundColor: c.surface},
   top: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.xxs, paddingTop: spacing.xs},
   close: {width: touchTarget.minimum, height: touchTarget.minimum, alignItems: 'center', justifyContent: 'center'},
   title: {flex: 1, fontSize: typography.headerTitle, fontFamily: font.bold, color: c.textPrimary},

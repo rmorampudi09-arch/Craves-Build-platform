@@ -1,12 +1,10 @@
 import React from 'react';
 import {Alert, BackHandler, Linking, Text, TextInput} from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
 import renderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AppApiError} from '../../../core/http/apiError';
 import type {HomeSummary, RiderMe, Trip} from '../api/contract';
 import {riderApi} from '../api/riderApi';
-import {riderDevice} from '../native/riderDevice';
 import {CountdownBar} from '../components/CountdownBar';
 import {formatClock} from '../domain/format';
 import {RiderShellContext} from '../navigation';
@@ -32,10 +30,6 @@ jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => mockNavigation,
   useIsFocused: () => mockFocus.focused,
-}));
-jest.mock('expo-image-picker', () => ({
-  requestCameraPermissionsAsync: jest.fn(async () => ({granted: true})),
-  launchCameraAsync: jest.fn(async () => ({canceled: false, assets: [{uri: 'file:///photo.jpg'}]})),
 }));
 jest.mock('../api/riderApi', () => {
   const never = () => new Promise(() => undefined);
@@ -80,7 +74,10 @@ jest.mock('../native/riderOnlineService', () => ({
   riderOnlineService: {
     lastFix: () => mockFix.value,
     onOffer: () => () => undefined,
-    onTripChanged: () => () => undefined,
+    onTripChanged: (cb: (change: unknown) => void) => {
+      mockTripChanged.listener = cb;
+      return () => undefined;
+    },
     onStatus: () => () => undefined,
     fcmToken: async () => null,
     onFcmToken: () => () => undefined,
@@ -101,6 +98,7 @@ jest.mock('../native/riderOnlineService', () => ({
 }));
 const mockTap: {step: string | null} = {step: null};
 const mockReached: {listener: ((prompt: unknown) => void) | null; pending: unknown} = {listener: null, pending: null};
+const mockTripChanged: {listener: ((change: unknown) => void) | null} = {listener: null};
 const mockFix: {value: {lat: number; lng: number; accuracyM: number; at: string} | null} = {value: null};
 
 const me: RiderMe = {
@@ -564,8 +562,9 @@ describe('Trip: deliver with the OTP (step 4)', () => {
     );
     // At the drop point: no "the code still works" note.
     expect(text).not.toContain('the code still works');
-    // The way out sits between the boxes and the pad, so it shows without scrolling.
-    expect(text).toMatch(/Customer not answering\? \| 1 \|/);
+    // The way out sits right under the four boxes, so it shows without scrolling; the phone's keyboard types the code.
+    expect(text).toContain('Near drop point |  |  |  |  | Customer not answering?');
+    expect(otpInput().props.keyboardType).toBe('number-pad');
     expect(text).toContain('Call Anil');
     expect(text).toContain('Delivered | Delivered is enabled once all 4 digits match.');
     expect(tree.root.findByProps({testID: 'rider-step-bar'}).props.accessibilityLabel).toBe('Trip step 4 of 4');
@@ -601,17 +600,88 @@ describe('Trip: deliver with the OTP (step 4)', () => {
     expect(has('rider-deliver')).toBe(true);
   });
 
-  it('after the lock shows the server message and sends the rider to the photo steps', async () => {
-    refuse({code: 'OTP_LOCKED', message: 'Too many wrong OTPs. Use the photo option; ops will check it.'});
+  it('after the last wrong code Craves decides: no more code, wait near the door, call support or the customer', async () => {
+    refuse({code: 'OTP_LOCKED', message: 'Too many wrong codes. Wait near the door: Craves is calling the customer.'});
     await render(atDrop);
     await typeOtp('9999');
     await press('rider-delivered');
-    expect(allText()).toContain('Too many wrong OTPs. Use the photo option; ops will check it.');
-    expect(otpInput().props.editable).toBe(false);
+    expect(has('rider-craves-checking')).toBe(true);
+    const text = allText();
+    expect(text).toContain(
+      "Craves is checking this order | We're calling Anil now. Stay near the door and keep the order with you. We'll call you and tell you what to do.",
+    );
+    expect(text).toContain('No more tries with the code for this order.');
+    expect(tree.root.findByProps({testID: 'rider-step-bar'}).props.accessibilityLabel).toBe('Trip step 4 of 4');
+    // No code boxes, no photo and nothing that ends the trip: Craves calls the customer, then the rider.
+    expect(has('rider-otp-input')).toBe(false);
     expect(has('rider-delivered')).toBe(false);
-    expect(has('rider-unreachable')).toBe(false);
-    await press('rider-photo-route');
-    expect(allText()).toContain('Take a photo and leave the order');
+    expect(has('rider-came-out')).toBe(false);
+    expect(text).not.toMatch(/photo|leave the order/i);
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await press('rider-call-support');
+    expect(Linking.openURL).toHaveBeenCalledWith('tel:+911111111111');
+    await press('rider-call-customer');
+    expect(Linking.openURL).toHaveBeenCalledWith('tel:+913333333333');
+  });
+
+  it('waits for Craves when the server says Craves is checking, and the right code still delivers once the customer comes out', async () => {
+    const since = '2026-10-20T13:05:00Z';
+    await render({...atDrop, opsCheckSince: since});
+    expect(has('rider-craves-checking')).toBe(true);
+    expect(tree.root.findByProps({testID: 'rider-checking-since'}).props.children).toBe(`Checking since ${formatClock(since)}`);
+    expect(has('rider-code-closed')).toBe(false);
+    await press('rider-came-out');
+    expect(has('rider-deliver')).toBe(true);
+    await typeOtp('4719');
+    await press('rider-delivered');
+    expect(tripQueue.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({action: 'delivered', body: expect.objectContaining({method: 'OTP', otp: '4719'})}),
+    );
+    // Turning away from the door again goes back to waiting for Craves, not to the calls.
+    await press('rider-unreachable');
+    expect(has('rider-craves-checking')).toBe(true);
+    expect(has('rider-not-answering')).toBe(false);
+  });
+
+  it('checks without the rider at the door when a code typed offline came back wrong', async () => {
+    mockRefusals.list = [{tripId: 't1', code: 'OTP_INVALID', message: "That OTP didn't match."}];
+    await render({...atDrop, opsCheckSince: '2026-10-20T13:05:00Z'});
+    const text = allText();
+    expect(text).toContain("Craves is checking this order | We're calling Anil to check this order. We'll call you and tell you what to do.");
+    // The rider was told they could go: no "stay near the door" and no way back to the boxes.
+    expect(text).not.toContain('Stay near the door');
+    expect(text).toContain("The customer's OTP entered offline didn't match. Call support.");
+    expect(has('rider-came-out')).toBe(false);
+  });
+
+  it('shows how the trip ended when Craves decides while the rider waits', async () => {
+    await render({...atDrop, opsCheckSince: '2026-10-20T13:05:00Z'});
+    // The server no longer lists the trip as active; its answer to the location upload says how it ended.
+    await act(async () => mockTripChanged.listener?.({tripId: 'other', step: 'FAILED', version: 9}));
+    expect(has('rider-craves-checking')).toBe(true);
+    await act(async () => mockTripChanged.listener?.({tripId: 't1', step: 'FAILED', version: 5}));
+    expect(allText()).toContain("Delivery not completed | ₹67 | Craves called the customer and decided this order wasn't handed over.");
+    act(() => tree.unmount());
+    await render({...atDrop, opsCheckSince: '2026-10-20T13:05:00Z'});
+    await act(async () => mockTripChanged.listener?.({tripId: 't1', step: 'DELIVERED', version: 5}));
+    expect(allText()).toMatch(/You earned \| ₹67 \| Delivered to Anil/);
+  });
+
+  it('starts the next trip at the code boxes, with nothing from the last door', async () => {
+    refuse({code: 'OTP_LOCKED', message: 'Too many wrong codes. Wait near the door: Craves is calling the customer.'});
+    await render(atDrop);
+    await typeOtp('9999');
+    await press('rider-delivered');
+    expect(has('rider-code-closed')).toBe(true);
+    // An offer accepted over this screen brings the next trip to it.
+    await act(async () => {
+      client.setQueryData(riderKeys.activeTrip, {...atDrop, tripId: 't2'});
+    });
+    // The query tells its screens on the next tick.
+    await settle();
+    expect(has('rider-deliver')).toBe(true);
+    expect(byId('rider-delivered').props.disabled).toBe(true);
+    expect(allText()).not.toMatch(/Wrong code|No more tries/);
   });
 
   it('shows a refusal of a code that was replayed after going offline', async () => {
@@ -695,24 +765,22 @@ describe('Trip: customer not answering', () => {
     await press('rider-unreachable');
   }
 
-  it('shows the paid-either-way steps with the photo locked', async () => {
+  it('shows the paid-either-way steps, with asking Craves locked until the wait ends', async () => {
     await openSteps();
     const text = allText();
     expect(text).toContain("Customer not answering | Follow these steps and you're paid for this trip either way.");
     expect(text).toContain('Call Anil | Tap to call');
-    expect(text).toContain('Unlocks when the wait ends');
-    expect(text).toContain('Not safe to leave it?');
-    // The photo's rules show once it can be taken.
-    expect(text).not.toContain('Anil gets it straight away');
+    expect(text).toContain('Ask Craves to call Anil | Unlocks when the wait ends');
+    // No photo, no leaving the order and no "mark failed": only the right code or Craves ends the trip.
+    expect(text).not.toMatch(/photo|leave the order|Mark failed|Not safe/i);
     expect(has('rider-step-bar')).toBe(false);
-    // One thing to do now, the first call: the photo, Mark failed and "Call again" wait.
+    // One thing to do now, the first call: asking Craves and "Call again" wait.
     expect(byId('rider-call-1')).toBeDefined();
-    expect(has('rider-leave-photo')).toBe(false);
-    expect(has('rider-mark-failed')).toBe(false);
     expect(byId('rider-call-2')).toBeUndefined();
+    expect(has('rider-ask-craves')).toBe(false);
   });
 
-  it('records each call, waits at the door, then unlocks the photo', async () => {
+  it('records each call, waits at the door, then asks Craves to call the customer', async () => {
     await openSteps();
     await press('rider-call-1');
     expect(Linking.openURL).toHaveBeenCalledWith('tel:+913333333333');
@@ -722,36 +790,45 @@ describe('Trip: customer not answering', () => {
     });
     await press('rider-call-2');
     // A time, not a countdown: the 8-minute wait from the second call (decision E5).
-    const leaveAt = `You can leave at ${formatClock(NOW + 2 * 60_000 + 8 * 60_000)}`;
-    expect(tree.root.findByProps({testID: 'rider-leave-at'}).props.children).toBe(leaveAt);
+    const askAt = `You can ask Craves at ${formatClock(NOW + 2 * 60_000 + 8 * 60_000)}`;
+    expect(tree.root.findByProps({testID: 'rider-ask-at'}).props.children).toBe(askAt);
     expect(tree.root.findAllByType(CountdownBar)).toHaveLength(0);
-    expect(byId('rider-leave-photo').props.disabled).toBe(true);
+    expect(byId('rider-ask-craves').props.disabled).toBe(true);
     // Calling again stays a tap away while the rider waits.
     await press('rider-call-more');
     expect(Linking.openURL).toHaveBeenCalledTimes(3);
     await act(async () => {
       jest.advanceTimersByTime(5 * 60_000 + 42_000);
     });
-    expect(tree.root.findByProps({testID: 'rider-leave-at'}).props.children).toBe(leaveAt);
-    expect(byId('rider-leave-photo').props.disabled).toBe(true);
+    expect(tree.root.findByProps({testID: 'rider-ask-at'}).props.children).toBe(askAt);
+    expect(byId('rider-ask-craves').props.disabled).toBe(true);
     await act(async () => {
       jest.advanceTimersByTime(2 * 60_000 + 18_000);
     });
-    expect(has('rider-leave-at')).toBe(false);
-    expect(byId('rider-leave-photo').props.disabled).toBeFalsy();
-    expect(allText()).toContain('You can leave the order now');
-    expect(allText()).toContain('Anil gets it straight away, with a button to say it didn');
-    // The queue gets the copy kept in the app's files, not the camera's cache file (P1-07).
-    const keep = jest.spyOn(riderDevice, 'keepPhoto').mockResolvedValue('file:///files/rider-photos/kept.jpg');
-    await press('rider-leave-photo');
-    expect(keep).toHaveBeenCalledWith('file:///photo.jpg');
-    expect(tripQueue.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: 'delivered',
-        body: expect.objectContaining({method: 'PHOTO', photoUri: 'file:///files/rider-photos/kept.jpg', callsMade: 3}),
-      }),
-    );
-    keep.mockRestore();
+    expect(has('rider-ask-at')).toBe(false);
+    expect(byId('rider-ask-craves').props.disabled).toBeFalsy();
+    expect(allText()).toContain('Ask Craves to call Anil | Craves calls them and tells you what to do.');
+    // The server answers with the trip Craves now decides (Trip.opsCheckSince): the rider waits near the door.
+    const asked = new Date(NOW + 12 * 60_000).toISOString();
+    (tripQueue.enqueue as jest.Mock).mockResolvedValueOnce({kind: 'sent', trip: {...atDrop, opsCheckSince: asked}});
+    await press('rider-ask-craves');
+    expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'ask-craves', tripId: 't1', body: undefined}));
+    expect(has('rider-craves-checking')).toBe(true);
+    expect(tree.root.findByProps({testID: 'rider-checking-since'}).props.children).toBe(`Checking since ${formatClock(asked)}`);
+    expect(has('rider-came-out')).toBe(true);
+  });
+
+  it('waits for Craves at once when the ask is saved offline', async () => {
+    await unlock();
+    mockPending.offline = true;
+    await press('rider-ask-craves');
+    expect(has('rider-craves-checking')).toBe(true);
+    expect(allText()).toContain('Saved · will sync');
+    // The time Craves was asked comes from the server.
+    expect(has('rider-checking-since')).toBe(false);
+    // Refused after all (the queue drops it, and its notice says why): back to the steps, where the rider was.
+    await act(async () => mockSetEntries([]));
+    expect(has('rider-not-answering')).toBe(true);
   });
 
   it('counts a call made from the OTP screen as the first call', async () => {
@@ -771,30 +848,6 @@ describe('Trip: customer not answering', () => {
     });
   }
 
-  it('explains how to allow the camera when it was denied', async () => {
-    (ImagePicker.requestCameraPermissionsAsync as jest.Mock).mockResolvedValueOnce({granted: false});
-    jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
-    await unlock();
-    await press('rider-leave-photo');
-    expect(allText()).toContain('Allow the camera to take the photo.');
-    expect(tripQueue.enqueue).not.toHaveBeenCalled();
-    await press('rider-open-settings');
-    expect(Linking.openSettings).toHaveBeenCalled();
-  });
-
-  it('marks the trip failed with a reason, after asking', async () => {
-    await unlock();
-    // Mark failed opens the reasons; a reason asks once more before the trip is marked.
-    expect(has('rider-fail-WRONG_ADDRESS')).toBe(false);
-    await press('rider-mark-failed');
-    await press('rider-fail-WRONG_ADDRESS');
-    expect(Alert.alert).toHaveBeenCalledWith('Mark failed', 'Wrong address', expect.any(Array));
-    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as Array<{style?: string; onPress?: () => void}>;
-    expect(tripQueue.enqueue).not.toHaveBeenCalled();
-    await act(async () => buttons.find(button => button.style === 'destructive')?.onPress?.());
-    expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'failed', body: {reason: 'WRONG_ADDRESS'}}));
-  });
-
   it('goes back to the OTP boxes when the customer comes out, or on system Back', async () => {
     const back = jest.spyOn(BackHandler, 'addEventListener');
     await openSteps();
@@ -810,30 +863,16 @@ describe('Trip: customer not answering', () => {
     expect(has('rider-deliver')).toBe(true);
   });
 
-  it('drops "enter the OTP" once the OTP is locked', async () => {
-    await render(atDrop);
+  it('waits for Craves with no way back to the code when a code sent after going offline locked it', async () => {
+    await openSteps();
     await act(async () => {
       mockRejected.forEach(listener => listener({tripId: 't1', action: 'delivered'}, {code: 'OTP_LOCKED', message: 'Locked'}));
     });
-    await press('rider-photo-route');
-    expect(has('rider-not-answering')).toBe(true);
+    // Craves decides even over the calls: neither the steps nor the code boxes come back.
+    expect(has('rider-craves-checking')).toBe(true);
+    expect(has('rider-code-closed')).toBe(true);
     expect(has('rider-came-out')).toBe(false);
-  });
-
-  it('opens the photo at once after the OTP lock, without the calls or the wait', async () => {
-    await render(atDrop);
-    await act(async () => {
-      mockRejected.forEach(listener => listener({tripId: 't1', action: 'delivered'}, {code: 'OTP_LOCKED', message: 'Locked'}));
-    });
-    await press('rider-photo-route');
-    expect(byId('rider-leave-photo').props.disabled).toBeFalsy();
-    expect(allText()).toContain('You can leave the order now');
-    // The customer may still come: calling stays a tap away.
-    expect(byId('rider-call-more')).toBeDefined();
-    await press('rider-leave-photo');
-    expect(tripQueue.enqueue).toHaveBeenCalledWith(
-      expect.objectContaining({action: 'delivered', body: expect.objectContaining({method: 'PHOTO', callsMade: 0})}),
-    );
+    expect(has('rider-not-answering')).toBe(false);
   });
 });
 
@@ -897,19 +936,23 @@ describe('Trip: complete, failed and cancelled', () => {
     expect(text).not.toContain('₹414');
   });
 
-  it('says a photo delivery is paid after ops checks the photo', async () => {
-    jest.useFakeTimers();
-    await render({...trip, step: 'AT_DROP'});
-    await press('rider-unreachable');
-    await press('rider-call-1');
-    await press('rider-call-2');
-    await act(async () => {
-      jest.advanceTimersByTime(8 * 60_000);
+  it("says Craves decided, in the rider's words, when ops found the order wasn't handed over", async () => {
+    await render({
+      ...delivered,
+      step: 'FAILED',
+      opsCheckSince: '2026-10-20T13:05:00Z',
+      cancelReason: "The order wasn't handed over. Craves ops decided after calling the customer.",
     });
-    (tripQueue.enqueue as jest.Mock).mockResolvedValueOnce({kind: 'sent', trip: delivered});
-    await press('rider-leave-photo');
-    expect(allText()).toContain('Pay for a photo delivery is released after ops checks the photo.');
-    expect(allText()).not.toContain('Credited now');
+    expect(allText()).toContain(
+      "Delivery not completed | ₹67 | Craves called the customer and decided this order wasn't handed over. | Ops checks what happened before this pay is released.",
+    );
+    expect(has('rider-end-clock')).toBe(true);
+  });
+
+  it('shows the usual finish when ops found the customer has the food', async () => {
+    await render({...delivered, opsCheckSince: '2026-10-20T13:05:00Z'});
+    expect(allText()).toMatch(/You earned \| ₹67 \| Delivered to Anil/);
+    expect(has('rider-done-tick')).toBe(true);
   });
 
   it('shows a failed delivery in the same layout, with the reason and the held pay', async () => {
@@ -926,7 +969,7 @@ describe('Trip: complete, failed and cancelled', () => {
     await act(async () => {
       tree = renderer.create(
         <QueryClientProvider client={client}>
-          <TripEnd trip={{...trip, step: 'CANCELLED'}} step="CANCELLED" syncing otpWaiting photoDelivery={false} onReport={jest.fn()} onBack={jest.fn()} />
+          <TripEnd trip={{...trip, step: 'CANCELLED'}} step="CANCELLED" syncing otpWaiting onReport={jest.fn()} onBack={jest.fn()} />
         </QueryClientProvider>,
       );
     });

@@ -20,7 +20,6 @@ export function TripEnd({
   step,
   syncing,
   otpWaiting = false,
-  photoDelivery,
   onReport,
   onBack,
 }: {
@@ -29,7 +28,6 @@ export function TripEnd({
   syncing: boolean;
   /** The customer's OTP is saved and not yet checked by the server: "Delivery saved", not "Trip complete" (P1-05). */
   otpWaiting?: boolean;
-  photoDelivery: boolean;
   onReport: () => void;
   onBack: () => Promise<unknown> | void;
 }) {
@@ -42,13 +40,19 @@ export function TripEnd({
   // A delivery the server has checked: the green tick and "You earned". A code still to be checked shows the clock.
   const saved = delivered && otpWaiting;
   const done = delivered && !otpWaiting;
-  const reason = trip.cancelReason ? (t.failReasons as Record<string, string>)[trip.cancelReason] ?? trip.cancelReason : undefined;
+  // Failed after Craves decided at the door: ops called the customer, so the reason is theirs, in the rider's language.
+  // (A rider who wasn't safe and left, from an app before 1.4.4, keeps their own reason.)
+  const reason = step === 'FAILED' && trip.opsCheckSince && trip.cancelReason !== 'UNSAFE'
+    ? t.opsDecided
+    : trip.cancelReason
+      ? (t.failReasons as Record<string, string>)[trip.cancelReason] ?? trip.cancelReason
+      : undefined;
   const lines = trip.payLines ?? [];
   // A cancelled trip with nothing paid has no pay for ops to check.
   const paidSomething = step !== 'CANCELLED' || lines.length > 0;
   const endClock = formatClock(trip.finishedAt ?? endedAt);
   const subs = done
-    ? [t.deliveredToAt(trip.customer.firstName, endClock), photoDelivery ? t.photoHeld : syncing ? t.linesPending : t.addedToday]
+    ? [t.deliveredToAt(trip.customer.firstName, endClock), syncing ? t.linesPending : t.addedToday]
     : saved
       ? [t.deliverySavedBody]
       : [reason, paidSomething ? t.failedNote : undefined];

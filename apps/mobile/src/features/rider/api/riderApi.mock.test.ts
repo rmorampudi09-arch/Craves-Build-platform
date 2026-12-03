@@ -200,14 +200,18 @@ describe('mock rider server', () => {
       code: 'OTP_LOCKED',
       status: 423,
     });
-    // The photo route still works after the lock, at once: no calls needed, like the server.
-    const done = await mock.api.tripAction(
-      trip.tripId,
-      'delivered',
-      { method: 'PHOTO', callsMade: 0 },
-      'photo',
-    );
-    expect(done.step).toBe('DELIVERED');
+    // Like the server: the lock asks Craves, who decides at the door; nothing the rider sends ends the trip.
+    const active = await mock.api.getActiveTrip();
+    expect(active).toMatchObject({ step: 'AT_DROP', opsCheckSince: expect.any(String) });
+    await expect(
+      mock.api.tripAction(
+        trip.tripId,
+        'delivered',
+        { method: 'PHOTO', callsMade: 0 },
+        'photo',
+      ),
+    ).rejects.toMatchObject({ code: 'OPS_CHECKING', status: 409 });
+    expect((await mock.api.getActiveTrip())?.step).toBe('AT_DROP');
   });
 
   it('returns an opaque shift credential and refuses an unapproved phone once', async () => {
@@ -282,31 +286,109 @@ describe('mock rider server', () => {
     });
   });
 
-  it('allows the photo fallback only after two calls, and holds that pay', async () => {
-    const mock = setup();
-    const trip = await acceptFirstOffer(mock);
-    for (const [action, key] of [
-      ['arrived-pickup', 'b'],
-      ['picked-up', 'c'],
-      ['arrived-drop', 'd'],
-    ] as const) {
-      await mock.api.tripAction(trip.tripId, action, undefined, key);
+  describe('Craves decides at the door', () => {
+    async function atDoor(mock: ReturnType<typeof setup>) {
+      const trip = await acceptFirstOffer(mock);
+      await expect(
+        mock.api.tripAction(trip.tripId, 'ask-craves', undefined, 'early'),
+      ).rejects.toMatchObject({ code: 'STEP_CONFLICT' });
+      for (const [action, key] of [
+        ['arrived-pickup', 'b'],
+        ['picked-up', 'c'],
+        ['arrived-drop', 'd'],
+      ] as const) {
+        await mock.api.tripAction(trip.tripId, action, undefined, key);
+      }
+      return trip;
     }
-    await expect(
-      mock.api.tripAction(
+
+    it('asks Craves once; a photo or refusal from an older app asks too and ends nothing', async () => {
+      const mock = setup();
+      const trip = await atDoor(mock);
+      mock.controls.opsDecides(false);
+      // Ops has nothing to decide before anyone asked.
+      expect((await mock.api.getActiveTrip())?.step).toBe('AT_DROP');
+      const asked = await mock.api.tripAction(trip.tripId, 'ask-craves', undefined, 'ask');
+      expect(asked).toMatchObject({ step: 'AT_DROP', opsCheckSince: expect.any(String) });
+      mock.advance(60_000);
+      await expect(
+        mock.api.tripAction(
+          trip.tripId,
+          'delivered',
+          { method: 'PHOTO', callsMade: 2 },
+          'photo',
+        ),
+      ).rejects.toMatchObject({ code: 'OPS_CHECKING', status: 409 });
+      await expect(
+        mock.api.tripAction(
+          trip.tripId,
+          'failed',
+          { reason: 'CUSTOMER_REFUSED' },
+          'refused',
+        ),
+      ).rejects.toMatchObject({ code: 'OPS_CHECKING', status: 409 });
+      // Asked once: the time stays the first ask's.
+      expect(await mock.api.getActiveTrip()).toMatchObject({
+        step: 'AT_DROP',
+        opsCheckSince: asked.opsCheckSince,
+      });
+    });
+
+    it("fails the trip with the pay held when ops finds the order wasn't handed over", async () => {
+      const mock = setup();
+      const trip = await atDoor(mock);
+      await mock.api.tripAction(trip.tripId, 'ask-craves', undefined, 'ask');
+      mock.controls.opsDecides(false);
+      expect(await mock.api.getActiveTrip()).toMatchObject({
+        step: 'FAILED',
+        opsCheckSince: expect.any(String),
+        cancelReason: expect.stringContaining("wasn't handed over"),
+      });
+      expect((await mock.api.getEarnings('today')).trips[0]).toMatchObject({
+        tripId: trip.tripId,
+        status: 'HELD',
+        holdReason: expect.stringContaining("wasn't handed over"),
+      });
+    });
+
+    it('delivers the trip with full pay when ops finds the customer has the food', async () => {
+      const mock = setup();
+      const trip = await atDoor(mock);
+      await mock.api.tripAction(trip.tripId, 'ask-craves', undefined, 'ask');
+      mock.controls.opsDecides(true);
+      expect((await mock.api.getActiveTrip())?.step).toBe('DELIVERED');
+      expect((await mock.api.getEarnings('today')).trips[0]).toMatchObject({
+        tripId: trip.tripId,
+        status: 'CREDITED',
+      });
+    });
+
+    it('still delivers with the right code while Craves decides', async () => {
+      const mock = setup();
+      const trip = await atDoor(mock);
+      await mock.api.tripAction(trip.tripId, 'ask-craves', undefined, 'ask');
+      const done = await mock.api.tripAction(
         trip.tripId,
         'delivered',
-        { method: 'PHOTO', callsMade: 1 },
-        'p1',
-      ),
-    ).rejects.toMatchObject({ code: 'CALLS_REQUIRED' });
-    await mock.api.tripAction(
-      trip.tripId,
-      'delivered',
-      { method: 'PHOTO', callsMade: 2 },
-      'p2',
-    );
-    expect((await mock.api.getEarnings('today')).trips[0].status).toBe('HELD');
+        { method: 'OTP', otp: DEMO_OTP },
+        'code',
+      );
+      expect(done.step).toBe('DELIVERED');
+      expect((await mock.api.getEarnings('today')).trips[0].status).toBe('CREDITED');
+    });
+
+    it('lets a rider who is not safe leave after pickup, with the pay held', async () => {
+      const mock = setup();
+      const trip = await atDoor(mock);
+      const ended = await mock.api.tripAction(
+        trip.tripId,
+        'failed',
+        { reason: 'UNSAFE' },
+        'unsafe',
+      );
+      expect(ended).toMatchObject({ step: 'FAILED', cancelReason: 'UNSAFE' });
+      expect((await mock.api.getEarnings('today')).trips[0].status).toBe('HELD');
+    });
   });
 
   it('shows the order code chefs and customers see', async () => {

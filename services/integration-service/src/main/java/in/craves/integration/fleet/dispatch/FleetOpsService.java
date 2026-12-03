@@ -267,26 +267,30 @@ public class FleetOpsService {
     }
 
     /**
-     * Delivery codes typed offline that order-service refused (decision E4), oldest first: the rider was told they could go,
-     * so the trip waits at the drop, and the rider gets no new offers, until ops has called the customer.
+     * Deliveries Craves decides at the door (FleetTripService.doorCheck), oldest first: a code typed offline that
+     * order-service refused (decision E4; the rider was told they could go), a code locked after five wrong tries, an order
+     * without a code, a customer not answering, or an older app's wrong address or refusal at the door. The trip waits at
+     * the drop, and the rider gets no new offers, until ops has called the customer.
      */
     public CodeCheckList codeChecks() {
         return new CodeCheckList(jdbc.query("""
             SELECT t.id, t.order_code, t.kitchen_name, t.drop_area, t.rider_id, r.name AS rider_name, a.created_at AS alerted_at,
-                   (SELECT count(*) FROM fleet_schema.trip_event w WHERE w.trip_id = t.id AND w.kind IN ('OTP_INVALID', 'OTP_LOCKED')) AS wrong_codes
+                   (SELECT count(*) FROM fleet_schema.trip_event w WHERE w.trip_id = t.id AND w.kind IN ('OTP_INVALID', 'OTP_LOCKED')) AS wrong_codes,
+                   COALESCE(a.detail ->> 'why', 'OFFLINE_CODE') AS why
             FROM fleet_schema.trip_event a
             JOIN fleet_schema.trip t ON t.id = a.trip_id
             JOIN fleet_schema.rider r ON r.id = t.rider_id
             WHERE a.kind = 'OFFLINE_OTP_ALERTED' AND t.state = 'AT_DROP'
             ORDER BY a.created_at, t.id LIMIT 200""", (row, n) -> new CodeCheck(row.getObject("id", UUID.class), row.getString("order_code"),
                 row.getString("kitchen_name"), row.getString("drop_area"), row.getObject("rider_id", UUID.class), row.getString("rider_name"),
-                row.getTimestamp("alerted_at").toInstant(), row.getInt("wrong_codes"))));
+                row.getTimestamp("alerted_at").toInstant(), row.getInt("wrong_codes"), row.getString("why"))));
     }
 
     /**
-     * Ops called the customer about a refused code typed offline: DELIVERED (they have the food: full pay, not held) or
-     * NOT_DELIVERED (they don't: the trip fails with the same pay held while ops checks with the rider). Either reaches the
-     * order (FleetTripService.checkedByOps). Only for a trip still waiting at the drop with that alert: 409 NO_CODE_CHECK.
+     * Ops called the customer about a delivery Craves decides at the door: DELIVERED (they have the food: full pay, not
+     * held) or NOT_DELIVERED (they don't: the trip fails with the same pay held while ops checks with the rider). Either
+     * reaches the order (FleetTripService.checkedByOps). Only for a trip still waiting at the drop with that check: 409
+     * NO_CODE_CHECK.
      */
     public Object checkCode(Admin by, UUID key, UUID tripId, CodeCheckInput input) {
         String reason = FleetAdminService.reason(input == null ? null : input.reason());
@@ -300,7 +304,7 @@ public class FleetOpsService {
                 WHERE t.id = ? AND t.state = 'AT_DROP'
                   AND EXISTS (SELECT 1 FROM fleet_schema.trip_event a WHERE a.trip_id = t.id AND a.kind = 'OFFLINE_OTP_ALERTED')
                 FOR UPDATE OF t""", tripId).stream().findFirst().orElseThrow(() -> FleetApiException.conflict("NO_CODE_CHECK",
-                    "This delivery has no code to check now: it ended or the right code arrived. Reload the page."));
+                    "This delivery has nothing to check now: it ended or the right code arrived. Reload the page."));
             trips.checkedByOps(tripId, delivered);
             event(tripId, "OPS_CODE_CHECKED", by);
             return new Done(view(tripId), (UUID) trip.get("rider_id"), tripId.toString(), (delivered ? "Customer has" : "Customer didn't get")
@@ -653,9 +657,12 @@ public class FleetOpsService {
     public record ReassignInput(UUID riderId, String provider, String reason) {
     }
 
-    /** admin-fleet-v1 CodeCheck: a refused code typed offline, waiting for ops to call the customer. */
+    /**
+     * admin-fleet-v1 CodeCheck: a delivery waiting at the door for ops to call the customer. why: OFFLINE_CODE, CODE_LOCKED,
+     * NO_CODE, NOT_ANSWERING, WRONG_ADDRESS or CUSTOMER_REFUSED (FleetTripService.doorCheck).
+     */
     public record CodeCheck(UUID tripId, String orderCode, String kitchenName, String dropArea, UUID riderId, String riderName,
-                            Instant alertedAt, int wrongCodes) {
+                            Instant alertedAt, int wrongCodes, String why) {
     }
 
     public record CodeCheckList(List<CodeCheck> items) {

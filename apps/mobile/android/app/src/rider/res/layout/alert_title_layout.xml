@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The rider app's own copy of React Native's alert title (react-native/ReactAndroid/src/main/res/views/alert/layout).
+  React Native builds it with the screen's theme, not the dialog's: with the phone in dark mode the title came out white
+  on the white dialog, and a long one was cut after two lines. Here it is dark text that wraps. AlertFragment looks up
+  alert_title in it; alertTitleLayout.test.ts fails if a React Native upgrade renames either.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical|start"
+    android:orientation="horizontal"
+    android:paddingStart="?android:attr/dialogPreferredPadding"
+    android:paddingTop="18dp"
+    android:paddingEnd="?android:attr/dialogPreferredPadding">
+
+    <TextView
+        android:id="@+id/alert_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:lineSpacingExtra="2dp"
+        android:textAlignment="viewStart"
+        android:textColor="#261A15"
+        android:textSize="18sp" />
+
+</LinearLayout>

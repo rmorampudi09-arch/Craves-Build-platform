@@ -3,7 +3,7 @@ import {Animated, Easing} from 'react-native';
 import Svg, {Circle, G, Path, Rect, Text as SvgText} from 'react-native-svg';
 import {colors, font, themedStyles} from '../theme';
 
-export type SetupId = 'location' | 'notifications' | 'lockScreen' | 'battery' | 'autostart' | 'recents' | 'ring';
+export type SetupId = 'location' | 'notifications' | 'lockScreen' | 'battery' | 'autostart' | 'recents' | 'overlay' | 'ring';
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -139,6 +139,7 @@ export function SetupDrawing({id, page, newOrder, still}: {id: SetupId; page?: s
         ['Allow', 'Deny'],
       ),
     lockScreen: () => switchPage('Full screen notifications', 'Allow full screen', 'notifications'),
+    overlay: () => switchPage('Display over other apps', 'Allow display over', 'other apps'),
     autostart: () =>
       page
         ? frame(

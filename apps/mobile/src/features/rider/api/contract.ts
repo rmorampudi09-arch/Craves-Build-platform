@@ -37,11 +37,12 @@ export interface RiderMe {
   /** The server's minimum; a live app raises it to the newest published version (riderApi.live.ts, getMe). */
   minAppVersion: string;
   supportPhone: string;
-  /** The riders' WhatsApp group, opened from Help. */
+  /** The riders' WhatsApp group; Help opened it until app 1.4.4, which shows no group (there is none). */
   supportWhatsappUrl?: string;
   /**
    * nativeTripOutbox (P2-02): trip steps go through the phone's native outbox, which sends them after a kill or reboot.
-   * riderChoices (Phase 4): the rider can take a break while online and choose the farthest pickup and drop.
+   * riderChoices (Phase 4): breaks and the farthest pickup and drop. App 1.4.4 offers none of them; a break or heading home
+   * started on an older app still shows on Home until it ends or the rider stops it.
    */
   /** maskedCalls (app 1.3.3): calls go through Craves's relay numbers, so the trip screen says so; off by default. */
   features: {payoutsEnabled: boolean; withdrawEnabled: boolean; nativeTripOutbox?: boolean; riderChoices?: boolean; maskedCalls?: boolean};
@@ -270,7 +271,7 @@ export interface Trip {
   customer: Place & {firstName: string; phone: string};
   arrivedKitchenAt?: string;
   waitFreeSeconds: number;
-  /** How long the rider waits at the door, after two calls, before the photo fallback unlocks. */
+  /** How long the rider waits at the door, after two calls, before asking Craves (ask-craves) unlocks. */
   unreachableWaitSeconds: number;
   /** Waiting pay per minute after the free wait, from the locked rate card (shown, never calculated). */
   waitPayPerMinutePaise?: Paise;
@@ -289,6 +290,11 @@ export interface Trip {
   dropDistanceM?: number;
   pickedUpAt?: string;
   finishedAt?: string;
+  /**
+   * App 1.4.4: since when Craves decides this delivery at the door (ask-craves, a locked or missing code, a refused code
+   * typed offline). Ops calls the customer, then the rider; only the right code or ops ends the trip meanwhile.
+   */
+  opsCheckSince?: string;
 }
 
 export interface PayLine {
@@ -413,6 +419,8 @@ export type TripAction =
   | 'food-not-ready'
   | 'picked-up'
   | 'arrived-drop'
+  // App 1.4.4: nobody answers at the door, so Craves decides (Trip.opsCheckSince). No body.
+  | 'ask-craves'
   | 'delivered'
   | 'failed';
 
@@ -425,7 +433,7 @@ export interface StepTap {
   fix?: RiderFix;
 }
 
-/** OTP first; the photo is only for the unreachable-customer flow. */
+/** The customer's OTP. PHOTO only for a delivery an app before 1.4.4 queued; the server now asks Craves for it (409 OPS_CHECKING). */
 export type DeliverBody =
   // capturedOffline (app 1.1.0): the queue sent it after the tap, so the rider may have left the door (P1-05).
   | {method: 'OTP'; otp: string; fix?: RiderFix; capturedOffline?: boolean}
@@ -483,9 +491,7 @@ export type RiderErrorCode =
   | 'OTP_INVALID'
   | 'OTP_LOCKED'
   | 'OTP_UNAVAILABLE'
-  | 'CALLS_REQUIRED'
-  | 'WAIT_NOT_OVER'
-  | 'PHOTO_REQUIRED'
+  | 'OPS_CHECKING'
   | 'WITHDRAWAL_LIMIT'
   | 'AMOUNT_OVER_BALANCE'
   | 'PAYOUT_ACCOUNT_REQUIRED'

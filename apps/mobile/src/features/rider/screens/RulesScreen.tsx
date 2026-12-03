@@ -28,6 +28,7 @@ export function RulesScreen() {
 
   return (
     <RiderScreen
+      plain
       header={<RiderHeader title={r.title} back />}
       testID="rider-rules"
       footer={

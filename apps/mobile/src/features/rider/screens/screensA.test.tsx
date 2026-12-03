@@ -31,7 +31,10 @@ import {PrivacyNoticeScreen} from './PrivacyNoticeScreen';
 import {TermsScreen} from './TermsScreen';
 import {te} from '../strings/te';
 
-const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true};
+// The stack the screen sits in: the app's has the tabs (Profile → Language); an account, terms or privacy gate's has none.
+const IN_APP = ['Tabs', 'Terms', 'Rules'];
+const mockStack = {routeNames: IN_APP};
+const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true, getState: () => mockStack};
 const mockSession = {
   beginPhone: jest.fn(async (_phone: string) => ({autoRead: false})),
   confirmOtp: jest.fn(async (_code: string, _beforeEntry?: () => Promise<void>) => undefined),
@@ -75,6 +78,8 @@ jest.mock('../native/riderDevice', () => ({
     openAutostartSettings: jest.fn(async () => true),
     openAppSettings: jest.fn(async () => true),
     openFullScreenSettings: jest.fn(async () => true),
+    openOverlaySettings: jest.fn(async () => true),
+    onChange: jest.fn(() => () => undefined),
     installationId: jest.fn(async () => 'android-id-1'),
     faces: jest.fn(async () => null),
   },
@@ -162,6 +167,7 @@ beforeEach(() => {
   // clearAllMocks keeps unused mock*Once values; never let one leak into the next test.
   mockSession.beginPhone.mockReset().mockResolvedValue({autoRead: false});
   mockSession.confirmOtp.mockReset().mockResolvedValue(undefined);
+  mockStack.routeNames = IN_APP;
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 });
 
@@ -1212,16 +1218,25 @@ describe('Terms', () => {
     expect(press('rider-back')).toBeUndefined();
   });
 
-  it('switches the app language from the chips', async () => {
-    await render(
-      <RiderStringsProvider>
-        <TermsScreen {...props('view')} />
-      </RiderStringsProvider>,
-      [[riderKeys.terms, terms], [riderKeys.me, me]],
-    );
+  it('switches the app language from the chips on terms to accept and on the gates, and leaves it to Profile in the app', async () => {
     // The Pressable inside the chip, which carries what TalkBack reads.
     const chip = (code: string) =>
       tree.root.findAll(node => node.props.testID === `rider-language-${code}` && node.props.accessibilityState)[0];
+    // Read from Profile: Profile → Language switches it, so no chips here.
+    await render(<TermsScreen {...props('view')} />, [[riderKeys.terms, terms], [riderKeys.me, me]]);
+    expect(chip('en')).toBeUndefined();
+    // Read from the account or privacy gate: no tabs, so no Profile; the chips stay.
+    mockStack.routeNames = ['Privacy', 'Sos', 'Terms', 'Rules'];
+    await render(<TermsScreen {...props('view')} />, [[riderKeys.terms, terms], [riderKeys.me, me]]);
+    expect(chip('en').props.accessibilityState).toEqual({checked: true});
+    // Terms to accept always have them.
+    mockStack.routeNames = IN_APP;
+    await render(
+      <RiderStringsProvider>
+        <TermsScreen {...props('accept')} />
+      </RiderStringsProvider>,
+      [[riderKeys.terms, terms], [riderKeys.me, me]],
+    );
     expect(chip('en').props.accessibilityState).toEqual({checked: true});
     expect(allText()).toContain('తెలుగు | हिन्दी | ಕನ್ನಡ');
     await act(async () => chip('te').props.onPress());
@@ -1313,6 +1328,9 @@ describe('Phone setup', () => {
     locationEnabled: true,
     notificationsEnabled: true,
     fullScreenAllowed: true,
+    // Not on yet: Back to Craves over Maps is the newest setting (app 1.4.4).
+    overlayAllowed: false,
+    overlayPossible: true,
   });
   /** The answers the rider gave on this phone before (autostart, recents lock, test ring). */
   const answered = (answers: Record<string, boolean>) =>
@@ -1326,16 +1344,16 @@ describe('Phone setup', () => {
     expect(['samsung', 'motorola', undefined].map(phoneBrand)).toEqual(['samsung', 'other', 'other']);
   });
 
-  it('lists what is needed to go online, what is recommended and the test ring, and counts the six settings', async () => {
+  it('lists what is needed to go online, what is recommended and the test ring, and counts the seven settings', async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
     await render(<PhoneSetupScreen {...props} />);
     const text = allText();
     expect(text).toContain(
-      'Make sure offers reach you | Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them. | 4 of 6 done',
+      'Make sure offers reach you | Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them. | 4 of 7 done',
     );
     expect(text).toContain('Needed to go online | Location while using the app | Done | Notifications | Done');
     expect(text).toContain(
-      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Test ring',
+      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Craves button over Google Maps | Test ring',
     );
     expect(input('setup-autostart').props.accessibilityLabel).toBe('Autostart on: Not done yet');
     // Location and notifications are on: the rest can wait.
@@ -1352,12 +1370,15 @@ describe('Phone setup', () => {
     expect(allText()).toContain('Autostart on | Recommended | Security | Permissions | Autostart');
     expect(allText()).toContain('On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.');
     expect(input('rider-setup-path').props.accessibilityLabel).toBe('Where to find it: Security, Permissions, Autostart');
-    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 7');
+    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 8');
+    expect(press('rider-setup-yes')).toBeUndefined();
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderDevice.openAutostartSettings).toHaveBeenCalled();
-    const [question, , buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect(question).toBe('Did you turn on autostart?');
-    await act(async () => buttons[1].onPress());
+    // Asked in the app's own sheet, which waits behind the settings page; never a native alert.
+    expect(allText()).toContain("Did you turn on autostart? | Yes, it's done | Not yet");
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await act(async () => press('rider-setup-yes').props.onPress());
+    expect(press('rider-setup-yes')).toBeUndefined();
     // A tick and its line for a beat, then the next setting by itself.
     expect(allText()).toContain('Autostart on | Recommended | Autostart on');
     await act(async () => {
@@ -1389,7 +1410,7 @@ describe('Phone setup', () => {
   it('advises showing offers over the lock screen, never needs it to go online, and opens its settings', async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
     await render(<PhoneSetupScreen {...props} />);
-    expect(allText()).toContain('3 of 6 done');
+    expect(allText()).toContain('3 of 7 done');
     expect(press('rider-setup-done')).toBeTruthy();
     await act(async () => press('setup-lock-screen').props.onPress());
     expect(allText()).toContain(
@@ -1408,7 +1429,7 @@ describe('Phone setup', () => {
     try {
       await render(<PhoneSetupScreen {...props} />);
       await flush();
-      expect(allText()).toContain('1 of 6 done | Needed to go online | Location while using the app | Notifications | Done');
+      expect(allText()).toContain('1 of 7 done | Needed to go online | Location while using the app | Notifications | Done');
       // Not ready to go online: no Done for now; Continue opens location first.
       expect(press('rider-setup-done')).toBeUndefined();
       await act(async () => press('rider-setup-start').props.onPress());
@@ -1479,12 +1500,32 @@ describe('Phone setup', () => {
     expect(allText()).toContain('Test ring | Your phone rings and vibrates the way it does for an offer.');
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderOnlineService.testRing).toHaveBeenCalled();
-    const [question, , buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect(question).toBe('Did your phone ring and vibrate?');
-    await act(async () => buttons[1].onPress());
-    expect(allText()).toContain('Your phone rang and vibrated');
-    await act(async () => press('rider-ring-again').props.onPress());
+    expect(allText()).toContain("Did your phone ring and vibrate? | Yes, it's done | Not yet");
+    // Not yet: what to check, then ring again.
+    await act(async () => press('rider-setup-not-yet').props.onPress());
+    expect(press('rider-setup-not-yet')).toBeUndefined();
+    expect(allText()).toContain('Test ring | Turn off silent mode, turn the volume up, then ring again. | Ring again');
+    await act(async () => press('rider-setup-action').props.onPress());
     expect(riderOnlineService.testRing).toHaveBeenCalledTimes(2);
+    await act(async () => press('rider-setup-yes').props.onPress());
+    expect(allText()).toContain('Your phone rang and vibrated');
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rider.setup.v1', JSON.stringify({ring: true}));
+    await act(async () => press('rider-ring-again').props.onPress());
+    expect(riderOnlineService.testRing).toHaveBeenCalledTimes(3);
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('reads the phone again when the screen comes back from the quick settings panel', async () => {
+    // The test preset's AppState is a jest mock; spying on it and restoring would drop its implementation.
+    const appState = AppState.addEventListener as jest.Mock;
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
+    await render(<PhoneSetupScreen {...props} />);
+    expect(allText()).toContain('3 of 7 done');
+    // Switched on in the panel: the app never left the front, so only the focus comes back.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
+    const [, onFocus] = appState.mock.calls.filter(([event]) => event === 'focus').pop()!;
+    await act(async () => (onFocus as () => void)());
+    expect(allText()).toContain('4 of 7 done');
   });
 
   it('opens on "You\'re ready" right after the first pay terms', async () => {
@@ -1519,15 +1560,53 @@ describe('Phone setup', () => {
     expect(mockNavigation.popTo).not.toHaveBeenCalled();
   });
 
-  it('says the phone is ready once all six and the test ring are done', async () => {
-    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('vivo'));
+  it("recommends Back to Craves over Google Maps and opens the phone's Display over other apps", async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
+    await render(<PhoneSetupScreen {...props} />);
+    expect(input('setup-overlay').props.accessibilityLabel).toBe('Craves button over Google Maps: Not done yet');
+    await act(async () => press('setup-overlay').props.onPress());
+    expect(allText()).toContain(
+      'Craves button over Google Maps | Recommended | Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here. | Allow over other apps | Not now',
+    );
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.openOverlaySettings).toHaveBeenCalled();
+    // Turned on: the phone answers when the rider comes back, and the step says so.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), overlayAllowed: true});
+    const [, onActive] = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').pop()!;
+    await act(async () => (onActive as (state: string) => void)('active'));
+    expect(allText()).toContain('The Craves button shows over Maps');
+  });
+
+  it('says the phone is ready once all seven and the test ring are done', async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('vivo'), overlayAllowed: true});
+    answered({autostart: true, recents: true, ring: true});
+    await render(<PhoneSetupScreen {...props} />);
+    await flush();
+    expect(allText()).toContain('7 of 7 done');
+    expect(allText()).not.toContain('Done for now');
+    await act(async () => press('rider-setup-done').props.onPress());
+    expect(allText()).toContain('Your phone is ready | Offers ring even with the screen off. | Done');
+  });
+
+  it("leaves the Craves button over Maps out on an Android Go phone, which can't allow it, so setup still finishes", async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), overlayPossible: false});
+    await render(<PhoneSetupScreen {...props} />);
+    expect(allText()).toContain('4 of 6 done');
+    expect(allText()).toContain(
+      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Test ring',
+    );
+    expect(tree.root.findAll(node => node.props.testID === 'setup-overlay')).toHaveLength(0);
+    await act(async () => press('setup-autostart').props.onPress());
+    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 7');
+
+    // The rest done: ready, with nothing left that this phone can't do.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('vivo'), overlayPossible: false});
     answered({autostart: true, recents: true, ring: true});
     await render(<PhoneSetupScreen {...props} />);
     await flush();
     expect(allText()).toContain('6 of 6 done');
-    expect(allText()).not.toContain('Done for now');
     await act(async () => press('rider-setup-done').props.onPress());
-    expect(allText()).toContain('Your phone is ready | Offers ring even with the screen off. | Done');
+    expect(allText()).toContain('Your phone is ready');
   });
 });
 
@@ -1623,11 +1702,9 @@ describe('Home', () => {
     expect(press('rider-offline-confirm')).toBeUndefined();
   });
 
-  it('starts no break during a trip, and the trip is one tap away', async () => {
-    const choosing = {...me, features: {...me.features, riderChoices: true}};
+  it('says which step of the trip the rider is on, and the trip is one tap away', async () => {
     const trip = {tripId: 't1', step: 'AT_KITCHEN'};
-    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, trip]]);
-    expect(press('rider-break-start')).toBeUndefined();
+    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, me], [riderKeys.activeTrip, trip]]);
     // The status says which step; going offline on a trip says the trip stays theirs, the safe answer first.
     expect(allText()).toContain('Trip · step 2 of 4 | On shift');
     await act(async () => press('rider-go-offline').props.onPress());
@@ -1635,22 +1712,14 @@ describe('Home', () => {
     await act(async () => press('rider-stay-online').props.onPress());
     await act(async () => press('rider-resume-trip').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Trip');
-    // Between trips a break starts again.
-    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, null]]);
-    expect(press('rider-break-start')).toBeDefined();
   });
 
-  it('takes a break of the chosen minutes, only when rider choices are on', async () => {
-    await render(<HomeScreen />, seed(onlineHome));
-    expect(press('rider-break-start')).toBeUndefined();
+  it('never offers Take a break on Home (removed in 1.4.4), even with rider choices on', async () => {
     const choosing = {...me, features: {...me.features, riderChoices: true}};
-    (riderApi.pauseShift as jest.Mock).mockResolvedValueOnce({offersPausedUntil: at(23)});
     await render(<HomeScreen />, seed(onlineHome, choosing));
-    await act(async () => press('rider-break-start').props.onPress());
-    expect(allText()).toContain('How long? You stay online, and no offers come. | 10 min | 20 min | 30 min');
-    await act(async () => press('rider-break-20').props.onPress());
-    expect(riderApi.pauseShift).toHaveBeenCalledWith(20);
-    expect(press('rider-break-20')).toBeUndefined();
+    expect(press('rider-break-start')).toBeUndefined();
+    expect(allText()).not.toMatch(/[Tt]ake a break/);
+    expect(riderApi.pauseShift).not.toHaveBeenCalled();
   });
 
   it('shows a running break and comes back from it, even with rider choices off', async () => {
@@ -1726,6 +1795,8 @@ describe('Home', () => {
       locationEnabled: true,
       notificationsEnabled: true,
       fullScreenAllowed: true,
+      overlayAllowed: true,
+      overlayPossible: true,
       ...overrides,
     });
     /** The phone's answers, then the moment the pop-up waits. */
@@ -1784,6 +1855,23 @@ describe('Home', () => {
       expect(allText()).toContain("Offers can't reach you | Location");
       await act(async () => press('rider-fix-gps').props.onPress());
       expect(Linking.sendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+    });
+
+    it('takes the pop-up away the moment location is switched on from the quick settings panel', async () => {
+      // Seen on first, so the pop-up from an earlier test is forgotten and pops up again.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({locationEnabled: false}));
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      expect(press('rider-sheet-fix-gps')).toBeDefined();
+      // Switched on in the panel, over the pop-up: no app state or focus change, only the phone's own event.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      const [onChange] = (riderDevice.onChange as jest.Mock).mock.calls.at(-1)!;
+      await act(async () => (onChange as () => void)());
+      expect(press('rider-sheet-fix-gps')).toBeUndefined();
+      expect(allText()).not.toContain('Location is off');
     });
 
     it('asks offline for location to be switched on soon, without locking Go online', async () => {

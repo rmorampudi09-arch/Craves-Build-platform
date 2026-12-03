@@ -294,6 +294,13 @@ describe('live rider API: every path in rider-v1.yaml', () => {
       undefined,
       'rider-arrived-drop-t1-r1',
     );
+    // App 1.4.4: nobody answers at the door, so Craves decides; no body.
+    await liveRiderApi.tripAction(
+      't1',
+      'ask-craves',
+      undefined,
+      'rider-ask-craves-t1-r1',
+    );
     await liveRiderApi.tripAction(
       't1',
       'failed',
@@ -316,6 +323,11 @@ describe('live rider API: every path in rider-v1.yaml', () => {
       [
         '/api/v1/rider/trips/t1/arrived-drop',
         'rider-arrived-drop-t1-r1',
+        undefined,
+      ],
+      [
+        '/api/v1/rider/trips/t1/ask-craves',
+        'rider-ask-craves-t1-r1',
         undefined,
       ],
       [

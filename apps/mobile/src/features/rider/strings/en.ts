@@ -61,6 +61,7 @@ export const en = {
     OFFER_EXPIRED: 'This offer has ended. Watch for the next one.',
     OFFER_NOT_FOUND: 'This order is no longer available.',
     OFFER_TAKEN: 'Another rider took this order.',
+    OPS_CHECKING: "Craves is calling the customer now. Wait near the door: we'll call you.",
     ORDER_CANCELLED: 'This order was cancelled. Watch for the next one.',
     OTP_EXPIRED: 'This code has expired. Ask for a new code.',
     OTP_RATE_LIMIT: 'Too many tries. Wait a few minutes and try again.',
@@ -350,6 +351,7 @@ export const en = {
     battery: 'Battery: no restrictions for Craves Riders',
     autostart: 'Autostart on',
     recents: 'Lock Craves Riders in recent apps',
+    overlay: 'Craves button over Google Maps',
     testRing: 'Test ring',
     rang: 'Your phone rang and vibrated',
     locationSteps: 'Tap the button and allow location while using the app, with Precise on.',
@@ -358,7 +360,10 @@ export const en = {
       'Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
     batterySteps:
       'Tap the button and choose "Allow". If a list opens instead, find Craves Riders and choose "Don\'t optimise" or "No restrictions".',
+    overlaySteps:
+      'Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here.',
     ringSteps: 'Your phone rings and vibrates the way it does for an offer.',
+    ringNotHeard: 'Turn off silent mode, turn the volume up, then ring again.',
     // Per manufacturer family: Xiaomi/Redmi/Poco, Oppo/Realme/OnePlus (ColorOS), Vivo/iQOO, Samsung, other.
     autostartSteps: {
       xiaomi: 'On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.',
@@ -378,6 +383,7 @@ export const en = {
     allowLocation: 'Allow location',
     allowNotifications: 'Allow notifications',
     allowLockScreen: 'Allow over the lock screen',
+    allowOverlay: 'Allow over other apps',
     openBattery: 'Open battery settings',
     openAutostart: 'Open autostart settings',
     locked: "I've locked it",
@@ -404,6 +410,7 @@ export const en = {
       battery: 'Battery set',
       autostart: 'Autostart on',
       recents: 'Locked in recent apps',
+      overlay: 'The Craves button shows over Maps',
     },
     allSetTitle: 'Your phone is ready',
     allSetSub: 'Offers ring even with the screen off.',
@@ -436,10 +443,7 @@ export const en = {
     stayOnline: 'Stay online',
     noticeTitle: 'You have a notice',
     openNotice: 'Read it',
-    // A break while online (Phase 4).
-    takeBreak: 'Take a break',
-    breakHowLong: 'How long? You stay online, and no offers come.',
-    breakMinutes: (minutes: number) => `${minutes} min`,
+    // A break started before app 1.4.4 (Take a break is gone): it shows until it ends, or the rider says they're back.
     onBreak: (time: string) => `On a break until ${time}`,
     onBreakBody: 'No offers until then. Come back any time.',
     backNow: "I'm back",
@@ -533,10 +537,9 @@ export const en = {
     whyHome: (km: string) => `On your way home: the drop leaves you ${km} km nearer home.`,
   },
   trip: {
-    // The kitchen's code board and the hand-over keypad (redesign R1).
+    // The kitchen's code board (redesign R1).
     showChef: 'Show to chef',
     showChefNote: 'Hold the phone up for the chef. Tap anywhere to close.',
-    deleteDigit: 'Delete a digit',
     titles: {
       TO_KITCHEN: 'Go to the kitchen',
       AT_KITCHEN: 'At the kitchen',
@@ -603,7 +606,6 @@ export const en = {
     nearDrop: 'Near drop point',
     farDrop: (distance: string) => `Far from drop point · ${distance}`,
     notAnswering: 'Customer not answering?',
-    photoRoute: 'Leave the order with a photo',
     unreachableTitle: 'Customer not answering',
     paidEitherWay: "Follow these steps and you're paid for this trip either way.",
     callAgain: 'Call again',
@@ -613,33 +615,32 @@ export const en = {
     waitAtDoor: 'Wait at the door',
     stayNear: 'Stay near the drop point',
     afterSecondCall: 'Starts after the second call',
-    leaveAt: (time: string) => `You can leave at ${time}`,
     unlocksAfterTimer: 'Unlocks when the wait ends',
-    photoNow: 'You can leave the order now',
-    photoRules: (name: string) =>
-      `The photo must show the food and the door or house number. Use the flash at night. ${name} gets it straight away, with a button to say it didn't arrive.`,
-    leavePhoto: 'Take a photo and leave the order',
-    cameraDenied: 'Allow the camera to take the photo. Open settings, then Permissions, then Camera.',
-    openSettings: 'Open settings',
     callSupport: 'Call Craves support',
-    failNote:
-      'Not safe to leave it? After the wait you can mark the trip failed with a reason. Ops decides what happens to the food.',
     cameOut: (name: string) => `${name} came out: enter the OTP`,
-    photoHeld: 'Pay for a photo delivery is released after ops checks the photo.',
-    markFailed: 'Mark failed',
-    failTitle: 'Why did the delivery fail?',
+    askAt: (time: string) => `You can ask Craves at ${time}`,
+    askCraves: (name: string) => `Ask Craves to call ${name}`,
+    askCravesNow: 'Craves calls them and tells you what to do.',
+    // Craves decides at the door (Trip.opsCheckSince, or a locked code): ops calls the customer, then the rider.
+    opsCheckTitle: 'Craves is checking this order',
+    opsCheckBody: (name: string) =>
+      `We're calling ${name} now. Stay near the door and keep the order with you. We'll call you and tell you what to do.`,
+    // A code typed offline came back wrong after the rider was told to go: Craves checks without them at the door.
+    opsCheckAway: (name: string) => `We're calling ${name} to check this order. We'll call you and tell you what to do.`,
+    checkingSince: (time: string) => `Checking since ${time}`,
+    codeClosed: 'No more tries with the code for this order.',
+    opsDecided: "Craves called the customer and decided this order wasn't handed over.",
     failReasons: {
       CUSTOMER_UNREACHABLE: 'Customer not reachable',
       WRONG_ADDRESS: 'Wrong address',
       CUSTOMER_REFUSED: 'Customer refused the order',
       UNSAFE: "Didn't feel safe",
     },
-    confirmFail: 'Mark failed',
     completeTitle: 'Trip complete',
     deliverySavedTitle: 'Delivery saved',
     deliverySavedBody: "We'll check the code when you're back online. You can go.",
     offlineOtpRefused: "The customer's OTP entered offline didn't match. Call support.",
-    photoMissing: 'The delivery photo is gone from this phone. Take the photo again.',
+    photoMissing: 'The delivery photo is gone from this phone. Call support about this order.',
     deliveredTo: (code: string, name: string, time: string) => `${code} delivered to ${name} at ${time}`,
     youEarned: 'You earned',
     linesPending: 'Pay details appear once this syncs.',
@@ -754,13 +755,6 @@ export const en = {
     night: 'Night',
     screenNote: 'Night is darker, for riding after sunset. Change it any time.',
     title: 'Profile',
-    // Order preferences (Phase 4).
-    ordersTitle: 'Orders you hear of',
-    ordersBody: 'Only hear of orders within these distances. Fewer orders may reach you, and your choice never counts against you.',
-    pickupLimit: 'Ride to the kitchen, at most',
-    dropLimit: 'Kitchen to customer, at most',
-    anyDistance: 'Any',
-    km: (km: string) => `${km} km`,
     // A copy of your data (Phase 4).
     dataTitle: 'Your data',
     dataBody: 'Get a copy of everything Craves keeps about you: trips, offers and why they came to you, pay, shifts and more.',
@@ -792,13 +786,6 @@ export const en = {
     deleteAccount: 'Delete my account',
     signOut: 'Sign out',
     signOutBlocked: "You have trip updates that haven't synced. Connect to the internet first.",
-    // The home spot for heading home (Phase 5).
-    homeSpotTitle: 'Home spot for heading home',
-    homeSpotNone: 'At home? Save this spot. Craves keeps only an area about 1 km across, never your address.',
-    homeSpotSaved: (day: string) => `Saved on ${day}. Craves keeps only an area about 1 km across, never your address, and staff never see it.`,
-    saveHomeSpot: "I'm home: save this spot",
-    deleteHomeSpot: 'Delete home spot',
-    homeSpotNoFix: "We couldn't find where you are. Turn on location and try again.",
   },
   help: {
     noTripsHint: 'Trips from the last 7 days show here, so you can report a problem with one.',
@@ -806,11 +793,7 @@ export const en = {
     talkTitle: 'A person answers',
     talkBody: 'No bot, no ticket number you have to chase.',
     callSupport: 'Call Craves ops',
-    whatsapp: "Open the riders' WhatsApp group",
     hours: 'Open while riders are online. Telugu, Hindi and English.',
-    grievanceTitle: 'Not happy with an answer?',
-    grievanceBody: 'Write to the grievance officer. They must reply within 30 days, and the Telangana welfare board portal is the step after that.',
-    grievanceLink: 'Write to the grievance officer',
     faqTitle: 'Riders ask most',
     faqs: [
       {
@@ -819,7 +802,7 @@ export const en = {
       },
       {
         q: "What if the customer doesn't answer?",
-        a: "Call twice, wait for the timer, then take a photo and leave the order. You're paid for the trip either way.",
+        a: "Call twice and wait at the door until the time shown. Then ask Craves in the app: we call the customer and tell you what to do. Keep the order with you. You're paid for the trip either way.",
       },
       {
         q: 'When am I paid?',

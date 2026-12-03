@@ -60,6 +60,7 @@ export const hi: RiderStrings = {
     OFFER_EXPIRED: 'इस ऑफ़र का समय खत्म हो गया। अगले ऑर्डर का इंतज़ार करें।',
     OFFER_NOT_FOUND: 'यह ऑर्डर अब अवेलेबल नहीं है।',
     OFFER_TAKEN: 'यह ऑर्डर दूसरे राइडर ने ले लिया।',
+    OPS_CHECKING: 'Craves टीम अभी कस्टमर को कॉल कर रही है। दरवाज़े के पास रुकें: हम आपको कॉल करेंगे।',
     ORDER_CANCELLED: 'यह ऑर्डर कैंसिल हो गया। अगले का इंतज़ार करें।',
     OTP_EXPIRED: 'इस कोड का टाइम खत्म हो गया। नया कोड मँगाएँ।',
     OTP_RATE_LIMIT: 'बहुत बार कोशिश हो गई। कुछ मिनट रुककर फिर से कोशिश करें।',
@@ -356,6 +357,7 @@ export const hi: RiderStrings = {
     battery: 'बैटरी: Craves Riders पर कोई रोक नहीं',
     autostart: 'Autostart चालू',
     recents: 'Recent apps में Craves Riders को लॉक करें',
+    overlay: 'Google Maps पर Craves बटन',
     testRing: 'टेस्ट रिंग',
     rang: 'आपका फ़ोन बजा और वाइब्रेट हुआ',
     locationSteps: 'बटन दबाएँ और ऐप चलाते समय लोकेशन अलाउ करें, "Precise" चालू रखें।',
@@ -364,7 +366,10 @@ export const hi: RiderStrings = {
       'बटन दबाएँ और Craves Riders के लिए फ़ुल स्क्रीन नोटिफ़िकेशन अलाउ करें। फिर फ़ोन लॉक होने पर भी नया ऑफ़र अपने आप खुल जाएगा।',
     batterySteps:
       'बटन दबाएँ और "Allow" चुनें। अगर लिस्ट खुले, तो Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',
+    overlaySteps:
+      'बटन दबाएँ और Craves Riders के लिए Display over other apps चालू करें। फिर ट्रिप के दौरान Google Maps के ऊपर एक गोल Craves बटन दिखेगा: उसे दबाकर यहाँ वापस आएँ।',
     ringSteps: 'ऑफ़र आने पर जैसे बजता है, वैसे ही आपका फ़ोन बजेगा और वाइब्रेट होगा।',
+    ringNotHeard: 'साइलेंट मोड बंद करें, वॉल्यूम बढ़ाएँ, फिर से बजाएँ।',
     autostartSteps: {
       xiaomi: 'आपके Xiaomi में: Security खोलें, फिर Permissions, फिर Autostart, और Craves Riders चालू करें।',
       coloros: 'आपके Oppo, Realme या OnePlus में: Settings खोलें, फिर Apps, फिर Auto launch, और Craves Riders चालू करें।',
@@ -383,6 +388,7 @@ export const hi: RiderStrings = {
     allowLocation: 'लोकेशन अलाउ करें',
     allowNotifications: 'नोटिफ़िकेशन अलाउ करें',
     allowLockScreen: 'लॉक स्क्रीन पर अलाउ करें',
+    allowOverlay: 'दूसरे ऐप्स के ऊपर अलाउ करें',
     openBattery: 'बैटरी सेटिंग्स खोलें',
     openAutostart: 'Autostart सेटिंग्स खोलें',
     locked: 'लॉक कर दिया',
@@ -408,6 +414,7 @@ export const hi: RiderStrings = {
       battery: 'बैटरी सेट हो गई',
       autostart: 'Autostart चालू',
       recents: 'Recent apps में लॉक हो गया',
+      overlay: 'Maps पर Craves बटन दिखेगा',
     },
     allSetTitle: 'आपका फ़ोन तैयार है',
     allSetSub: 'स्क्रीन बंद होने पर भी ऑफ़र की घंटी बजेगी।',
@@ -439,9 +446,6 @@ export const hi: RiderStrings = {
     stayOnline: 'ऑनलाइन रहें',
     noticeTitle: 'आपके लिए एक नोटिस है',
     openNotice: 'पढ़ें',
-    takeBreak: 'ब्रेक लें',
-    breakHowLong: 'कितनी देर? आप ऑनलाइन रहेंगे, और कोई ऑफ़र नहीं आएगा।',
-    breakMinutes: (minutes: number) => `${minutes} मिनट`,
     onBreak: (time: string) => `${time} तक ब्रेक पर`,
     onBreakBody: 'तब तक कोई ऑफ़र नहीं आएगा। कभी भी वापस आ सकते हैं।',
     backNow: 'मैं तैयार हूँ',
@@ -532,10 +536,9 @@ export const hi: RiderStrings = {
     whyHome: (km: string) => `आपके घर के रास्ते में: इस ड्रॉप के बाद आप घर से ${km} कि.मी. और पास होंगे।`,
   },
   trip: {
-    // The kitchen's code board and the hand-over keypad (redesign R1).
+    // The kitchen's code board (redesign R1).
     showChef: 'शेफ़ को दिखाएँ',
     showChefNote: 'फ़ोन शेफ़ की ओर दिखाएँ। बंद करने के लिए कहीं भी टैप करें।',
-    deleteDigit: 'एक अंक मिटाएँ',
     titles: {
       TO_KITCHEN: 'किचन जाएँ',
       AT_KITCHEN: 'किचन पर',
@@ -598,7 +601,6 @@ export const hi: RiderStrings = {
     nearDrop: 'ड्रॉप पॉइंट के पास',
     farDrop: (distance: string) => `ड्रॉप पॉइंट से दूर · ${distance}`,
     notAnswering: 'कस्टमर कॉल नहीं उठा रहे?',
-    photoRoute: 'फ़ोटो लेकर ऑर्डर छोड़ दें',
     unreachableTitle: 'कस्टमर कॉल नहीं उठा रहे',
     paidEitherWay: 'ये स्टेप पूरे करें, तो इस ट्रिप के पैसे आपको पक्का मिलेंगे।',
     callAgain: 'फिर से कॉल करें',
@@ -608,33 +610,33 @@ export const hi: RiderStrings = {
     waitAtDoor: 'दरवाज़े पर इंतज़ार करें',
     stayNear: 'ड्रॉप पॉइंट के पास ही रहें',
     afterSecondCall: 'दूसरी कॉल के बाद शुरू होगा',
-    leaveAt: (time: string) => `आप ${time} पर निकल सकते हैं`,
     unlocksAfterTimer: 'इंतज़ार खत्म होने पर खुलेगा',
-    photoNow: 'अब आप ऑर्डर छोड़ सकते हैं',
-    photoRules: (name: string) =>
-      `फ़ोटो में खाना और दरवाज़ा या मकान नंबर दिखना चाहिए। रात में फ़्लैश ऑन करें। ${name} को यह तुरंत मिलेगी, "ऑर्डर नहीं मिला" बताने के बटन के साथ।`,
-    leavePhoto: 'फ़ोटो लेकर ऑर्डर छोड़ें',
-    cameraDenied: 'फ़ोटो लेने के लिए कैमरा अलाउ करें। Settings → Permissions → Camera।',
-    openSettings: 'सेटिंग्स खोलें',
     callSupport: 'Craves सपोर्ट को कॉल करें',
-    failNote:
-      'छोड़ना सुरक्षित नहीं? इंतज़ार के बाद आप वजह बताकर ट्रिप को फ़ेल मार्क कर सकते हैं। खाने का क्या होगा, यह ऑप्स टीम तय करेगी।',
     cameOut: (name: string) => `${name} दरवाज़े पर हैं: OTP डालें`,
-    photoHeld: 'फ़ोटो डिलीवरी के पैसे ऑप्स टीम के फ़ोटो चेक करने के बाद मिलेंगे।',
-    markFailed: 'फ़ेल मार्क करें',
-    failTitle: 'डिलीवरी क्यों नहीं हुई?',
+    askAt: (time: string) => `आप ${time} पर Craves टीम से कह सकते हैं`,
+    askCraves: (name: string) => `Craves टीम से ${name} को कॉल करने को कहें`,
+    askCravesNow: 'Craves टीम उन्हें कॉल करके आपको बताएगी कि क्या करना है।',
+    // Craves decides at the door (Trip.opsCheckSince, or a locked code): ops calls the customer, then the rider.
+    opsCheckTitle: 'Craves टीम यह ऑर्डर चेक कर रही है',
+    opsCheckBody: (name: string) =>
+      `हम अभी ${name} को कॉल कर रहे हैं। दरवाज़े के पास ही रहें और ऑर्डर अपने पास रखें। हम आपको कॉल करके बताएँगे कि क्या करना है।`,
+    // A code typed offline came back wrong after the rider was told to go: Craves checks without them at the door.
+    opsCheckAway: (name: string) =>
+      `इस ऑर्डर को चेक करने के लिए हम ${name} को कॉल कर रहे हैं। हम आपको कॉल करके बताएँगे कि क्या करना है।`,
+    checkingSince: (time: string) => `${time} से चेक कर रहे हैं`,
+    codeClosed: 'इस ऑर्डर के लिए अब कोड नहीं डाल सकते।',
+    opsDecided: 'Craves टीम ने कस्टमर को कॉल करके तय किया कि यह ऑर्डर नहीं दिया गया।',
     failReasons: {
       CUSTOMER_UNREACHABLE: 'कस्टमर से बात नहीं हो पाई',
       WRONG_ADDRESS: 'गलत एड्रेस',
       CUSTOMER_REFUSED: 'कस्टमर ने ऑर्डर लेने से मना किया',
       UNSAFE: 'सुरक्षित नहीं लगा',
     },
-    confirmFail: 'फ़ेल मार्क करें',
     completeTitle: 'ट्रिप पूरी हुई',
     deliverySavedTitle: 'डिलीवरी सेव हो गई',
     deliverySavedBody: 'इंटरनेट आते ही हम कोड चेक कर लेंगे। आप जा सकते हैं।',
     offlineOtpRefused: 'ऑफ़लाइन डाला गया कस्टमर का OTP मैच नहीं हुआ। सपोर्ट को कॉल करें।',
-    photoMissing: 'डिलीवरी की फ़ोटो इस फ़ोन से हट गई है। फ़ोटो फिर से लें।',
+    photoMissing: 'डिलीवरी की फ़ोटो इस फ़ोन से हट गई है। इस ऑर्डर के बारे में सपोर्ट को कॉल करें।',
     deliveredTo: (code: string, name: string, time: string) => `${code} ${time} पर ${name} को डिलीवर हुआ`,
     youEarned: 'आपकी कमाई',
     linesPending: 'सिंक होने के बाद कमाई की डिटेल दिखेगी।',
@@ -744,13 +746,6 @@ export const hi: RiderStrings = {
     night: 'रात',
     screenNote: 'रात वाली स्क्रीन ज़्यादा डार्क है, सूरज ढलने के बाद चलाने के लिए। कभी भी बदलें।',
     title: 'प्रोफ़ाइल',
-    ordersTitle: 'आपको मिलने वाले ऑर्डर',
-    ordersBody:
-      'सिर्फ़ इन दूरियों के अंदर के ऑर्डर की खबर मिलेगी। ऑर्डर कम आ सकते हैं, और आपका यह चुनाव कभी आपके ख़िलाफ़ नहीं गिना जाता।',
-    pickupLimit: 'किचन तक, ज़्यादा से ज़्यादा',
-    dropLimit: 'किचन से कस्टमर तक, ज़्यादा से ज़्यादा',
-    anyDistance: 'कितनी भी',
-    km: (km: string) => `${km} कि.मी.`,
     dataTitle: 'आपका डेटा',
     dataBody: 'Craves आपके बारे में जो कुछ रखता है, उसकी कॉपी पाएँ: ट्रिप, ऑफ़र और वे आपको क्यों मिले, कमाई, शिफ़्ट और बहुत कुछ।',
     dataShare: 'मेरे डेटा की कॉपी शेयर करें',
@@ -788,12 +783,6 @@ export const hi: RiderStrings = {
     deleteAccount: 'मेरा अकाउंट डिलीट करें',
     signOut: 'साइन आउट',
     signOutBlocked: 'आपके कुछ ट्रिप अपडेट अभी सिंक नहीं हुए। पहले इंटरनेट से जुड़ें।',
-    homeSpotTitle: 'घर की ओर जाने के लिए घर की लोकेशन',
-    homeSpotNone: 'घर पर हैं? यह लोकेशन सेव करें। Craves सिर्फ़ करीब 1 कि.मी. का इलाका रखता है, आपका एड्रेस कभी नहीं।',
-    homeSpotSaved: (day: string) => `${day} को सेव किया। Craves सिर्फ़ करीब 1 कि.मी. का इलाका रखता है, आपका एड्रेस नहीं। स्टाफ़ इसे कभी नहीं देखता।`,
-    saveHomeSpot: 'मैं घर पर हूँ: यह जगह सेव करें',
-    deleteHomeSpot: 'घर की लोकेशन हटाएँ',
-    homeSpotNoFix: 'आपकी लोकेशन नहीं मिली। लोकेशन चालू करके फिर से कोशिश करें।',
   },
   help: {
     noTripsHint: 'पिछले 7 दिनों की ट्रिप यहाँ दिखती हैं, ताकि आप किसी में भी दिक्कत बता सकें।',
@@ -801,11 +790,7 @@ export const hi: RiderStrings = {
     talkTitle: 'सीधे इंसान बात करेंगे',
     talkBody: 'कोई बॉट नहीं, कोई टिकट नंबर नहीं जिसके पीछे भागना पड़े।',
     callSupport: 'Craves ऑप्स को कॉल करें',
-    whatsapp: 'राइडर्स का WhatsApp ग्रुप खोलें',
     hours: 'जब राइडर ऑनलाइन हों तब खुला। तेलुगु, हिंदी और अंग्रेज़ी।',
-    grievanceTitle: 'जवाब से खुश नहीं?',
-    grievanceBody: 'शिकायत अधिकारी (Grievance Officer) को लिखें। उन्हें 30 दिन में जवाब देना होता है, उसके बाद तेलंगाना वेलफ़ेयर बोर्ड पोर्टल है।',
-    grievanceLink: 'शिकायत अधिकारी को लिखें',
     faqTitle: 'राइडर सबसे ज़्यादा यह पूछते हैं',
     faqs: [
       {
@@ -814,7 +799,7 @@ export const hi: RiderStrings = {
       },
       {
         q: 'कस्टमर कॉल न उठाएँ तो?',
-        a: 'दो बार कॉल करें, टाइमर पूरा होने दें, फिर फ़ोटो लेकर ऑर्डर छोड़ दें। ट्रिप के पैसे आपको पक्का मिलेंगे।',
+        a: 'दो बार कॉल करें और दिखाए गए समय तक दरवाज़े के पास रुकें। फिर ऐप में Craves टीम से कहें: हम कस्टमर को कॉल करके आपको बताएँगे कि क्या करना है। ऑर्डर अपने पास रखें। ट्रिप के पैसे आपको पक्का मिलेंगे।',
       },
       {
         q: 'मुझे पैसे कब मिलते हैं?',

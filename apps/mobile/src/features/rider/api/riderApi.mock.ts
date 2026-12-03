@@ -388,20 +388,15 @@ export function createMockRiderApi(options: MockOptions = {}) {
     return ended;
   }
 
-  function credit(trip: Trip, held: boolean) {
+  /** holdReason: the pay waits for ops' check (as FleetTripPay holds it), else it is credited. */
+  function credit(trip: Trip, holdReason?: string) {
     state.earnings.unshift({
       tripId: trip.tripId,
       completedAt: iso(now()),
       kitchenArea: trip.kitchen.area,
       customerLocality: trip.customer.area,
-      status: held ? 'HELD' : 'CREDITED',
-      ...(held
-        ? {
-            holdReason:
-              'Delivered with a photo. Ops checks the photo before this pay is released.',
-            releaseOn: iso(now() + 2 * DAY),
-          }
-        : {}),
+      status: holdReason ? 'HELD' : 'CREDITED',
+      ...(holdReason ? { holdReason, releaseOn: iso(now() + 2 * DAY) } : {}),
       amountPaise: trip.payPaise,
       lines: payLines(trip),
       pickupDistanceM: 0,
@@ -451,8 +446,7 @@ export function createMockRiderApi(options: MockOptions = {}) {
       state.activeTrip = { ...trip, version: trip.version + 1 };
       return state.activeTrip;
     }
-    if (action === 'delivered') {
-      const deliver = body as DeliverBody;
+    const atDoor = () => {
       if (trip.step !== 'AT_DROP') {
         throw apiError(
           'STEP_CONFLICT',
@@ -460,45 +454,57 @@ export function createMockRiderApi(options: MockOptions = {}) {
           409,
         );
       }
-      if (deliver.method === 'OTP') {
-        const locked = () =>
-          apiError(
-            'OTP_LOCKED',
-            'Too many wrong OTPs. Use the photo option; ops will check it.',
-            423,
-          );
-        if (state.otpTries >= MAX_OTP_TRIES) {
+    };
+    if (action === 'delivered') {
+      const deliver = body as DeliverBody;
+      atDoor();
+      if (deliver.method === 'PHOTO') {
+        // Like the server: a photo from an app before 1.4.4 delivers nothing; it asks Craves.
+        doorCheck();
+        throw opsChecking();
+      }
+      const locked = () => {
+        doorCheck();
+        return apiError(
+          'OTP_LOCKED',
+          'Too many wrong codes. Wait near the door: Craves is calling the customer.',
+          423,
+        );
+      };
+      if (state.otpTries >= MAX_OTP_TRIES) {
+        throw locked();
+      }
+      if (deliver.otp !== DEMO_OTP) {
+        state.otpTries += 1;
+        const attemptsLeft = MAX_OTP_TRIES - state.otpTries;
+        // The fifth wrong code locks at once, so the rider never sees "0 tries left".
+        if (attemptsLeft === 0) {
           throw locked();
         }
-        if (deliver.otp !== DEMO_OTP) {
-          state.otpTries += 1;
-          const attemptsLeft = MAX_OTP_TRIES - state.otpTries;
-          // The fifth wrong code locks at once, so the rider never sees "0 tries left".
-          if (attemptsLeft === 0) {
-            throw locked();
-          }
-          throw new AppApiError(
-            'OTP_INVALID',
-            "That OTP didn't match. Ask the customer to read it again.",
-            422,
-            undefined,
-            false,
-            false,
-            [],
-            undefined,
-            attemptsLeft,
-          );
+        // Like the server: a wrong code typed offline asks Craves too, as the rider was told they could go.
+        if (deliver.capturedOffline) {
+          doorCheck();
         }
-      } else if (deliver.callsMade < 2 && state.otpTries < MAX_OTP_TRIES) {
-        // Like the server: after the OTP lock the photo needs no calls.
-        throw apiError(
-          'CALLS_REQUIRED',
-          'Call the customer twice before leaving the order.',
+        throw new AppApiError(
+          'OTP_INVALID',
+          "That OTP didn't match. Ask the customer to read it again.",
           422,
+          undefined,
+          false,
+          false,
+          [],
+          undefined,
+          attemptsLeft,
         );
       }
-      credit(trip, deliver.method === 'PHOTO');
+      // The right code delivers, even while Craves decides.
+      credit(trip);
       return endTrip('DELIVERED', { payLines: payLines(trip) });
+    }
+    if (action === 'ask-craves') {
+      atDoor();
+      doorCheck();
+      return state.activeTrip as Trip;
     }
     if (action === 'failed') {
       const fail = body as FailBody;
@@ -509,13 +515,35 @@ export function createMockRiderApi(options: MockOptions = {}) {
           409,
         );
       }
-      credit(trip, true);
+      // Like the server: only UNSAFE ends a trip; any other reason asks Craves at the door.
+      if (fail.reason !== 'UNSAFE') {
+        atDoor();
+        doorCheck();
+        throw opsChecking();
+      }
+      credit(trip, 'Ops checks failed deliveries before this pay is released.');
       return endTrip('FAILED', {
         cancelReason: fail.reason,
         payLines: payLines(trip),
       });
     }
     throw apiError('UNKNOWN_ACTION', 'Unknown trip action.', 400);
+  }
+
+  /** Craves decides this delivery at the door (FleetTripService.doorCheck), once per trip. */
+  function doorCheck() {
+    const trip = state.activeTrip;
+    if (trip && !trip.opsCheckSince) {
+      state.activeTrip = { ...trip, opsCheckSince: iso(now()) };
+    }
+  }
+
+  function opsChecking() {
+    return apiError(
+      'OPS_CHECKING',
+      "Craves is calling the customer now. Wait near the door: we'll call you.",
+      409,
+    );
   }
 
   const api: RiderApi = {
@@ -1091,6 +1119,21 @@ export function createMockRiderApi(options: MockOptions = {}) {
           payLines: [{ label: 'Pickup-leg pay', amountPaise: 2000 }],
         });
       }
+    },
+    /**
+     * Ops' answer after calling the customer, while Craves decides at the door (FleetTripService.checkedByOps): delivered
+     * with full pay, or not handed over with the same pay held for ops' check.
+     */
+    opsDecides(delivered: boolean) {
+      const trip = state.activeTrip;
+      if (!trip?.opsCheckSince) {
+        return;
+      }
+      credit(trip, delivered ? undefined : "The order wasn't handed over. Ops checks with you before this pay is released.");
+      endTrip(delivered ? 'DELIVERED' : 'FAILED', {
+        payLines: payLines(trip),
+        ...(delivered ? {} : { cancelReason: "The order wasn't handed over. Craves ops decided after calling the customer." }),
+      });
     },
     stopShift() {
       state.stopReason = 'Ops ended your shift.';

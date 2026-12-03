@@ -110,7 +110,7 @@ export function TripDetailScreen({route}: RiderScreenProps<'TripDetail'>) {
   const withWeekday = (value: string) => `${e.weekdays[new Date(value).getDay()]} ${formatDay(value)}`;
 
   return (
-    <RiderScreen header={<RiderHeader title={e.detailTitle} back />} testID="rider-trip-detail">
+    <RiderScreen plain header={<RiderHeader title={e.detailTitle} back />} testID="rider-trip-detail">
       {data ? (
         <>
           <View style={styles.summary}>

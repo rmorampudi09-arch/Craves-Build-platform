@@ -76,7 +76,7 @@ export function NoticeScreen() {
     : [];
 
   return (
-    <RiderScreen header={<RiderHeader title={n.yourAccount} back />} footer={footer} testID="rider-notice">
+    <RiderScreen plain header={<RiderHeader title={n.yourAccount} back />} footer={footer} testID="rider-notice">
       {!me.data ? (
         me.isError ? (
           <LoadFailed error={me.error} onRetry={me.refetch} />

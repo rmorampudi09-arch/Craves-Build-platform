@@ -19,10 +19,16 @@ import {openAfterGate, type RiderNav, type RiderScreenProps} from '../navigation
 import {riderKeys, useRiderMe, useTerms} from '../state/riderQueries';
 import {RIDER_LANGUAGES, useStrings} from '../strings/StringsProvider';
 
-/** Switches the whole app's language; each label is in its own script. 40 dp to see, 48 dp to touch. */
-export function LanguageChips() {
+/**
+ * Switches the whole app's language; each label is in its own script. 40 dp to see, 48 dp to touch. Only where Profile →
+ * Language can't be reached: on terms the rider must accept (`always`), and on Terms and How you get orders read from
+ * the account, terms and privacy gates, whose stack has no tabs.
+ */
+export function LanguageChips({always = false}: {always?: boolean}) {
   const {strings, language, setLanguage} = useStrings();
-  if (RIDER_LANGUAGES.length < 2) {
+  const navigation = useNavigation<RiderNav>();
+  const gated = !navigation.getState().routeNames.includes('Tabs');
+  if (RIDER_LANGUAGES.length < 2 || !(always || gated)) {
     return null;
   }
   return (
@@ -108,8 +114,8 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
 
   if (!terms.data) {
     return (
-      <RiderScreen header={header} testID="rider-terms">
-        <LanguageChips />
+      <RiderScreen plain header={header} testID="rider-terms">
+        <LanguageChips always={accepting} />
         {terms.isError ? (
           <ProblemCard error={terms.error} onRetry={() => terms.refetch()} testID="rider-terms-problem" />
         ) : (
@@ -137,6 +143,7 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
 
   return (
     <RiderScreen
+      plain
       header={header}
       testID="rider-terms"
       footer={
@@ -149,7 +156,7 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
           readFull
         )
       }>
-      <LanguageChips />
+      <LanguageChips always={accepting} />
       <View style={styles.meta}>
         <Text style={styles.small}>{t.version(version, formatDay(effectiveFrom))}</Text>
         <Text style={styles.body}>{t.changesAhead}</Text>

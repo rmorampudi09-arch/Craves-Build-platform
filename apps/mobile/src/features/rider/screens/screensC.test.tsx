@@ -1,6 +1,6 @@
 // Screens 15–21: Earnings, Trip pay, Payouts, SOS, Notice, Profile and Help, in every state.
 import React from 'react';
-import {AccessibilityInfo, Alert, Animated, Linking, Share, Text} from 'react-native';
+import {AccessibilityInfo, Alert, Animated, Linking, Share, StyleSheet, Text} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -11,7 +11,7 @@ import {riderApi} from '../api/riderApi';
 import {istDay} from '../domain/format';
 import {RiderShellContext} from '../navigation';
 import {riderKeys} from '../state/riderQueries';
-import {setRiderTheme} from '../theme';
+import {colors, setRiderTheme} from '../theme';
 import {RiderStringsProvider} from '../strings/StringsProvider';
 import {en} from '../strings/en';
 import {hi} from '../strings/hi';
@@ -27,7 +27,10 @@ import {ProfileScreen} from './ProfileScreen';
 import {SosScreen} from './SosScreen';
 import {payLabel, TripDetailScreen} from './TripDetailScreen';
 
-const mockNavigation = {navigate: jest.fn(), goBack: jest.fn()};
+// The stack the screen sits in: the app's has the tabs (Profile → Language); an account, terms or privacy gate's has none.
+const IN_APP = ['Tabs', 'Terms', 'Rules'];
+const mockStack = {routeNames: IN_APP};
+const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), getState: () => mockStack};
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@react-navigation/native', () => ({
@@ -160,7 +163,10 @@ const press = (testID: string) =>
     await tree.root.findAll(node => node.props.testID === testID && typeof node.props.onPress === 'function')[0].props.onPress();
   });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockStack.routeNames = IN_APP;
+});
 afterEach(() => act(() => tree?.unmount()));
 
 describe('Earnings (15)', () => {
@@ -662,6 +668,14 @@ describe('How you get orders (R-06)', () => {
     await render(<RulesScreen />, [[riderKeys.terms, {...terms, offerRules: undefined}]]);
     expect(allText()).toContain('The order rules have not been published yet.');
   });
+
+  it('keeps the language chips only where Profile is out of reach: read from the account, terms or privacy gate', async () => {
+    await render(<RulesScreen />, [[riderKeys.terms, terms]]);
+    expect(has('rider-language-en')).toBe(false);
+    mockStack.routeNames = ['AccountStatus', 'Sos', 'Terms', 'Rules'];
+    await render(<RulesScreen />, [[riderKeys.terms, terms]]);
+    expect(allText()).toContain('How you get orders | SOS | English | తెలుగు | हिन्दी | ಕನ್ನಡ | Each order goes to one rider at a time.');
+  });
 });
 
 describe('Profile (20)', () => {
@@ -924,5 +938,23 @@ describe('Help (21)', () => {
     await settle();
     expect(allText()).toContain("No internet | Check mobile data or Wi-Fi. This loads when you're back online.");
     expect(has('rider-retry')).toBe(true);
+  });
+});
+
+describe('The plain white screen (redesign v15, app 1.4.4)', () => {
+  it('draws Help, How you get orders, Notice and Trip pay white, as Home and Profile are', async () => {
+    const ground = (testID: string) =>
+      StyleSheet.flatten(tree.root.findAll(node => node.props.testID === testID && node.props.style)[0].props.style).backgroundColor;
+    await render(<HelpScreen />, [[riderKeys.me, me]]);
+    expect(ground('rider-help')).toBe(colors.surface);
+    const terms = {version: 'v1', effectiveFrom: '2026-10-20T00:00:00Z', summaryOfChanges: [], rateCardLines: [], grievanceLines: []};
+    await render(<RulesScreen />, [[riderKeys.terms, terms]]);
+    expect(ground('rider-rules')).toBe(colors.surface);
+    await render(<NoticeScreen />, [[riderKeys.me, me]]);
+    expect(ground('rider-notice')).toBe(colors.surface);
+    const route = {key: 'TripDetail', name: 'TripDetail' as const, params: {tripId: 't1'}};
+    await render(<TripDetailScreen route={route} navigation={mockNavigation as never} />, [[riderKeys.tripEarning('t1'), credited]]);
+    expect(ground('rider-trip-detail')).toBe(colors.surface);
+    expect(colors.surface).not.toBe(colors.ground);
   });
 });

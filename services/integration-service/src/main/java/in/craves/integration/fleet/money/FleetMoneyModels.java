@@ -44,7 +44,12 @@ public final class FleetMoneyModels {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record PayoutsPage(LocalDate nextPayoutOn, long withdrawablePaise, List<RiderPayout> payouts) {
+    /**
+     * walletPaise is the rider's money, lowered only when the bank has paid a payout; onTheWayPaise of it is asked for or
+     * with the bank and can't be asked for again; withdrawablePaise is what a withdrawal may take now.
+     */
+    public record PayoutsPage(LocalDate nextPayoutOn, long withdrawablePaise, List<RiderPayout> payouts, long walletPaise, long onTheWayPaise,
+                              int withdrawalsLeftToday, int withdrawalsPerDay, long minWithdrawalPaise) {
     }
 
     public record WithdrawalInput(Long amountPaise) {

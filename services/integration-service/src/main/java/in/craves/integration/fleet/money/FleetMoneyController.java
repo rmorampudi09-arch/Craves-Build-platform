@@ -54,7 +54,7 @@ public class FleetMoneyController {
         return noStore(payouts.payouts(rider(principal)));
     }
 
-    /** One free withdrawal a day, paid by 13:00 the next day. */
+    /** Up to three withdrawals a day of at least ₹50 each, paid by 13:00 the next day. */
     @PostMapping("/withdrawals")
     public ResponseEntity<Void> withdraw(@AuthenticationPrincipal CravesPrincipal principal, @RequestHeader("Idempotency-Key") String key,
                                          @RequestBody WithdrawalInput body) {

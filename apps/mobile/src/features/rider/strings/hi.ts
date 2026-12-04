@@ -715,17 +715,20 @@ export const hi: RiderStrings = {
   },
   payouts: {
     emptyHint: 'हर पेआउट अपने बैंक रेफ़रेंस (UTR) के साथ यहाँ दिखेगा।',
-    title: 'पेआउट',
-    canWithdraw: 'विथड्रॉ के लिए तैयार',
-    readyTotal: (amount: string) => `${amount} विथड्रॉ के लिए तैयार`,
+    title: 'वॉलेट',
+    canWithdraw: 'वॉलेट बैलेंस',
+    onTheWayLine: (amount: string) => `${amount} आपके बैंक में आ रहे हैं`,
+    triesLeft: (left: number, perDay: number) => `आज ${perDay} में से ${left} विथड्रॉ बचे हैं`,
+    noTriesLeft: (perDay: number) => `आज के ${perDay} विथड्रॉ पूरे हो गए। कल फिर कोशिश करें।`,
+    minNote: (amount: string) => `${amount} से विथड्रॉ कर सकते हैं।`,
     withdrawNote: (today?: string) =>
       today
         ? `24 घंटे से ज़्यादा पुरानी ट्रिप की कमाई। आज के ${today} कल से निकाल सकते हैं।`
         : '24 घंटे से ज़्यादा पुरानी ट्रिप की कमाई।',
     withdraw: (amount: string) => `${amount} निकालें`,
-    withdrawFree: 'फ़्री, दिन में एक बार। कल दोपहर 1 बजे तक बैंक में आ जाएगा।',
-    withdrawConfirm: 'फ़्री, दिन में एक बार। पैसे कल दोपहर 1 बजे तक बैंक में आ जाएँगे।',
-    withdrawDone: 'विथड्रॉ रिक्वेस्ट भेज दी। पैसे कल दोपहर 1 बजे तक बैंक में आ जाएँगे।',
+    withdrawFree: 'फ़्री। कल दोपहर 1 बजे तक बैंक में आ जाएगा।',
+    withdrawConfirm: 'फ़्री। कल दोपहर 1 बजे तक बैंक में आ जाएगा। बैंक के पे करने तक पैसे आपके वॉलेट में ही रहेंगे।',
+    withdrawDone: 'विथड्रॉ रिक्वेस्ट भेज दी। बैंक के पे करने तक पैसे आपके वॉलेट में ही रहेंगे। कल दोपहर 1 बजे तक आ जाएँगे।',
     withdrawOff: 'रोज़ विथड्रॉ अभी शुरू नहीं हुआ। आपका बैलेंस हफ़्ते के पेआउट में आएगा।',
     next: (day: string) => `अगला हफ़्ते का पेआउट: ${day}, दोपहर 3 बजे तक`,
     nextBody: (account?: string) =>

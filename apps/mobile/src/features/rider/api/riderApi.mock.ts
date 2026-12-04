@@ -984,17 +984,28 @@ export function createMockRiderApi(options: MockOptions = {}) {
       respond(() => {
         const monday = new Date(now());
         monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || 7));
+        const released = state.earnings
+          .filter(
+            e =>
+              e.status === 'CREDITED' &&
+              Date.parse(e.completedAt) < now() - DAY,
+          )
+          .slice(0, 12)
+          .reduce((sum, e) => sum + e.amountPaise, 0);
+        // As the server does: a withdrawal stays in the wallet until it is paid, and can't be asked for twice.
+        const asked = state.payouts.filter(p => p.payoutId.startsWith('withdrawal-'));
+        const onTheWayPaise = asked
+          .filter(p => p.status !== 'PAID' && p.status !== 'FAILED')
+          .reduce((sum, p) => sum + p.amountPaise, 0);
         return {
           nextPayoutOn: monday.toISOString().slice(0, 10),
-          withdrawablePaise: state.earnings
-            .filter(
-              e =>
-                e.status === 'CREDITED' &&
-                Date.parse(e.completedAt) < now() - DAY,
-            )
-            .slice(0, 12)
-            .reduce((sum, e) => sum + e.amountPaise, 0),
+          withdrawablePaise: Math.max(0, released - onTheWayPaise),
           payouts: state.payouts,
+          walletPaise: released,
+          onTheWayPaise,
+          withdrawalsLeftToday: Math.max(0, 3 - asked.length),
+          withdrawalsPerDay: 3,
+          minWithdrawalPaise: 5000,
         };
       }),
     requestWithdrawal: amountPaise =>

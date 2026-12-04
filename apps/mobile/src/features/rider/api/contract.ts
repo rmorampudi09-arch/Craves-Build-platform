@@ -341,6 +341,13 @@ export interface PayoutsPage {
   nextPayoutOn?: string;
   withdrawablePaise: Paise;
   payouts: Payout[];
+  /** The rider's money: it goes down only when the bank has paid a payout. Absent from servers before the wallet. */
+  walletPaise?: Paise;
+  /** Part of the wallet that is asked for or with the bank; it can't be asked for again. */
+  onTheWayPaise?: Paise;
+  withdrawalsLeftToday?: number;
+  withdrawalsPerDay?: number;
+  minWithdrawalPaise?: Paise;
 }
 
 /** POST /shift/start. The credential is opaque: the native online service keeps it, JS never stores it. */

@@ -100,8 +100,9 @@ public class FleetPayouts {
     private final int withdrawalsPerDay;
     private final long withdrawalMinPaise;
 
-    FleetPayouts(JdbcTemplate jdbc, LedgerPostingService ledger, FleetAdminService admin, FleetEarnings earnings, BankDataCipher cipher,
-                 FleetProperties properties, long recoveryCapPaise, boolean ledgerOn) {
+    /** With the usual limits: three withdrawals a day, ₹50 or more each. */
+    public FleetPayouts(JdbcTemplate jdbc, LedgerPostingService ledger, FleetAdminService admin, FleetEarnings earnings, BankDataCipher cipher,
+                        FleetProperties properties, long recoveryCapPaise, boolean ledgerOn) {
         this(jdbc, ledger, admin, earnings, cipher, properties, recoveryCapPaise, ledgerOn, 3, 5_000);
     }
 

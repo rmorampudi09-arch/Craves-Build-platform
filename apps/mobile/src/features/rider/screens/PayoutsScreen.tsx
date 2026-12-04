@@ -29,14 +29,21 @@ export function PayoutsScreen() {
   const todayPaise = useRiderHome().data?.todayEarningsPaise;
   const [withdrawal, setWithdrawal] = useState<{done: true} | {error: string} | null>(null);
   const withdrawable = payouts.data?.withdrawablePaise ?? 0;
+  // The wallet goes down only when the bank has paid; a server from before the wallet sends only what can be withdrawn.
+  const wallet = payouts.data?.walletPaise ?? withdrawable;
+  const onTheWayPaise = payouts.data?.onTheWayPaise ?? 0;
+  const left = payouts.data?.withdrawalsLeftToday;
+  const perDay = payouts.data?.withdrawalsPerDay;
+  const minPaise = payouts.data?.minWithdrawalPaise ?? 0;
   const withWeekday = (value: string) => `${strings.earnings.weekdays[new Date(value).getDay()]} ${formatDay(value)}`;
 
   async function request() {
     try {
-      // One key per IST day and amount. The server keeps it only for a withdrawal it accepted: a retry after a lost answer
-      // gets "requested" again instead of "once a day", a refusal can be tried again, and another amount that day is
-      // refused as WITHDRAWAL_LIMIT rather than as a reused key.
-      await riderApi.requestWithdrawal(withdrawable, idempotencyKey('withdraw', `${istDay()}-${withdrawable}`, riderId));
+      // One key per IST day, withdrawal of the day and amount. The server keeps it only for a withdrawal it accepted: a
+      // retry after a lost answer gets "requested" again, a refusal can be tried again, and a later withdrawal of the same
+      // amount that day is a new one (fewer are left), not the first one's key again.
+      const turn = left === undefined ? '' : `${left}-`;
+      await riderApi.requestWithdrawal(withdrawable, idempotencyKey('withdraw', `${istDay()}-${turn}${withdrawable}`, riderId));
       setWithdrawal({done: true});
     } catch (error) {
       setWithdrawal({error: riderMessage(error, strings, language)});
@@ -70,7 +77,10 @@ export function PayoutsScreen() {
   const list = payouts.data?.payouts ?? [];
   const paid = list.filter(payout => payout.status === 'PAID');
   const onTheWay = list.filter(payout => payout.status !== 'PAID');
-  const canAsk = Boolean(payouts.data && features?.payoutsEnabled !== false && features?.withdrawEnabled && withdrawable > 0);
+  const mayAsk = Boolean(payouts.data && features?.payoutsEnabled !== false && features?.withdrawEnabled && withdrawable > 0);
+  const noneLeft = left !== undefined && left <= 0;
+  const underMin = withdrawable < minPaise;
+  const canAsk = mayAsk && !noneLeft && !underMin;
   const done = Boolean(withdrawal && 'done' in withdrawal);
 
   // As drawn, the withdrawal waits at the bottom: the button and how it works, or that it was asked for.
@@ -80,8 +90,14 @@ export function PayoutsScreen() {
     <View style={styles.footer}>
       {withdrawal && 'error' in withdrawal ? <Banner tone="warning" inset text={withdrawal.error} /> : null}
       <BottomAction label={p.withdraw(formatRupees(withdrawable))} onPress={withdraw} testID="rider-withdraw" />
-      <Text style={[styles.meta, styles.centred]}>{p.withdrawFree}</Text>
+      <Text style={[styles.meta, styles.centred]} testID="rider-withdraw-note">
+        {left !== undefined && perDay !== undefined ? `${p.triesLeft(left, perDay)}. ${p.withdrawFree}` : p.withdrawFree}
+      </Text>
     </View>
+  ) : mayAsk && noneLeft && perDay !== undefined ? (
+    <Banner tone="info" icon={null} inset text={p.noTriesLeft(perDay)} testID="rider-withdraw-none-left" />
+  ) : mayAsk && underMin ? (
+    <Banner tone="info" icon={null} inset text={p.minNote(formatRupees(minPaise))} testID="rider-withdraw-under-min" />
   ) : undefined;
 
   return (
@@ -91,9 +107,15 @@ export function PayoutsScreen() {
       ) : payouts.data ? (
         <>
           <View style={styles.top}>
+            <Text style={styles.sub}>{p.canWithdraw}</Text>
             <Text accessibilityRole="header" style={styles.total} testID="rider-withdrawable">
-              {p.readyTotal(formatRupees(withdrawable))}
+              {formatRupees(wallet)}
             </Text>
+            {onTheWayPaise > 0 ? (
+              <Text style={styles.sub} testID="rider-on-the-way">
+                {p.onTheWayLine(formatRupees(onTheWayPaise))}
+              </Text>
+            ) : null}
             <Text style={styles.sub}>{p.withdrawNote(todayPaise ? formatRupees(todayPaise) : undefined)}</Text>
           </View>
           {!features?.withdrawEnabled ? <Banner tone="info" icon={null} inset text={p.withdrawOff} /> : null}

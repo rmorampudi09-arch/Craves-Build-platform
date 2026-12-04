@@ -181,6 +181,28 @@ class FleetPayoutsDatabaseTest {
     }
 
     @Test
+    void threeWithdrawalsADayAndWhatIsOnTheWayStaysInTheWallet() {
+        earned(ravi);
+        bank(ravi, "Ravi Kumar");
+        FleetPayouts small = new FleetPayouts(fleet.db, new LedgerPostingService(fleet.db, json, true), admin, earnings, cipher,
+            FleetDatabase.properties(true), 500, true, 3, 100);
+        refused(() -> small.withdraw(ravi, "k0", 99L), 400, "VALIDATION_FAILED"); // under the minimum
+        small.withdraw(ravi, "k1", 6000L);
+        small.withdraw(ravi, "k2", 200L);
+        small.withdraw(ravi, "k3", 200L);
+        small.withdraw(ravi, "k3", 200L); // a retry is not a fourth
+        refused(() -> small.withdraw(ravi, "k4", 200L), 409, "WITHDRAWAL_LIMIT");
+        refused(() -> small.withdraw(ravi, "k3", 300L), 409, "IDEMPOTENCY_KEY_REUSED");
+        PayoutsPage page = small.payouts(ravi);
+        assertThat(page.walletPaise()).as("asked for, not paid: still in the wallet").isEqualTo(6700);
+        assertThat(page.onTheWayPaise()).isEqualTo(6400);
+        assertThat(page.withdrawablePaise()).isEqualTo(300);
+        assertThat(page.withdrawalsLeftToday()).isZero();
+        assertThat(page.withdrawalsPerDay()).isEqualTo(3);
+        assertThat(sum("SELECT count(*) FROM fleet_schema.rider_payout_instruction WHERE rider_id = ?", ravi)).isEqualTo(3);
+    }
+
+    @Test
     void oneFreeWithdrawalADayUpToTheBalanceInTheNextDailyFile() {
         earned(ravi);
         refused(() -> payouts.withdraw(ravi, "k1", 1000L), 409, "PAYOUT_ACCOUNT_REQUIRED");
@@ -190,7 +212,12 @@ class FleetPayoutsDatabaseTest {
         payouts.withdraw(ravi, "k1", 6000L);
         payouts.withdraw(ravi, "k1", 6000L); // the app's retry
         refused(() -> payouts.withdraw(ravi, "k1", 500L), 409, "IDEMPOTENCY_KEY_REUSED");
-        refused(() -> payouts.withdraw(ravi, "k2", 500L), 409, "WITHDRAWAL_LIMIT");
+        refused(() -> payouts.withdraw(ravi, "k2", 500L), 400, "VALIDATION_FAILED"); // under the ₹50 minimum
+        PayoutsPage wallet = payouts.payouts(ravi);
+        assertThat(wallet.walletPaise()).as("asked for, not paid: still in the wallet").isEqualTo(6700);
+        assertThat(wallet.onTheWayPaise()).isEqualTo(6000);
+        assertThat(wallet.withdrawablePaise()).isEqualTo(700);
+        assertThat(wallet.withdrawalsLeftToday()).isEqualTo(2);
         assertThat(sum("SELECT count(*) FROM fleet_schema.rider_payout_instruction WHERE rider_id = ?", ravi)).isEqualTo(1);
 
         PayoutsPage page = payouts.payouts(ravi);

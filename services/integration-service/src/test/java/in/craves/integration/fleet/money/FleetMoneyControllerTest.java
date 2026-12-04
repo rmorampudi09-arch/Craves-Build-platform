@@ -114,10 +114,12 @@ class FleetMoneyControllerTest {
         when(payouts.payouts(RIDER)).thenReturn(new PayoutsPage(LocalDate.parse("2026-10-26"), 8400, List.of(
             new RiderPayout("55555555-5555-4555-8555-555555555555", "Withdrawal, paid by 1 pm on 21 Oct", 5000, "SCHEDULED", null, null),
             new RiderPayout("66666666-6666-4666-8666-666666666666", "Week ending 18 Oct", 31000, "PAID", "HDFCN52026101912345",
-                Instant.parse("2026-10-19T08:00:00Z")))));
+                Instant.parse("2026-10-19T08:00:00Z"))), 13400, 5000, 2, 3, 5000));
         mvc.perform(get("/api/v1/rider/payouts").header("Authorization", "Bearer rider")).andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.nextPayoutOn").value("2026-10-26"))
-            .andExpect(jsonPath("$.withdrawablePaise").value(8400)).andExpect(jsonPath("$.payouts[0].status").value("SCHEDULED"))
+            .andExpect(jsonPath("$.withdrawablePaise").value(8400)).andExpect(jsonPath("$.walletPaise").value(13400))
+            .andExpect(jsonPath("$.onTheWayPaise").value(5000)).andExpect(jsonPath("$.withdrawalsLeftToday").value(2))
+            .andExpect(jsonPath("$.withdrawalsPerDay").value(3)).andExpect(jsonPath("$.minWithdrawalPaise").value(5000)).andExpect(jsonPath("$.payouts[0].status").value("SCHEDULED"))
             .andExpect(jsonPath("$.payouts[0].utr").doesNotExist()).andExpect(jsonPath("$.payouts[1].utr").value("HDFCN52026101912345"))
             .andExpect(jsonPath("$.payouts[1].paidAt").value("2026-10-19T08:00:00Z"));
     }

@@ -439,6 +439,37 @@ describe('Payouts (17)', () => {
     expect(has('rider-withdraw')).toBe(false);
   });
 
+  it('withdraws the amount the rider types, and only one from the minimum to what can be withdrawn', async () => {
+    confirmAlerts();
+    const wallet = {walletPaise: 82200, onTheWayPaise: 0, withdrawalsLeftToday: 3, withdrawalsPerDay: 3, minWithdrawalPaise: 5000};
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 82200, payouts: [], ...wallet}));
+    const field = () => tree.root.findAll(node => node.props.testID === 'rider-withdraw-amount' && typeof node.props.onChangeText === 'function')[0];
+    const button = () => tree.root.findAll(node => node.props.testID === 'rider-withdraw' && typeof node.props.onPress === 'function')[0];
+    // Everything, until the rider types.
+    expect(field().props.value).toBe('822');
+    expect(allText()).toContain('Amount to withdraw | From ₹50 to ₹822');
+    for (const bad of ['49', '822.01', '0', '', 'abc', '12.345']) {
+      await act(async () => field().props.onChangeText(bad));
+      expect(allText()).toContain('Enter an amount from ₹50 to ₹822.');
+      expect(button().props.disabled).toBe(true);
+    }
+    await act(async () => field().props.onChangeText('300.50'));
+    expect(allText()).toContain('Withdraw ₹300.50');
+    (riderApi.requestWithdrawal as jest.Mock).mockResolvedValueOnce(undefined);
+    await press('rider-withdraw');
+    await settle();
+    expect(riderApi.requestWithdrawal).toHaveBeenLastCalledWith(30050, `rider-withdraw-${istDay()}-3-30050-r1`);
+  });
+
+  it('shows where the money goes and lets the rider send another UPI ID or bank account for checking', async () => {
+    await render(<PayoutsScreen />, seed());
+    expect(allText()).toContain('Where we pay you | Payouts go to UPI ••••@okhdfc. | Accepted | Change account');
+    await press('rider-payout-change');
+    // UPI or bank, the rider's choice; it is paid only after ops has checked it.
+    expect(allText()).toContain('UPI | Bank account | UPI ID');
+    expect(has('rider-payout-submit')).toBe(true);
+  });
+
   it("shows the server's reason when a withdrawal fails", async () => {
     confirmAlerts();
     (riderApi.requestWithdrawal as jest.Mock).mockRejectedValueOnce(new AppApiError('ALREADY_WITHDRAWN', 'You already withdrew today.', 409));
@@ -734,16 +765,16 @@ describe('Profile (20)', () => {
     await render(screen(), seed);
     const text = allText();
     // As drawn: the name, then the vehicle and its plate, on one card with the number.
-    expect(text).toContain('RK | Ravi Kumar | Honda Activa 6G · TS 09 •• ••12 | +91 ••••• •4321 | Documents');
+    expect(text).toContain('RK | Ravi Kumar | Honda Activa 6G · TS 09 •• ••12 | +91 ••••• •4321 | Earnings | Language | English | Documents');
     expect(text).toContain('Driving licence | Expires 2 May 2031 | Verified');
     expect(text).toMatch(/Vehicle insurance \| Expires \d+ \w{3} \| Expires soon \| Renew it and upload the new one before \d+ \w{3} to keep going online\. \| Upload new policy/);
     expect(text).toContain('Pollution certificate (PUC) | Uploaded, ops checks it by hand | Checking');
     expect(text).toContain('Vehicle RC | Not accepted | The photo is blurred. Take it in daylight. | Upload a new photo');
     expect(text).toContain('PAN card | Verified');
-    expect(text).toContain('UPI ••••@okhdfc | To change it, visit the Craves office with your ID.');
+    expect(text).toContain('UPI ••••@okhdfc | Change it from Wallet. Ops checks the new account is in your name before anything is paid into it.');
     // As agreed in round 9: one list, what is set now under its name; language, screen, cover and data on pages of their own.
     expect(text).toContain(
-      'Language | English | Screen | Day | Phone setup | Terms and rate card | How you get orders | Accident insurance | Group accident cover, 24×7 | Your data | Privacy notice · Delete my account | Help | Sign out',
+      'Screen | Day | Phone setup | Terms and rate card | How you get orders | Accident insurance | Group accident cover, 24×7 | Your data | Privacy notice · Delete my account | Help | Sign out',
     );
     expect(has('rider-upload-DL')).toBe(false);
     const pages: [string, string][] = [

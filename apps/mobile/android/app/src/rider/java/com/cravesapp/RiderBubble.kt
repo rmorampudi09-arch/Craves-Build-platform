@@ -27,7 +27,7 @@ import java.lang.ref.WeakReference
 import kotlin.math.hypot
 
 /**
- * Back to Craves (app 1.4.4, round 9): on a trip, while another app such as Google Maps is in front, a round Craves
+ * Back to Craves (app 1.4.4, round 9; the whole time online from 1.4.5): while another app such as Google Maps is in front, a round Craves
  * button floats over it, and a tap brings the rider app back. It needs "Display over other apps" (phone setup); without
  * it nothing shows and the trip notification's Back to Craves stays the way back. The online service says when a trip is
  * on (after each answer from the server); the app's screen (MainActivity, followed from RiderDeviceModule) says when the
@@ -79,16 +79,31 @@ object RiderBubble {
     }
   }
 
+  /** The online service, or the demo's, started or stopped. Any thread. */
+  fun refresh(context: Context) {
+    val appContext = context.applicationContext
+    main.post {
+      if (app == null) app = appContext
+      update()
+    }
+  }
+
+  /** Whether the app's own screen shows now; false when it was never opened since the phone started the app. Main thread. */
+  fun appInFront(): Boolean = followed?.get()?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
+
   private fun front(now: Boolean) {
     inFront = now
     update()
+    // A ringing order's card comes and goes with the app's screen too.
+    app?.let { RiderAlert.appFront(it, now) }
   }
 
   private fun screenOn(): Boolean = app?.getSystemService(PowerManager::class.java)?.isInteractive != false
 
   private fun update() {
     val context = app ?: return
-    val wanted = onTrip && !inFront && Settings.canDrawOverlays(context)
+    // The whole time online (app 1.4.5), not only on a trip: one tap back from Maps, a call or any other app.
+    val wanted = (onTrip || RiderAlert.canPlay()) && !inFront && Settings.canDrawOverlays(context)
     if (wanted && bubble == null) show(context) else if (!wanted && bubble != null) hide(context)
   }
 

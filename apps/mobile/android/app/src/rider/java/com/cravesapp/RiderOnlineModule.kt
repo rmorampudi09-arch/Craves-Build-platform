@@ -69,6 +69,32 @@ class RiderOnlineModule(private val reactContext: ReactApplicationContext) :
     promise.resolve(null)
   }
 
+  // Demo builds only (the JS loop against the mock server calls these; a live build's JS never does).
+
+  /** Keeps the app running while the demo rider is online, so its orders ring with another app in front. */
+  @ReactMethod
+  fun demoStart(promise: Promise) {
+    try {
+      RiderDemoService.start(reactContext)
+      promise.resolve(null)
+    } catch (error: Exception) {
+      // ForegroundServiceStartNotAllowedException when the app isn't in the foreground.
+      promise.reject("DEMO_START", error)
+    }
+  }
+
+  @ReactMethod
+  fun demoStop(promise: Promise) {
+    RiderDemoService.stop(reactContext)
+    promise.resolve(null)
+  }
+
+  /** A demo order (Offer JSON) rings as a live one does: the ring, the order said once, the ring and vibration, the card. */
+  @ReactMethod
+  fun demoOffer(offerJson: String) {
+    RiderOffers.receive(reactContext, offerJson, "demo")
+  }
+
   /** An offer rings until answered: Accept, Decline or its screen closing stops it. */
   @ReactMethod
   fun stopRinging(offerId: String) {
@@ -221,8 +247,14 @@ class RiderOnlineModule(private val reactContext: ReactApplicationContext) :
         intent.getStringExtra(RiderOffers.EXTRA_CHANNEL) ?: "fcm",
       )
     }
+    // Accept or Reject on the order card (RiderAlert) while JS wasn't running: the offer screen answers as it opens.
+    val answer = intent?.getStringExtra(RiderAlert.EXTRA_ANSWER)
     // Read once, so a JS reload doesn't open the same offer again.
     intent?.removeExtra(RiderOffers.EXTRA_OFFER)
-    promise.resolve(RiderOffers.takePending(fromTap)?.toMap())
+    intent?.removeExtra(RiderAlert.EXTRA_ANSWER)
+    val offer = RiderOffers.takePending(fromTap)
+    val map = offer?.toMap()
+    if (map != null && answer != null && offer?.offerId == fromTap?.offerId) map.putString("answer", answer)
+    promise.resolve(map)
   }
 }

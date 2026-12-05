@@ -51,4 +51,12 @@
     <string name="rider_notice_picked_up">उठा लिया</string>
     <string name="rider_notice_at_door">दरवाज़े पर हूँ</string>
     <string name="rider_notice_sos">SOS</string>
+    <string name="rider_channel_offers_shown">स्क्रीन पर ऑर्डर ऑफ़र</string>
+    <string name="rider_offer_speech">नया क्रेव्स ऑर्डर। कमाई %1$s रुपये। पिकअप %2$s से। ड्रॉप %3$s पर।</string>
+    <string name="rider_offer_speech_short">नया क्रेव्स ऑर्डर।</string>
+    <string name="rider_offer_accept">एक्सेप्ट करें</string>
+    <string name="rider_offer_reject">यह नहीं</string>
+    <string name="rider_offer_pickup">पिकअप: %1$s</string>
+    <string name="rider_offer_drop">ड्रॉप: %1$s</string>
+    <string name="rider_offer_seconds">%1$d से</string>
 </resources>

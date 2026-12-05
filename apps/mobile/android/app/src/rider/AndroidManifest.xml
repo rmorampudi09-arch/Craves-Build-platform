@@ -25,11 +25,23 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
 
+    <!-- A new order is said aloud once (RiderAlert): from Android 11 the app must name the phone's voice to find it. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- riderLabel: "Craves Riders", or "Craves Riders Demo" for a demo build (build.gradle, cravesRiderDemo). -->
     <application android:label="${riderLabel}" tools:replace="android:label">
         <activity android:name=".MainActivity" android:label="${riderLabel}" tools:replace="android:label" />
         <service
             android:name=".RiderOnlineService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+        <!-- Demo builds only: keeps the app running while the demo rider is online; it uploads nothing. -->
+        <service
+            android:name=".RiderDemoService"
             android:exported="false"
             android:foregroundServiceType="location" />
         <service

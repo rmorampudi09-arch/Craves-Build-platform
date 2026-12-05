@@ -15,7 +15,8 @@ export type RiderStackParamList = {
   Privacy: undefined;
   Tabs: NavigatorScreenParams<RiderTabParamList> | undefined;
   /** first: opened by itself right after the first pay terms, so it starts on "You're ready". */
-  PhoneSetup: {first?: boolean} | undefined;
+  /** at: the one setting to open on, from Home's "finish this to go online" pop-up. */
+  PhoneSetup: {first?: boolean; at?: string} | undefined;
   GoOnline: undefined;
   Offer: ReceivedOffer;
   Trip: undefined;

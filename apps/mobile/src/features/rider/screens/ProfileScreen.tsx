@@ -162,10 +162,14 @@ export function ProfileScreen() {
   }
 
   const insurance = profile.data?.insurance;
-  const rows: SettingsItem[] = [
+  // The order Profile reads in: earnings and language, the documents, then the screen and the rest.
+  const firstRows: SettingsItem[] = [
+    {id: 'earnings', label: strings.tabs.earnings, icon: 'currency-inr', open: () => navigation.navigate('Tabs', {screen: 'Earnings'})},
     ...(RIDER_LANGUAGES.length > 1
       ? [{id: 'language', label: p.language, sub: strings.languages[language], icon: 'translate' as const, open: () => navigation.navigate('ChooseLanguage')}]
       : []),
+  ];
+  const rows: SettingsItem[] = [
     {id: 'screen', label: p.screenTitle, sub: p[theme], icon: 'theme', open: () => navigation.navigate('ScreenTheme')},
     {id: 'setup', label: p.setup, icon: 'bell-ring-outline', open: () => navigation.navigate('PhoneSetup')},
     {id: 'terms', label: p.terms, icon: 'document', open: () => navigation.navigate('Terms', {mode: 'view'})},
@@ -202,6 +206,7 @@ export function ProfileScreen() {
           </View>
         </View>
       ) : null}
+      <SettingsList items={firstRows} />
       {profile.data ? (
         <>
           {profile.data.documents.length ? (

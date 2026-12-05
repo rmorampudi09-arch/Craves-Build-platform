@@ -55,4 +55,12 @@
     <string name="rider_notice_picked_up">Picked up</string>
     <string name="rider_notice_at_door">At the door</string>
     <string name="rider_notice_sos">SOS</string>
+    <string name="rider_channel_offers_shown">Order offers on screen</string>
+    <string name="rider_offer_speech">New Craves order. Earnings %1$s rupees. Pickup from %2$s. Drop at %3$s.</string>
+    <string name="rider_offer_speech_short">New Craves order.</string>
+    <string name="rider_offer_accept">Accept</string>
+    <string name="rider_offer_reject">Reject</string>
+    <string name="rider_offer_pickup">Pickup: %1$s</string>
+    <string name="rider_offer_drop">Drop: %1$s</string>
+    <string name="rider_offer_seconds">%1$d s</string>
 </resources>

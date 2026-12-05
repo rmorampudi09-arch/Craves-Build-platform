@@ -64,6 +64,7 @@ jest.mock('../native/riderOnlineService', () => ({
     stop: jest.fn(async () => undefined),
     testRing: jest.fn(async () => undefined),
     stopRinging: jest.fn(),
+    onOfferAnswer: jest.fn(() => () => undefined),
     lastFix: () => undefined,
   },
 }));
@@ -1344,22 +1345,22 @@ describe('Phone setup', () => {
     expect(['samsung', 'motorola', undefined].map(phoneBrand)).toEqual(['samsung', 'other', 'other']);
   });
 
-  it('lists what is needed to go online, what is recommended and the test ring, and counts the seven settings', async () => {
+  it('lists the seven settings needed to go online and the test ring, and counts them', async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
     await render(<PhoneSetupScreen {...props} />);
     const text = allText();
     expect(text).toContain(
       'Make sure offers reach you | Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them. | 4 of 7 done',
     );
-    expect(text).toContain('Needed to go online | Location while using the app | Done | Notifications | Done');
     expect(text).toContain(
-      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Craves button over Google Maps | Test ring',
+      'Needed to go online | Location while using the app | Done | Notifications | Done | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Craves button over Google Maps | Test ring',
     );
+    expect(text).not.toContain('Recommended');
     expect(input('setup-autostart').props.accessibilityLabel).toBe('Autostart on: Not done yet');
-    // Location and notifications are on: the rest can wait.
+    // The rider may leave; Go online waits for every step.
     expect(text).toContain('Continue | Done for now');
     await act(async () => press('rider-setup-start').props.onPress());
-    expect(allText()).toContain('Autostart on | Recommended');
+    expect(allText()).toContain('Autostart on | Needed to go online');
   });
 
   it("opens one setting per screen with this phone's steps, then moves on once it is on", async () => {
@@ -1367,7 +1368,7 @@ describe('Phone setup', () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
     await render(<PhoneSetupScreen {...props} />);
     await act(async () => press('setup-autostart').props.onPress());
-    expect(allText()).toContain('Autostart on | Recommended | Security | Permissions | Autostart');
+    expect(allText()).toContain('Autostart on | Needed to go online | Security | Permissions | Autostart');
     expect(allText()).toContain('On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.');
     expect(input('rider-setup-path').props.accessibilityLabel).toBe('Where to find it: Security, Permissions, Autostart');
     expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 8');
@@ -1380,12 +1381,12 @@ describe('Phone setup', () => {
     await act(async () => press('rider-setup-yes').props.onPress());
     expect(press('rider-setup-yes')).toBeUndefined();
     // A tick and its line for a beat, then the next setting by itself.
-    expect(allText()).toContain('Autostart on | Recommended | Autostart on');
+    expect(allText()).toContain('Autostart on | Needed to go online | Autostart on');
     await act(async () => {
       await Promise.resolve();
       jest.advanceTimersByTime(800);
     });
-    expect(allText()).toContain('Lock Craves Riders in recent apps | Recommended');
+    expect(allText()).toContain('Lock Craves Riders in recent apps | Needed to go online');
     expect(allText()).toContain('Open recent apps, press and hold the Craves Riders card, then tap the lock.');
     await act(async () => press('rider-setup-action').props.onPress());
     expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rider.setup.v1', JSON.stringify({autostart: true, recents: true}));
@@ -1407,20 +1408,19 @@ describe('Phone setup', () => {
     expect(allText()).toContain('Open Settings, then Apps, then Craves Riders. If you see Autostart or Auto launch, turn it on.');
   });
 
-  it('advises showing offers over the lock screen, never needs it to go online, and opens its settings', async () => {
+  it('needs offers over the lock screen to go online, and opens its settings', async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
     await render(<PhoneSetupScreen {...props} />);
     expect(allText()).toContain('3 of 7 done');
     expect(press('rider-setup-done')).toBeTruthy();
     await act(async () => press('setup-lock-screen').props.onPress());
     expect(allText()).toContain(
-      'Show offers over the lock screen | Recommended | Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
+      'Show offers over the lock screen | Needed to go online | Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
     );
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderDevice.openFullScreenSettings).toHaveBeenCalled();
-    // Not now: on to the next one still off.
-    await act(async () => press('rider-setup-later').props.onPress());
-    expect(allText()).toContain('Autostart on | Recommended');
+    // Needed to go online, so no "Not now": Back leads to the list.
+    expect(press('rider-setup-later')).toBeUndefined();
   });
 
   it('needs location to go online, with no Not now, and opens the app settings when it was refused for good', async () => {
@@ -1460,7 +1460,7 @@ describe('Phone setup', () => {
       jest.advanceTimersByTime(800);
     });
     // Notifications are already on: the next one still off is the lock screen.
-    expect(allText()).toContain('Show offers over the lock screen | Recommended');
+    expect(allText()).toContain('Show offers over the lock screen | Needed to go online');
 
     // Already on when its screen opens: Next, and no move by itself.
     await render(<PhoneSetupScreen {...props} />);
@@ -1550,23 +1550,23 @@ describe('Phone setup', () => {
       (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
     }
 
-    // Ready to go online, the rest still off.
+    // Leaving with steps still off: it says so.
     await render(<PhoneSetupScreen {...props} />);
     await flush();
     await act(async () => press('rider-setup-done').props.onPress());
-    expect(allText()).toContain('You can go online | Finish the rest any time from Profile.');
+    expect(allText()).toContain('A few steps left | Finish every step to go online. Come back any time from Profile.');
     await act(async () => press('rider-setup-finish').props.onPress());
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(2);
     expect(mockNavigation.popTo).not.toHaveBeenCalled();
   });
 
-  it("recommends Back to Craves over Google Maps and opens the phone's Display over other apps", async () => {
+  it("needs Back to Craves over Google Maps and opens the phone's Display over other apps", async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
     await render(<PhoneSetupScreen {...props} />);
     expect(input('setup-overlay').props.accessibilityLabel).toBe('Craves button over Google Maps: Not done yet');
     await act(async () => press('setup-overlay').props.onPress());
     expect(allText()).toContain(
-      'Craves button over Google Maps | Recommended | Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here. | Allow over other apps | Not now',
+      'Craves button over Google Maps | Needed to go online | Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here. | Allow over other apps',
     );
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderDevice.openOverlaySettings).toHaveBeenCalled();
@@ -1593,7 +1593,7 @@ describe('Phone setup', () => {
     await render(<PhoneSetupScreen {...props} />);
     expect(allText()).toContain('4 of 6 done');
     expect(allText()).toContain(
-      'Recommended | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Test ring',
+      'Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Test ring',
     );
     expect(tree.root.findAll(node => node.props.testID === 'setup-overlay')).toHaveLength(0);
     await act(async () => press('setup-autostart').props.onPress());
@@ -1630,13 +1630,54 @@ describe('Home', () => {
     [riderKeys.activeTrip, null],
   ];
 
+  const verified = {label: 'Driving licence', status: 'VERIFIED' as const, expiresOn: '2031-05-02'};
+  const setupDone = () =>
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) =>
+      key === 'rider.setup.v1' ? JSON.stringify({autostart: true, recents: true}) : null,
+    );
+  afterEach(() => (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null));
+
+  it('holds Go online for the one phone setup step still off, and opens that step', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    // Location and notifications are on; the rider never said autostart is on.
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
+    const [title, body, buttons] = alert.mock.calls[0];
+    expect([title, body]).toEqual(['Finish phone setup first', '"Autostart on" is not done yet. Finish it to go online.']);
+    expect(buttons?.map(button => button.text)).toEqual(['Cancel', 'Fix now']);
+    buttons?.[1].onPress?.();
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup', {at: 'autostart'});
+    alert.mockRestore();
+  });
+
+  it('holds Go online for a document that expired or is not verified, by name', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    setupDone();
+    const expired = {label: 'Vehicle insurance', status: 'VERIFIED' as const, expiresOn: '2020-01-01'};
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified, expired]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Check your documents', 'Vehicle insurance has expired. Upload the new one to go online.']);
+    alert.mock.calls[0][2]?.[1].onPress?.();
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Profile'});
+
+    alert.mockClear();
+    const checking = {label: 'Pollution certificate (PUC)', status: 'PENDING' as const};
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [checking]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(alert.mock.calls[0][1]).toBe('Pollution certificate (PUC) is not verified yet. You can go online once it is verified.');
+    expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
+    alert.mockRestore();
+  });
+
   it('offline: the status, the server banner and today, with Help and SOS on top', async () => {
-    await render(<HomeScreen />, seed(offlineHome));
+    setupDone();
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
     const text = allText();
     expect(text).toContain('Hi, Ravi');
     expect(text).toContain('SOS | Help | Offline');
     expect(text).toContain('Heavy rain expected after 8 pm.');
-    expect(text).toContain('Today ₹347 | 5 trips');
+    expect(text).toContain("Today's earnings ₹347 | 5 trips");
     // The status is said once, in the heading: no chip under the name.
     expect(press('rider-status-chip')).toBeUndefined();
     expect(text).toContain('Go online | A quick selfie first. Battery and location are set up.');
@@ -1648,10 +1689,10 @@ describe('Home', () => {
 
   it('shows today with its trips and time online, one tap from Earnings, and the payout one tap from Payouts', async () => {
     await render(<HomeScreen />, seed(onlineHome));
-    expect(allText()).toContain('Today ₹347 | 5 trips');
+    expect(allText()).toContain("Today's earnings ₹347 | 5 trips");
     expect(allText()).not.toContain('Online today');
     await render(<HomeScreen />, seed({...onlineHome, todayOnlineMinutes: 225, todayPerHourPaise: 9253, fleetPerHourPaise: 8500}));
-    expect(allText()).toContain('Today ₹347 | 5 trips · Online today: 3 h 45 min');
+    expect(allText()).toContain("Today's earnings ₹347 | 5 trips · Online today: 3 h 45 min");
     // Pay per online hour and the riders' middle are on Earnings.
     expect(allText()).not.toMatch(/Per online hour|Fleet middle/);
     await act(async () => press('rider-home-today').props.onPress());
@@ -2129,6 +2170,24 @@ describe('Offer', () => {
     expect(allText()).not.toContain('Food ready in');
     await render(<OfferScreen {...withTimes({foodReadyInMinutes: 8, pickupMinutes: 5})} />);
     expect(allText()).toContain('2.0 km · 5 min | To the kitchen | 4.0 km | Kitchen to customer | Madhapur | Kondapur | Drop area | Food ready in | about 8 min');
+  });
+
+  it('answers from the order card over another app as its own buttons do, for this offer only', async () => {
+    const heard = () => (riderOnlineService.onOfferAnswer as jest.Mock).mock.calls.slice(-1)[0][0] as (answered: {offerId: string; answer: string}) => void;
+    (riderApi.declineOffer as jest.Mock).mockResolvedValue(undefined);
+    await render(<OfferScreen {...props()} />);
+    await act(async () => heard()({offerId: 'another', answer: 'decline'}));
+    expect(riderApi.declineOffer).not.toHaveBeenCalled();
+    await act(async () => heard()({offerId: 'o1', answer: 'decline'}));
+    expect(riderApi.declineOffer).toHaveBeenCalledWith('o1', 'rider-decline-o1-r1');
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+
+    // Accept on the card: the same accept, and the trip opens.
+    (riderApi.acceptOffer as jest.Mock).mockResolvedValueOnce({tripId: 't1'});
+    await render(<OfferScreen {...props()} />);
+    await act(async () => heard()({offerId: 'o1', answer: 'accept'}));
+    expect(riderApi.acceptOffer).toHaveBeenCalledWith('o1', 'rider-accept-o1-r1');
+    expect(mockNavigation.replace).toHaveBeenCalledWith('Trip');
   });
 
   it('declines for free and closes, once', async () => {

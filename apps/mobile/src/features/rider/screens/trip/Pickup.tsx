@@ -7,11 +7,11 @@ import type {Trip} from '../../api/contract';
 import {BottomAction} from '../../components/BottomAction';
 import {RefusalNotices} from '../../components/RefusalNotices';
 import {StepBar} from '../../components/StepBar';
-import {Card, RiderScreen} from '../../components/ui';
-import {formatClock, formatOrderCode, formatRupees} from '../../domain/format';
+import {RiderScreen} from '../../components/ui';
+import {formatOrderCode, formatRupees} from '../../domain/format';
 import type {ReachedPrompt} from '../../native/riderOnlineService';
 import {useStrings} from '../../strings/StringsProvider';
-import {AddressCard, call, distanceLine, InfoLine, navigateTo, SlideFooter, SyncNote, text, TripHeader, TripRows, type StepProps} from './parts';
+import {AddressCard, call, distanceLine, InfoLine, navigateTo, SlideFooter, SyncNote, text, TripHeader, type StepProps} from './parts';
 
 export function ToKitchen({trip, run, syncing, reached, onNotYet}: StepProps & {reached?: ReachedPrompt | null; onNotYet?: () => void}) {
   const {strings, language} = useStrings();
@@ -38,7 +38,6 @@ export function ToKitchen({trip, run, syncing, reached, onNotYet}: StepProps & {
                 {t.reachedTitle(reached.kitchenName || trip.kitchen.kitchenName)}
               </Text>
               <Text style={text.body}>{t.reachedBody(reached.distanceM)}</Text>
-              {trip.chefReadyAt ? <TripRows rows={[[t.foodReady, t.aboutClock(formatClock(trip.chefReadyAt))]]} /> : null}
               <BottomAction label={t.reachedYes} onPress={() => run('arrived-pickup')} testID="rider-reached-yes" />
               <BottomAction label={t.reachedNotYet} variant="outline" onPress={() => onNotYet?.()} testID="rider-reached-not-yet" />
               <Text style={[text.small, styles.center]}>{t.reachedNotYetNote}</Text>
@@ -53,10 +52,7 @@ export function ToKitchen({trip, run, syncing, reached, onNotYet}: StepProps & {
         {t.pickUpFromName(trip.kitchen.kitchenName)}
       </Text>
       <AddressCard icon="shopping-outline" place={trip.kitchen} noLandmark={t.noLandmark} />
-      <View style={styles.lines}>
-        {distance ? <InfoLine icon="navigation-variant-outline">{distance}</InfoLine> : null}
-        <InfoLine icon="clock-outline">{foodReadyLine(trip, t)}</InfoLine>
-      </View>
+      {distance ? <InfoLine icon="navigation-variant-outline">{distance}</InfoLine> : null}
       <View style={styles.buttons}>
         <BottomAction
           label={t.navigate}
@@ -75,15 +71,13 @@ export function ToKitchen({trip, run, syncing, reached, onNotYet}: StepProps & {
           testID="rider-call-chef"
         />
       </View>
-      <Text style={text.small}>{t.askNote}</Text>
     </RiderScreen>
   );
 }
 
-/** At the kitchen: the code to match with the chef's screen, the bag, whether the food is ready, Call chef and "Picked up". */
+/** At the kitchen: the code to match with the chef's screen, the bag, Call chef and "Picked up". */
 export function AtKitchen({trip, run, syncing}: StepProps) {
   const t = useStrings().strings.trip;
-  const ready = Boolean(trip.chefReadyAt);
   return (
     <RiderScreen
       plain
@@ -100,13 +94,6 @@ export function AtKitchen({trip, run, syncing}: StepProps) {
       <InfoLine icon="shopping-outline">
         {t.itemsFromFor(trip.itemsCount, trip.kitchen.kitchenName, trip.customer.firstName, trip.customer.area)}
       </InfoLine>
-      {/* Green with a tick once the chef has marked the food ready. */}
-      <Card style={styles.food}>
-        <Icon name={ready ? 'check' : 'clock-outline'} size={22} color={ready ? colors.successText : colors.textSecondary} surface={false} />
-        <Text style={[styles.foodText, ready && styles.foodReady]} testID="rider-food-status">
-          {foodReadyLine(trip, t)}
-        </Text>
-      </Card>
       <BottomAction
         label={t.callChef}
         variant="outline"
@@ -172,11 +159,6 @@ function CodeBoard({trip}: {trip: Trip}) {
   );
 }
 
-/** "Food ready about 20:10", or a whole sentence saying the chef hasn't said: on the way to the kitchen and at it. */
-function foodReadyLine(trip: Trip, t: {foodReadyAbout: (time: string) => string; foodReadyNotSaid: string}): string {
-  return trip.chefReadyAt ? t.foodReadyAbout(formatClock(trip.chefReadyAt)) : t.foodReadyNotSaid;
-}
-
 const styles = themedStyles(c => ({
   // The reached sheet, as drawn: white, 28 dp top corners, over a dimmed trip screen.
   sheetBack: {flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(38, 26, 21, 0.5)'},
@@ -185,7 +167,6 @@ const styles = themedStyles(c => ({
   sheetTitle: {fontSize: 28, lineHeight: 34, fontFamily: font.bold, color: c.textPrimary},
   sheetTitleIndic: indicLine(28),
   center: {textAlign: 'center'},
-  lines: {gap: 6},
   buttons: {gap: 10},
   // The code frame, as drawn: white, a 3 dp ink line, 20 dp corners; Barlow Condensed so the big four fit at 48.
   board: {alignItems: 'center', gap: 4, padding: 10, borderRadius: 20, borderWidth: 3, borderColor: c.textPrimary, backgroundColor: c.surface},
@@ -194,9 +175,6 @@ const styles = themedStyles(c => ({
   code: {alignSelf: 'stretch', fontFamily: font.display, fontSize: typography.money, letterSpacing: 3, color: c.textPrimary, textAlign: 'center', fontVariant: ['tabular-nums']},
   show: {flexDirection: 'row', alignItems: 'center', gap: 4},
   showText: {fontFamily: font.bold, fontSize: typography.small, color: c.redText},
-  food: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: 12, paddingHorizontal: 14},
-  foodText: {flex: 1, fontFamily: font.bold, fontSize: 17, color: c.textPrimary},
-  foodReady: {color: c.successText},
   // The full-screen copy for the chef keeps the kitchen's panel colour.
   full: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl, backgroundColor: c.kitchen},
   fullCode: {alignSelf: 'stretch', fontFamily: font.display, fontSize: 132, letterSpacing: 4, color: c.kitchenInk, textAlign: 'center', fontVariant: ['tabular-nums']},

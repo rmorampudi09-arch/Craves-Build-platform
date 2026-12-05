@@ -1,7 +1,7 @@
 // Steps 3 and 4 of the trip: ride to the customer, then hand over (docs/riders/SCREENS.md 11 and 12), as prototype v15;
 // when the code can't be used or nobody answers, Craves decides at the door (CravesChecking).
 import React, {useEffect} from 'react';
-import {AccessibilityInfo, Text, View} from 'react-native';
+import {AccessibilityInfo, Alert, Text, View} from 'react-native';
 import {Icon} from '../../../../shared/components';
 import {colors, font, iconSize, radius, spacing, themedStyles, typography} from '../../theme';
 import {DEMO_OTP} from '../../api/riderApi.mock';
@@ -19,6 +19,10 @@ import {useStrings} from '../../strings/StringsProvider';
 import {AddressCard, call, distanceLine, InfoLine, navigateTo, SlideFooter, SyncNote, text, TripHeader, type StepProps} from './parts';
 
 const NEAR_DROP_M = 200;
+// Further than this from the address, Delivered asks first; it never refuses (the pin can be wrong), and Craves is told.
+const FAR_DROP_M = 350;
+// A fix older than this says nothing about where the rider stands now.
+const FRESH_FIX_MS = 120_000;
 
 /** Why the server refused the last OTP; set from the queue, so a code replayed after going offline lands here too. */
 export interface OtpError {
@@ -101,10 +105,24 @@ export function Deliver({
   const distance = fix ? distanceMeters(fix, trip.customer) : null;
   const near = distance !== null && distance <= NEAR_DROP_M;
 
-  async function deliver() {
+  async function send() {
     if (!(await run('delivered', {method: 'OTP', otp, fix: riderOnlineService.lastFix()}))) {
       setOtp(''); // the reason shows under the boxes
     }
+  }
+
+  function deliver() {
+    const here = riderOnlineService.lastFix();
+    const away = here && (here.ageMs === undefined || here.ageMs < FRESH_FIX_MS) ? distanceMeters(here, trip.customer) : null;
+    if (away === null || away <= FAR_DROP_M) {
+      send();
+      return;
+    }
+    const shown = away < 1000 ? `${Math.round(away / 10) * 10} m` : formatKm(away);
+    Alert.alert(t.farAsk(shown), t.farCheck, [
+      {text: t.farNo, style: 'cancel'},
+      {text: t.farYes, onPress: send},
+    ]);
   }
 
   return (

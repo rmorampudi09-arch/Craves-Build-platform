@@ -100,6 +100,44 @@ describe('riderOnlineService in live mode with the native module', () => {
     expect(service.lastFix()).toEqual(fix);
   });
 
+  it('hears Accept and Reject from the order card over another app, and drops anything else', () => {
+    const {service, emitter} = load('live', nativeModule());
+    const answers = jest.fn();
+    const off = service.onOfferAnswer(answers);
+    emitter.emit('riderOfferAnswer', {offerId: 'o1', answer: 'accept'});
+    emitter.emit('riderOfferAnswer', {offerId: 'o1', answer: 'maybe'});
+    emitter.emit('riderOfferAnswer', {answer: 'decline'});
+    emitter.emit('riderOfferAnswer', {offerId: 'o2', answer: 'decline'});
+    off();
+    emitter.emit('riderOfferAnswer', {offerId: 'o3', answer: 'accept'});
+    expect(answers.mock.calls).toEqual([[{offerId: 'o1', answer: 'accept'}], [{offerId: 'o2', answer: 'decline'}]]);
+  });
+
+  it('carries the card answer that opened the app with its offer', async () => {
+    const native = nativeModule();
+    native.getPendingOffer.mockResolvedValueOnce({offer: JSON.stringify(offer), receivedAtMs: 1234, channel: 'fcm', answer: 'accept'} as never);
+    const {service} = load('live', native);
+    expect(await service.pendingOffer()).toMatchObject({receivedAtMs: 1234, answer: 'accept'});
+  });
+
+  it('in a demo build on a phone, native keeps the app running and rings the demo order', async () => {
+    const demo = {...nativeModule(), demoStart: jest.fn(async () => undefined), demoStop: jest.fn(async () => undefined), demoOffer: jest.fn()};
+    const {service, postLocations} = load('mock', demo);
+    postLocations.mockResolvedValue({stop: false, offers: [offer], activeTrip: null});
+    const offers = jest.fn();
+    service.onOffer(offers);
+    await service.start();
+    expect(demo.demoStart).toHaveBeenCalled();
+    // Never the live service: a demo uploads nothing.
+    expect(demo.start).not.toHaveBeenCalled();
+    expect(demo.demoOffer).toHaveBeenCalledWith(JSON.stringify(offer));
+    expect(offers).toHaveBeenCalledTimes(1);
+    service.stopRinging('o1');
+    expect(demo.stopRinging).toHaveBeenCalledWith('o1');
+    await service.stop();
+    expect(demo.demoStop).toHaveBeenCalled();
+  });
+
   it('reads the FCM token, its changes and the offer that opened the app', async () => {
     const native = nativeModule();
     const {service, emitter} = load('live', native);

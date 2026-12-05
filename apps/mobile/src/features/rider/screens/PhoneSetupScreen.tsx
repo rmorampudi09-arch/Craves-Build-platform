@@ -108,9 +108,9 @@ const AUTOSTART_PATH: Record<PhoneBrand, string[]> = {
   other: ['Settings', 'Apps', 'Craves Riders'],
 };
 
-// As the list shows them: the two needed to go online, the five recommended, then the test ring.
+// As the list shows them: the seven needed to go online (the owner's rule, 5 Dec 2026), then the test ring.
 const ORDER: SetupId[] = ['location', 'notifications', 'lockScreen', 'battery', 'autostart', 'recents', 'overlay', 'ring'];
-const NEEDED: SetupId[] = ['location', 'notifications'];
+const NEEDED: SetupId[] = ORDER.filter(id => id !== 'ring');
 const ICON: Record<SetupId, IconName> = {
   location: 'map-marker-outline',
   notifications: 'bell-outline',
@@ -138,6 +138,27 @@ const DONE_BUZZ = 14;
 
 type At = 'ready' | 'list' | 'done' | SetupId;
 
+/** Each setting's state and the settings this phone has, in the list's order: phone setup and Home's Go online both read it. */
+export function setupSteps(phone: Pick<PhoneReadiness, 'location' | 'notifications' | 'device' | 'answers'>): {
+  order: SetupId[];
+  done: Record<SetupId, boolean>;
+} {
+  return {
+    // An Android Go phone from Android 10 can never show the Craves button over Maps, so that step isn't there.
+    order: phone.device?.overlayPossible === false ? ORDER.filter(id => id !== 'overlay') : ORDER,
+    done: {
+      location: phone.location,
+      notifications: phone.notifications,
+      lockScreen: Boolean(phone.device?.fullScreenAllowed),
+      battery: Boolean(phone.device?.ignoringBatteryOptimizations),
+      autostart: Boolean(phone.answers.autostart),
+      recents: Boolean(phone.answers.recents),
+      overlay: Boolean(phone.device?.overlayAllowed),
+      ring: Boolean(phone.answers.ring),
+    },
+  };
+}
+
 /**
  * Phone setup as prototype v15 draws it, so offers ring with the screen off. Right after the first pay terms it opens on
  * "You're ready". Then a short list: the two settings needed to go online, five recommended (four on Android Go from
@@ -154,20 +175,11 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
   const still = useReducedMotionPreference();
   // Help's number from /me as the app already holds it: this screen asks the server for nothing new.
   const supportPhone = useQueryClient().getQueryData<RiderMe>(riderKeys.me)?.supportPhone;
-  const [at, setAt] = useState<At>(route.params?.first ? 'ready' : 'list');
+  // From Home's pop-up: straight to the one setting that still stops Go online.
+  const opened = ORDER.find(id => id === route.params?.at);
+  const [at, setAt] = useState<At>(route.params?.first ? 'ready' : (opened ?? 'list'));
 
-  const done: Record<SetupId, boolean> = {
-    location: phone.location,
-    notifications: phone.notifications,
-    lockScreen: Boolean(phone.device?.fullScreenAllowed),
-    battery: Boolean(phone.device?.ignoringBatteryOptimizations),
-    autostart: Boolean(phone.answers.autostart),
-    recents: Boolean(phone.answers.recents),
-    overlay: Boolean(phone.device?.overlayAllowed),
-    ring: Boolean(phone.answers.ring),
-  };
-  // An Android Go phone from Android 10 can never show the Craves button over Maps, so that step isn't there.
-  const order = phone.device?.overlayPossible === false ? ORDER.filter(id => id !== 'overlay') : ORDER;
+  const {order, done} = setupSteps(phone);
   // The settings count (REDESIGN.md, PhoneSetup); the test ring is a check, not a setting.
   const settings = order.filter(id => id !== 'ring');
   const doneCount = settings.filter(id => done[id]).length;
@@ -329,7 +341,7 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
         first ? (
           <>
             <BottomAction label={order.some(id => done[id]) ? s.goOn : s.start} onPress={() => setAt(first)} testID="rider-setup-start" />
-            {/* Location and notifications are enough to go online; the rest can wait. */}
+            {/* Leaving is always allowed; Go online waits for every step. */}
             {phone.ready ? <BottomAction label={s.doneForNow} variant="outline" onPress={() => setAt('done')} testID="rider-setup-done" /> : null}
           </>
         ) : (
@@ -347,8 +359,7 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
         </View>
         <Text style={styles.count}>{s.progress(doneCount, settings.length)}</Text>
       </View>
-      {group(s.required, NEEDED)}
-      {group(s.recommended, settings.slice(2))}
+      {group(s.required, settings)}
       {group(undefined, ['ring'])}
     </SignInFrame>
   );

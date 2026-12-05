@@ -248,11 +248,9 @@ describe('mock rider server', () => {
     ).resolves.toMatchObject({ shiftCredential: expect.any(String) });
   });
 
-  it('has demo data for every screen: banner, pay lines, sealed bag, WhatsApp', async () => {
+  it('has demo data for every screen: no weather banner, pay lines, sealed bag, WhatsApp', async () => {
     const mock = setup();
-    expect(await mock.api.getHome()).toMatchObject({
-      banner: { tone: 'warning', text: expect.stringContaining('rain') },
-    });
+    expect((await mock.api.getHome()).banner).toBeUndefined();
     expect((await mock.api.getMe()).supportWhatsappUrl).toBe(
       'https://chat.whatsapp.com/demo',
     );

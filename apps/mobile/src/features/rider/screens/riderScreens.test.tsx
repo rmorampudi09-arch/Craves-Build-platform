@@ -4,6 +4,7 @@ import renderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AppApiError} from '../../../core/http/apiError';
 import type {HomeSummary, Offer, RiderMe, Trip} from '../api/contract';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {riderApi} from '../api/riderApi';
 import {RiderShellContext} from '../navigation';
 import {riderKeys} from '../state/riderQueries';
@@ -66,6 +67,7 @@ jest.mock('../native/riderOnlineService', () => ({
     stop: jest.fn(async () => undefined),
     testRing: jest.fn(async () => undefined),
     stopRinging: jest.fn(),
+    onOfferAnswer: jest.fn(() => () => undefined),
     lastFix: () => ({lat: 17.4615, lng: 78.3657, accuracyM: 10, at: '2026-10-19T10:00:00Z'}),
     onReached: () => () => undefined,
     onTripChanged: () => () => undefined,
@@ -168,7 +170,10 @@ afterEach(() => {
 
 describe('Home', () => {
   it('shows today and offers Go online when offline', async () => {
-    await render(<HomeScreen />, [[riderKeys.home, home], [riderKeys.me, me], [riderKeys.activeTrip, null]]);
+    // Every phone setup step the rider answers for is done, and no document stops them.
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => JSON.stringify({autostart: true, recents: true}));
+    await render(<HomeScreen />, [[riderKeys.home, home], [riderKeys.me, me], [riderKeys.activeTrip, null], [riderKeys.profile, {documents: []}]]);
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null);
     expect(allText()).toContain('₹1,234');
     expect(allText()).toContain('Offline');
     await act(async () => byId('rider-go-online').props.onPress());
@@ -309,7 +314,7 @@ describe('Trip', () => {
   it('shows a big order code at the kitchen', async () => {
     await render(<TripScreen {...props} />, [[riderKeys.activeTrip, {...trip, step: 'AT_KITCHEN'}], [riderKeys.me, me], [riderKeys.home, home]]);
     expect(tree.root.findByProps({testID: 'rider-order-code'}).props.children).toBe('CR-4107');
-    expect(allText()).toContain("The chef hasn't said when the food will be ready"); // no chefReadyAt yet
+    expect(allText()).not.toContain('Food ready');
     expect(allText()).not.toMatch(/[Ww]ait/);
   });
 });

@@ -9,7 +9,11 @@ export interface ReceivedOffer {
    * later than arrival plus expiresInSec. Absent (mock builds, no server clock yet): arrival plus expiresInSec.
    */
   deadlineMs?: number;
+  /** Accept or Reject tapped on the order card over another app while the app wasn't running: the offer screen answers as it opens. */
+  answer?: OfferAnswer;
 }
+
+export type OfferAnswer = 'accept' | 'decline';
 
 export function offerDeadlineMs({offer, receivedAtMs, deadlineMs}: ReceivedOffer): number {
   return deadlineMs ?? receivedAtMs + offer.expiresInSec * 1000;

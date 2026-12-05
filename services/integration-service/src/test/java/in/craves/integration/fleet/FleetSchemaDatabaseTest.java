@@ -211,10 +211,13 @@ class FleetSchemaDatabaseTest {
     }
 
     @Test
-    void oneWithdrawalPerRiderPerDayAndOneOpenShift() {
+    void aWithdrawalKeyIsUsedOncePerRiderAndOneOpenShift() {
         db.update("INSERT INTO fleet_schema.rider_withdrawal_day (rider_id, request_date, amount_paise, idem_key) VALUES (?, DATE '2026-10-20', 5000, 'first')", ravi);
+        // V201: several withdrawals a day (the service counts them), but a key is the rider's for good.
+        db.update("INSERT INTO fleet_schema.rider_withdrawal_day (rider_id, request_date, amount_paise, idem_key) "
+            + "VALUES (?, DATE '2026-10-20', 100, 'second')", ravi);
         assertThatThrownBy(() -> db.update("INSERT INTO fleet_schema.rider_withdrawal_day (rider_id, request_date, amount_paise, idem_key) "
-            + "VALUES (?, DATE '2026-10-20', 100, 'second')", ravi)).isInstanceOf(DuplicateKeyException.class);
+            + "VALUES (?, DATE '2026-10-21', 100, 'first')", ravi)).isInstanceOf(DuplicateKeyException.class);
 
         shift(ravi, "a");
         assertThatThrownBy(() -> shift(ravi, "b")).isInstanceOf(DuplicateKeyException.class);

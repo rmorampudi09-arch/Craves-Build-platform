@@ -623,6 +623,11 @@ components:
         nextPayoutOn: {type: string, format: date}
         withdrawablePaise: {$ref: '#/components/schemas/Paise'}
         payouts: {type: array, items: {$ref: '#/components/schemas/Payout'}}
+        walletPaise: {allOf: [{$ref: '#/components/schemas/Paise'}], description: "The rider's money; lowered only when the bank has paid a payout"}
+        onTheWayPaise: {allOf: [{$ref: '#/components/schemas/Paise'}], description: 'Part of the wallet that is asked for or with the bank; it cannot be asked for again'}
+        withdrawalsLeftToday: {type: integer}
+        withdrawalsPerDay: {type: integer}
+        minWithdrawalPaise: {$ref: '#/components/schemas/Paise'}
     ShiftStart:
       type: object
       required: [shiftCredential, expiresAt]

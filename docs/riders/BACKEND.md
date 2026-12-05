@@ -180,8 +180,8 @@ Every route needs a Craves JWT. The RIDER role is needed everywhere except `GET 
 | `POST /trips/{tripId}/{action}` | `arrived-pickup`, `food-not-ready`, `picked-up`, `arrived-drop`, `delivered`, `failed`; see "Trip steps". |
 | `GET /earnings?range=today\|week&cursor=` | Trips with credited pay, newest first, 20 a page; `totalPaise` is the whole range, slot top-ups included. The week is Monday 00:00 to Sunday 23:59 IST. |
 | `GET /earnings/trips/{tripId}` | One trip: lines (TDS and adjustments are lines too), distances, `rateCardVersion`, status `CREDITED`, `HELD` (`holdReason`, `releaseOn`) or `ADJUSTED`. |
-| `GET /payouts` | `nextPayoutOn` (Monday; today until 15:00 IST on a Monday), `withdrawablePaise`, and the latest 50 payouts: `SCHEDULED`, `PROCESSING` (file sent), `PAID` with `utr` and `paidAt`, `FAILED`. |
-| `POST /withdrawals` | `{amountPaise}`: 204, paid in the next day's file (by 13:00). 409 `WITHDRAWAL_LIMIT`, `AMOUNT_OVER_BALANCE`, `PAYOUT_ACCOUNT_REQUIRED`, `PAYOUTS_PAUSED`, `IDEMPOTENCY_KEY_REUSED`; the same key and amount answers 204 again. Free. |
+| `GET /payouts` | `nextPayoutOn` (Monday; today until 15:00 IST on a Monday), `walletPaise` (the rider's money, lowered only when the bank has paid a payout), `onTheWayPaise` (asked for or with the bank; still in the wallet, and it can't be asked for again), `withdrawablePaise`, `withdrawalsLeftToday` of `withdrawalsPerDay` (3), `minWithdrawalPaise` (₹50), and the latest 50 payouts: `SCHEDULED`, `PROCESSING` (file sent), `PAID` with `utr` and `paidAt`, `FAILED`. |
+| `POST /withdrawals` | `{amountPaise}`: 204, paid in the next day's file (by 13:00). Up to 3 a day, ₹50 or more each (400 `VALIDATION_FAILED` under it). 409 `WITHDRAWAL_LIMIT`, `AMOUNT_OVER_BALANCE`, `PAYOUT_ACCOUNT_REQUIRED`, `PAYOUTS_PAUSED`, `IDEMPOTENCY_KEY_REUSED`; the same key and amount answers 204 again. Free. |
 | `POST /support/issues` | `{category, tripId?, payoutId?, note?}`: 204 with acknowledge-by +24 h and fix-by +72 h. The trip or payout must be the rider's (404 otherwise). |
 | `POST /sos` | `{tripId?, fix?}`: 204 once stored; never refused for a missing location. See "Support and SOS". |
 

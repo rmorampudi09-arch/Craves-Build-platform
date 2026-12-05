@@ -594,7 +594,7 @@ describe('Trip: deliver with the OTP (step 4)', () => {
     expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'delivered', body: expect.objectContaining({otp: '4719'})}));
     // A fix too old to say where the rider stands asks nothing.
     alert.mockClear();
-    mockFix.value = {...nearFix, lat: 17.4483, lng: 78.3915, ageMs: 600_000};
+    mockFix.value = {...nearFix, lat: 17.4483, lng: 78.3915, ageMs: 600_000} as typeof nearFix;
     await render(atDrop);
     await typeOtp('4719');
     await press('rider-delivered');

@@ -3,6 +3,7 @@ import {Alert, View} from 'react-native';
 import {createNavigationContainerRef, DarkTheme, DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
+import {PlatformPressable} from '@react-navigation/elements';
 import {useQueryClient} from '@tanstack/react-query';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Icon, type IconName} from '../../shared/components';
@@ -88,6 +89,8 @@ function RiderTabs() {
         tabBarActiveTintColor: colors.redText,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: {fontSize: typography.small, fontFamily: font.bold},
+        // A soft ripple in the theme's own quiet tone: the stock one is a dark block over the tab.
+        tabBarButton: props => <PlatformPressable {...props} pressColor={colors.muted} pressOpacity={1} />,
         tabBarStyle: {
           height: 64 + bottom,
           backgroundColor: colors.surface,

@@ -301,8 +301,9 @@ describe('Trip: to the kitchen (step 1)', () => {
     // As drawn: the order over its locked pay, the route strip, the question, the address, the facts, then the buttons.
     expect(text).toContain('Order #CR-4107 | ₹67 locked');
     expect(text).toContain("Hand over | Pick up from Lakshmi's Kitchen | Plot 41, Ayyappa Society | Madhapur | Landmark: near Image Gardens");
-    // No fix and no offer distance: no distance line; the chef hasn't said when the food is ready.
-    expect(text).toContain("The chef hasn't said when the food will be ready | Navigate | Call chef | The app will ask you when you are within 50 m, so you tap less.");
+    // No fix and no offer distance: no distance line. Nothing about when the food is ready, and no filler line.
+    expect(text).toContain('Landmark: near Image Gardens | Navigate | Call chef');
+    expect(text).not.toMatch(/Food ready|The chef hasn't said|The app will ask/);
     expect(byId('rider-navigate').props.accessibilityHint).toBe('Navigate opens Google Maps in two-wheeler mode. Come back here with the notification.');
     expect(text).toContain("I've reached the kitchen | Slide, or tap twice, to confirm");
     // The route strip says the step; no status chip repeats it.
@@ -315,9 +316,10 @@ describe('Trip: to the kitchen (step 1)', () => {
     expect(allText()).toContain("Madhapur | No landmark given. Call the chef if you can't find it.");
   });
 
-  it("shows the offer's distance and the chef's ready time when the server sends them", async () => {
+  it("shows the offer's distance when the server sends it, and never a food-ready time", async () => {
     await render({...trip, pickupDistanceM: 600, chefReadyAt: new Date(2026, 10, 3, 20, 12).toISOString()});
-    expect(allText()).toContain('Landmark: near Image Gardens | 0.6 km, about 2 min | Food ready about 8:12 pm');
+    expect(allText()).toContain('Landmark: near Image Gardens | 0.6 km, about 2 min | Navigate');
+    expect(allText()).not.toContain('Food ready');
   });
 
   it('calls the chef and opens Google Maps in two-wheeler mode', async () => {
@@ -468,21 +470,16 @@ describe('Trip: at the kitchen (step 2)', () => {
     expect(tree.root.findByProps({testID: 'rider-step-bar'}).props.accessibilityLabel).toBe('Trip step 2 of 4');
   });
 
-  it('shows only the code, when the food is ready and Call chef: no wait timer, seal, checklist or Food not ready', async () => {
+  it('shows only the code and Call chef: no food-ready line, wait timer, seal, checklist or Food not ready', async () => {
     await render(atKitchen);
-    for (const gone of ['rider-free-wait', 'rider-sealed', 'rider-check-bag', 'rider-check-count', 'rider-food-not-ready']) {
+    for (const gone of ['rider-food-status', 'rider-free-wait', 'rider-sealed', 'rider-check-bag', 'rider-check-count', 'rider-food-not-ready']) {
       expect(has(gone)).toBe(false);
     }
     const text = allText();
-    expect(text).toMatch(/Food ready about \d/);
-    expect(text).not.toMatch(/[Ww]ait|sealed|a minute|Ops and the chef know/);
+    expect(text).not.toMatch(/Food ready|The chef hasn't said|[Ww]ait|sealed|a minute|Ops and the chef know/);
     expect(has('rider-call-chef')).toBe(true);
   });
 
-  it("says the chef hasn't given a ready time yet", async () => {
-    await render({...atKitchen, chefReadyAt: undefined});
-    expect(allText()).toContain("The chef hasn't said when the food will be ready");
-  });
 
   it('moves on with Picked up', async () => {
     await render(atKitchen);
@@ -577,6 +574,33 @@ describe('Trip: deliver with the OTP (step 4)', () => {
     expect(tripQueue.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({action: 'delivered', body: expect.objectContaining({method: 'OTP', otp: '4719', fix: nearFix})}),
     );
+  });
+
+  it('asks before Delivered when the phone is far from the address, and never refuses', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    // About 1.6 km from the customer's pin.
+    mockFix.value = {...nearFix, lat: 17.4483, lng: 78.3915};
+    await render(atDrop);
+    await typeOtp('4719');
+    (tripQueue.enqueue as jest.Mock).mockClear();
+    await press('rider-delivered');
+    expect(tripQueue.enqueue).not.toHaveBeenCalled();
+    const [title, body, buttons] = alert.mock.calls[0];
+    expect(title).toMatch(/^You are \d\.\d km away from the address\. Are you at the gate\?$/);
+    expect(body).toBe('Craves checks deliveries made far from the address.');
+    expect(buttons?.map(button => button.text)).toEqual(['Not yet', "Yes, I'm at the gate"]);
+    // Yes: the delivery goes as it would have, with the fix, so Craves sees where it was made.
+    await act(async () => buttons?.[1].onPress?.());
+    expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'delivered', body: expect.objectContaining({otp: '4719'})}));
+    // A fix too old to say where the rider stands asks nothing.
+    alert.mockClear();
+    mockFix.value = {...nearFix, lat: 17.4483, lng: 78.3915, ageMs: 600_000};
+    await render(atDrop);
+    await typeOtp('4719');
+    await press('rider-delivered');
+    expect(alert).not.toHaveBeenCalled();
+    alert.mockRestore();
+    mockFix.value = nearFix;
   });
 
   it('says how far the drop point is, or nothing without a GPS fix', async () => {

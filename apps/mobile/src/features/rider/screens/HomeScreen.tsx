@@ -17,6 +17,7 @@ import {Sheet} from '../components/Sheet';
 import {CardsSkeleton, ProblemCard} from '../components/StateCard';
 import {Card, RiderScreen} from '../components/ui';
 import {formatClock, formatRupees} from '../domain/format';
+import {goOnlineBlock} from '../domain/goOnlineBlock';
 import {homeIssues, type HomeIssue, type IssueId} from '../domain/homeIssues';
 import {riderMessage} from '../domain/problem';
 import {riderDevice} from '../native/riderDevice';
@@ -25,7 +26,7 @@ import {takeAfterGate, type RiderNav} from '../navigation';
 import {isDemo} from '../riderConfig';
 import {riderKeys, useActiveTrip, useRiderHome, useRiderMe} from '../state/riderQueries';
 import {useStrings} from '../strings/StringsProvider';
-import {usePhoneReadiness} from './PhoneSetupScreen';
+import {setupSteps, usePhoneReadiness} from './PhoneSetupScreen';
 
 const ENDED = ['DELIVERED', 'FAILED', 'CANCELLED'];
 const two = (n: number) => String(n).padStart(2, '0');
@@ -345,8 +346,51 @@ export function HomeScreen() {
     }
   }
 
-  function goOnline() {
-    navigation.navigate(phone.ready ? 'GoOnline' : 'PhoneSetup');
+  // Go online waits for every phone setup step and every document (verified, not expired). One pop-up names the one
+  // thing still missing and opens the place to fix it.
+  async function goOnline() {
+    const {order, done} = setupSteps(phone);
+    const steps = order.flatMap(id =>
+      id === 'ring'
+        ? []
+        : [
+            {
+              id,
+              done: done[id],
+              // The rider's own answers are always known; the rest once the phone has been read.
+              known: id === 'location' || id === 'notifications' ? phone.checked : id === 'autostart' || id === 'recents' || phone.device !== null,
+            },
+          ],
+    );
+    // The phone first (no waiting); then the documents, as read in the last minute or asked for now. A server that
+    // doesn't answer in 4 s doesn't hold the rider: the documents then don't block here.
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    const block =
+      goOnlineBlock(steps, undefined) ??
+      goOnlineBlock(
+        [],
+        await Promise.race([
+          queryClient
+            .fetchQuery({queryKey: riderKeys.profile, queryFn: riderApi.getProfile, staleTime: 60_000})
+            .then(profile => profile.documents, () => undefined),
+          new Promise<undefined>(resolve => {
+            giveUp = setTimeout(() => resolve(undefined), 4_000);
+          }),
+        ]).finally(() => clearTimeout(giveUp)),
+      );
+    if (!block) {
+      navigation.navigate('GoOnline');
+    } else if (block.kind === 'setup') {
+      Alert.alert(h.gateSetupTitle, h.gateSetup(s[block.id]), [
+        {text: strings.common.cancel, style: 'cancel'},
+        {text: h.gateFix, onPress: () => navigation.navigate('PhoneSetup', {at: block.id})},
+      ]);
+    } else {
+      Alert.alert(h.gateDocTitle, (block.expired ? h.gateDocExpired : h.gateDocNotVerified)(block.label), [
+        {text: strings.common.cancel, style: 'cancel'},
+        {text: h.gateOpenDocs, onPress: () => navigation.navigate('Tabs', {screen: 'Profile'})},
+      ]);
+    }
   }
 
   // A pocket tap must not end a shift: going offline always asks once, in plain words.

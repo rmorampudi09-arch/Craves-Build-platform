@@ -13,7 +13,7 @@ import {OfflineBanner} from '../components/OfflineBanner';
 import {RateRow} from '../components/ui';
 import {formatClock, formatKm, formatRupees} from '../domain/format';
 import {whyHome, whyOffer} from '../domain/offerRules';
-import {offerDeadlineMs, secondsLeft} from '../domain/offerTiming';
+import {offerDeadlineMs, secondsLeft, type OfferAnswer} from '../domain/offerTiming';
 import {problemOf, riderMessage} from '../domain/problem';
 import {riderOnlineService} from '../native/riderOnlineService';
 import {useRiderShell, type RiderScreenProps} from '../navigation';
@@ -126,6 +126,21 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
     return () => clearTimeout(timer);
   }, [ended, close]);
 
+  // Accept or Reject tapped on the order card over another app answers here, as the buttons below do. The ref holds this
+  // render's accept and decline; it does nothing once an answer is on its way or the offer has ended.
+  const cardAnswer = useRef<(answer: OfferAnswer) => void>(() => undefined);
+  const fromCard = route.params.answer;
+  useEffect(() => {
+    if (fromCard) {
+      cardAnswer.current(fromCard);
+    }
+    return riderOnlineService.onOfferAnswer(answered => {
+      if (answered.offerId === offer.offerId) {
+        cardAnswer.current(answered.answer);
+      }
+    });
+  }, [offer.offerId, fromCard]);
+
   async function accept() {
     if (secondsLeft(route.params, Date.now()) <= 0) {
       setEnded({title: o.expired, note: o.expiredNote, icon: 'clock-outline'});
@@ -168,6 +183,12 @@ export function OfferScreen({route, navigation}: RiderScreenProps<'Offer'>) {
     riderApi.declineOffer(offer.offerId, idempotencyKey('decline', offer.offerId, riderId)).catch(() => undefined);
     close();
   }
+
+  cardAnswer.current = answer => {
+    if (answering === null && !ended) {
+      (answer === 'accept' ? accept : decline)();
+    }
+  };
 
   // One amount, never its parts: the server's locked total.
   const pay = formatRupees(offer.payPaise);

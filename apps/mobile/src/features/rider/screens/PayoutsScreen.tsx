@@ -7,6 +7,7 @@ import type {Payout} from '../api/contract';
 import {idempotencyKey, riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
 import {BottomAction} from '../components/BottomAction';
+import {RiderField} from '../components/RiderField';
 import {RiderHeader} from '../components/RiderHeader';
 import {CardsSkeleton, StateCard} from '../components/StateCard';
 import {StatusBadge} from '../components/StatusBadge';
@@ -16,16 +17,25 @@ import {riderMessage} from '../domain/problem';
 import {useRiderShell} from '../navigation';
 import {riderKeys, usePayouts, useProfile, useRiderHome, useRiderMe} from '../state/riderQueries';
 import {useStrings} from '../strings/StringsProvider';
+import {PayoutAccountCard} from './SignUpForms';
 import {LoadFailed, ReportProblem} from './TripDetailScreen';
+
+/** "347.5" or "1,200" in paise; null for anything that isn't rupees with at most two decimals. */
+export function paiseOf(text: string): number | null {
+  const clean = text.replace(/[,\s₹]/g, '');
+  return /^\d{1,7}(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : null;
+}
 
 export function PayoutsScreen() {
   const {strings, language} = useStrings();
   const p = strings.payouts;
   const {riderId} = useRiderShell();
   const queryClient = useQueryClient();
-  const features = useRiderMe().data?.features;
+  const me = useRiderMe().data;
+  const features = me?.features;
   const payouts = usePayouts();
-  const account = useProfile().data?.payoutAccountMasked;
+  const profile = useProfile().data;
+  const account = profile?.payoutAccountMasked;
   const todayPaise = useRiderHome().data?.todayEarningsPaise;
   const [withdrawal, setWithdrawal] = useState<{done: true} | {error: string} | null>(null);
   const withdrawable = payouts.data?.withdrawablePaise ?? 0;
@@ -35,16 +45,21 @@ export function PayoutsScreen() {
   const left = payouts.data?.withdrawalsLeftToday;
   const perDay = payouts.data?.withdrawalsPerDay;
   const minPaise = payouts.data?.minWithdrawalPaise ?? 0;
+  // The amount the rider typed, in rupees; until they type, everything that can be withdrawn.
+  const [typed, setTyped] = useState<string | null>(null);
+  const amount = typed === null ? withdrawable : paiseOf(typed);
+  const amountOk = amount !== null && amount > 0 && amount >= minPaise && amount <= withdrawable;
   const withWeekday = (value: string) => `${strings.earnings.weekdays[new Date(value).getDay()]} ${formatDay(value)}`;
 
-  async function request() {
+  async function request(paise: number) {
     try {
       // One key per IST day, withdrawal of the day and amount. The server keeps it only for a withdrawal it accepted: a
       // retry after a lost answer gets "requested" again, a refusal can be tried again, and a later withdrawal of the same
       // amount that day is a new one (fewer are left), not the first one's key again.
       const turn = left === undefined ? '' : `${left}-`;
-      await riderApi.requestWithdrawal(withdrawable, idempotencyKey('withdraw', `${istDay()}-${turn}${withdrawable}`, riderId));
+      await riderApi.requestWithdrawal(paise, idempotencyKey('withdraw', `${istDay()}-${turn}${paise}`, riderId));
       setWithdrawal({done: true});
+      setTyped(null);
     } catch (error) {
       setWithdrawal({error: riderMessage(error, strings, language)});
     } finally {
@@ -53,9 +68,12 @@ export function PayoutsScreen() {
   }
 
   function withdraw() {
-    Alert.alert(p.withdraw(formatRupees(withdrawable)), p.withdrawConfirm, [
+    if (!amountOk) {
+      return;
+    }
+    Alert.alert(p.withdraw(formatRupees(amount)), p.withdrawConfirm, [
       {text: strings.common.cancel, style: 'cancel'},
-      {text: p.withdraw(formatRupees(withdrawable)), onPress: request},
+      {text: p.withdraw(formatRupees(amount)), onPress: () => request(amount)},
     ]);
   }
 
@@ -89,7 +107,7 @@ export function PayoutsScreen() {
   ) : canAsk ? (
     <View style={styles.footer}>
       {withdrawal && 'error' in withdrawal ? <Banner tone="warning" inset text={withdrawal.error} /> : null}
-      <BottomAction label={p.withdraw(formatRupees(withdrawable))} onPress={withdraw} testID="rider-withdraw" />
+      <BottomAction label={p.withdraw(formatRupees(amountOk ? amount : withdrawable))} disabled={!amountOk} onPress={withdraw} testID="rider-withdraw" />
       <Text style={[styles.meta, styles.centred]} testID="rider-withdraw-note">
         {left !== undefined && perDay !== undefined ? `${p.triesLeft(left, perDay)}. ${p.withdrawFree}` : p.withdrawFree}
       </Text>
@@ -118,6 +136,18 @@ export function PayoutsScreen() {
             ) : null}
             <Text style={styles.sub}>{p.withdrawNote(todayPaise ? formatRupees(todayPaise) : undefined)}</Text>
           </View>
+          {canAsk && !done ? (
+            <RiderField
+              label={p.amount}
+              value={typed ?? (withdrawable % 100 === 0 ? String(withdrawable / 100) : (withdrawable / 100).toFixed(2))}
+              onChangeText={setTyped}
+              keyboardType="decimal-pad"
+              maxLength={10}
+              helperText={p.amountHint(formatRupees(Math.max(minPaise, 100)), formatRupees(withdrawable))}
+              error={amountOk ? undefined : p.amountBad(formatRupees(Math.max(minPaise, 100)), formatRupees(withdrawable))}
+              testID="rider-withdraw-amount"
+            />
+          ) : null}
           {!features?.withdrawEnabled ? <Banner tone="info" icon={null} inset text={p.withdrawOff} /> : null}
           {payouts.data.nextPayoutOn ? (
             <Card style={styles.iconCard}>
@@ -128,6 +158,8 @@ export function PayoutsScreen() {
               </View>
             </Card>
           ) : null}
+          {/* Where the money goes: the verified account, one sent for checking, and UPI or bank for a new one. */}
+          {profile && me ? <PayoutAccountCard key={me.name} profile={profile} kycName={me.name} /> : null}
           {onTheWay.length ? <Text accessibilityRole="header" style={styles.heading}>{p.onTheWay}</Text> : null}
           {onTheWay.map(card)}
           <Text accessibilityRole="header" style={styles.heading}>

@@ -56,6 +56,14 @@ describe('CodeBoxes', () => {
     expect(digits()).toEqual(['', '', '', '']);
   });
 
+  it('keeps the caret after the last digit, so Backspace always erases the last one', () => {
+    render({initial: '12'});
+    expect(input().props.selection).toEqual({start: 2, end: 2});
+    act(() => input().props.onChangeText('1'));
+    expect(digits()).toEqual(['1', '', '', '']);
+    expect(input().props.selection).toEqual({start: 1, end: 1});
+  });
+
   it('fills a box per digit and keeps only digits from a paste', () => {
     render();
     act(() => input().props.onChangeText('4 7-1'));

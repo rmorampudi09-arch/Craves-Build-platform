@@ -63,6 +63,9 @@ export function CodeBoxes({
           autoComplete="off"
           importantForAutofill="no"
           maxLength={LENGTH}
+          // The caret stays after the last digit: a tap on an earlier box put it there, and Backspace then erased the
+          // wrong digit, or none.
+          selection={{start: value.length, end: value.length}}
           editable={!locked}
           caretHidden
           accessibilityLabel={t.otpA11y(value.split('').join(' '))}

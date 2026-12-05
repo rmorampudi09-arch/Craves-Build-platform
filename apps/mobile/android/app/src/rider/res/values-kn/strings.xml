@@ -51,4 +51,12 @@
     <string name="rider_notice_picked_up">ತೆಗೆದುಕೊಂಡೆ</string>
     <string name="rider_notice_at_door">ಬಾಗಿಲಲ್ಲಿ ಇದ್ದೇನೆ</string>
     <string name="rider_notice_sos">SOS</string>
+    <string name="rider_channel_offers_shown">ಪರದೆಯ ಮೇಲೆ ಆರ್ಡರ್ ಆಫರ್‌ಗಳು</string>
+    <string name="rider_offer_speech">ಹೊಸ ಕ್ರೇವ್ಸ್ ಆರ್ಡರ್. ಗಳಿಕೆ %1$s ರೂಪಾಯಿ. ಪಿಕಪ್ %2$s ಇಂದ. ಡ್ರಾಪ್ %3$s ನಲ್ಲಿ.</string>
+    <string name="rider_offer_speech_short">ಹೊಸ ಕ್ರೇವ್ಸ್ ಆರ್ಡರ್.</string>
+    <string name="rider_offer_accept">ಒಪ್ಪಿಕೊಳ್ಳಿ</string>
+    <string name="rider_offer_reject">ಇದು ಬೇಡ</string>
+    <string name="rider_offer_pickup">ಪಿಕಪ್: %1$s</string>
+    <string name="rider_offer_drop">ಡ್ರಾಪ್: %1$s</string>
+    <string name="rider_offer_seconds">%1$d ಸೆ</string>
 </resources>

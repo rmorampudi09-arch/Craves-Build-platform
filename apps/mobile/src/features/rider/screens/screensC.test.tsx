@@ -417,9 +417,9 @@ describe('Payouts (17)', () => {
     await render(<PayoutsScreen />, seed());
     const text = allText();
     // As drawn: the amount and what it is as the title; Withdraw waits at the bottom.
-    expect(text).toContain("₹822 ready to pay out | Pay from trips more than 24 hours ago.");
+    expect(text).toContain("Wallet balance | ₹822 | Pay from trips more than 24 hours ago.");
     expect(text).toContain("Pay from trips more than 24 hours ago. Today's ₹414 can be withdrawn from tomorrow.");
-    expect(text).toContain('Withdraw ₹822 | Free, once a day. Reaches you by 1 pm tomorrow.');
+    expect(text).toContain('Withdraw ₹822 | Free. Reaches you by 1 pm tomorrow.');
     expect(text).toContain('Next weekly payout: Mon 26 Oct, by 3 pm');
     expect(text).toContain('Your whole balance goes to UPI ••••@okhdfc. No minimum amount.');
     expect(text).toContain('Past payouts | Week of 12 to 18 Oct | ₹3,240 | Paid | Mon 19 Oct, 11:20 am | Bank ref (UTR) 629318472051');
@@ -435,7 +435,7 @@ describe('Payouts (17)', () => {
     const day = istDay();
     // Kept by the server only once accepted: a retry after a lost answer is the same request (FleetPayouts.withdraw).
     expect(riderApi.requestWithdrawal).toHaveBeenCalledWith(82200, `rider-withdraw-${day}-82200-r1`);
-    expect(allText()).toContain('Withdrawal requested. It reaches you by 1 pm tomorrow.');
+    expect(allText()).toContain('Withdrawal requested. It stays in your wallet until the bank pays, by 1 pm tomorrow.');
     expect(has('rider-withdraw')).toBe(false);
   });
 
@@ -466,6 +466,29 @@ describe('Payouts (17)', () => {
     await press('rider-report-send');
     expect(riderApi.reportIssue).toHaveBeenCalledWith({payoutId: 'p1', category: 'PAYOUT_NOT_RECEIVED'});
     expect(allText()).toContain('Sent. Support replies within 24 hours.');
+  });
+
+  it('keeps money on its way in the wallet and says how many withdrawals are left', async () => {
+    confirmAlerts();
+    const day = istDay();
+    const asked = {payoutId: 'w1', periodLabel: 'Withdrawal', amountPaise: 50000, status: 'SCHEDULED' as const};
+    const wallet = {walletPaise: 82200, onTheWayPaise: 50000, withdrawalsLeftToday: 2, withdrawalsPerDay: 3, minWithdrawalPaise: 5000};
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 32200, payouts: [asked], ...wallet}));
+    expect(allText()).toContain('Wallet balance | ₹822 | ₹500 on the way to your bank |');
+    expect(allText()).toContain('Withdraw ₹322 | 2 of 3 withdrawals left today. Free. Reaches you by 1 pm tomorrow.');
+    (riderApi.requestWithdrawal as jest.Mock).mockResolvedValueOnce(undefined);
+    await press('rider-withdraw');
+    await settle();
+    // The second withdrawal of the day has its own key, even for an amount asked for before.
+    expect(riderApi.requestWithdrawal).toHaveBeenCalledWith(32200, `rider-withdraw-${day}-2-32200-r1`);
+    act(() => tree.unmount());
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 32200, payouts: [asked], ...wallet, withdrawalsLeftToday: 0}));
+    expect(allText()).toContain('You have used all 3 withdrawals today. Try again tomorrow.');
+    expect(has('rider-withdraw')).toBe(false);
+    act(() => tree.unmount());
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 4900, payouts: [], ...wallet, walletPaise: 4900, onTheWayPaise: 0}));
+    expect(allText()).toContain('You can withdraw from ₹50.');
+    expect(has('rider-withdraw')).toBe(false);
   });
 
   it('lists a withdrawal on the way apart from paid ones', async () => {

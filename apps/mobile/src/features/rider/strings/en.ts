@@ -723,18 +723,20 @@ export const en = {
   },
   payouts: {
     emptyHint: 'Each payout shows here with its bank reference (UTR).',
-    title: 'Payouts',
-    canWithdraw: 'Ready to pay out',
-    // The title, as drawn (prototype v15).
-    readyTotal: (amount: string) => `${amount} ready to pay out`,
+    title: 'Wallet',
+    canWithdraw: 'Wallet balance',
+    onTheWayLine: (amount: string) => `${amount} on the way to your bank`,
+    triesLeft: (left: number, perDay: number) => `${left} of ${perDay} withdrawals left today`,
+    noTriesLeft: (perDay: number) => `You have used all ${perDay} withdrawals today. Try again tomorrow.`,
+    minNote: (amount: string) => `You can withdraw from ${amount}.`,
     withdrawNote: (today?: string) =>
       today
         ? `Pay from trips more than 24 hours ago. Today's ${today} can be withdrawn from tomorrow.`
         : 'Pay from trips more than 24 hours ago.',
     withdraw: (amount: string) => `Withdraw ${amount}`,
-    withdrawFree: 'Free, once a day. Reaches you by 1 pm tomorrow.',
-    withdrawConfirm: 'Free, once a day. It reaches you by 1 pm tomorrow.',
-    withdrawDone: 'Withdrawal requested. It reaches you by 1 pm tomorrow.',
+    withdrawFree: 'Free. Reaches you by 1 pm tomorrow.',
+    withdrawConfirm: 'Free. It reaches you by 1 pm tomorrow. It stays in your wallet until the bank pays.',
+    withdrawDone: 'Withdrawal requested. It stays in your wallet until the bank pays, by 1 pm tomorrow.',
     withdrawOff: "Daily withdrawals aren't on yet. Your balance goes out with the weekly payout.",
     next: (day: string) => `Next weekly payout: ${day}, by 3 pm`,
     nextBody: (account?: string) =>

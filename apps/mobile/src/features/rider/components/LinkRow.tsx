@@ -39,7 +39,7 @@ export function PayoutRow({testID, always = false}: {testID: string; always?: bo
   return (
     <LinkRow
       icon="bank-outline"
-      title={`${p.canWithdraw} ${formatRupees(payouts.data.withdrawablePaise)}`}
+      title={`${p.canWithdraw} ${formatRupees(payouts.data.walletPaise ?? payouts.data.withdrawablePaise)}`}
       line={day ? p.next(day) : undefined}
       onPress={() => navigation.navigate('Payouts')}
       testID={testID}

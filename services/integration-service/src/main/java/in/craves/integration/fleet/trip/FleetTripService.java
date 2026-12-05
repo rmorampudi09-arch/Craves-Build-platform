@@ -74,6 +74,8 @@ public class FleetTripService {
     /** An earlier arrival needs a real fix this accurate, this close to the kitchen (KITCHEN_ZONE_M) or the drop. */
     static final double EVIDENCE_ACCURACY_M = 100;
     static final int DROP_ZONE_M = 250;
+    /** A right code typed further than this from the customer's pin still delivers (the pin can be wrong), and ops is told. */
+    static final int FAR_FROM_DOOR_M = 350;
     static final Set<String> FAIL_REASONS = Set.of("CUSTOMER_UNREACHABLE", "WRONG_ADDRESS", "CUSTOMER_REFUSED", "UNSAFE");
     /**
      * Why Craves decides a delivery at the door (doorCheck): a code typed offline was refused, the code locked after five
@@ -390,7 +392,15 @@ public class FleetTripService {
             }
             requireState(now, "AT_DROP", "Tap \"I've reached the customer\" first.");
             if (result.outcome() == DeliveryCodeClient.Outcome.VERIFIED) {
-                deliver(tripId, rider.id(), key, request, withTap(Map.of("method", "OTP"), tap), tap.fix(), false, null);
+                Map<String, Object> detail = withTap(Map.of("method", "OTP"), tap);
+                Long fromDoor = metresFromDoor(tap, now);
+                if (fromDoor != null) {
+                    detail.put("metresFromDoor", fromDoor);
+                }
+                deliver(tripId, rider.id(), key, request, detail, tap.fix(), false, null);
+                if (fromDoor != null && fromDoor > FAR_FROM_DOOR_M) {
+                    farFromDoor(tripId, rider.id(), fromDoor);
+                }
                 return Optional.<FleetApiException>empty();
             }
             String reason = result.outcome() == DeliveryCodeClient.Outcome.NOT_FOUND ? NO_CODE : "";
@@ -406,6 +416,32 @@ public class FleetTripService {
             throw refusal.get(); // after the attempt is stored, so a retried key gets the same answer
         }
         return view(tripId);
+    }
+
+    /** Metres from the customer's pin when the code was typed, by the tap's own fix if it is real and from that moment; else null. */
+    private static Long metresFromDoor(Tap tap, Locked trip) {
+        RiderFix fix = fixNear(tap.fix(), tap.ageMs() == null ? 0 : Math.max(0, tap.ageMs()));
+        if (fix == null || Boolean.TRUE.equals(fix.mock())) {
+            return null;
+        }
+        return Math.round(RoadDistanceClient.straightLineMetres(fix.lat(), fix.lng(), trip.dropLat(), trip.dropLng()));
+    }
+
+    /**
+     * The customer's code was right, but the phone was far from the pin: the delivery stands and the rider is paid as
+     * usual; ops hears once it commits, on a thread of its own, and can call the customer. Nothing is held against the rider.
+     */
+    private void farFromDoor(UUID tripId, UUID riderId, long metres) {
+        if (alerts == null) {
+            return;
+        }
+        String orderCode = jdbc.queryForObject("SELECT order_code FROM fleet_schema.trip WHERE id = ?", String.class, tripId);
+        Map<String, String> data = Map.of("tripId", tripId.toString(), "orderCode", String.valueOf(orderCode), "riderId", riderId.toString(),
+            "metresFromDoor", String.valueOf(metres));
+        afterCommit(() -> Thread.ofVirtual().name("fleet-far-from-door-alert").start(() ->
+            alerts.opsAlert("FLEET_FAR_FROM_DOOR", "Delivered " + metres + " m from the address, order " + orderCode,
+                "The customer's code was right, but the rider's phone was far from the customer's pin. The pin may be wrong. "
+                    + "Call the customer if anything looks off.", data)));
     }
 
     /** Why Craves decides once a code is refused: typed offline (the rider has left), no code for the order, or five wrong. */

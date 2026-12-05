@@ -284,7 +284,7 @@ approved", then "One last step before your first order: read how you are paid, t
 
    Footnote 13/400 `colors.textSecondary`, no divider above it: "Any change to pay or rules appears here at least 14 days before it starts, with old and new example trips side by side."
 5. **Card "How you're paid"** (y 639–801). Title 19/700, then two 15/400 `colors.textPrimary` paragraphs with an 8 gap:
-   - "Your whole balance goes to your bank every Monday by 3 pm. You can also take out one free withdrawal a day."
+   - "Your whole balance goes to your bank every Monday by 3 pm. You can also take out up to 3 free withdrawals a day."
    - "No fees, deposits, kit costs or penalties, ever."
 6. **Card "Complaints and appeals"** (y 819–949). Title 19/700, then rate rows with no dividers:
    - "Craves rider support, every slot" — "[OPS PHONE]"
@@ -577,7 +577,7 @@ App 1.4.4 (round 9) drops the designed photo route ("Leave the order with a phot
    - "₹822" 30/700
    - 15/400 `colors.textSecondary`: "Pay from Monday and Tuesday. Today's ₹414 can be withdrawn from tomorrow."
    - **primary** "Withdraw ₹822" (inside the card)
-   - Caption, centred, 13/400 `colors.textSecondary`: "Free, once a day. Reaches you by 1 pm tomorrow."
+   - Caption, centred, 13/400 `colors.textSecondary`: "2 of 3 withdrawals left today. Free. Reaches you by 1 pm tomorrow." Above the button, a field "Amount to withdraw" holds everything that can be withdrawn until the rider types another amount (from the minimum up to that)
 2. **Card with icon** (y 335–433):
    - calendar-blank-outline.
    - Title "Next weekly payout: Mon 26 Oct, by 3 pm" 15/700.

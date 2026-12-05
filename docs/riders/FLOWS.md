@@ -20,7 +20,7 @@ and what happens next; so does ops.
 | 5 | Rider | App, on its own | The decision arrives as a push (a notice if the app is closed; the app also checks every 15 seconds and on returning): pay rates, then the terms with "You're approved" | Phone setup opens by itself, then Home |
 | 6 | Rider | App: Home → "Before you go online" | Phone setup, then Go online with a selfie | Offers ring |
 | 7 | Rider | App: offer, then the trip | Accept, kitchen, pickup, drop, code | Pay credited |
-| 8 | Rider, ops | App: Earnings, Payouts. Console: Rider payouts | Pay is withdrawable 24 hours after a trip; paid every Monday, or withdrawn once a day | |
+| 8 | Rider, ops | App: Earnings, Payouts. Console: Rider payouts | Pay is withdrawable 24 hours after a trip; paid every Monday, or withdrawn up to 3 times a day (from ₹50) | |
 
 ```mermaid
 flowchart LR
@@ -200,7 +200,7 @@ pilot setup.
 | A trip ends with pay | Earnings: the trip with its pay lines | Can hold it (one hold a trip, up to 7 days) or adjust a line with a reason | `rider_earning` and a balanced journal |
 | 24 hours later | It counts towards the withdrawable balance | | |
 | Monday | Payouts: "paid Monday by 3 pm", then the UTR | Rider payouts: make the WEEKLY file, a second admin approves, upload once, mark sent, enter UTRs | `rider_payout_batch`, `rider_payout_instruction` |
-| Any day | Withdraw: once a day, free, up to the balance | The next morning's DAILY_WITHDRAWAL file | |
+| Any day | Withdraw: up to 3 times a day, free, any amount from ₹50 up to what can be withdrawn; it stays in the wallet until the bank pays | The next morning's DAILY_WITHDRAWAL file | |
 | A payout fails or bounces | FAILED with the bank's reason; the money stays in the balance | Marks it failed or reversed; sets a new account with the rider | The account pauses until then |
 
 The money flow is in `BACKEND.md` "Money".

@@ -49,7 +49,7 @@ Sources: `RELEASE.md`, `NATIVE.md`, `PHONE-TESTS.md`, `GO-LIVE.md` §7–8 and "
 >
 > Earnings and payouts
 > • See what you earned on each trip and each day.
-> • Your whole balance is paid to your bank account or UPI ID every Monday. You can also take one free withdrawal a day.
+> • Your whole balance is paid to your bank account or UPI ID every Monday. You can also take up to 3 free withdrawals a day.
 >
 > Safety and help
 > • SOS: call Craves ops or 112 in one tap, and send your location to Craves ops.

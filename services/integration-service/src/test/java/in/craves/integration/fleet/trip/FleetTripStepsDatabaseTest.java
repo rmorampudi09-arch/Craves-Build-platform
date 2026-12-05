@@ -190,6 +190,33 @@ class FleetTripStepsDatabaseTest {
     }
 
     @Test
+    void aRightCodeFarFromTheAddressStillDeliversAndTellsOps() {
+        toDrop();
+        Map<String, Object> pin = fleet.db.queryForMap("SELECT drop_lat, drop_lng FROM fleet_schema.trip WHERE id = ?", tripId);
+        double lat = ((Number) pin.get("drop_lat")).doubleValue();
+        double lng = ((Number) pin.get("drop_lng")).doubleValue();
+        // About 2.2 km north of the customer's pin, by a real fix taken as the code was typed.
+        assertThat(trips.deliveredByOtp(identity, tripId, "4821", "rider-delivered-far", tap(0, lat + 0.02, lng, false)).step())
+            .as("never refused: the pin can be wrong").isEqualTo("DELIVERED");
+        assertThat(fleet.db.queryForObject("SELECT CAST(detail ->> 'metresFromDoor' AS integer) FROM fleet_schema.trip_event "
+            + "WHERE trip_id = ? AND kind = 'DELIVERED'", Integer.class, tripId)).isBetween(2000, 2500);
+        verify(alerts, timeout(2000)).opsAlert(eq("FLEET_FAR_FROM_DOOR"), anyString(), anyString(), any());
+    }
+
+    @Test
+    void aRightCodeAtTheAddressTellsOpsNothing() {
+        toDrop();
+        Map<String, Object> pin = fleet.db.queryForMap("SELECT drop_lat, drop_lng FROM fleet_schema.trip WHERE id = ?", tripId);
+        double lat = ((Number) pin.get("drop_lat")).doubleValue();
+        double lng = ((Number) pin.get("drop_lng")).doubleValue();
+        assertThat(trips.deliveredByOtp(identity, tripId, "4821", "rider-delivered-near", tap(0, lat + 0.001, lng, false)).step())
+            .isEqualTo("DELIVERED");
+        assertThat(fleet.db.queryForObject("SELECT CAST(detail ->> 'metresFromDoor' AS integer) FROM fleet_schema.trip_event "
+            + "WHERE trip_id = ? AND kind = 'DELIVERED'", Integer.class, tripId)).isBetween(90, 130);
+        verify(alerts, org.mockito.Mockito.after(500).never()).opsAlert(eq("FLEET_FAR_FROM_DOOR"), anyString(), anyString(), any());
+    }
+
+    @Test
     void aCodeTypedOfflineThatIsRefusedAlertsOpsOncePerTrip() {
         toDrop();
         Tap offline = new Tap(90_000L, null, true);

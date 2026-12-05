@@ -186,6 +186,8 @@ export function createMockRiderApi(options: MockOptions = {}) {
       phoneMasked: '+91 ••••• •4321',
       status: 'ACTIVE',
       termsVersion: '2026-10-v1',
+      // Accepted already: the demo's state lives in memory, so every launch would otherwise ask for the terms and phone setup again.
+      acceptedTermsVersion: '2026-10-v1',
       language: 'en',
       minAppVersion: '1.0.0',
       supportPhone: DEMO_PHONE,
@@ -598,14 +600,15 @@ export function createMockRiderApi(options: MockOptions = {}) {
               {
                 type: 'PUC',
                 label: 'Pollution (PUC)',
-                status: 'EXPIRED',
-                expiresOn: iso(now() - 3 * DAY).slice(0, 10),
+                status: 'VERIFIED',
+                expiresOn: iso(now() + 200 * DAY).slice(0, 10),
               },
               { type: 'PAN', label: 'PAN', status: 'VERIFIED' },
             ] as RiderProfile['documents']
           ).map(doc =>
             doc.type && state.uploaded.has(doc.type)
-              ? { ...doc, status: 'PENDING' as const, expiresOn: undefined }
+              ? // No ops in a demo: a new photo counts as checked at once, or the demo rider could never go online again.
+                { ...doc, status: 'VERIFIED' as const, expiresOn: iso(now() + 365 * DAY).slice(0, 10) }
               : doc,
           ),
           payoutAccountMasked: state.me.status === 'PENDING' ? state.payoutConfirmed ?? undefined : 'UPI ••••@okhdfc',

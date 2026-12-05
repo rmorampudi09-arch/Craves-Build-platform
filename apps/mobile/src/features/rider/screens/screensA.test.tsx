@@ -1651,6 +1651,21 @@ describe('Home', () => {
     alert.mockRestore();
   });
 
+  it('reads the setup answers again when the rider comes back, so a step just done no longer holds Go online', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(alert).toHaveBeenCalledTimes(1);
+    // Phone setup saved the answers meanwhile; coming back to the app reads them.
+    setupDone();
+    const [, onActive] = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').pop()!;
+    await act(async () => (onActive as (state: string) => void)('active'));
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
+    alert.mockRestore();
+  });
+
   it('holds Go online for a document that expired or is not verified, by name', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     setupDone();

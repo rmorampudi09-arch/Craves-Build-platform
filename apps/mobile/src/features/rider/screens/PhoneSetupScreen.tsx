@@ -46,6 +46,10 @@ export function usePhoneReadiness(): PhoneReadiness {
   const [checked, setChecked] = useState(false);
 
   const refresh = useCallback(() => {
+    // The rider's own answers too: another screen's copy of this hook (phone setup, opened from Home) may have saved one.
+    AsyncStorage.getItem(ANSWERS_KEY)
+      .then(raw => setAnswers(raw ? JSON.parse(raw) : {}))
+      .catch(() => undefined);
     Promise.all([
       riderDevice.locationGranted().then(setLocation, () => setLocation(false)),
       riderDevice.notificationsGranted().then(setNotifications, () => setNotifications(false)),
@@ -55,9 +59,6 @@ export function usePhoneReadiness(): PhoneReadiness {
 
   useEffect(() => {
     refresh();
-    AsyncStorage.getItem(ANSWERS_KEY)
-      .then(raw => setAnswers(raw ? JSON.parse(raw) : {}))
-      .catch(() => undefined);
     const subscriptions = [
       AppState.addEventListener('change', state => state === 'active' && refresh()),
       // Android: the quick settings panel or a popup closing gives the screen back without leaving the app (no 'change').

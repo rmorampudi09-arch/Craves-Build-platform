@@ -715,10 +715,6 @@ export function createMockRiderApi(options: MockOptions = {}) {
           todayEarningsPaise: today.reduce((sum, e) => sum + e.amountPaise, 0),
           todayTrips: today.length,
           activeTripId: state.activeTrip?.tripId,
-          banner: {
-            tone: 'warning' as const,
-            text: 'Heavy rain expected after 8 pm. Stop whenever you need to. It never affects your offers.',
-          },
           offersPausedUntil: state.online && state.pausedUntil > now() ? iso(state.pausedUntil) : undefined,
           // Demo: the hours since the demo day started stand in for time online.
           todayOnlineMinutes: 225,

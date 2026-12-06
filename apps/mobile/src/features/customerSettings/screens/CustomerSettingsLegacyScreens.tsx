@@ -32,6 +32,7 @@ import {Icon} from '../../../shared/components/Icon';
 import {IconButton} from '../../../shared/components/IconButton';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
 import {deletionCopy} from '../../accountDeletion/domain/deletionCopy';
+import {YourDataCard} from '../../tasteData/tasteData';
 import {useLatestDeletion} from '../../accountDeletion/query/useLatestDeletion';
 import {firebaseAuth} from '../../auth/firebase/firebaseAuth';
 import {completeLogout} from '../../auth/state/logoutCoordinator';
@@ -216,6 +217,7 @@ export function CustomerSettingsPrivacySecurityScreen() {
           body="Logging out your other phones from here is coming soon."
         />
       ) : null}
+      <YourDataCard />
       {showRow ? (
         <>
           <Text accessibilityRole="header" style={styles.sectionLabel}>

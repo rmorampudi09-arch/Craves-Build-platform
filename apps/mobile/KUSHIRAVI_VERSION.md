@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.36 - picked for you and your data, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.19).
+- Settings, Privacy & security: a "Your data" card with the "Picks for you" switch (off until the person turns it on), "Download my data" (a file through the phone's share sheet) and "Delete my taste data".
+- Deleting asks first, in the owner's words: "This deletes your lists, your group orders and your picks setting. Your orders, account and saved dishes stay. This can't be undone."
+- Home: a "Picked for you" row after "Top kitchens near you": up to 8 nearby dishes the server ranks from what the person saved and ordered, each with its reason on the photo ("You ordered it before", "You saved it", "From a kitchen you saved", "From a kitchen you order from").
+- The row is hidden when picks are off, when no dish has a reason, or when the read fails. It is read again each time Home comes back on screen, so the switch takes effect at once.
+
 ### Version 1.36.35 - group order, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.18).

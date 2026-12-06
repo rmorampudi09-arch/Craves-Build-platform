@@ -68,6 +68,8 @@ const PROMO_SLIDE_MS = 650;
 const KITCHEN_PHOTO_STAGGER_MS = 800;
 const KITCHEN_SCRIM_HEIGHT = 96;
 
+import {PickedForYouRow} from '../../tasteData/tasteData';
+
 type HomeNavigation = NativeStackNavigationProp<
   CustomerHomeStackParamList,
   'CustomerHomeRoot'
@@ -385,13 +387,15 @@ export function HomePromoAndKitchens({diets = []}: {diets?: readonly DiscoveryDi
   const favoriteKitchens = useFavoriteKitchensQuery();
   const toggleFavoriteKitchen = useToggleFavoriteKitchen();
 
+  const nearbyDishes = useMemo(
+    () => menuDiscovery.data?.pages.flatMap(page => page.menuItems) ?? [],
+    [menuDiscovery.data?.pages],
+  );
   const topKitchens = useMemo(() => {
     const nearbyKitchens =
       kitchenDiscovery.data?.pages.flatMap(page => page.kitchens) ?? [];
-    const nearbyDishes =
-      menuDiscovery.data?.pages.flatMap(page => page.menuItems) ?? [];
     return buildTopKitchenCards(nearbyKitchens, nearbyDishes, diets);
-  }, [diets, kitchenDiscovery.data?.pages, menuDiscovery.data?.pages]);
+  }, [diets, kitchenDiscovery.data?.pages, nearbyDishes]);
 
   const reviewQueries = useQueries({
     queries: topKitchens.map(kitchen => ({
@@ -499,6 +503,12 @@ export function HomePromoAndKitchens({diets = []}: {diets?: readonly DiscoveryDi
           />
         </View>
       ) : null}
+
+      <PickedForYouRow
+        dishes={nearbyDishes}
+        focused={focused}
+        onOpenDish={menuItemId => navigation.navigate('CustomerDishDetail', {menuItemId})}
+      />
     </View>
   );
 }

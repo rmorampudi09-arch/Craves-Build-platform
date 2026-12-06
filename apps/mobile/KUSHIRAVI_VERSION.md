@@ -19,6 +19,13 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.38 - Download my data, the full copy, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 2", approved 6 Dec 2026).
+- Settings, Privacy & security, "Download my data" now makes one file with what Craves keeps about the person: profile, addresses, orders, saved dishes and kitchens, and the lists, group orders and picks data. It opens the phone's share sheet to save or send. The file is named with the day, for example `craves-my-data-6-dec.json`.
+- When the server could not read some part, the app says how many parts are missing and to try again later.
+- Differs from the drawing: no separate "Your copy is ready" card; the share sheet opens at once.
+
 ### Version 1.36.37 - earnings tiles and how much to cook, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.20).

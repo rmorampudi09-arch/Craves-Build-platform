@@ -64,6 +64,10 @@ export const tasteDataApi = {
   async exportData(): Promise<unknown> {
     return (await apiClient.get<unknown>(`${TASTE}/export`)).data;
   },
+  /** One file with what Craves keeps about the person: profile, addresses, orders, saved items and the newer features' data. */
+  async exportEverything(): Promise<unknown> {
+    return (await apiClient.get<unknown>('/api/v1/advanced/my-data/export')).data;
+  },
   async erase(): Promise<void> {
     await apiClient.delete(TASTE, {headers: {'X-Confirm-Erase': 'ERASE'}});
   },
@@ -74,11 +78,12 @@ export const tasteDataApi = {
 };
 
 /** Saves the export as a file in the app's cache and opens the phone's share sheet (save to Files, send). */
-async function shareExport(data: unknown): Promise<void> {
+async function shareExport(data: unknown, now = new Date()): Promise<void> {
   const {File, Paths}: typeof import('expo-file-system') = require('expo-file-system');
   const Sharing: typeof import('expo-sharing') = require('expo-sharing');
   const folder = Paths.cache.uri;
-  const file = new File(`${folder}${folder.endsWith('/') ? '' : '/'}craves-my-data.json`);
+  const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][now.getMonth()];
+  const file = new File(`${folder}${folder.endsWith('/') ? '' : '/'}craves-my-data-${now.getDate()}-${month}.json`);
   file.create({overwrite: true});
   file.write(JSON.stringify(data, null, 2));
   await Sharing.shareAsync(file.uri, {mimeType: 'application/json', dialogTitle: 'Your Craves data'});
@@ -87,12 +92,20 @@ async function shareExport(data: unknown): Promise<void> {
 export const ERASE_CONFIRM =
   "This deletes your lists, your group orders and your picks setting. Your orders, account and saved dishes stay. This can't be undone.";
 
+/** How many parts of the full export the server could not read this time (its `missing` list). */
+export function missingParts(data: unknown): number {
+  const missing = data && typeof data === 'object' ? (data as {missing?: unknown}).missing : null;
+  return Array.isArray(missing) ? missing.length : 0;
+}
+
 /**
  * "Your data" on Privacy & security: the Picks for you switch, a download of what the newer features hold about
  * the person, and deleting it. Shows only while the server offers it and the setting could be read.
  */
 export function YourDataCard() {
   const on = useAdvancedFeature('taste-data');
+  // The full copy (profile, addresses, orders, saved items) when the server offers it; else the newer features' data only.
+  const fullExport = useAdvancedFeature('my-data');
   const [consent, setConsent] = React.useState<TasteConsent | null>(null);
   const [busy, setBusy] = React.useState<'picks' | 'download' | 'erase' | null>(null);
   const [message, setMessage] = React.useState<{text: string; error: boolean} | null>(null);
@@ -114,14 +127,15 @@ export function YourDataCard() {
   if (!on || !consent) {
     return null;
   }
-  const run = (kind: NonNullable<typeof busy>, action: () => Promise<string | null>, failed: string) => {
+  /** `action` answers what to say when done, `{warning}` for a result with a gap, or null for nothing. */
+  const run = (kind: NonNullable<typeof busy>, action: () => Promise<string | {warning: string} | null>, failed: string) => {
     if (busy) {
       return;
     }
     setBusy(kind);
     setMessage(null);
     action()
-      .then(done => done && setMessage({text: done, error: false}))
+      .then(done => done && setMessage(typeof done === 'string' ? {text: done, error: false} : {text: done.warning, error: true}))
       .catch(() => setMessage({text: failed, error: true}))
       .finally(() => setBusy(null));
   };
@@ -163,8 +177,12 @@ export function YourDataCard() {
             run(
               'download',
               async () => {
-                await shareExport(await tasteDataApi.exportData());
-                return null;
+                const data = fullExport ? await tasteDataApi.exportEverything() : await tasteDataApi.exportData();
+                await shareExport(data);
+                const missing = fullExport ? missingParts(data) : 0;
+                return missing
+                  ? {warning: `${missing === 1 ? 'One part' : `${missing} parts`} of your data could not be read this time. Try again later for a full copy.`}
+                  : null;
               },
               'Your data could not be downloaded. Try again.',
             )
@@ -172,7 +190,9 @@ export function YourDataCard() {
           style={({pressed}) => [styles.row, pressed && styles.pressed]}>
           <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>Download my data</Text>
-            <Text style={styles.rowSubtitle}>Your lists, group orders and picks, as a file</Text>
+            <Text style={styles.rowSubtitle}>
+              {fullExport ? 'Profile, addresses, orders and saved items, as a file' : 'Your lists, group orders and picks, as a file'}
+            </Text>
           </View>
           {busy === 'download' ? <ActivityIndicator color={colors.flameRed} /> : null}
         </Pressable>

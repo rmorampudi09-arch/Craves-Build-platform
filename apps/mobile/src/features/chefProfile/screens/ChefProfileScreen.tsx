@@ -26,7 +26,7 @@ import {useChefRead} from '../state/useChefRead';
 import {useKitchenOpenState} from '../state/useKitchenOpenState';
 
 // shortcut: written here, not read from the app, so it must be bumped with versionName in android/app/build.gradle.
-export const CHEF_APP_VERSION = '1.36.37';
+export const CHEF_APP_VERSION = '1.36.38';
 
 
 type Dialog = 'switch' | 'logout' | null;

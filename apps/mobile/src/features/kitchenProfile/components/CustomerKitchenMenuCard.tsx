@@ -29,6 +29,8 @@ export interface CustomerKitchenMenuCardProps {
   onOpen: (menuItemId: string) => void;
   onIncrease: (item: CustomerKitchenMenuItemSummary) => void;
   onDecrease: (line: CartLine) => void;
+  /** The kitchen's busy time, added to the dish's own time. */
+  extraMinutes?: number;
 }
 
 const PHOTO_SIZE = 116;
@@ -67,11 +69,12 @@ export function CustomerKitchenMenuCard({
   onOpen,
   onIncrease,
   onDecrease,
+  extraMinutes = 0,
 }: CustomerKitchenMenuCardProps) {
   const image = getCustomerKitchenMenuImage(item);
   const photoTarget = useRef<View | null>(null);
   const meta = [
-    item.preparationTimeMinutes ? `${item.preparationTimeMinutes} min` : null,
+    item.preparationTimeMinutes ? `${item.preparationTimeMinutes + extraMinutes} min` : null,
     item.servesCount ? `Serves ${item.servesCount}` : null,
   ]
     .filter(Boolean)

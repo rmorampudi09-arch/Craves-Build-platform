@@ -19,6 +19,15 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.32 - busy time, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.15).
+- Chef, Kitchen status sheet (Home pill, and "Change" under the empty New list), while open: "Busy? Add cooking time" with Off, +10 min, +20 min, +30 min. One tap saves; the kitchen stays open. The line under it says until when ("... until 9:00 PM").
+- It ends by itself at 9:00 pm, or 3 hours later when set after 8:00 pm.
+- Chef Home pill reads "Open · busy, +20 min" in amber while it is on.
+- Customer kitchen page: the time pill and every dish time on that page include the extra minutes, and an amber line says "Busy kitchen: food takes about 20 min longer right now".
+- Home and search cards do not show it yet (as decided on 2 Nov). Limited batches of a dish are not in this version.
+
 ### Version 1.36.31 - ingredients and allergens, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc `docs/superpowers/specs/2026-11-02-advanced-features-app-design.md`, there numbered 1.36.14).

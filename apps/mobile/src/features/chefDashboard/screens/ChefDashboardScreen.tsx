@@ -59,10 +59,10 @@ const KITCHEN_ROWS = 4;
 const itemCount = (order: ChefOperationalOrder) => (order.items ?? []).reduce((sum, item) => sum + item.quantity, 0);
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-function pillText(kitchen: KitchenOpenState): string {
+function pillText(kitchen: KitchenOpenState, busyMinutes: number): string {
   switch (kitchen.status) {
     case 'open':
-      return 'Open · taking orders';
+      return busyMinutes > 0 ? `Open · busy, +${busyMinutes} min` : 'Open · taking orders';
     case 'paused':
       return kitchen.pausedUntil ? `Paused · back at ${formatTimeOfDay(new Date(kitchen.pausedUntil))}` : 'Paused';
     case 'suspended':
@@ -117,16 +117,19 @@ function closedCardCopy(kitchen: KitchenOpenState): {title: string; message: str
 
 function HomeHeader({
   kitchen,
+  busyMinutes,
   onOpenStatus,
   onRetry,
 }: {
   kitchen: KitchenOpenState;
+  /** The chef's own extra cooking time; the pill turns amber while it is on. */
+  busyMinutes: number;
   onOpenStatus: () => void;
   onRetry: () => void;
 }) {
   const name = kitchen.kitchen?.kitchenName ?? 'Your kitchen';
-  const text = pillText(kitchen);
-  const pill = PILL_COLORS[kitchen.status];
+  const text = pillText(kitchen, busyMinutes);
+  const pill = PILL_COLORS[kitchen.status === 'open' && busyMinutes > 0 ? 'paused' : kitchen.status];
   // Unreadable: tapping asks again. Still loading, or held by Craves: nothing to tap.
   const retry = kitchen.status === 'unknown' && kitchen.unavailable;
   const locked = (kitchen.status === 'unknown' && !kitchen.unavailable) || kitchen.status === 'suspended';
@@ -385,7 +388,14 @@ export function ChefDashboardScreen() {
 
   return (
     <ChefScreen
-      header={<HomeHeader kitchen={kitchen} onOpenStatus={kitchenControl.openSheet} onRetry={retryKitchen} />}
+      header={
+        <HomeHeader
+          busyMinutes={kitchenControl.busyMinutes}
+          kitchen={kitchen}
+          onOpenStatus={kitchenControl.openSheet}
+          onRetry={retryKitchen}
+        />
+      }
       onRefresh={refresh}
       refreshing={model.isRefreshing}
       withTabBar>

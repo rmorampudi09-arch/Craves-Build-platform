@@ -14,6 +14,7 @@ import {
 import {Icon} from '../../../shared/components/Icon';
 import {ChefActionButton, ChefSheet} from '../../chefShell/components/ui';
 import {formatTimeOfDay} from '../../chefShell/domain/chefFormat';
+import {BUSY_STEPS} from '../../kitchenLoad/kitchenLoad';
 import type {
   KitchenClosedReason,
   KitchenOpenStatus,
@@ -43,6 +44,14 @@ export interface KitchenStatusSheetProps {
   onOpen: () => void;
   onCloseKitchen: () => void;
   onChangeHours: () => void;
+  /** "Busy? Add cooking time": the kitchen stays open and customers see extra minutes. Left out where it is not offered. */
+  busyTime?: {
+    minutes: number;
+    until: string | null;
+    saving: boolean;
+    error: string | null;
+    onSet: (minutes: number) => void;
+  };
 }
 
 /** "Kitchen status" bottom sheet: pause new orders for a while, close until reopened, or reopen. */
@@ -61,6 +70,7 @@ export function KitchenStatusSheet({
   onOpen,
   onCloseKitchen,
   onChangeHours,
+  busyTime,
 }: KitchenStatusSheetProps) {
   const [selected, setSelected] = React.useState<KitchenPauseDuration>(60);
   const option = PAUSE_OPTIONS.find(candidate => candidate.value === selected) ?? PAUSE_OPTIONS[1];
@@ -117,6 +127,42 @@ export function KitchenStatusSheet({
           ) : null}
         </View>
       </View>
+
+      {status === 'open' && busyTime ? (
+        <>
+          <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.heading}>
+            Busy? Add cooking time
+          </Text>
+          <View accessibilityRole="radiogroup" style={styles.options}>
+            {BUSY_STEPS.map(step => {
+              const checked = step === busyTime.minutes;
+              const label = step === 0 ? 'Off' : `+${step} min`;
+              return (
+                <Pressable
+                  accessibilityLabel={step === 0 ? 'Busy time off' : `Add ${step} minutes`}
+                  accessibilityRole="radio"
+                  accessibilityState={{checked, disabled: busyTime.saving}}
+                  disabled={busyTime.saving}
+                  key={step}
+                  onPress={() => busyTime.onSet(step)}
+                  style={[styles.option, checked && styles.optionOn]}>
+                  <Text
+                    allowFontScaling={textDefaults.allowFontScaling}
+                    style={[styles.optionText, checked && styles.optionTextOn]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text allowFontScaling={textDefaults.allowFontScaling} style={busyTime.error ? styles.problem : styles.help}>
+            {busyTime.error ??
+              (busyTime.minutes > 0 && busyTime.until
+                ? `You stay open. Customers see ${busyTime.minutes} min more on every dish until ${formatTimeOfDay(new Date(busyTime.until))}.`
+                : 'You stay open. Customers see the extra minutes on every dish.')}
+          </Text>
+        </>
+      ) : null}
 
       {status === 'open' && pauseAvailable ? (
         <>
@@ -186,4 +232,5 @@ const styles = StyleSheet.create({
   optionText: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.semibold},
   optionTextOn: {color: colors.flameRedAccessible},
   help: {color: colors.textSecondary, fontSize: typography.small},
+  problem: {color: colors.flameRedAccessible, fontSize: typography.small, fontWeight: fontWeight.semibold},
 });

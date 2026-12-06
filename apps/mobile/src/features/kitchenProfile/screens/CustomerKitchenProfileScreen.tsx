@@ -77,6 +77,7 @@ import {
   type PublicKitchenReview,
   type PublicKitchenReviewSummary,
 } from '../../reviews/api/publicKitchenReviewsApi';
+import {useKitchenLoad} from '../../kitchenLoad/kitchenLoad';
 import {ReviewActions} from '../../reviews/components/ReviewActions';
 import type {CustomerKitchenMenuItemSummary} from '../api/kitchenProfileApi';
 import {CustomerKitchenMenuCard} from '../components/CustomerKitchenMenuCard';
@@ -140,6 +141,8 @@ export function CustomerKitchenProfileScreen() {
   const route = useRoute<KitchenProfileRoute>();
   const dispatch = useAppDispatch();
   const profileQuery = useCustomerKitchenProfileQuery(route.params.kitchenId);
+  // The chef's own "we are busy" minutes, on top of every dish time on this page.
+  const busyMinutes = useKitchenLoad(route.params.kitchenId).load.extraMinutes;
   const availabilityQuery = useCustomerKitchenAvailabilityQuery(
     route.params.kitchenId,
   );
@@ -466,7 +469,7 @@ export function CustomerKitchenProfileScreen() {
   const facts = [
     `${dishCount} ${dishCount === 1 ? 'dish' : 'dishes'}`,
     getCustomerKitchenFoodMixLabel(profile.menuItems),
-    formatCustomerKitchenPrepRange(profile.menuItems),
+    formatCustomerKitchenPrepRange(profile.menuItems, busyMinutes),
   ].filter(Boolean);
   const subtitle = [
     profile.displayName && profile.displayName !== profile.kitchenName ? profile.kitchenName : null,
@@ -603,6 +606,14 @@ export function CustomerKitchenProfileScreen() {
                       <Text style={styles.factText}>{fact}</Text>
                     </View>
                   ))}
+                </View>
+              ) : null}
+              {busyMinutes > 0 ? (
+                <View style={styles.busyLine}>
+                  <Icon color={colors.warningText} name="clock" size={16} surface={false} />
+                  <Text style={styles.busyText}>
+                    Busy kitchen: food takes about {busyMinutes} min longer right now
+                  </Text>
                 </View>
               ) : null}
               {profile.biography ? (
@@ -793,6 +804,7 @@ export function CustomerKitchenProfileScreen() {
                           item={item}
                           cartLine={cartLine}
                           busy={busy}
+                          extraMinutes={busyMinutes}
                           favorite={isFavoriteMenuItem(favorites.data, item.id)}
                           favoritePending={toggleFavorite.isPending}
                           favoriteDisabled={favorites.sessionRequired}
@@ -1024,6 +1036,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
   },
+  busyLine: {flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, marginTop: spacing.xs},
+  busyText: {flex: 1, color: colors.warningText, fontSize: 14, fontWeight: fontWeight.semibold},
   factText: {
     color: colors.espressoBrown,
     fontSize: typography.small,

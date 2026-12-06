@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.30 - dish photos: up to five, choose the cover, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Chef dish page (a saved dish with a photo): a row of its photos under the cover, the cover with a red edge, and a "+" tile while there are fewer than 5. A line says "N of 5 photos. Customers see the cover first. Tap a photo to change it."
+- Tap a photo: "Make this the cover" (not on the cover itself) and "Remove photo". Tap "+": "Take photo" or "Choose from gallery"; the new photo is added and the cover stays.
+- These save at once, like the dish's on/off switch. "Change photo" on the cover still replaces the cover when Save changes is pressed.
+- Before this the app showed and managed one photo; the other photos a chef added on the website could not be seen or removed in the app.
+
 ### Version 1.36.29 - help chat before sign-in, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).

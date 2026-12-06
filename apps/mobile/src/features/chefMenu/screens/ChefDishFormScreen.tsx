@@ -34,6 +34,7 @@ import {ChefMenuCategorySelector} from '../components/ChefMenuCategorySelector';
 import {FormField, GroupLabel, OptionChip} from '../components/DishFormField';
 import {DishLabelsSection} from '../components/DishLabelsSection';
 import {pickDishPhoto, uploadDishPhoto, type DishPhoto, type DishPhotoSource} from '../components/dishPhoto';
+import {DishPhotoStrip} from '../components/DishPhotoStrip';
 import {
   EMPTY_CHEF_MENU_FORM,
   chefMenuFormSchema,
@@ -352,7 +353,7 @@ function DishForm({
           reset(chefMenuItemToFormValues(saved));
           setPhotoError(
             uploaded === 'limit'
-              ? 'This dish already has 5 photos. Remove one on the Craves website first, then try again.'
+              ? 'This dish already has 5 photos. Remove one below first, then try again.'
               : "The new photo didn't upload. Your other changes are saved. Try the photo again.",
           );
           return;
@@ -467,6 +468,7 @@ function DishForm({
             {photoError}
           </Text>
         ) : null}
+        {editing && dish ? <DishPhotoStrip disabled={busy} dish={dish} onChanged={menu.refresh} /> : null}
       </View>
 
       {status && dish ? (

@@ -1,14 +1,16 @@
 // Steps 3 and 4 of the trip: ride to the customer, then hand over (docs/riders/SCREENS.md 11 and 12), as prototype v15;
 // when the code can't be used or nobody answers, Craves decides at the door (CravesChecking).
-import React, {useEffect} from 'react';
-import {AccessibilityInfo, Alert, Text, View} from 'react-native';
+import React, {useEffect, useState} from 'react';
+import {AccessibilityInfo, Text, View} from 'react-native';
 import {Icon} from '../../../../shared/components';
+import {useReducedMotionPreference} from '../../../../design/reducedMotion';
 import {colors, font, iconSize, radius, spacing, themedStyles, typography} from '../../theme';
 import {DEMO_OTP} from '../../api/riderApi.mock';
 import {Banner} from '../../components/Banner';
 import {BottomAction} from '../../components/BottomAction';
 import {CodeBoxes} from '../../components/CodeBoxes';
 import {RefusalNotices} from '../../components/RefusalNotices';
+import {Sheet} from '../../components/Sheet';
 import {StepBar} from '../../components/StepBar';
 import {RiderScreen} from '../../components/ui';
 import {distanceMeters, formatClock, formatKm, formatRupees} from '../../domain/format';
@@ -105,6 +107,10 @@ export function Deliver({
   const distance = fix ? distanceMeters(fix, trip.customer) : null;
   const near = distance !== null && distance <= NEAR_DROP_M;
 
+  const still = useReducedMotionPreference();
+  // How far the phone is from the address, while Delivered waits for "Yes, I'm at the gate".
+  const [far, setFar] = useState<string | null>(null);
+
   async function send() {
     if (!(await run('delivered', {method: 'OTP', otp, fix: riderOnlineService.lastFix()}))) {
       setOtp(''); // the reason shows under the boxes
@@ -118,11 +124,7 @@ export function Deliver({
       send();
       return;
     }
-    const shown = away < 1000 ? `${Math.round(away / 10) * 10} m` : formatKm(away);
-    Alert.alert(t.farAsk(shown), t.farCheck, [
-      {text: t.farNo, style: 'cancel'},
-      {text: t.farYes, onPress: send},
-    ]);
+    setFar(away < 1000 ? `${Math.round(away / 10) * 10} m` : formatKm(away));
   }
 
   return (
@@ -136,6 +138,18 @@ export function Deliver({
           <Text style={[text.small, text.center]}>{t.deliveredWhen}</Text>
         </View>
       }>
+      <Sheet visible={far !== null} still={still} title={t.farAsk(far ?? '')} icon="map-marker-outline" tone="soon" onClose={() => setFar(null)} testID="rider-far-sheet">
+        <Text style={text.body}>{t.farCheck}</Text>
+        <BottomAction
+          label={t.farYes}
+          onPress={() => {
+            setFar(null);
+            send();
+          }}
+          testID="rider-far-yes"
+        />
+        <BottomAction label={t.farNo} variant="outline" onPress={() => setFar(null)} testID="rider-far-no" />
+      </Sheet>
       <StepBar step={4} />
       <SyncNote show={syncing} />
       <RefusalNotices tripId={trip.tripId} />

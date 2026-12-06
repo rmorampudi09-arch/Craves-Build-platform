@@ -13,6 +13,11 @@ describe('admin-published home banners', () => {
     await expect(homeBannerApi.list()).resolves.toHaveLength(1);
     expect(httpClient.get).toHaveBeenCalledWith('/api/v1/catalog/banners', {params: {platform: 'APP'}, signal: undefined});
   });
+  it('shows the website banners while no app banner is uploaded', async () => {
+    (httpClient.get as jest.Mock).mockReset().mockResolvedValueOnce({banners: []}).mockResolvedValueOnce({banners: [banner]});
+    await expect(homeBannerApi.list()).resolves.toHaveLength(1);
+    expect(httpClient.get).toHaveBeenLastCalledWith('/api/v1/catalog/banners', {signal: undefined});
+  });
   it('uses only the configured gateway and authoritative published images', () => {
     expect(parseHomeBanners({banners: [banner]}, 'https://api.craves.in')).toEqual([
       {id, label: banner.label, imageUrl: `https://api.craves.in${banner.imagePath}`},

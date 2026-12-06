@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import {toAppApiError} from '../../../core/http/apiError';
+import {customerProfileApi} from '../../customerProfile/api/customerProfileApi';
 import {
   chefBankOnboardingApi,
   type ChefBankStatus,
@@ -106,11 +107,17 @@ export function useChefOnboarding() {
     try {
       const next = await chefOnboardingApi.load();
       const nextBank = next.bankEnrollmentRequired ? await refreshBank() : null;
+      let saved = next.details ?? {...EMPTY_ONBOARDING};
+      // A customer already gave Craves their name and email: a new application starts with them, still editable.
+      if (!next.submitted && !next.legacy && !saved.firstName && !saved.lastName) {
+        const known = (await customerProfileApi.getProfile().catch(() => null))?.profile;
+        if (known)
+          saved = {...saved, firstName: known.firstName ?? '', lastName: known.lastName ?? '', email: saved.email || known.email || ''};
+      }
       if (!mounted.current) return;
       currentState.current = next;
       setState(next);
       setUnavailable(false);
-      const saved = next.details ?? {...EMPTY_ONBOARDING};
       currentDetails.current = saved;
       setDetails(saved);
       setDirty(false);

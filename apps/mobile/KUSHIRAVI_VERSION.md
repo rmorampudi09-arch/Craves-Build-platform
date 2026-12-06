@@ -19,6 +19,11 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.41 - Home banners back, chef sign-up knows your name, 6 Dec 2026
+
+- Home: the banner row is back. The app asks for app banners first; while none is uploaded in Admin it shows the website's banners, as it did before 1.36.26.
+- Chef sign-up, "Basic details": the full name and email start filled from the customer profile, so a customer who registers as a chef is not asked for them again. Both stay editable. Date of birth, kitchen address and documents are still asked: Craves does not have them yet.
+
 ### Version 1.36.40 - verify the email on "Create your profile", 6 Dec 2026
 
 - Found by the owner on the phone on 6 Dec: a new customer who typed an email on "Create your profile" got "Verify this email before continuing" with no way to verify it, so the profile could not be created.

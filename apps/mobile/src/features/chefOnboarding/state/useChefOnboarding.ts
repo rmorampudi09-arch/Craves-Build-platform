@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
-import {uuid} from 'expo-modules-core';
 import {toAppApiError} from '../../../core/http/apiError';
 import {
   chefBankOnboardingApi,
@@ -11,7 +10,6 @@ import {
   TERMS_VERSION_FALLBACK,
   UPLOAD_ERRORS,
   chefOnboardingApi,
-  type CallbackRequest,
   type OnboardingDetails,
   type OnboardingState,
   type UploadFile,
@@ -61,15 +59,10 @@ export function useChefOnboarding() {
   const [notice, setNotice] = useState('');
   const [fromReview, setFromReview] = useState(false);
   const [terms, setTerms] = useState(false);
-  const [callback, setCallback] = useState<CallbackRequest | null>(null);
-  const [fssaiGuide, setFssaiGuideState] = useState(false);
   const currentState = useRef(state);
   const currentDetails = useRef(details);
   const inFlight = useRef(false);
   const mounted = useRef(true);
-  const helpKey = useRef<string | null>(null);
-  // An open or contacted request blocks a duplicate; a resolved one lets the applicant ask again.
-  const callbackCase = callback && callback.status !== 'RESOLVED' ? callback.caseNumber : '';
   const emailVerified = Boolean(
     verifiedEmail && details.email.trim() && verifiedEmail.trim().toLowerCase() === details.email.trim().toLowerCase(),
   );
@@ -116,14 +109,12 @@ export function useChefOnboarding() {
       if (!mounted.current) return;
       currentState.current = next;
       setState(next);
-      setCallback(next.callbackRequest);
       setUnavailable(false);
       const saved = next.details ?? {...EMPTY_ONBOARDING};
       currentDetails.current = saved;
       setDetails(saved);
       setDirty(false);
       setFromReview(false);
-      setFssaiGuideState(false);
       setFieldErrors([]);
       const destination = entryScreen(next);
       setScreen(destination);
@@ -207,7 +198,6 @@ export function useChefOnboarding() {
   /** Shows a screen and clears transient messages from the previous one. */
   function go(next: ChefFormScreen) {
     setScreen(next);
-    setFssaiGuideState(false);
     setFieldErrors([]);
     setError('');
     setNotice('');
@@ -231,29 +221,6 @@ export function useChefOnboarding() {
       go(afterSectionSave(section, fromReview, saved));
       setFromReview(false);
     });
-  }
-  /** Saves the FSSAI help view as a draft and lets the applicant finish the other sections. */
-  async function continueWithoutFssai() {
-    const value = currentDetails.current.fssaiNumber.trim();
-    if (value && !/^[0-9]{14}$/.test(value)) {
-      setFssaiGuideState(false);
-      setFieldErrors([{
-        field: 'fssaiNumber',
-        message: 'Finish your 14-digit FSSAI number, or clear it to continue without one for now.',
-      }]);
-      return;
-    }
-    await work(async () => {
-      const saved = await persist();
-      go(afterSectionSave('fssai', fromReview, saved));
-      setFromReview(false);
-    });
-  }
-  function setFssaiGuide(visible: boolean) {
-    setFssaiGuideState(visible);
-    setFieldErrors([]);
-    setError('');
-    setNotice('');
   }
   /** The first section a reviewer flagged, otherwise the first incomplete one. */
   function nextCorrection(): ChefFormSection | 'review' {
@@ -288,10 +255,6 @@ export function useChefOnboarding() {
   function back(): boolean {
     if (busy) return true;
     if (screen === 'status' || screen === 'submitted') return false;
-    if (screen === 'fssai' && fssaiGuide) {
-      setFssaiGuide(false);
-      return true;
-    }
     if (fromReview) {
       go('review');
       setFromReview(false);
@@ -358,28 +321,6 @@ export function useChefOnboarding() {
       if (mounted.current) setBusy(false);
     }
   }
-  async function requestCallback() {
-    if (callbackCase) return;
-    await work(async () => {
-      const saved = await persist();
-      helpKey.current ??= uuid.v4();
-      const fssai = currentDetails.current.fssaiNumber;
-      const caseNumber = await chefOnboardingApi.requestHelp(
-        helpKey.current,
-        [
-          'Category: FSSAI application callback',
-          'Request: Please call me on my verified mobile number to help me apply for FSSAI registration.',
-          `Application: ${saved.application.id ?? 'Not created yet'} (${saved.application.status})`,
-          'Onboarding stage: FSSAI details',
-          `FSSAI status: ${/^[0-9]{14}$/.test(fssai) ? 'Number added' : 'No FSSAI number yet'}`,
-          `Verified mobile: ${saved.phoneNumber || 'On file'}`,
-          `Preferred language: ${currentDetails.current.language}`,
-          'Sent from: Craves app',
-        ].join('\n'),
-      );
-      if (mounted.current) setCallback({caseNumber, status: 'OPEN', requestedAt: new Date().toISOString()});
-    });
-  }
   function savedBank(next: ChefBankStatus) {
     if (!mounted.current) return;
     setBank(next);
@@ -432,11 +373,6 @@ export function useChefOnboarding() {
     fromReview,
     terms,
     setTerms,
-    callback,
-    callbackCase,
-    fssaiGuide,
-    setFssaiGuide,
-    continueWithoutFssai,
     nextCorrection,
     open,
     go,
@@ -451,7 +387,6 @@ export function useChefOnboarding() {
     uploadFile,
     kitchenReadyForPhotos,
     removeFile,
-    requestCallback,
     savedBank,
     bankBusy,
     submit,

@@ -40,7 +40,7 @@ export const PROOF_OPTIONS = [
   ['OTHER_GOVERNMENT_ID', 'Other government ID'],
 ] as const;
 export type ProofKind = (typeof PROOF_OPTIONS)[number][0];
-export const CORRECTION_SECTIONS = ['personal', 'kitchen', 'fssai', 'documents', 'bank'] as const;
+export const CORRECTION_SECTIONS = ['personal', 'kitchen', 'documents', 'bank'] as const;
 export const TERMS_VERSION_FALLBACK = 'craves-chef-terms-20261008-v1';
 
 export type ChefApplicationStatus = 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';

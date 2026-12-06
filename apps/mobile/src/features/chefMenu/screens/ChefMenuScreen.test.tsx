@@ -9,6 +9,8 @@ import {ChefMenuScreen} from './ChefMenuScreen';
 
 const mockNavigate = jest.fn();
 const mockApi = {listItems: jest.fn(), updateAvailability: jest.fn(), replaceItem: jest.fn()};
+// The chef application, read when a dish is refused; by default this chef has none (an older chef).
+const mockLoadApplication = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({navigate: mockNavigate})}));
 jest.mock('react-native-safe-area-context', () => ({
@@ -17,6 +19,10 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('../../../design/reducedMotion', () => ({useReducedMotionPreference: () => false}));
 jest.mock('../../../app/store/hooks', () => ({useAppSelector: () => 'user-1'}));
+jest.mock('../../chefOnboarding/api/chefOnboardingApi', () => ({
+  ...jest.requireActual('../../chefOnboarding/api/chefOnboardingApi'),
+  chefOnboardingApi: {load: () => mockLoadApplication()},
+}));
 jest.mock('../api/chefMenuApi', () => ({
   ...jest.requireActual('../api/chefMenuApi'),
   chefMenuApi: {
@@ -123,6 +129,7 @@ async function mount(items: ChefMenuItem[] = ALL) {
 describe('ChefMenuScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLoadApplication.mockReset().mockRejectedValue(new Error('No application'));
   });
   afterEach(() => act(() => tree.unmount()));
 
@@ -241,8 +248,35 @@ describe('ChefMenuScreen', () => {
     });
     await settle();
     expect(switchFor('Paneer biryani')!.props.value).toBe(true);
-    expect(has('You can start selling once Craves approves your kitchen.')).toBe(true);
+    expect(has('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(true);
     expect(has("We couldn't update Paneer biryani. Try again.")).toBe(false);
+  });
+
+  it('asks for the FSSAI number when that is why an approved chef cannot sell yet', async () => {
+    mockLoadApplication.mockResolvedValue({
+      enabled: true,
+      legacy: false,
+      version: 4,
+      submitted: true,
+      bankEnrollmentRequired: false,
+      phoneNumber: '+919876543210',
+      details: null,
+      application: {id: 'app-1', status: 'APPROVED', rejectionReason: null, submittedAt: null, reviewedAt: null, referenceCode: null},
+      documents: [],
+      supportPhone: '',
+      supportEmail: '',
+      callbackRequest: null,
+    });
+    await mount();
+    mockApi.updateAvailability.mockRejectedValue(new AppApiError('CHEF_SELLING_NOT_READY', 'Not ready', 409));
+    await act(async () => {
+      switchFor('Paneer biryani')!.props.onValueChange(false);
+    });
+    await settle();
+    expect(has('Add your FSSAI number')).toBe(true);
+    expect(has('Save number')).toBe(true);
+    // The sheet says why; no second message under it.
+    expect(has('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(false);
   });
 
   it('puts the switch back and says it could not save when the server refuses', async () => {
@@ -294,7 +328,7 @@ describe('ChefMenuScreen', () => {
     await press('Publish Tomato curry');
     await press('Publish dish');
     await settle();
-    expect(has('You can start selling once Craves approves your kitchen.')).toBe(true);
+    expect(has('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(true);
     expect(has("We couldn't publish Tomato curry. Try again.")).toBe(false);
     expect(withLabel('Publish Tomato curry')).toBeTruthy();
   });

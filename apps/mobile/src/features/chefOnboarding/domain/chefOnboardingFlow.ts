@@ -6,14 +6,16 @@ import {
   type OnboardingState,
 } from '../api/chefOnboardingApi';
 
-/** Port of the website's chef-onboarding-flow.ts: same sections, rules and copy. */
-export type ChefFormSection = 'personal' | 'kitchen' | 'fssai' | 'documents' | 'bank';
+/**
+ * Port of the website's chef-onboarding-flow.ts: same sections, rules and copy.
+ * FSSAI is not a sign-up section: the chef adds it later, before a dish goes live (ChefFssaiSheet).
+ */
+export type ChefFormSection = 'personal' | 'kitchen' | 'documents' | 'bank';
 export type ChefFormScreen = ChefFormSection | 'resume' | 'review' | 'submitted' | 'status';
-export const CHEF_SECTIONS: readonly ChefFormSection[] = ['personal', 'kitchen', 'fssai', 'documents', 'bank'];
+export const CHEF_SECTIONS: readonly ChefFormSection[] = ['personal', 'kitchen', 'documents', 'bank'];
 export const CHEF_SECTION_TITLES: Record<ChefFormScreen, string> = {
   personal: 'Basic details',
   kitchen: 'Your kitchen',
-  fssai: 'FSSAI details',
   documents: 'Identity verification',
   bank: 'Bank details',
   review: 'Review your application',
@@ -24,7 +26,6 @@ export const CHEF_SECTION_TITLES: Record<ChefFormScreen, string> = {
 export const CHEF_SECTION_DESCRIPTIONS: Record<ChefFormScreen, string> = {
   personal: 'Tell us a little about yourself.',
   kitchen: 'Tell us where you prepare your food.',
-  fssai: 'Add your FSSAI registration number or get help applying.',
   documents: 'Upload a valid identity document.',
   bank: 'Add the account where you will receive your earnings.',
   review: 'Please check your details before submitting.',
@@ -36,12 +37,27 @@ export const CHEF_SECTION_DESCRIPTIONS: Record<ChefFormScreen, string> = {
 export const CHEF_SECTION_LABELS: Record<ChefFormSection, string> = {
   personal: 'Basic details',
   kitchen: 'Kitchen details',
-  fssai: 'FSSAI',
   documents: 'Identity proof',
   bank: 'Bank details',
 };
 export const FSSAI_GUIDE_TITLE = 'How to apply for FSSAI';
 export const FSSAI_GUIDE_DESCRIPTION = 'Follow these simple steps to apply for your registration.';
+export const FSSAI_LATER_NOTE =
+  'You don’t need an FSSAI registration to apply. You will need to add your FSSAI number later, before your dishes go live to customers. The government requires it for every food business.';
+
+/** Craves has verified the FSSAI number that is saved now; only then can a dish go live. */
+export function fssaiVerified(state: Pick<OnboardingState, 'details' | 'progress'>): boolean {
+  return /^[0-9]{14}$/.test(state.details?.fssaiNumber ?? '') && state.progress?.fssaiVerified === true;
+}
+/**
+ * A chef who joined through this application must add the number, and Craves must verify it, before a dish
+ * goes live. Chefs with no submitted application here joined under the older process, which took the licence itself.
+ */
+export function fssaiNeededToGoLive(
+  state: Pick<OnboardingState, 'enabled' | 'submitted' | 'details' | 'progress'>,
+): boolean {
+  return state.enabled && state.submitted && !fssaiVerified(state);
+}
 
 export function chefFullName(details: Pick<OnboardingDetails, 'firstName' | 'lastName'>): string {
   return [details.firstName, details.lastName].filter(Boolean).join(' ');
@@ -79,7 +95,6 @@ export function completedSections(
         evidenceComplete(state, 'KITCHEN_PHOTO_1') &&
         evidenceComplete(state, 'KITCHEN_PHOTO_2'),
     ),
-    fssai: Boolean(d?.fssaiNumber && /^[0-9]{14}$/.test(d.fssaiNumber)),
     documents: Boolean(
       d?.proofKind &&
         evidenceComplete(state, 'SELECTED_PROOF_FRONT') &&
@@ -95,7 +110,6 @@ export type ChefSectionProgress = 'complete' | 'in-progress' | 'not-started' | '
 const SECTION_DOCUMENTS: Record<ChefFormSection, readonly string[]> = {
   personal: [],
   kitchen: ['KITCHEN_PHOTO_1', 'KITCHEN_PHOTO_2'],
-  fssai: ['FSSAI_LICENSE'],
   documents: ['SELECTED_PROOF_FRONT', 'SELECTED_PROOF_BACK'],
   bank: [],
 };
@@ -128,7 +142,6 @@ export function sectionProgress(
   const started: Record<ChefFormSection, boolean> = {
     personal: Boolean(d && (d.firstName || d.lastName || d.dateOfBirth)),
     kitchen: Boolean(d && (d.kitchenName || d.addressLine1 || d.latitude != null)) || hasDocument('kitchen', false),
-    fssai: Boolean(d?.fssaiNumber),
     documents: Boolean(d?.proofKind) || hasDocument('documents', false),
     bank: Boolean(bank?.id),
   };
@@ -293,12 +306,6 @@ export function validateChefSection(
       errors.push({field: 'KITCHEN_PHOTO_2', message: 'Upload a cooking setup photo.'});
     return errors;
   }
-  if (section === 'fssai' && !/^[0-9]{14}$/.test(details.fssaiNumber))
-    return [{
-      field: 'fssaiNumber',
-      message:
-        'Enter your 14-digit FSSAI registration number. You can save an incomplete application and return later.',
-    }];
   if (section === 'documents') {
     if (!details.proofKind) return [{field: 'proofKind', message: 'Choose your identity document.'}];
     if (details.proofKind === 'OTHER_GOVERNMENT_ID' && !details.otherGovernmentId.trim())
@@ -313,8 +320,6 @@ export function validateChefSection(
 export const INCOMPLETE_MESSAGES: Record<ChefFormSection, string> = {
   personal: 'Complete your basic details before submitting your application.',
   kitchen: 'Complete your kitchen details and add both kitchen photos before submitting.',
-  fssai:
-    'Add your 14-digit FSSAI registration number before submitting. If you don’t have one yet, use “Don’t have FSSAI?” for help.',
   documents: 'Upload your identity document before submitting your application.',
   bank: 'Confirm your bank details before submitting your application.',
 };

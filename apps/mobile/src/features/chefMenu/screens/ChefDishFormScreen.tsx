@@ -47,6 +47,8 @@ import {useChefDishLabels} from '../state/useChefDishLabels';
 import {useChefEditMenuItemModel} from '../state/useChefEditMenuItemModel';
 import {useChefMenuModel, type ChefMenuModel} from '../state/useChefMenuModel';
 import {useDishSwitch} from '../state/useDishSwitch';
+import {useFssaiAsk} from '../../chefOnboarding/components/ChefFssaiSheet';
+import {SELLING_NOT_READY} from '../../chefShell/domain/sellingNotReady';
 
 export type ChefDishFormScreenProps =
   | ({mode: 'add'} & NativeStackScreenProps<ChefProductStackParamList, 'ChefAddMenuItem'>)
@@ -157,7 +159,8 @@ function DishForm({
   const toast = useChefToast();
   const addModel = useChefAddMenuItemModel();
   const editModel = useChefEditMenuItemModel();
-  const setOn = useDishSwitch(menu);
+  const fssai = useFssaiAsk();
+  const setOn = useDishSwitch(menu, fssai.ask);
   // The labels sit at the bottom of a long form, so their messages also show as a toast the chef sees from the Save button.
   const labels = useChefDishLabels(editing ? dish.id : null, toast.show);
 
@@ -190,6 +193,14 @@ function DishForm({
   });
 
   const model = editing ? editModel : addModel;
+  // A save refused because the chef cannot sell yet: the FSSAI sheet takes the number when that is the reason.
+  const sellingRefused = model.errorMessage === SELLING_NOT_READY;
+  const askFssai = fssai.ask;
+  React.useEffect(() => {
+    if (sellingRefused) {
+      askFssai().catch(() => undefined);
+    }
+  }, [sellingRefused, askFssai]);
   // One save at a time, from the tap to the end of the menu refresh after the upload: a second POST would add the dish twice.
   const [saving, setSaving] = React.useState(false);
   const savingRef = React.useRef(false);
@@ -745,6 +756,7 @@ function DishForm({
         tone="danger"
         visible={pendingLeave !== null}
       />
+      {fssai.sheet}
     </ChefScreen>
   );
 }

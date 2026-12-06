@@ -5,8 +5,12 @@ import type {ChefMenuModel} from './useChefMenuModel';
 /**
  * The on/off switch of a dish, the same on the list and on the dish page: it changes at once,
  * says "<dish> is off" with Undo for a few seconds, and says so when the server did not save it.
+ * `askFssai` (useFssaiAsk) opens the FSSAI sheet instead when that number is why the chef cannot sell yet.
  */
-export function useDishSwitch({updateAvailability, lastRefusal}: Pick<ChefMenuModel, 'updateAvailability' | 'lastRefusal'>) {
+export function useDishSwitch(
+  {updateAvailability, lastRefusal}: Pick<ChefMenuModel, 'updateAvailability' | 'lastRefusal'>,
+  askFssai?: () => Promise<boolean>,
+) {
   const toast = useChefToast();
   const inFlight = React.useRef(new Set<string>());
 
@@ -18,6 +22,9 @@ export function useDishSwitch({updateAvailability, lastRefusal}: Pick<ChefMenuMo
       inFlight.current.add(dish.id);
       try {
         const saved = await updateAvailability(dish.id, on);
+        if (!saved && lastRefusal() && (await askFssai?.())) {
+          return;
+        }
         toast.show(
           saved
             ? `${dish.itemName} is ${on ? 'on' : 'off'}`
@@ -28,6 +35,6 @@ export function useDishSwitch({updateAvailability, lastRefusal}: Pick<ChefMenuMo
         inFlight.current.delete(dish.id);
       }
     },
-    [toast, updateAvailability, lastRefusal],
+    [toast, updateAvailability, lastRefusal, askFssai],
   );
 }

@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.26 - catch up with the server on main, 6 Dec 2026
+
+- Chef sign-up no longer asks for FSSAI (the server dropped that step, main #648). The form is Basic details, Your kitchen, Identity verification, Bank details. A note on Basic details and on Review says the number is needed later, before dishes go live.
+- Approved chef without a verified FSSAI number: when the server refuses to put a dish live (switch on, Publish, or Save on the dish page), an "Add your FSSAI number" sheet opens. It saves the number, shows "We are verifying…" until Craves verifies it, and keeps the "How to apply" guide and "Request a call from Craves". Same as the website's pop-up.
+- The refusal text now reads "Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number."
+- Home banners: the app asks the server for app banners (`platform=APP`, main #689). Before this it showed the website's banners. With no app banner uploaded in Admin, the Home banner row is hidden.
+- Removed the unused cart bill preview code. No screen has called it since the cart redesign (1.27), and `/api/v1/cart/bill-preview` is not on main.
+
 ### Version 1.36.25 - "How it works" capsule on Meal plans, 1 Dec 2026
 
 - Owner's design (design-review/meal-plans-how-capsule, look A): the "How meal plans work" card under "Make your own plan" is removed; a small dark "How it works" capsule shows beside the info icon when Meal plans opens and fades after 3 seconds. Tapping it opens the page, like the icon.

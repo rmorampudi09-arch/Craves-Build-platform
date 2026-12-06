@@ -36,7 +36,8 @@ export function parseHomeBanners(data: unknown, apiOrigin: string): HomeBanner[]
 
 export const homeBannerApi = {
   async list(signal?: AbortSignal): Promise<HomeBanner[]> {
-    const data = await httpClient.get<unknown>('/api/v1/catalog/banners', {signal});
+    // The server keeps website and app banners apart; without `platform` it sends the website's.
+    const data = await httpClient.get<unknown>('/api/v1/catalog/banners', {params: {platform: 'APP'}, signal});
     return parseHomeBanners(data, getRuntimeConfig().apiBaseUrl);
   },
 };

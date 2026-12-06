@@ -26,10 +26,10 @@ import {ApplicationFacts, ChefStatusView, StatusLine, WhatHappensNext} from '../
 import {ChefOnboardingBank, type BankFormMode} from '../components/ChefOnboardingBank';
 import {
   ChefBasicDetails,
-  ChefFssaiDetails,
   ChefIdentityDetails,
   ChefKitchenDetails,
   ChefReviewDetails,
+  FssaiLaterNote,
 } from '../components/ChefOnboardingSections';
 import {Card, LinkButton, Note, StatusChip, onboardingStyles as ui} from '../components/OnboardingUi';
 import {
@@ -37,8 +37,6 @@ import {
   CHEF_SECTION_DESCRIPTIONS,
   CHEF_SECTION_LABELS,
   CHEF_SECTION_TITLES,
-  FSSAI_GUIDE_DESCRIPTION,
-  FSSAI_GUIDE_TITLE,
   activeChefSections,
   applicationPhase,
   bankCanContinue,
@@ -55,7 +53,6 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ChefApplication'>;
 const SECTION_ICONS: Record<ChefFormSection, IconName> = {
   personal: 'account',
   kitchen: 'store',
-  fssai: 'shield',
   documents: 'id-card',
   bank: 'bank',
 };
@@ -115,11 +112,9 @@ export function ChefOnboardingScreen({navigation}: Props) {
   const backRef = useRef(flow.back);
   backRef.current = flow.back;
 
-  const guide = screen === 'fssai' && flow.fssaiGuide;
-  const screenKey = `${screen}${guide ? '-guide' : ''}`;
   useEffect(() => {
     scroller.current?.scrollTo({y: 0, animated: false});
-  }, [screenKey]);
+  }, [screen]);
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
     return () => listener.remove();
@@ -179,12 +174,9 @@ export function ChefOnboardingScreen({navigation}: Props) {
   const editing = screen !== 'submitted' && screen !== 'status';
   // Nothing is claimed for a brand-new application until the first confirmed save.
   const saveState = !editing ? null : busy ? 'Saving' : !state.details ? null : flow.dirty ? 'Unsaved changes' : 'Draft saved';
-  const title = guide
-    ? FSSAI_GUIDE_TITLE
-    : screen === 'resume' && flow.details.firstName
-      ? `Welcome back, ${flow.details.firstName}`
-      : CHEF_SECTION_TITLES[screen];
-  const description = guide ? FSSAI_GUIDE_DESCRIPTION : CHEF_SECTION_DESCRIPTIONS[screen];
+  const title =
+    screen === 'resume' && flow.details.firstName ? `Welcome back, ${flow.details.firstName}` : CHEF_SECTION_TITLES[screen];
+  const description = CHEF_SECTION_DESCRIPTIONS[screen];
   const busyLabel = screen === 'review' ? 'Submitting…' : 'Saving…';
   const primary = (label: string, onPress: () => void, disabled = false) => (
     <Button disabled={busy || disabled} label={busy ? busyLabel : label} loading={busy} onPress={onPress} />
@@ -215,7 +207,6 @@ export function ChefOnboardingScreen({navigation}: Props) {
     const next = firstIncompleteSection(state, flow.bank);
     footer = primary(next === 'review' ? 'Review application' : 'Continue application', () => flow.open(next));
   } else if (screen === 'review') footer = primary('Submit application', () => flow.submit());
-  else if (guide) footer = primary(saveLabel, () => flow.continueWithoutFssai());
   else if (section === 'bank')
     footer = primary(
       bankMode === 'entry' ? 'Continue' : saveLabel,
@@ -263,9 +254,13 @@ export function ChefOnboardingScreen({navigation}: Props) {
             <Text accessibilityRole="header" style={[styles.title, screen === 'submitted' && styles.center]}>{title}</Text>
             <Text style={[ui.muted, screen === 'submitted' && styles.center]}>{description}</Text>
           </View>
-          {screen === 'personal' ? <ChefBasicDetails flow={flow} /> : null}
+          {screen === 'personal' ? (
+            <View style={ui.stack}>
+              <ChefBasicDetails flow={flow} />
+              <FssaiLaterNote />
+            </View>
+          ) : null}
           {screen === 'kitchen' ? <ChefKitchenDetails flow={flow} /> : null}
-          {screen === 'fssai' ? <ChefFssaiDetails flow={flow} /> : null}
           {screen === 'documents' ? <ChefIdentityDetails flow={flow} /> : null}
           {screen === 'bank' ? (
             <ChefOnboardingBank

@@ -138,7 +138,7 @@ describe('ChefKitchenScheduleScreen', () => {
     await mount();
     mockKitchen.setOpen.mockRejectedValue(new AppApiError('CHEF_SELLING_NOT_READY', 'Complete the required finance review before accepting new orders', 409));
     await ui.toggle('Taking orders', true);
-    expect(ui.has('You can start selling once Craves approves your kitchen.')).toBe(true);
+    expect(ui.has('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(true);
     expect(ui.has("We couldn't update your kitchen. Check your connection and try again.")).toBe(false);
   });
 
@@ -250,7 +250,7 @@ describe('ChefKitchenScheduleScreen', () => {
     await ui.press('Monday');
     await ui.press('Save');
     await ui.settle();
-    expect(ui.has('You can start selling once Craves approves your kitchen.')).toBe(true);
+    expect(ui.has('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(true);
     expect(ui.has("We couldn't save your hours. Please try again.")).toBe(false);
   });
 

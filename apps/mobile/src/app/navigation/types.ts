@@ -15,6 +15,7 @@ export type RootStackParamList = {
   PhoneSignIn: {role: AuthRole};
   EmailSignIn: {role: AuthRole};
   OtpVerification: {role: AuthRole};
+  GuestSupportChat: undefined;
   ForgotPassword: {role: AuthRole};
   PasswordResetSent: {role: AuthRole};
   AccountUnavailable: {signedIn: boolean};
@@ -34,6 +35,7 @@ export type AuthStackParamList = Pick<
   | 'PhoneSignIn'
   | 'EmailSignIn'
   | 'OtpVerification'
+  | 'GuestSupportChat'
   | 'ForgotPassword'
   | 'PasswordResetSent'
   | 'AccountUnavailable'

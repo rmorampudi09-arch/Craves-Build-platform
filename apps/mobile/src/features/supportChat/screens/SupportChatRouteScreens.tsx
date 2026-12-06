@@ -8,6 +8,11 @@ export function CustomerSupportChatRouteScreen() {
   return <SupportChatScreen contextRole="CUSTOMER" orderId={route.params?.orderId} />;
 }
 
+/** "Need help signing in?" on the sign-in screen: no account, so no order and no account answers. */
+export function GuestSupportChatRouteScreen() {
+  return <SupportChatScreen contextRole="CUSTOMER" guest />;
+}
+
 export function ChefSupportChatRouteScreen() {
   const route = useRoute<RouteProp<ChefProductStackParamList, 'ChefSupportChat'>>();
   return <SupportChatScreen contextRole="CHEF" orderId={route.params?.orderId} />;

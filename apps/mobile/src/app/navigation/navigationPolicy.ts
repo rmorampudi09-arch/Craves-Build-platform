@@ -48,6 +48,7 @@ const CURRENT_IMMERSIVE_ROUTES: ReadonlySet<RegisteredRouteName> = new Set([
   'PhoneSignIn',
   'EmailSignIn',
   'OtpVerification',
+  'GuestSupportChat',
   'ForgotPassword',
   'PasswordResetSent',
   'AccountUnavailable',

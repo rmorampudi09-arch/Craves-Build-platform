@@ -34,6 +34,9 @@ type Chat = ReturnType<typeof useSupportChat>;
 
 const DISCLOSURE =
   "You're chatting with Craves' AI assistant. It can make mistakes. Never share OTPs, card numbers or passwords.";
+const GUEST_SUGGESTIONS = ['I did not get my OTP', 'How do I become a chef?', 'Ask Craves to call me'];
+const GUEST_GREETING =
+  "Hi! I'm the Craves support assistant. I can help you sign in, or answer questions about Craves.";
 const SUGGESTIONS: Record<SupportChatContextRole, string[]> = {
   CUSTOMER: [
     'Where is my order?',
@@ -79,7 +82,7 @@ function ChatThread({chat, contextRole, orderId, after}: ThreadProps) {
   const listRef = useRef<FlatList<ChatBubble>>(null);
   const [greetedAt] = useState(() => Date.now());
   const thread: ChatBubble[] = [
-    {id: 0, role: 'assistant', at: greetedAt, content: greetingFor(contextRole, orderId)},
+    {id: 0, role: 'assistant', at: greetedAt, content: chat.guest ? GUEST_GREETING : greetingFor(contextRole, orderId)},
     ...chat.messages,
   ];
   const lastUser = [...chat.messages].reverse().find(message => message.role === 'user')?.id;
@@ -126,7 +129,7 @@ function TicketNotice({chat, contextRole}: {chat: Chat; contextRole: SupportChat
   if (!chat.supportCase) {
     return null;
   }
-  const copy = ticketCopy(contextRole, chat.supportCase.caseNumber);
+  const copy = ticketCopy(contextRole, chat.supportCase.caseNumber, chat.guest);
   if (contextRole === 'CHEF') {
     const caseId = chat.supportCase.id;
     return (
@@ -327,7 +330,7 @@ function CustomerChat({chat, orderId}: {chat: Chat; orderId: string | undefined}
       <View style={[styles.footer, styles.customerFooter]}>
         {!chat.messages.length ? (
           <View style={styles.suggestions} testID="support-chat-suggestions">
-            {SUGGESTIONS.CUSTOMER.map(question => (
+            {(chat.guest ? GUEST_SUGGESTIONS : SUGGESTIONS.CUSTOMER).map(question => (
               <Chip key={question} label={question} onPress={() => chat.send(question)} />
             ))}
           </View>
@@ -365,11 +368,13 @@ function CustomerChat({chat, orderId}: {chat: Chat; orderId: string | undefined}
 interface SupportChatScreenProps {
   contextRole: SupportChatContextRole;
   orderId?: string;
+  /** Opened from sign-in by a person with no account yet: sign-in help only, in the customer look. */
+  guest?: boolean;
 }
 
 /** Ask Craves: the AI support assistant. Customers get the customer look, chefs the chef board. */
-export function SupportChatScreen({contextRole, orderId}: SupportChatScreenProps) {
-  const chat = useSupportChat(contextRole, orderId);
+export function SupportChatScreen({contextRole, orderId, guest = false}: SupportChatScreenProps) {
+  const chat = useSupportChat(contextRole, orderId, guest);
   return contextRole === 'CHEF' ? <ChefChat chat={chat} orderId={orderId} /> : <CustomerChat chat={chat} orderId={orderId} />;
 }
 

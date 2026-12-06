@@ -33,7 +33,9 @@ const MAX_PARSED_WAIT_SECONDS = 3600;
 const CHAT_LIMIT_CODE = 'SUPPORT_CHAT_RATE_LIMITED';
 
 /** The chef sees the short ticket number every other chef screen shows (#01042), not the long case number. */
-export function ticketCopy(contextRole: SupportChatContextRole, caseNumber: string): string {
+export function ticketCopy(contextRole: SupportChatContextRole, caseNumber: string, guest = false): string {
+  // A person who is not signed in has no notifications; Craves answers on the phone number they gave.
+  if (guest) return `Request ${caseNumber} received — our team will call you`;
   return contextRole === 'CHEF'
     ? `Ticket ${shortCaseNumber(caseNumber)} created`
     : `Ticket ${caseNumber} created — our team will reply in your notifications`;
@@ -46,6 +48,8 @@ export function ticketCopy(contextRole: SupportChatContextRole, caseNumber: stri
 export function useSupportChat(
   contextRole: SupportChatContextRole,
   orderId: string | undefined,
+  /** Not signed in (the sign-in screen's "Need help signing in?"). */
+  guest = false,
 ) {
   const nextId = useRef(1);
   const busy = useRef(false);
@@ -73,19 +77,18 @@ export function useSupportChat(
     setProblem(null);
     setPending(true);
     try {
-      const {reply, supportCase: raised} = await supportChatApi.send(
-        contextRole,
-        [...earlier.filter(message => message.status !== 'failed'), outgoing].map(({role, content: text}) => ({
-          role,
-          content: text,
-        })),
-        orderId,
-      );
+      const history = [...earlier.filter(message => message.status !== 'failed'), outgoing].map(({role, content: text}) => ({
+        role,
+        content: text,
+      }));
+      const {reply, supportCase: raised} = guest
+        ? await supportChatApi.sendGuest(history)
+        : await supportChatApi.send(contextRole, history, orderId);
       settle('sent', {id: nextId.current++, role: 'assistant', content: reply, at: Date.now(), reveal: true});
       if (raised) {
         setSupportCase(raised);
       }
-      AccessibilityInfo.announceForAccessibility(raised ? `${reply} ${ticketCopy(contextRole, raised.caseNumber)}` : reply);
+      AccessibilityInfo.announceForAccessibility(raised ? `${reply} ${ticketCopy(contextRole, raised.caseNumber, guest)}` : reply);
     } catch (caught) {
       const error = toAppApiError(caught);
       const chatLimit = error.code === CHAT_LIMIT_CODE;
@@ -135,5 +138,5 @@ export function useSupportChat(
     }
   };
 
-  return {messages, draft, setDraft, pending, waiting, problem, supportCase, send, sendDraft, retry};
+  return {messages, draft, setDraft, pending, waiting, problem, supportCase, send, sendDraft, retry, guest};
 }

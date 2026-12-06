@@ -19,6 +19,13 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.29 - help chat before sign-in, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Sign-in (phone number step), customer and chef: a "Need help signing in?" link under the buttons opens the Craves support chat without an account.
+- The chat is the customer chat with its own greeting and three suggestions: "I did not get my OTP", "How do I become a chef?", "Ask Craves to call me". It uses the server's guest route, which gives sign-in and general help and can take a callback request; it never reads account data.
+- Known limit: the server counts every app visitor who is not signed in as one visitor, so its per-minute and daily chat limits are shared by all of them. A busy day can show "Too many messages" early. Fixing that needs a server change.
+
 ### Version 1.36.28 - Helpful and Report on kitchen reviews, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).

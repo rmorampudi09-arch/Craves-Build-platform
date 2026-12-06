@@ -5,6 +5,8 @@ import {httpClient} from '../../../core/http/httpClient';
 // Manifest marker for the APIM coverage check; when the gateway answers not published the chat falls back to Call (chef) or Email (customer).
 export const SUPPORT_CHAT_AVAILABLE = false;
 export const SUPPORT_CHAT_PATH = '/api/v1/support/chat';
+/** For people who are not signed in: general and sign-in help, and a callback request. No account data. */
+export const SUPPORT_GUEST_CHAT_PATH = '/api/v1/support/chat/guest';
 export const SUPPORT_CHAT_MAX_MESSAGES = 20;
 export const SUPPORT_CHAT_MAX_CONTENT_LENGTH = 2000;
 // The backend only reads the newest ~8000 characters; sending no more keeps Telugu/Hindi chats under the gateway's 64 KB cap.
@@ -66,6 +68,7 @@ export const supportChatApi = {
     contextRole: SupportChatContextRole,
     messages: readonly SupportChatMessage[],
     orderId?: string,
+    path: string = SUPPORT_CHAT_PATH,
   ): Promise<SupportChatResponse> {
     const request = requestSchema.safeParse({
       contextRole,
@@ -80,7 +83,7 @@ export const supportChatApi = {
     }
 
     const response = await httpClient.post<unknown>(
-      SUPPORT_CHAT_PATH,
+      path,
       // Tells the assistant to give in-app navigation steps rather than website ones.
       {...request.data, channel: 'APP'},
       {
@@ -95,5 +98,10 @@ export const supportChatApi = {
       );
     }
     return parsed.data;
+  },
+
+  /** The same conversation without an account. The server ignores the role and has no order to look at. */
+  sendGuest(messages: readonly SupportChatMessage[]): Promise<SupportChatResponse> {
+    return supportChatApi.send('CUSTOMER', messages, undefined, SUPPORT_GUEST_CHAT_PATH);
   },
 };

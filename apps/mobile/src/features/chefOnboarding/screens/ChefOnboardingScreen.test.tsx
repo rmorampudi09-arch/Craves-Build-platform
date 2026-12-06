@@ -19,6 +19,8 @@ jest.mock('../api/chefOnboardingApi', () => ({
   chefOnboardingApi: {load: jest.fn(), save: jest.fn(), submit: jest.fn(), upload: jest.fn(), preview: jest.fn(), content: jest.fn()},
 }));
 jest.mock('../../chefBankOnboarding/api/chefBankOnboardingApi', () => ({chefBankOnboardingApi: {getStatus: jest.fn()}}));
+const mockProfile = jest.fn();
+jest.mock('../../customerProfile/api/customerProfileApi', () => ({customerProfileApi: {getProfile: () => mockProfile()}}));
 jest.mock('../../customerProfile/components/EmailVerificationPanel', () => {
   const {useEffect} = jest.requireActual('react');
   // The signed-in account already has this verified email.
@@ -70,7 +72,18 @@ describe('ChefOnboardingScreen', () => {
       tree = renderer.create(<ChefOnboardingScreen navigation={navigation as never} route={{} as never} />);
     });
   };
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockProfile.mockResolvedValue(null);
+  });
+
+  it('starts a new application with the name the customer profile already has', async () => {
+    mockProfile.mockResolvedValue({profile: {firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com'}});
+    api.load.mockResolvedValue(state());
+    await render();
+    const name = tree.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === 'Full name')!;
+    expect(name.props.value).toBe('Asha Rao');
+  });
 
   it('starts a new chef on Basic details and saves the step before moving to the kitchen', async () => {
     api.load.mockResolvedValue(state());

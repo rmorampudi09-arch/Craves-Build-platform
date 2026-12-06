@@ -1,7 +1,9 @@
 import {toAppApiError} from '../../../core/http/apiError';
 
-// Catalog answers 409 with this code to open, publish, switch on and hours until Craves has approved the chef.
-export const SELLING_NOT_READY = 'You can start selling once Craves approves your kitchen.';
+// Catalog answers 409 with this code to open, publish, switch on and hours until Craves has approved the chef
+// and verified the FSSAI number (asked after approval, see ChefFssaiSheet).
+export const SELLING_NOT_READY =
+  'Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.';
 
 export const isSellingNotReady = (failure: unknown): boolean => toAppApiError(failure).code === 'CHEF_SELLING_NOT_READY';
 

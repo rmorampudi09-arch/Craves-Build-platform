@@ -500,7 +500,7 @@ describe('ChefDishFormScreen', () => {
       mockApi.createItem.mockRejectedValue(new AppApiError('CHEF_SELLING_NOT_READY', 'Complete the required finance review before accepting new orders', 409));
       await press('Publish dish');
       await settle();
-      expect(has('You can start selling once Craves approves your kitchen.')).toBe(true);
+      expect(has('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(true);
       expect(has('Complete the required finance review before accepting new orders')).toBe(false);
     });
 
@@ -651,7 +651,7 @@ describe('ChefDishFormScreen', () => {
         mockApi.uploadImage.mockRejectedValue(new AppApiError('MENU_IMAGE_LIMIT_REACHED', 'A dish can have up to 5 photos', 409));
         await press('Save changes');
         await settle();
-        expect(has('This dish already has 5 photos. Remove one on the Craves website first, then try again.')).toBe(true);
+        expect(has('This dish already has 5 photos. Remove one below first, then try again.')).toBe(true);
         expect(has("The new photo didn't upload. Your other changes are saved. Try the photo again.")).toBe(false);
         expect(mockLeft).not.toHaveBeenCalled();
       });
@@ -751,7 +751,7 @@ describe('ChefDishFormScreen', () => {
       mockApi.replaceItem.mockRejectedValue(new AppApiError('CHEF_SELLING_NOT_READY', 'Complete the required finance review before accepting new orders', 409));
       await press('Save changes');
       await settle();
-      expect(has('You can start selling once Craves approves your kitchen.')).toBe(true);
+      expect(has('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(true);
     });
 
     it('says so when the dish is not on the menu any more', async () => {

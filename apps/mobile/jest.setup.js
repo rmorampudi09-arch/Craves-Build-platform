@@ -133,6 +133,12 @@ jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(async () => undefined),
 }));
 
+// Native module; screens that offer "Copy" import it at the top.
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(() => Promise.resolve(true)),
+  getStringAsync: jest.fn(() => Promise.resolve('')),
+}));
+
 jest.mock('expo-audio', () => ({
   setAudioModeAsync: jest.fn(async () => undefined),
   createAudioPlayer: jest.fn(() => ({

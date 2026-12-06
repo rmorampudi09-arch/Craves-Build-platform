@@ -165,6 +165,18 @@ export function PhoneSignInScreen({ navigation, route }: Props) {
           </Text>
         </Pressable>
       ) : null}
+      <Pressable
+        disabled={busy}
+        accessibilityRole="link"
+        accessibilityLabel="Need help signing in?"
+        accessibilityHint="Opens a chat with the Craves support assistant"
+        onPress={() => navigation.navigate('GuestSupportChat')}
+        style={styles.linkTouch}
+      >
+        <Text style={[styles.link, busy && styles.disabled]}>
+          Need help signing in?
+        </Text>
+      </Pressable>
     </VideoAuthLayout>
   );
 }

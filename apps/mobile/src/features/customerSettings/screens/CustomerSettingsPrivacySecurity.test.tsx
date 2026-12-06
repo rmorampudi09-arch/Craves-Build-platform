@@ -21,6 +21,11 @@ jest.mock('../../../app/store/hooks', () => ({
   useAppSelector: (select: (state: unknown) => unknown) => select({auth: {identity: {id: 'identity-1'}}}),
 }));
 jest.mock('../../accountDeletion/api/accountDeletionApi', () => ({accountDeletionApi: {getLatest: jest.fn()}}));
+// This server answer keeps the password row as it was; its own test covers the rest.
+jest.mock('../../loginPassword/loginPassword', () => ({
+  ...jest.requireActual('../../loginPassword/loginPassword'),
+  useLoginPassword: () => ({state: null, loading: false, reload: () => Promise.resolve()}),
+}));
 
 const getLatest = accountDeletionApi.getLatest as jest.Mock;
 const view = {

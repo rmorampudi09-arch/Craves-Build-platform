@@ -16,7 +16,9 @@ export type AdvancedFeatureId =
   | 'personalized'
   | 'taste-data'
   | 'chef-insights'
-  | 'demand-forecast';
+  | 'demand-forecast'
+  | 'my-data'
+  | 'trust';
 
 const KNOWN_IDS: ReadonlySet<string> = new Set<AdvancedFeatureId>([
   'taxonomy',
@@ -29,6 +31,8 @@ const KNOWN_IDS: ReadonlySet<string> = new Set<AdvancedFeatureId>([
   'taste-data',
   'chef-insights',
   'demand-forecast',
+  'my-data',
+  'trust',
 ]);
 
 const EMPTY: ReadonlySet<AdvancedFeatureId> = new Set();

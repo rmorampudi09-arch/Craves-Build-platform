@@ -32,6 +32,7 @@ describe('customerProfileUiModel', () => {
   it('keeps rows deterministic and maps each row to the registered action', () => {
     expect(CUSTOMER_PROFILE_MENU_ROWS.map(row => row.id)).toEqual([
       'favorites',
+      'group-orders',
       'meal-plans',
       'payments',
       'referral',
@@ -44,6 +45,7 @@ describe('customerProfileUiModel', () => {
       CUSTOMER_PROFILE_MENU_ROWS.map(row => [row.id, row.action]),
     ).toEqual([
       ['favorites', 'route-favorites'],
+      ['group-orders', 'open-group-orders'],
       ['meal-plans', 'route-meal-plans'],
       ['payments', 'route-payments'],
       ['referral', 'route-referral'],

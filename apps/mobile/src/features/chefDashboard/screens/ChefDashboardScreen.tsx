@@ -46,6 +46,7 @@ import {needsBankAccount} from '../../chefPayout/domain/chefPayoutPresentation';
 import {useChefReviewPreview} from '../../reviews/query/useChefReviewPreview';
 import {RespondTimer, hintForCountdown, useAcceptanceCountdown} from '../components/RespondTimer';
 import {useKitchenStatusControl} from '../components/useKitchenStatusControl';
+import {HowMuchToCookCard} from '../../chefInsights/chefInsights';
 import {acceptReadyMinutes, latestMissedOrder} from '../domain/chefDashboardPresentation';
 import {useChefDashboardModel} from '../state/useChefDashboardModel';
 
@@ -59,10 +60,10 @@ const KITCHEN_ROWS = 4;
 const itemCount = (order: ChefOperationalOrder) => (order.items ?? []).reduce((sum, item) => sum + item.quantity, 0);
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-function pillText(kitchen: KitchenOpenState): string {
+function pillText(kitchen: KitchenOpenState, busyMinutes: number): string {
   switch (kitchen.status) {
     case 'open':
-      return 'Open · taking orders';
+      return busyMinutes > 0 ? `Open · busy, +${busyMinutes} min` : 'Open · taking orders';
     case 'paused':
       return kitchen.pausedUntil ? `Paused · back at ${formatTimeOfDay(new Date(kitchen.pausedUntil))}` : 'Paused';
     case 'suspended':
@@ -117,16 +118,19 @@ function closedCardCopy(kitchen: KitchenOpenState): {title: string; message: str
 
 function HomeHeader({
   kitchen,
+  busyMinutes,
   onOpenStatus,
   onRetry,
 }: {
   kitchen: KitchenOpenState;
+  /** The chef's own extra cooking time; the pill turns amber while it is on. */
+  busyMinutes: number;
   onOpenStatus: () => void;
   onRetry: () => void;
 }) {
   const name = kitchen.kitchen?.kitchenName ?? 'Your kitchen';
-  const text = pillText(kitchen);
-  const pill = PILL_COLORS[kitchen.status];
+  const text = pillText(kitchen, busyMinutes);
+  const pill = PILL_COLORS[kitchen.status === 'open' && busyMinutes > 0 ? 'paused' : kitchen.status];
   // Unreadable: tapping asks again. Still loading, or held by Craves: nothing to tap.
   const retry = kitchen.status === 'unknown' && kitchen.unavailable;
   const locked = (kitchen.status === 'unknown' && !kitchen.unavailable) || kitchen.status === 'suspended';
@@ -185,6 +189,8 @@ export function ChefDashboardScreen() {
   const [rejectTarget, setRejectTarget] = React.useState<ChefOperationalOrder | null>(null);
   // Orders being cooked now (accepted or preparing), by the same rule as the Preparing list; packed ones are not cooking.
   const cooking = ordersForFilter(model.kitchenOrders, 'PREPARING').length;
+  // The day "How much to cook today" is for; the screen is rebuilt when the chef comes back to the app.
+  const [openedAt] = React.useState(() => new Date());
   const kitchenControl = useKitchenStatusControl(kitchen, cooking, () =>
     navigation.navigate('Profile', {screen: 'ChefKitchenSchedule', initial: false}),
   );
@@ -324,6 +330,7 @@ export function ChefDashboardScreen() {
         <StatTile label="Orders" value={model.sources.orders === 'success' ? model.today.delivered : '—'} />
         {reviews.available ? <StatTile label="Rating" value={average != null ? `${average.toFixed(1)} ★` : '—'} /> : null}
       </View>
+      <HowMuchToCookCard day={0} now={openedAt} />
     </>
   );
 
@@ -385,7 +392,14 @@ export function ChefDashboardScreen() {
 
   return (
     <ChefScreen
-      header={<HomeHeader kitchen={kitchen} onOpenStatus={kitchenControl.openSheet} onRetry={retryKitchen} />}
+      header={
+        <HomeHeader
+          busyMinutes={kitchenControl.busyMinutes}
+          kitchen={kitchen}
+          onOpenStatus={kitchenControl.openSheet}
+          onRetry={retryKitchen}
+        />
+      }
       onRefresh={refresh}
       refreshing={model.isRefreshing}
       withTabBar>

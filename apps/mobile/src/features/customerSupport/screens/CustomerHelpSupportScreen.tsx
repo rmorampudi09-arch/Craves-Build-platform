@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {Linking, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
 import {useNavigation} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useCustomerBottomNavScroll} from '../../../app/navigation/CustomerBottomNavController';
@@ -18,6 +19,7 @@ import {
 } from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
+import {SheetModal} from '../../../shared/components/SheetModal';
 import {
   CUSTOMER_SUPPORT_CASES_AVAILABLE,
 } from '../api/customerSupportCasesApi';
@@ -26,6 +28,8 @@ import {
   CRAVES_SUPPORT_EMAIL,
   CRAVES_SUPPORT_PHONE,
   CRAVES_SUPPORT_PHONE_LABEL,
+  CRAVES_VOICE_LINE,
+  CRAVES_VOICE_LINE_LABEL,
   SUPPORT_COMMON_QUESTIONS,
   type SupportQuestionDestination,
 } from '../domain/supportContact';
@@ -69,6 +73,8 @@ export function CustomerHelpSupportScreen() {
   const bottomNavScroll = useCustomerBottomNavScroll();
   const [supportMessage, setSupportMessage] = useState<string | null>(null);
   const [supportCaseCreateRequest, setSupportCaseCreateRequest] = useState(0);
+  const [choosingNumber, setChoosingNumber] = useState(false);
+  const insets = useSafeAreaInsets();
 
   const openLink = async (url: string, failure: string) => {
     setSupportMessage(null);
@@ -78,8 +84,10 @@ export function CustomerHelpSupportScreen() {
       setSupportMessage(failure);
     }
   };
-  const callSupport = () =>
-    openLink(`tel:${CRAVES_SUPPORT_PHONE}`, `Calling could not start. Call ${CRAVES_SUPPORT_PHONE_LABEL} from your phone app.`);
+  const call = (phone: string, label: string) => {
+    setChoosingNumber(false);
+    openLink(`tel:${phone}`, `Calling could not start. Call ${label} from your phone app.`).catch(() => undefined);
+  };
   const emailSupport = () =>
     openLink(`mailto:${CRAVES_SUPPORT_EMAIL}?subject=Craves%20support`, `Email could not be opened. Contact ${CRAVES_SUPPORT_EMAIL} from your email app.`);
 
@@ -133,8 +141,8 @@ export function CustomerHelpSupportScreen() {
             <ContactTile
               glyph="phone-outline"
               label="Call"
-              hint={`Calls Craves support on ${CRAVES_SUPPORT_PHONE_LABEL}`}
-              onPress={() => { callSupport().catch(() => undefined); }}
+              hint="Shows the Craves phone numbers"
+              onPress={() => setChoosingNumber(true)}
               testID="support-call"
             />
             <ContactTile
@@ -146,7 +154,7 @@ export function CustomerHelpSupportScreen() {
             />
           </View>
           <Text style={styles.contactNote}>
-            Chat replies in seconds. Call {CRAVES_SUPPORT_PHONE_LABEL}. Email {CRAVES_SUPPORT_EMAIL}.
+            Chat replies in seconds. Call {CRAVES_VOICE_LINE_LABEL} at any time, or {CRAVES_SUPPORT_PHONE_LABEL}. Email {CRAVES_SUPPORT_EMAIL}.
           </Text>
           {supportMessage ? <Text accessibilityLiveRegion="assertive" style={styles.supportMessage}>{supportMessage}</Text> : null}
 
@@ -182,6 +190,36 @@ export function CustomerHelpSupportScreen() {
           />
         </View>
       </ScrollView>
+      <SheetModal onRequestClose={() => setChoosingNumber(false)} visible={choosingNumber}>
+        <View
+          accessibilityViewIsModal
+          onAccessibilityEscape={() => setChoosingNumber(false)}
+          style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.xs}]}>
+          <View style={styles.sheetGrab} />
+          <Text accessibilityRole="header" style={styles.sheetTitle}>Call Craves</Text>
+          <View style={styles.listCard}>
+            {[
+              {phone: CRAVES_VOICE_LINE, label: CRAVES_VOICE_LINE_LABEL, detail: 'Any time. English, Telugu, Hindi, Kannada'},
+              {phone: CRAVES_SUPPORT_PHONE, label: CRAVES_SUPPORT_PHONE_LABEL, detail: 'Craves support team'},
+            ].map((line, index) => (
+              <Pressable
+                key={line.phone}
+                accessibilityRole="button"
+                accessibilityLabel={`Call ${line.label}`}
+                accessibilityHint={line.detail}
+                onPress={() => call(line.phone, line.label)}
+                style={({pressed}) => [styles.questionRow, index > 0 && styles.sheetRowDivider, pressed && styles.rowPressed]}>
+                <MaterialDesignIcons name="phone-outline" size={iconSize.md} color={colors.flameRedAccessible} />
+                <View style={styles.sheetRowText}>
+                  <Text style={styles.questionText}>{line.label}</Text>
+                  <Text style={styles.sheetRowDetail}>{line.detail}</Text>
+                </View>
+                <Icon name="chevron-right" size={iconSize.sm} color={colors.borderStrong} surface={false} />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </SheetModal>
     </ScreenShell>
   );
 }
@@ -302,4 +340,24 @@ const styles = StyleSheet.create({
     fontSize: typography.body,
     fontWeight: fontWeight.semibold,
   },
+  sheet: {
+    gap: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    backgroundColor: colors.white,
+  },
+  sheetGrab: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    marginBottom: spacing.xxs,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+  },
+  sheetTitle: {color: colors.espressoBrown, fontSize: typography.heading, fontWeight: fontWeight.bold},
+  sheetRowDivider: {borderTopWidth: borderWidth.standard, borderTopColor: colors.border},
+  sheetRowText: {flex: 1, minWidth: 0},
+  sheetRowDetail: {color: colors.textSecondary, fontSize: typography.small},
 });

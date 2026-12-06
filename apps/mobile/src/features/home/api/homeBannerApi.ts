@@ -36,7 +36,10 @@ export function parseHomeBanners(data: unknown, apiOrigin: string): HomeBanner[]
 
 export const homeBannerApi = {
   async list(signal?: AbortSignal): Promise<HomeBanner[]> {
-    const data = await httpClient.get<unknown>('/api/v1/catalog/banners', {signal});
-    return parseHomeBanners(data, getRuntimeConfig().apiBaseUrl);
+    // The server keeps website and app banners apart; without `platform` it sends the website's.
+    const origin = getRuntimeConfig().apiBaseUrl;
+    const app = parseHomeBanners(await httpClient.get<unknown>('/api/v1/catalog/banners', {params: {platform: 'APP'}, signal}), origin);
+    // Until app banners are uploaded in Admin, Home shows the website's, as it did before 1.36.26.
+    return app.length ? app : parseHomeBanners(await httpClient.get<unknown>('/api/v1/catalog/banners', {signal}), origin);
   },
 };

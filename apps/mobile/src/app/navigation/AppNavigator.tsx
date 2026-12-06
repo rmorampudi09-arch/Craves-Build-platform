@@ -40,6 +40,7 @@ import {SplashScreen} from '../../features/auth/screens/SplashScreen';
 import {SplashDoneContext} from '../../features/auth/components/CravesWordmark';
 import {RoleSelectionScreen} from '../../features/auth/screens/RoleSelectionScreen';
 import {PhoneSignInScreen} from '../../features/auth/screens/PhoneSignInScreen';
+import {GuestSupportChatRouteScreen} from '../../features/supportChat/screens/SupportChatRouteScreens';
 import {EmailSignInScreen} from '../../features/auth/screens/EmailSignInScreen';
 import {OtpVerificationScreen} from '../../features/auth/screens/OtpVerificationScreen';
 import {ForgotPasswordScreen} from '../../features/auth/screens/ForgotPasswordScreen';
@@ -92,7 +93,7 @@ function AuthNavigator() {
   return (
     <View style={authCanvasStyles.root}>
       <AuthVideoBackground
-        enabled={authScene !== 'ForgotPassword' && authScene !== 'PasswordResetSent' && authScene !== 'AccountUnavailable'} />
+        enabled={authScene !== 'ForgotPassword' && authScene !== 'PasswordResetSent' && authScene !== 'AccountUnavailable' && authScene !== 'GuestSupportChat'} />
       {fontsReady ? <AuthStack.Navigator
         screenOptions={screenOptions}
         initialRouteName="RoleSelection"
@@ -103,6 +104,7 @@ function AuthNavigator() {
         <AuthStack.Screen name="PhoneSignIn" component={PhoneSignInScreen} options={authVideoOptions} />
         <AuthStack.Screen name="EmailSignIn" component={EmailSignInScreen} options={authVideoOptions} />
         <AuthStack.Screen name="OtpVerification" component={OtpVerificationScreen} options={authVideoOptions} />
+        <AuthStack.Screen name="GuestSupportChat" component={GuestSupportChatRouteScreen} />
         <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         <AuthStack.Screen name="PasswordResetSent" component={PasswordResetSentScreen} />
         <AuthStack.Screen name="AccountUnavailable">

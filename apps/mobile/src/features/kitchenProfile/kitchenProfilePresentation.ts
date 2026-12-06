@@ -84,10 +84,13 @@ export function getCustomerKitchenFoodMixLabel(
 /** Preparation time only; this is not a delivery estimate. */
 export function formatCustomerKitchenPrepRange(
   items: readonly CustomerKitchenMenuItemSummary[],
+  /** The kitchen's busy time, added to every dish. */
+  extraMinutes = 0,
 ): string | null {
   const minutes = items
     .map(item => item.preparationTimeMinutes)
-    .filter((value): value is number => typeof value === 'number' && value > 0);
+    .filter((value): value is number => typeof value === 'number' && value > 0)
+    .map(value => value + extraMinutes);
   if (minutes.length === 0) return null;
   const low = Math.min(...minutes);
   const high = Math.max(...minutes);

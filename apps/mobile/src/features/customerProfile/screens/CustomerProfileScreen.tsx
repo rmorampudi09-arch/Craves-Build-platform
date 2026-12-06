@@ -14,6 +14,8 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useCustomerBottomNavScroll} from '../../../app/navigation/CustomerBottomNavController';
 import type {CustomerProfileStackParamList} from '../../../app/navigation/types';
 import {useAppDispatch, useAppSelector} from '../../../app/store/hooks';
+import {refreshCartSnapshot} from '../../cart/state/cartRefresh';
+import {GroupOrdersModal, useGroupOrdersOn} from '../../groupOrders/GroupOrders';
 import {
   borderWidth,
   colors,
@@ -126,6 +128,7 @@ function ProfileReadyContent({
 }) {
   const profile = data.profile;
   const name = resolveCustomerProfileDisplayName(profile);
+  const groupOrdersOn = useGroupOrdersOn();
 
   return (
     <View style={styles.content}>
@@ -149,7 +152,7 @@ function ProfileReadyContent({
       </Pressable>
 
       <View style={styles.menuCard}>
-        {CUSTOMER_PROFILE_MENU_ROWS.map(row => (
+        {CUSTOMER_PROFILE_MENU_ROWS.filter(row => row.id !== 'group-orders' || groupOrdersOn).map(row => (
           <React.Fragment key={row.id}>
             {row.id === 'switch-chef' ? <SoundsRow /> : null}
             <ProfileMenuRow
@@ -170,6 +173,7 @@ function ProfileReadyContent({
 export function CustomerProfileScreen() {
   const navigation = useNavigation<ProfileNavigation>();
   const dispatch = useAppDispatch();
+  const [groupOrdersOpen, setGroupOrdersOpen] = useState(false);
   const identity = useAppSelector(state => state.auth.identity);
   const profileQuery = useCustomerProfileQuery();
   const bottomNavScroll = useCustomerBottomNavScroll();
@@ -259,6 +263,9 @@ export function CustomerProfileScreen() {
       switch (row.action) {
         case 'route-favorites':
           navigation.navigate('CustomerFavorites');
+          return;
+        case 'open-group-orders':
+          setGroupOrdersOpen(true);
           return;
         case 'route-meal-plans':
           navigation.navigate('CustomerSettingsSubscription');
@@ -376,6 +383,15 @@ export function CustomerProfileScreen() {
           {body}
         </ScrollView>
       </View>
+      <GroupOrdersModal
+        onCheckedOut={() => {
+          setGroupOrdersOpen(false);
+          dispatch(refreshCartSnapshot()).catch(() => undefined);
+          navigation.navigate('CustomerCart');
+        }}
+        onClose={() => setGroupOrdersOpen(false)}
+        visible={groupOrdersOpen}
+      />
     </ScreenShell>
   );
 }

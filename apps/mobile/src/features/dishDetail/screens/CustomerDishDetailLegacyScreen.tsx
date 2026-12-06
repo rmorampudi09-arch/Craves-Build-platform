@@ -71,6 +71,9 @@ import {
 import {CustomerChefFace} from '../../customerShell/components/CustomerChefFace';
 import {useCustomerKitchenProfileQuery} from '../../kitchenProfile/query/kitchenProfileQueries';
 import {kitchenNavigationAction} from '../dishDetailNavigation';
+import {DishFoodFactsCard} from '../../foodFacts/components/DishFoodFactsCard';
+import {AddToListSheet, useFoodListsOn} from '../../foodLists/FoodListsUi';
+import {ReportLink} from '../../trustReports/ReportLink';
 import {useCustomerDishDetailQuery} from '../query/dishDetailQueries';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 
@@ -126,6 +129,8 @@ export function CustomerDishDetailScreen() {
   const cartMutations = useAppSelector(state => state.cart.mutations);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [sharing, setSharing] = useState(false);
+  const listsOn = useFoodListsOn();
+  const [addingToList, setAddingToList] = useState(false);
   const [revalidating, setRevalidating] = useState(false);
   const [purchaseMessage, setPurchaseMessage] = useState<string | null>(null);
   const [interactionNotice, setInteractionNotice] = useState<string | null>(null);
@@ -597,6 +602,21 @@ export function CustomerDishDetailScreen() {
                   <MaterialDesignIcons name="share-variant-outline" size={iconSize.md} color={glassIconColor} />
                 </Pressable>
               </LiquidGlassSurface>
+              {listsOn ? (
+                <LiquidGlassSurface
+                  appearance="home"
+                  blurTarget={hasImages ? heroTarget : undefined}
+                  style={styles.glassButton}>
+                  <Pressable
+                    accessibilityLabel="Add dish to a list"
+                    accessibilityRole="button"
+                    hitSlop={spacing.xs}
+                    onPress={() => setAddingToList(true)}
+                    style={({pressed}) => [styles.glassPressable, pressed && styles.pressed]}>
+                    <MaterialDesignIcons name="playlist-plus" size={iconSize.md} color={glassIconColor} />
+                  </Pressable>
+                </LiquidGlassSurface>
+              ) : null}
             </View>
           </View>
 
@@ -673,6 +693,8 @@ export function CustomerDishDetailScreen() {
               </View>
             ) : null}
 
+            <DishFoodFactsCard menuItemId={route.params.menuItemId} />
+
             <Pressable
               accessibilityHint="Closes this dish and opens the kitchen page"
               accessibilityLabel={`View ${kitchenName} kitchen`}
@@ -722,6 +744,7 @@ export function CustomerDishDetailScreen() {
                 </View>
               </View>
             </Pressable>
+            <ReportLink name={dish.itemName} targetId={route.params.menuItemId} targetType="DISH" />
 
             {moreDishes.length > 0 ? (
               <View style={styles.moreSection}>
@@ -800,6 +823,9 @@ export function CustomerDishDetailScreen() {
           {renderPurchaseControl(true)}
         </Animated.View>
       </View>
+      {listsOn ? (
+        <AddToListSheet menuItemId={route.params.menuItemId} onClose={() => setAddingToList(false)} visible={addingToList} />
+      ) : null}
     </ScreenShell>
   );
 }

@@ -24,6 +24,7 @@ import {
   chipTapOverlap,
   useChefToast,
 } from '../../chefShell/components/ui';
+import {useFssaiAsk} from '../../chefOnboarding/components/ChefFssaiSheet';
 import type {ChefMenuItem} from '../api/chefMenuApi';
 import {DishRow} from '../components/DishRow';
 import {
@@ -68,7 +69,8 @@ export function ChefMenuScreen() {
   const toast = useChefToast();
   const menu = useChefMenuModel();
   const {items, status, availabilityStateByItem, publishDraft, refresh, lastRefusal} = menu;
-  const setOn = useDishSwitch(menu);
+  const fssai = useFssaiAsk();
+  const setOn = useDishSwitch(menu, fssai.ask);
   const [query, setQuery] = React.useState('');
   const [filter, setFilter] = React.useState<Filter>(ALL);
   const [publishing, setPublishing] = React.useState<ChefMenuItem | null>(null);
@@ -108,6 +110,9 @@ export function ChefMenuScreen() {
     try {
       const saved = await publishDraft(item);
       setPublishing(null);
+      if (!saved && lastRefusal() && (await fssai.ask())) {
+        return;
+      }
       toast.show(saved ? `${item.itemName} is live` : lastRefusal() ?? `We couldn't publish ${item.itemName}. Try again.`);
     } finally {
       publishLock.current = false;
@@ -221,6 +226,7 @@ export function ChefMenuScreen() {
         title={`Publish ${publishing?.itemName ?? 'this dish'}?`}
         visible={publishing !== null}
       />
+      {fssai.sheet}
     </View>
   );
 }

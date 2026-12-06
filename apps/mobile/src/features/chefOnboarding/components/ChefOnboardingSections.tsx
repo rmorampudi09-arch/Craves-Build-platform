@@ -28,12 +28,14 @@ import {
   PROOF_OPTIONS,
   chefOnboardingApi,
   proofNeedsBack,
+  type CallbackRequest,
   type LearningContent,
   type OnboardingDetails,
   type ProofKind,
 } from '../api/chefOnboardingApi';
 import {
   CHEF_SECTION_LABELS,
+  FSSAI_LATER_NOTE,
   adultCutoff,
   bankCanContinue,
   chefFullName,
@@ -41,7 +43,6 @@ import {
   evidenceComplete,
   formatDate,
   formatDateOfBirth,
-  formatFssai,
   formatPhone,
   kitchenAddress,
   missingKitchenFields,
@@ -65,7 +66,7 @@ import {
 
 type Props = {flow: ChefOnboardingFlow};
 
-function fieldError(flow: ChefOnboardingFlow, name: string) {
+function fieldError(flow: Pick<ChefOnboardingFlow, 'fieldErrors'>, name: string) {
   return flow.fieldErrors.find(item => item.field === name)?.message || null;
 }
 
@@ -583,7 +584,23 @@ export function ChefKitchenDetails({flow}: Props) {
 
 const FOSCOS_URL = 'https://foscos.fssai.gov.in/';
 
-export function ChefFssaiDetails({flow}: Props) {
+/** What the FSSAI screen needs, so the go-live sheet can show it without the whole sign-up form. */
+export type FssaiFlow = Pick<ChefOnboardingFlow, 'details' | 'fieldErrors' | 'state' | 'busy'> & {
+  field: (name: 'fssaiNumber' | 'language', value: string) => void;
+  fssaiGuide: boolean;
+  setFssaiGuide: (open: boolean) => void;
+  /** The latest callback request, and its case number while it is open (a resolved one lets the chef ask again). */
+  callback: CallbackRequest | null;
+  callbackCase: string;
+  requestCallback: () => Promise<void>;
+};
+
+/** Shown at sign-up: FSSAI is not asked now, but is needed before dishes go live. */
+export function FssaiLaterNote() {
+  return <Note tone="outline">{FSSAI_LATER_NOTE}</Note>;
+}
+
+export function ChefFssaiDetails({flow}: {flow: FssaiFlow}) {
   if (flow.fssaiGuide) return <FssaiGuide flow={flow} />;
   const value = flow.details.fssaiNumber;
   const error = fieldError(flow, 'fssaiNumber');
@@ -639,7 +656,7 @@ function GuideVideo({url, title, onError}: {url: string; title: string; onError:
   return <VideoView accessibilityLabel={title} nativeControls player={player} style={styles.video} />;
 }
 
-function FssaiGuide({flow}: Props) {
+function FssaiGuide({flow}: {flow: FssaiFlow}) {
   const [content, setContent] = useState<LearningContent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -800,7 +817,7 @@ function FssaiGuide({flow}: Props) {
         )}
       </Card>
 
-      <Note tone="neutral">You can finish the other sections now. Add your FSSAI number before you submit your application.</Note>
+      <Note tone="neutral">Add your FSSAI number here once you have it. Your dishes can go live after Craves has verified it.</Note>
       <LinkButton center disabled={flow.busy} label="I have an FSSAI number" onPress={() => flow.setFssaiGuide(false)} />
     </View>
   );
@@ -923,8 +940,6 @@ export function ChefReviewDetails({flow}: Props) {
   if (!saved) return null;
   const completion = completedSections(saved, flow.bank);
   const uploaded = (type: string) => (evidenceComplete(saved, type) ? 'Uploaded' : '');
-  const fssaiAdded = /^\d{14}$/.test(d.fssaiNumber);
-  const fssaiReviewed = Boolean(saved.progress?.fssaiVerified && saved.details?.fssaiNumber === d.fssaiNumber);
   const bankSaved = bankCanContinue(flow.bank);
   return (
     <View style={ui.stack}>
@@ -951,14 +966,7 @@ export function ChefReviewDetails({flow}: Props) {
           <ReviewPhoto flow={flow} label="Cooking setup" type="KITCHEN_PHOTO_2" />
         </View>
       </ReviewCard>
-      <ReviewCard complete={completion.fssai} flow={flow} icon="shield" section="fssai">
-        <Rows
-          rows={[
-            ['Status', fssaiReviewed ? 'Verified by Craves' : fssaiAdded ? 'Number added' : 'Not added yet'],
-            ['Registration number', fssaiAdded ? formatFssai(d.fssaiNumber) : ''],
-          ]}
-        />
-      </ReviewCard>
+      <FssaiLaterNote />
       <ReviewCard complete={completion.documents} flow={flow} icon="id-card" section="documents">
         <Rows
           rows={[

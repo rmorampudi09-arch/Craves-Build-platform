@@ -32,8 +32,10 @@ import {
 import {CHEF_MENU_FOOD_TYPES, CHEF_MENU_SPICE_LEVELS, type ChefMenuItem, type ChefMenuItemImage} from '../api/chefMenuApi';
 import {ChefMenuCategorySelector} from '../components/ChefMenuCategorySelector';
 import {FormField, GroupLabel, OptionChip} from '../components/DishFormField';
+import {DishFoodFactsSection} from '../components/DishFoodFactsSection';
 import {DishLabelsSection} from '../components/DishLabelsSection';
 import {pickDishPhoto, uploadDishPhoto, type DishPhoto, type DishPhotoSource} from '../components/dishPhoto';
+import {DishPhotoStrip} from '../components/DishPhotoStrip';
 import {
   EMPTY_CHEF_MENU_FORM,
   chefMenuFormSchema,
@@ -44,9 +46,12 @@ import {
 import {getChefMenuPrimaryImageUrl} from '../domain/chefMenuPresentation';
 import {useChefAddMenuItemModel} from '../state/useChefAddMenuItemModel';
 import {useChefDishLabels} from '../state/useChefDishLabels';
+import {useChefFoodFacts} from '../state/useChefFoodFacts';
 import {useChefEditMenuItemModel} from '../state/useChefEditMenuItemModel';
 import {useChefMenuModel, type ChefMenuModel} from '../state/useChefMenuModel';
 import {useDishSwitch} from '../state/useDishSwitch';
+import {useFssaiAsk} from '../../chefOnboarding/components/ChefFssaiSheet';
+import {SELLING_NOT_READY} from '../../chefShell/domain/sellingNotReady';
 
 export type ChefDishFormScreenProps =
   | ({mode: 'add'} & NativeStackScreenProps<ChefProductStackParamList, 'ChefAddMenuItem'>)
@@ -157,9 +162,11 @@ function DishForm({
   const toast = useChefToast();
   const addModel = useChefAddMenuItemModel();
   const editModel = useChefEditMenuItemModel();
-  const setOn = useDishSwitch(menu);
+  const fssai = useFssaiAsk();
+  const setOn = useDishSwitch(menu, fssai.ask);
   // The labels sit at the bottom of a long form, so their messages also show as a toast the chef sees from the Save button.
   const labels = useChefDishLabels(editing ? dish.id : null, toast.show);
+  const foodFacts = useChefFoodFacts(editing ? dish.id : null, toast.show);
 
   const [photo, setPhoto] = React.useState<DishPhoto | null>(null);
   const [photoBusy, setPhotoBusy] = React.useState(false);
@@ -190,6 +197,14 @@ function DishForm({
   });
 
   const model = editing ? editModel : addModel;
+  // A save refused because the chef cannot sell yet: the FSSAI sheet takes the number when that is the reason.
+  const sellingRefused = model.errorMessage === SELLING_NOT_READY;
+  const askFssai = fssai.ask;
+  React.useEffect(() => {
+    if (sellingRefused) {
+      askFssai().catch(() => undefined);
+    }
+  }, [sellingRefused, askFssai]);
   // One save at a time, from the tap to the end of the menu refresh after the upload: a second POST would add the dish twice.
   const [saving, setSaving] = React.useState(false);
   const savingRef = React.useRef(false);
@@ -197,7 +212,7 @@ function DishForm({
   const busy = model.submitState === 'submitting' || photoBusy || saving;
   // The switch saves by itself; a Save sent while it is still being saved could undo it.
   const switchBusy = Boolean(dish && menu.availabilityStateByItem[dish.id]);
-  const changed = isDirty || photo !== null || labels.changed;
+  const changed = isDirty || photo !== null || labels.changed || foodFacts.changed;
 
   // Leaving with something typed asks first; every way out (X, Back, the system back) goes through here.
   usePreventRemove(changed && !leaving, ({data}) => setPendingLeave(data.action));
@@ -298,11 +313,14 @@ function DishForm({
         await menu.refresh().catch(() => undefined);
       }
       const labelled = await labels.save(created.id);
+      const factsSaved = await foodFacts.save(created.id);
       finish(
         uploaded !== true
           ? `${created.itemName} is saved, but the photo didn't upload. Open the dish to add it again.`
           : !labelled
             ? `${created.itemName} ${intent === 'ADD_ITEM' ? 'is live' : 'is saved'}, but its labels didn't save. Open the dish to add them again.`
+            : !factsSaved
+              ? `${created.itemName} ${intent === 'ADD_ITEM' ? 'is live' : 'is saved'}, but its ingredients and allergens didn't save. Open the dish to add them again.`
             : intent === 'ADD_ITEM'
               ? `${created.itemName} is live`
               : 'Draft saved',
@@ -331,6 +349,11 @@ function DishForm({
         reset(chefMenuItemToFormValues(saved));
         return;
       }
+      // Same rule for ingredients and allergens: a miss (no allergen answer, or a failed save) stays on the form.
+      if (!(await foodFacts.save(dish.id))) {
+        reset(chefMenuItemToFormValues(saved));
+        return;
+      }
       if (photo) {
         const uploaded = await sendPhoto(dish.id, dish.images);
         if (uploaded === null) {
@@ -341,7 +364,7 @@ function DishForm({
           reset(chefMenuItemToFormValues(saved));
           setPhotoError(
             uploaded === 'limit'
-              ? 'This dish already has 5 photos. Remove one on the Craves website first, then try again.'
+              ? 'This dish already has 5 photos. Remove one below first, then try again.'
               : "The new photo didn't upload. Your other changes are saved. Try the photo again.",
           );
           return;
@@ -456,6 +479,7 @@ function DishForm({
             {photoError}
           </Text>
         ) : null}
+        {editing && dish ? <DishPhotoStrip disabled={busy} dish={dish} onChanged={menu.refresh} /> : null}
       </View>
 
       {status && dish ? (
@@ -689,6 +713,14 @@ function DishForm({
             vocabulary={labels.vocabulary}
           />
         ) : null}
+        {foodFacts.enabled ? (
+          <DishFoodFactsSection
+            disabled={busy}
+            draft={foodFacts.draft}
+            error={foodFacts.error}
+            onChange={foodFacts.setDraft}
+          />
+        ) : null}
       </View>
 
       <ChefSheet onClose={() => setSheet(null)} title="Dish photo" visible={sheet === 'photo'}>
@@ -745,6 +777,7 @@ function DishForm({
         tone="danger"
         visible={pendingLeave !== null}
       />
+      {fssai.sheet}
     </ChefScreen>
   );
 }

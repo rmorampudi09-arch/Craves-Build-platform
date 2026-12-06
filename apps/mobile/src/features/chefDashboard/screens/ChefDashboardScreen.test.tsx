@@ -405,7 +405,7 @@ describe('Home: kitchen status', () => {
     await mount();
     await press('Open kitchen');
     await finishInteractions();
-    expect(hasText('You can start selling once Craves approves your kitchen.')).toBe(true);
+    expect(hasText('Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number.')).toBe(true);
     expect(hasText(/check your connection/)).toBe(false);
   });
 

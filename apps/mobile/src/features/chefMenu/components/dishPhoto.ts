@@ -64,6 +64,18 @@ async function removeImage(menuItemId: string, image: ChefMenuItemImage): Promis
   }
 }
 
+/** Adds one more photo to a saved dish and leaves the cover as it is. 'limit' when the dish already holds 5. */
+export async function addDishPhoto(menuItemId: string, photo: DishPhoto): Promise<boolean | 'limit'> {
+  try {
+    const formData = new FormData();
+    formData.append('file', (await shrinkPhoto(photo, `craves-dish-${menuItemId}.jpg`)) as unknown as Blob);
+    await chefMenuApi.uploadImage(menuItemId, formData, false);
+    return true;
+  } catch (error) {
+    return toAppApiError(error).code === MENU_IMAGE_LIMIT_REACHED ? 'limit' : false;
+  }
+}
+
 /**
  * Sends the photo as the dish's main one and then deletes the main photo it replaces, so replacing does not pile up to
  * the server's limit of 5. Other (gallery) photos are never deleted: the website lets chefs keep them. False when it did

@@ -98,7 +98,8 @@ export function Note({
   icon,
   children,
 }: {
-  tone?: 'tint' | 'neutral' | 'error';
+  /** `outline`: a neutral note for a grey page, where `neutral` would not show. */
+  tone?: 'tint' | 'neutral' | 'outline' | 'error';
   icon?: IconName;
   children: ReactNode;
 }) {
@@ -106,7 +107,10 @@ export function Note({
   return (
     <View
       accessibilityRole={tone === 'error' ? 'alert' : undefined}
-      style={[styles.note, tone === 'error' ? styles.noteError : tone === 'neutral' ? styles.noteNeutral : null]}>
+      style={[
+        styles.note,
+        tone === 'error' ? styles.noteError : tone === 'neutral' ? styles.noteNeutral : tone === 'outline' ? styles.noteOutline : null,
+      ]}>
       <Icon color={color} name={icon ?? (tone === 'error' ? 'alert' : 'info')} size={iconSize.sm} surface={false} />
       <View style={styles.flex}>
         {typeof children === 'string' ? <Text style={styles.noteText}>{children}</Text> : children}
@@ -317,6 +321,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cream,
   },
   noteNeutral: {backgroundColor: colors.surfaceMuted},
+  noteOutline: {backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border},
   noteError: {backgroundColor: colors.errorSoft},
   noteText: {color: colors.textPrimary, fontSize: typography.small + 1, lineHeight: 20},
   checkRow: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: spacing.xxs},

@@ -651,6 +651,19 @@ export const chefMenuApi = {
     );
     return requireImageResponse(response);
   },
+  /** Makes one saved photo the cover customers see first. The server answers with the dish. */
+  async setPrimaryImage(menuItemId: string, imageId: string, signal?: AbortSignal): Promise<ChefMenuItem> {
+    const id = requireMenuItemId(menuItemId);
+    if (!isChefMenuItemId(imageId)) {
+      throw new Error('Chef menu image ID must be a UUID.');
+    }
+    const response = await httpClient.put<unknown>(
+      `/api/v1/kitchens/me/menu-items/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}/primary`,
+      undefined,
+      {signal},
+    );
+    return requireItemResponse(response);
+  },
   /** Removes one saved photo of a dish (the next one becomes the cover). The server answers with the dish; nothing here needs it. */
   async deleteImage(menuItemId: string, imageId: string, signal?: AbortSignal): Promise<void> {
     const id = requireMenuItemId(menuItemId);

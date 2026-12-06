@@ -6,6 +6,7 @@ import {
   completedSections,
   entryScreen,
   firstIncompleteSection,
+  fssaiNeededToGoLive,
   validateChefSection,
 } from './chefOnboardingFlow';
 
@@ -62,11 +63,12 @@ describe('chef onboarding flow (same rules as craves.in)', () => {
 
   it('counts a section complete only with its uploads; bank is skipped when not required', () => {
     const complete = completedSections(state(), null);
-    expect(complete).toEqual({personal: true, kitchen: true, fssai: true, documents: true, bank: true});
+    expect(complete).toEqual({personal: true, kitchen: true, documents: true, bank: true});
     expect(completedSections(state({documents: [document('KITCHEN_PHOTO_1')]}), null).kitchen).toBe(false);
     // Aadhaar needs a back side.
     expect(completedSections(state({details: {...details, proofKind: 'AADHAAR'}}), null).documents).toBe(false);
-    expect(firstIncompleteSection(state({details: {...details, fssaiNumber: ''}}), null)).toBe('fssai');
+    // FSSAI is not asked at sign-up.
+    expect(firstIncompleteSection(state({details: {...details, fssaiNumber: ''}}), null)).toBe('review');
     expect(firstIncompleteSection(state(), null)).toBe('review');
   });
 
@@ -97,6 +99,19 @@ describe('chef onboarding flow (same rules as craves.in)', () => {
     expect(validateChefSection('personal', {...details, dateOfBirth: '2008-10-12'}, state(), true, today)).toEqual([]);
     expect(validateChefSection('personal', details, state(), false, today)[0]?.field).toBe('email');
     expect(validateChefSection('personal', {...details, lastName: ''}, state(), true, today)[0]?.field).toBe('fullName');
+  });
+
+  it('asks for FSSAI before a dish goes live only from chefs who applied here and are not verified yet', () => {
+    const progress = (fssaiVerified: boolean) => ({status: 'APPROVED', reason: null, nextAction: 'NONE', fssaiVerified, termsVersion: 'v1', sections: []});
+    const submitted = (overrides: Record<string, unknown>) => state({submitted: true, ...overrides});
+    expect(fssaiNeededToGoLive(submitted({details: {...details, fssaiNumber: ''}}))).toBe(true);
+    expect(fssaiNeededToGoLive(submitted({progress: progress(false)}))).toBe(true);
+    expect(fssaiNeededToGoLive(submitted({progress: progress(true)}))).toBe(false);
+    // Verified flag for a number that is no longer saved does not count.
+    expect(fssaiNeededToGoLive(submitted({details: {...details, fssaiNumber: ''}, progress: progress(true)}))).toBe(true);
+    // Older chefs have no submitted application here.
+    expect(fssaiNeededToGoLive(state({submitted: false}))).toBe(false);
+    expect(fssaiNeededToGoLive(submitted({enabled: false}))).toBe(false);
   });
 
   it('lists every missing kitchen detail at once, in screen order', () => {

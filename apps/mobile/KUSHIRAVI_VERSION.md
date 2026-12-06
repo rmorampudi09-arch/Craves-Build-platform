@@ -19,6 +19,144 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.42 - Set a password (log in with email after a number sign-up), 6 Dec 2026
+
+- Owner's design (canvas "Craves set a password", approved 6 Dec 2026).
+- A person who signed up with a number had no password, so email log-in and "Forgot password?" could not work for them.
+- Profile, Privacy & security: the row reads "Set a password" while the login has none, and "Change password" once it has one.
+- "Set a password": shows the verified email, "New password" (with show/hide), "Type it again", "Save password". At least 8 characters. Without a verified email the same screen asks to verify it first, and the password part stays locked.
+- Email log-in: after a failed try, a line says "Signed up with your number? Log in with OTP, then set a password in Profile, Privacy & security."
+- Needs the server step `/api/v1/auth/password` (branch `feat/set-password`). Until it is deployed the row stays "Change password", as before.
+- Differs from the drawing: "Password saved" shows as a pop-up with Done (as "Password changed" does), not a dark strip.
+- Not in this version: the chef side's "Login & security" has no password row; a chef sets it in customer mode.
+
+### Version 1.36.41 - Home banners back, chef sign-up knows your name, 6 Dec 2026
+
+- Home: the banner row is back. The app asks for app banners first; while none is uploaded in Admin it shows the website's banners, as it did before 1.36.26.
+- Chef sign-up, "Basic details": the full name and email start filled from the customer profile, so a customer who registers as a chef is not asked for them again. Both stay editable. Date of birth, kitchen address and documents are still asked: Craves does not have them yet.
+
+### Version 1.36.40 - verify the email on "Create your profile", 6 Dec 2026
+
+- Found by the owner on the phone on 6 Dec: a new customer who typed an email on "Create your profile" got "Verify this email before continuing" with no way to verify it, so the profile could not be created.
+- Cause: the server keeps an email only when the person has verified it; this screen had the email box but no verify step. (Chef sign-up and Profile > Edit already had it.)
+- Now: when an email is typed, the same "Verify email" panel as chef sign-up shows under it (send a code, enter it). "Create profile" with an unverified email stays on the screen and says "Verify this email below, or clear it and add it later in Profile." Leaving the email empty creates the profile as before.
+
+### Version 1.36.39 - report a dish or a kitchen, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 2", approved 6 Dec 2026).
+- Dish page (under "PREPARED BY") and kitchen page (under the reviews): a quiet "Report this dish" / "Report this kitchen" link for signed-in people.
+- It opens a sheet: "What's wrong?" with eight reasons (Food safety, Hygiene, Wrong label, Misleading, Abuse, Fraud, Spam, Other) and "Tell Craves more" (needed, up to 1000 characters). After sending the link reads "Report sent. Craves staff will look at it."
+- The server's own words show when it refuses (already reported, too many reports today).
+- Not in this version: "Link my order" (the sheet has no order to offer), and disputes about a paid order (the server needs a staff-set window first).
+
+### Version 1.36.38 - Download my data, the full copy, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 2", approved 6 Dec 2026).
+- Settings, Privacy & security, "Download my data" now makes one file with what Craves keeps about the person: profile, addresses, orders, saved dishes and kitchens, and the lists, group orders and picks data. It opens the phone's share sheet to save or send. The file is named with the day, for example `craves-my-data-6-dec.json`.
+- When the server could not read some part, the app says how many parts are missing and to try again later.
+- Differs from the drawing: no separate "Your copy is ready" card; the share sheet opens at once.
+
+### Version 1.36.37 - earnings tiles and how much to cook, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.20).
+- Chef Earnings, under the four tiles, for the chosen period: "Customers came back" (for example "3 of 7") and "Busiest time" (for example "7–8 pm"). They hide for a period without orders.
+- Chef Earnings: a "How much to cook tomorrow" card with the top three dishes ("about N"). Chef Home: "How much to cook today" under the Today tiles.
+- Tapping either card opens "How much to cook": chips for today and the six days after, each dish with "about N", a bar from fewest to most, and "Based on your last 8 <weekday>s."
+- The cards hide when no dish sells about one portion or more on that weekday, when the feature is off, or when the read fails.
+- Differs from the plan: "How much to cook" opens as a sheet, not a separate screen.
+
+### Version 1.36.36 - picked for you and your data, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.19).
+- Settings, Privacy & security: a "Your data" card with the "Picks for you" switch (off until the person turns it on), "Download my data" (a file through the phone's share sheet) and "Delete my taste data".
+- Deleting asks first, in the owner's words: "This deletes your lists, your group orders and your picks setting. Your orders, account and saved dishes stay. This can't be undone."
+- Home: a "Picked for you" row after "Top kitchens near you": up to 8 nearby dishes the server ranks from what the person saved and ordered, each with its reason on the photo ("You ordered it before", "You saved it", "From a kitchen you saved", "From a kitchen you order from").
+- The row is hidden when picks are off, when no dish has a reason, or when the read fails. It is read again each time Home comes back on screen, so the switch takes effect at once.
+
+### Version 1.36.35 - group order, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.18).
+- Kitchen page: "Order with friends" under the info pills. Profile: a "Group orders" row between Saved and Meal plans. Both open the group orders sheet: start a group for the kitchen (from the kitchen page), join with a code, or go back to an open group.
+- Host: join code with Copy and Share (the code and a plain sentence, no link), time left to join, each person and their dishes, remove a person, "Lock the group", "Review and pay", "Cancel group order".
+- "Review and pay" locks the group, puts everyone's dishes into the host's own cart and opens the cart. If the cart has other dishes the app asks before replacing them. The host pays; shares are settled between friends.
+- Friend: joins with the code, sees everyone's dishes, "Leave this group".
+- Everyone: "Add dishes" lists the group kitchen's dishes with − and +; it writes to the group order only, never to the person's own cart.
+- The group is read again every 10 seconds while it is on screen. The server's own reason shows when it refuses (full, locked, closed, dish not available).
+- Not in this version: a join link (code only), and "I'm done" labels (the server has no such flag).
+
+### Version 1.36.34 - food lists (private), 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.17).
+- Saved gets a third tab, Lists: the person's lists with their dish counts, "New list", and a list opened in place with its dishes (name, price, "Not available now"), rename, delete, and remove a dish. The phone's Back closes an open list first.
+- Dish page: a list button beside the heart and share buttons opens "Add to a list": tap a list to add the dish, or "New list" to make one with the dish in it. The heart works as before.
+- The server's own words show for its limits and name clashes (50 lists, 200 dishes in a list, "You already have a list with this name").
+- Lists are private in this version: no share button. The Lists tab and the list button show only while the server offers food lists.
+- Differs from the drawing: list rows have no photo collage (the lists answer carries no photos).
+
+### Version 1.36.33 - Saved upgrades, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.16).
+- Saved, Dishes: under a dish ordered two or more times, "You ordered it N times". Under a dish that is not cooking: "Not cooking today. <kitchen> opens again at 6:00 pm." and "Cooking now at <kitchen>" with up to 3 of that kitchen's dishes; tapping one opens the dish. Nothing is added to the cart by itself.
+- Saved, Home chefs: "Your regulars", up to 10 kitchens ordered from but not saved, each with its order count, last order date and a Save button.
+- The screen's own lists and calls are unchanged. When the saved feed is off or cannot be read, Saved looks exactly as before.
+- Differs from the drawing: the dishes a kitchen cooks now show as names with prices, without photos, because the saved feed carries no photos.
+
+### Version 1.36.32 - busy time, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.15).
+- Chef, Kitchen status sheet (Home pill, and "Change" under the empty New list), while open: "Busy? Add cooking time" with Off, +10 min, +20 min, +30 min. One tap saves; the kitchen stays open. The line under it says until when ("... until 9:00 PM").
+- It ends by itself at 9:00 pm, or 3 hours later when set after 8:00 pm.
+- Chef Home pill reads "Open · busy, +20 min" in amber while it is on.
+- Customer kitchen page: the time pill and every dish time on that page include the extra minutes, and an amber line says "Busy kitchen: food takes about 20 min longer right now".
+- Home and search cards do not show it yet (as decided on 2 Nov). Limited batches of a dish are not in this version.
+
+### Version 1.36.31 - ingredients and allergens, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc `docs/superpowers/specs/2026-11-02-advanced-features-app-design.md`, there numbered 1.36.14).
+- Chef dish form, at the end: "INGREDIENTS & ALLERGENS (optional)" with "It contains" chips (five common ones, "More…" for all 14, and "None of these"), "May contain" chips behind "+ Add", and an Ingredients box (names separated by commas).
+- Food safety rule (owner, 2 Nov): the details go to customers only when the chef has chosen at least one allergen or "None of these". Otherwise the dish's other changes are saved, the form stays open and says "Choose the allergens, or None of these."
+- Saving publishes at once as declared by the chef. Emptying the whole section takes the details away from customers.
+- Customer dish page: an "INGREDIENTS & ALLERGENS" card above "PREPARED BY", with "Contains" pills, "May contain …", the ingredients and the server's own notice about severe allergies. No card when the chef gave nothing, the feature is off, or the read fails.
+- Not in this version: nutrition numbers (left out of the chef form, as decided on 2 Nov).
+
+### Version 1.36.30 - dish photos: up to five, choose the cover, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Chef dish page (a saved dish with a photo): a row of its photos under the cover, the cover with a red edge, and a "+" tile while there are fewer than 5. A line says "N of 5 photos. Customers see the cover first. Tap a photo to change it."
+- Tap a photo: "Make this the cover" (not on the cover itself) and "Remove photo". Tap "+": "Take photo" or "Choose from gallery"; the new photo is added and the cover stays.
+- These save at once, like the dish's on/off switch. "Change photo" on the cover still replaces the cover when Save changes is pressed.
+- Before this the app showed and managed one photo; the other photos a chef added on the website could not be seen or removed in the app.
+
+### Version 1.36.29 - help chat before sign-in, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Sign-in (phone number step), customer and chef: a "Need help signing in?" link under the buttons opens the Craves support chat without an account.
+- The chat is the customer chat with its own greeting and three suggestions: "I did not get my OTP", "How do I become a chef?", "Ask Craves to call me". It uses the server's guest route, which gives sign-in and general help and can take a callback request; it never reads account data.
+- Known limit: the server counts every app visitor who is not signed in as one visitor, so its per-minute and daily chat limits are shared by all of them. A busy day can show "Too many messages" early. Fixing that needs a server change.
+
+### Version 1.36.28 - Helpful and Report on kitchen reviews, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Kitchen page: each published review has "Helpful · N" and "Report" under it, for signed-in people.
+- Helpful: one tap marks it, another takes it back; the count is the server's answer. The server does not say who marked a review, so after the page reloads the button shows the count only.
+- Report: a sheet with five reasons (not about this kitchen, abusive or hateful words, spam or advertising, false information, something else) and optional details up to 1000 characters. One report for each review; the button then reads "Reported".
+- The server's own reason shows when it refuses (a person's own review).
+
+### Version 1.36.27 - delivery code on the live map, Call sheet, FSSAI note, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Live map: "Delivery code NNNN / Share this code with your rider when your food arrives." shows under the status, the same block as on Order details. The server sends the code only while a Craves rider carries the order.
+- Help & support: Call opens a "Call Craves" sheet with 040 4590 3153 (any time; English, Telugu, Hindi, Kannada) and +91 83673 66787. The note line names both. The 040 number is tappable in support chat replies.
+- Chef sign-up: the "FSSAI later" note is white with an edge. It was grey on the grey page and hard to see.
+
+### Version 1.36.26 - catch up with the server on main, 6 Dec 2026
+
+- Chef sign-up no longer asks for FSSAI (the server dropped that step, main #648). The form is Basic details, Your kitchen, Identity verification, Bank details. A note on Basic details and on Review says the number is needed later, before dishes go live.
+- Approved chef without a verified FSSAI number: when the server refuses to put a dish live (switch on, Publish, or Save on the dish page), an "Add your FSSAI number" sheet opens. It saves the number, shows "We are verifying…" until Craves verifies it, and keeps the "How to apply" guide and "Request a call from Craves". Same as the website's pop-up.
+- The refusal text now reads "Your kitchen and dishes can go live once Craves has approved your account and verified your FSSAI number."
+- Home banners: the app asks the server for app banners (`platform=APP`, main #689). Before this it showed the website's banners. With no app banner uploaded in Admin, the Home banner row is hidden.
+- Removed the unused cart bill preview code. No screen has called it since the cart redesign (1.27), and `/api/v1/cart/bill-preview` is not on main.
+
 ### Version 1.36.25 - "How it works" capsule on Meal plans, 1 Dec 2026
 
 - Owner's design (design-review/meal-plans-how-capsule, look A): the "How meal plans work" card under "Make your own plan" is removed; a small dark "How it works" capsule shows beside the info icon when Meal plans opens and fades after 3 seconds. Tapping it opens the page, like the icon.

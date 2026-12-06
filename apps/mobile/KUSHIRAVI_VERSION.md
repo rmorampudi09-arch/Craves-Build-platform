@@ -19,6 +19,15 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.37 - earnings tiles and how much to cook, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.20).
+- Chef Earnings, under the four tiles, for the chosen period: "Customers came back" (for example "3 of 7") and "Busiest time" (for example "7–8 pm"). They hide for a period without orders.
+- Chef Earnings: a "How much to cook tomorrow" card with the top three dishes ("about N"). Chef Home: "How much to cook today" under the Today tiles.
+- Tapping either card opens "How much to cook": chips for today and the six days after, each dish with "about N", a bar from fewest to most, and "Based on your last 8 <weekday>s."
+- The cards hide when no dish sells about one portion or more on that weekday, when the feature is off, or when the read fails.
+- Differs from the plan: "How much to cook" opens as a sheet, not a separate screen.
+
 ### Version 1.36.36 - picked for you and your data, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.19).

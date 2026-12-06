@@ -57,6 +57,7 @@ import {
   withdrawBlockedReason,
 } from '../domain/chefPayoutPresentation';
 import {useChefEarningsData} from '../state/useChefEarningsData';
+import {HowMuchToCookCard, InsightTiles} from '../../chefInsights/chefInsights';
 import {useChefWithdrawal} from '../state/useChefWithdrawal';
 
 type EarningsNavigation = CompositeNavigationProp<
@@ -310,6 +311,8 @@ export function ChefEarningsScreen() {
                 <View style={styles.spacer} />
               )}
             </View>
+            <InsightTiles from={bounds.from} now={now} to={bounds.to} />
+            <HowMuchToCookCard day={1} now={now} />
             {cutOff ? (
               <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.muted}>
                 {`Based on your latest ${data.ledgerLimit} earnings.`}

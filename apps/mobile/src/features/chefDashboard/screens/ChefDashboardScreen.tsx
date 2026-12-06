@@ -46,6 +46,7 @@ import {needsBankAccount} from '../../chefPayout/domain/chefPayoutPresentation';
 import {useChefReviewPreview} from '../../reviews/query/useChefReviewPreview';
 import {RespondTimer, hintForCountdown, useAcceptanceCountdown} from '../components/RespondTimer';
 import {useKitchenStatusControl} from '../components/useKitchenStatusControl';
+import {HowMuchToCookCard} from '../../chefInsights/chefInsights';
 import {acceptReadyMinutes, latestMissedOrder} from '../domain/chefDashboardPresentation';
 import {useChefDashboardModel} from '../state/useChefDashboardModel';
 
@@ -188,6 +189,8 @@ export function ChefDashboardScreen() {
   const [rejectTarget, setRejectTarget] = React.useState<ChefOperationalOrder | null>(null);
   // Orders being cooked now (accepted or preparing), by the same rule as the Preparing list; packed ones are not cooking.
   const cooking = ordersForFilter(model.kitchenOrders, 'PREPARING').length;
+  // The day "How much to cook today" is for; the screen is rebuilt when the chef comes back to the app.
+  const [openedAt] = React.useState(() => new Date());
   const kitchenControl = useKitchenStatusControl(kitchen, cooking, () =>
     navigation.navigate('Profile', {screen: 'ChefKitchenSchedule', initial: false}),
   );
@@ -327,6 +330,7 @@ export function ChefDashboardScreen() {
         <StatTile label="Orders" value={model.sources.orders === 'success' ? model.today.delivered : '—'} />
         {reviews.available ? <StatTile label="Rating" value={average != null ? `${average.toFixed(1)} ★` : '—'} /> : null}
       </View>
+      <HowMuchToCookCard day={0} now={openedAt} />
     </>
   );
 

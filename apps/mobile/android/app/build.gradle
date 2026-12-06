@@ -100,8 +100,8 @@ android {
         applicationId "com.cravesapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 134
-        versionName "1.36.34"
+        versionCode 135
+        versionName "1.36.35"
     }
     signingConfigs {
         debug {

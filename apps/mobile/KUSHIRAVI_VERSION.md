@@ -19,6 +19,17 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.35 - group order, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.18).
+- Kitchen page: "Order with friends" under the info pills. Profile: a "Group orders" row between Saved and Meal plans. Both open the group orders sheet: start a group for the kitchen (from the kitchen page), join with a code, or go back to an open group.
+- Host: join code with Copy and Share (the code and a plain sentence, no link), time left to join, each person and their dishes, remove a person, "Lock the group", "Review and pay", "Cancel group order".
+- "Review and pay" locks the group, puts everyone's dishes into the host's own cart and opens the cart. If the cart has other dishes the app asks before replacing them. The host pays; shares are settled between friends.
+- Friend: joins with the code, sees everyone's dishes, "Leave this group".
+- Everyone: "Add dishes" lists the group kitchen's dishes with − and +; it writes to the group order only, never to the person's own cart.
+- The group is read again every 10 seconds while it is on screen. The server's own reason shows when it refuses (full, locked, closed, dish not available).
+- Not in this version: a join link (code only), and "I'm done" labels (the server has no such flag).
+
 ### Version 1.36.34 - food lists (private), 6 Dec 2026
 
 - Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.17).

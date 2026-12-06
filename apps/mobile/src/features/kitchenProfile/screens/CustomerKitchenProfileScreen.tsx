@@ -77,6 +77,8 @@ import {
   type PublicKitchenReview,
   type PublicKitchenReviewSummary,
 } from '../../reviews/api/publicKitchenReviewsApi';
+import {refreshCartSnapshot} from '../../cart/state/cartRefresh';
+import {GroupOrdersModal, useGroupOrdersOn} from '../../groupOrders/GroupOrders';
 import {useKitchenLoad} from '../../kitchenLoad/kitchenLoad';
 import {ReviewActions} from '../../reviews/components/ReviewActions';
 import type {CustomerKitchenMenuItemSummary} from '../api/kitchenProfileApi';
@@ -143,6 +145,8 @@ export function CustomerKitchenProfileScreen() {
   const profileQuery = useCustomerKitchenProfileQuery(route.params.kitchenId);
   // The chef's own "we are busy" minutes, on top of every dish time on this page.
   const busyMinutes = useKitchenLoad(route.params.kitchenId).load.extraMinutes;
+  const groupOrdersOn = useGroupOrdersOn();
+  const [groupOrdersOpen, setGroupOrdersOpen] = useState(false);
   const availabilityQuery = useCustomerKitchenAvailabilityQuery(
     route.params.kitchenId,
   );
@@ -616,6 +620,16 @@ export function CustomerKitchenProfileScreen() {
                   </Text>
                 </View>
               ) : null}
+              {groupOrdersOn && dishCount > 0 ? (
+                <Pressable
+                  accessibilityHint="Start a group order from this kitchen, or join one with a code"
+                  accessibilityRole="button"
+                  onPress={() => setGroupOrdersOpen(true)}
+                  style={({pressed}) => [styles.groupButton, pressed && styles.pressed]}>
+                  <Icon color={colors.flameRedAccessible} name="account" size={20} surface={false} />
+                  <Text style={styles.groupButtonText}>Order with friends</Text>
+                </Pressable>
+              ) : null}
               {profile.biography ? (
                 <>
                   <Text
@@ -893,6 +907,16 @@ export function CustomerKitchenProfileScreen() {
           onPress={() => navigation.navigate('CustomerCart')}
         />
       </View>
+      <GroupOrdersModal
+        onCheckedOut={() => {
+          setGroupOrdersOpen(false);
+          dispatch(refreshCartSnapshot()).catch(() => undefined);
+          navigation.navigate('CustomerCart');
+        }}
+        onClose={() => setGroupOrdersOpen(false)}
+        startKitchen={{id: route.params.kitchenId, name: kitchenName}}
+        visible={groupOrdersOpen}
+      />
     </ScreenShell>
   );
 }
@@ -1036,6 +1060,20 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
   },
+  groupButton: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: borderWidth.standard,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.white,
+  },
+  groupButtonText: {color: colors.textPrimary, fontSize: 15, fontWeight: fontWeight.semibold},
   busyLine: {flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, marginTop: spacing.xs},
   busyText: {flex: 1, color: colors.warningText, fontSize: 14, fontWeight: fontWeight.semibold},
   factText: {

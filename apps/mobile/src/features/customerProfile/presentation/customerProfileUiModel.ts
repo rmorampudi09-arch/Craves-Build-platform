@@ -6,6 +6,7 @@ export const CUSTOMER_PROFILE_ROUTE_BLOCKER_REASON =
 
 export type CustomerProfileMenuAction =
   | 'route-favorites'
+  | 'open-group-orders'
   | 'route-meal-plans'
   | 'route-payments'
   | 'route-referral'
@@ -16,6 +17,7 @@ export type CustomerProfileMenuAction =
 export interface CustomerProfileMenuRowModel {
   id:
     | 'favorites'
+    | 'group-orders'
     | 'meal-plans'
     | 'payments'
     | 'referral'
@@ -35,6 +37,14 @@ export const CUSTOMER_PROFILE_MENU_ROWS: readonly CustomerProfileMenuRowModel[] 
     subtitle: 'Dishes and home chefs',
     icon: 'heart',
     action: 'route-favorites',
+  },
+  // Shown only while the server offers group orders (the screen leaves it out otherwise).
+  {
+    id: 'group-orders',
+    title: 'Group orders',
+    subtitle: 'Order from one kitchen with friends',
+    icon: 'account',
+    action: 'open-group-orders',
   },
   {
     id: 'meal-plans',

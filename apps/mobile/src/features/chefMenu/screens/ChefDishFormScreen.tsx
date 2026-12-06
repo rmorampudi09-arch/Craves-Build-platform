@@ -32,6 +32,7 @@ import {
 import {CHEF_MENU_FOOD_TYPES, CHEF_MENU_SPICE_LEVELS, type ChefMenuItem, type ChefMenuItemImage} from '../api/chefMenuApi';
 import {ChefMenuCategorySelector} from '../components/ChefMenuCategorySelector';
 import {FormField, GroupLabel, OptionChip} from '../components/DishFormField';
+import {DishFoodFactsSection} from '../components/DishFoodFactsSection';
 import {DishLabelsSection} from '../components/DishLabelsSection';
 import {pickDishPhoto, uploadDishPhoto, type DishPhoto, type DishPhotoSource} from '../components/dishPhoto';
 import {DishPhotoStrip} from '../components/DishPhotoStrip';
@@ -45,6 +46,7 @@ import {
 import {getChefMenuPrimaryImageUrl} from '../domain/chefMenuPresentation';
 import {useChefAddMenuItemModel} from '../state/useChefAddMenuItemModel';
 import {useChefDishLabels} from '../state/useChefDishLabels';
+import {useChefFoodFacts} from '../state/useChefFoodFacts';
 import {useChefEditMenuItemModel} from '../state/useChefEditMenuItemModel';
 import {useChefMenuModel, type ChefMenuModel} from '../state/useChefMenuModel';
 import {useDishSwitch} from '../state/useDishSwitch';
@@ -164,6 +166,7 @@ function DishForm({
   const setOn = useDishSwitch(menu, fssai.ask);
   // The labels sit at the bottom of a long form, so their messages also show as a toast the chef sees from the Save button.
   const labels = useChefDishLabels(editing ? dish.id : null, toast.show);
+  const foodFacts = useChefFoodFacts(editing ? dish.id : null, toast.show);
 
   const [photo, setPhoto] = React.useState<DishPhoto | null>(null);
   const [photoBusy, setPhotoBusy] = React.useState(false);
@@ -209,7 +212,7 @@ function DishForm({
   const busy = model.submitState === 'submitting' || photoBusy || saving;
   // The switch saves by itself; a Save sent while it is still being saved could undo it.
   const switchBusy = Boolean(dish && menu.availabilityStateByItem[dish.id]);
-  const changed = isDirty || photo !== null || labels.changed;
+  const changed = isDirty || photo !== null || labels.changed || foodFacts.changed;
 
   // Leaving with something typed asks first; every way out (X, Back, the system back) goes through here.
   usePreventRemove(changed && !leaving, ({data}) => setPendingLeave(data.action));
@@ -310,11 +313,14 @@ function DishForm({
         await menu.refresh().catch(() => undefined);
       }
       const labelled = await labels.save(created.id);
+      const factsSaved = await foodFacts.save(created.id);
       finish(
         uploaded !== true
           ? `${created.itemName} is saved, but the photo didn't upload. Open the dish to add it again.`
           : !labelled
             ? `${created.itemName} ${intent === 'ADD_ITEM' ? 'is live' : 'is saved'}, but its labels didn't save. Open the dish to add them again.`
+            : !factsSaved
+              ? `${created.itemName} ${intent === 'ADD_ITEM' ? 'is live' : 'is saved'}, but its ingredients and allergens didn't save. Open the dish to add them again.`
             : intent === 'ADD_ITEM'
               ? `${created.itemName} is live`
               : 'Draft saved',
@@ -340,6 +346,11 @@ function DishForm({
       // Labels go before the photo, so a failed upload's "Your other changes are saved" is true. A label failure stays on
       // the form with its message under the labels, the dish's other changes already saved and the photo not sent yet.
       if (!(await labels.save(dish.id))) {
+        reset(chefMenuItemToFormValues(saved));
+        return;
+      }
+      // Same rule for ingredients and allergens: a miss (no allergen answer, or a failed save) stays on the form.
+      if (!(await foodFacts.save(dish.id))) {
         reset(chefMenuItemToFormValues(saved));
         return;
       }
@@ -700,6 +711,14 @@ function DishForm({
             onChange={labels.setSelection}
             selection={labels.selection}
             vocabulary={labels.vocabulary}
+          />
+        ) : null}
+        {foodFacts.enabled ? (
+          <DishFoodFactsSection
+            disabled={busy}
+            draft={foodFacts.draft}
+            error={foodFacts.error}
+            onChange={foodFacts.setDraft}
           />
         ) : null}
       </View>

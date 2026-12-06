@@ -19,6 +19,15 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.31 - ingredients and allergens, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc `docs/superpowers/specs/2026-11-02-advanced-features-app-design.md`, there numbered 1.36.14).
+- Chef dish form, at the end: "INGREDIENTS & ALLERGENS (optional)" with "It contains" chips (five common ones, "More…" for all 14, and "None of these"), "May contain" chips behind "+ Add", and an Ingredients box (names separated by commas).
+- Food safety rule (owner, 2 Nov): the details go to customers only when the chef has chosen at least one allergen or "None of these". Otherwise the dish's other changes are saved, the form stays open and says "Choose the allergens, or None of these."
+- Saving publishes at once as declared by the chef. Emptying the whole section takes the details away from customers.
+- Customer dish page: an "INGREDIENTS & ALLERGENS" card above "PREPARED BY", with "Contains" pills, "May contain …", the ingredients and the server's own notice about severe allergies. No card when the chef gave nothing, the feature is off, or the read fails.
+- Not in this version: nutrition numbers (left out of the chef form, as decided on 2 Nov).
+
 ### Version 1.36.30 - dish photos: up to five, choose the cover, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).

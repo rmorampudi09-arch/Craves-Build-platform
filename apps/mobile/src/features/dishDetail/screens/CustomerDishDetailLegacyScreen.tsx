@@ -71,6 +71,7 @@ import {
 import {CustomerChefFace} from '../../customerShell/components/CustomerChefFace';
 import {useCustomerKitchenProfileQuery} from '../../kitchenProfile/query/kitchenProfileQueries';
 import {kitchenNavigationAction} from '../dishDetailNavigation';
+import {DishFoodFactsCard} from '../../foodFacts/components/DishFoodFactsCard';
 import {useCustomerDishDetailQuery} from '../query/dishDetailQueries';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 
@@ -672,6 +673,8 @@ export function CustomerDishDetailScreen() {
                 ))}
               </View>
             ) : null}
+
+            <DishFoodFactsCard menuItemId={route.params.menuItemId} />
 
             <Pressable
               accessibilityHint="Closes this dish and opens the kitchen page"

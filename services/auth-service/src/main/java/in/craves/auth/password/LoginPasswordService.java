@@ -1,0 +1,136 @@
+package in.craves.auth.password;
+
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.auth.AuthErrorCode;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
+import com.google.firebase.auth.UserInfo;
+import com.google.firebase.auth.UserRecord;
+import in.craves.auth.domain.AuthAudit;
+import in.craves.auth.exception.AuthException;
+import in.craves.auth.repository.AuthAuditRepository;
+import in.craves.auth.security.CurrentUser;
+import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+/**
+ * A password for a person who signed up with a phone number. Their login (the Firebase user) has a phone only, so email
+ * sign-in and "Forgot password" cannot work for them. Setting a password puts the email Craves has verified, and the
+ * password, on that login. Only a first password is set here: changing one needs the current password, which the app
+ * checks with Firebase itself.
+ */
+@Service
+public class LoginPasswordService {
+    static final int MIN_LENGTH = 8;
+    static final int MAX_LENGTH = 128;
+    private static final String PASSWORD_PROVIDER = "password";
+    private static final Logger LOGGER = LoggerFactory.getLogger(LoginPasswordService.class);
+
+    private final JdbcTemplate jdbc;
+    private final FirebaseAuth firebase;
+    private final AuthAuditRepository audits;
+
+    public record State(boolean passwordSet, String email, boolean emailVerified) {}
+
+    private record Login(String firebaseUid, String email, boolean emailVerified) {}
+
+    @Autowired
+    public LoginPasswordService(JdbcTemplate jdbc, FirebaseApp app, AuthAuditRepository audits) {
+        this(jdbc, FirebaseAuth.getInstance(app), audits);
+    }
+
+    LoginPasswordService(JdbcTemplate jdbc, FirebaseAuth firebase, AuthAuditRepository audits) {
+        this.jdbc = jdbc;
+        this.firebase = firebase;
+        this.audits = audits;
+    }
+
+    public State state(CurrentUser user) {
+        Login login = login(user);
+        return new State(hasPassword(record(login)), login.email(), login.emailVerified());
+    }
+
+    public State set(CurrentUser user, String password) {
+        if (password == null || password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
+            throw AuthException.badRequest("PASSWORD_INVALID", "Use " + MIN_LENGTH + " to " + MAX_LENGTH + " characters");
+        }
+        Login login = login(user);
+        if (!login.emailVerified() || !StringUtils.hasText(login.email())) {
+            throw AuthException.conflict("EMAIL_VERIFICATION_REQUIRED", "Verify your email before setting a password");
+        }
+        // A stolen session must not replace a password: that path asks for the current one.
+        if (hasPassword(record(login))) {
+            throw AuthException.conflict("PASSWORD_ALREADY_SET", "This account already has a password. Change it with your current password.");
+        }
+        try {
+            firebase.updateUser(new UserRecord.UpdateRequest(login.firebaseUid())
+                .setEmail(login.email()).setEmailVerified(true).setPassword(password));
+        } catch (FirebaseAuthException error) {
+            if (error.getAuthErrorCode() == AuthErrorCode.EMAIL_ALREADY_EXISTS) {
+                throw AuthException.conflict("EMAIL_IN_USE", "This email is already used by another Craves login");
+            }
+            throw unavailable();
+        }
+        audits.save(new AuthAudit(user.identityId(), "LOGIN_PASSWORD_SET", "Password set for email sign-in", null, null));
+        return new State(true, login.email(), true);
+    }
+
+    /**
+     * After the person verified a new email: a login that has a password moves to it, so the old address stops signing in.
+     * A login without a password has no email and is left alone. Never fails the verification: a miss is logged for staff.
+     */
+    public void followVerifiedEmail(UUID identityId) {
+        try {
+            List<Login> rows = jdbc.query("SELECT firebase_uid, email, email_verified FROM auth_identity WHERE id = ?",
+                (rs, row) -> new Login(rs.getString(1), rs.getString(2), rs.getBoolean(3)), identityId);
+            if (rows.isEmpty() || !rows.getFirst().emailVerified() || !StringUtils.hasText(rows.getFirst().email())) return;
+            Login login = rows.getFirst();
+            UserRecord record = firebase.getUser(login.firebaseUid());
+            if (!hasPassword(record) || login.email().equalsIgnoreCase(record.getEmail())) return;
+            firebase.updateUser(new UserRecord.UpdateRequest(login.firebaseUid()).setEmail(login.email()).setEmailVerified(true));
+        } catch (FirebaseAuthException | RuntimeException error) {
+            // The class or code only: a message can carry the address.
+            String code = error instanceof FirebaseAuthException firebaseError ? String.valueOf(firebaseError.getAuthErrorCode()) : error.getClass().getSimpleName();
+            LOGGER.error("CRAVES_ALERT alert=LOGIN_EMAIL_NOT_FOLLOWED identityId={} error={}", identityId, code);
+        }
+    }
+
+    private Login login(CurrentUser user) {
+        if (user == null) throw AuthException.unauthorized("AUTHENTICATION_REQUIRED", "Authentication is required");
+        List<Object[]> rows = jdbc.query("SELECT firebase_uid, email, email_verified, status, token_version FROM auth_identity WHERE id = ?",
+            (rs, row) -> new Object[] {rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getString(4), rs.getLong(5)}, user.identityId());
+        if (rows.isEmpty()) throw AuthException.unauthorized("AUTHENTICATION_REQUIRED", "Authentication is required");
+        Object[] row = rows.getFirst();
+        if (!"ACTIVE".equals(row[3])) throw AuthException.forbidden("IDENTITY_NOT_ACTIVE", "Identity is not active");
+        if ((Long) row[4] != user.tokenVersion()) throw AuthException.unauthorized("AUTHENTICATION_REQUIRED", "Authentication is required");
+        return new Login((String) row[0], (String) row[1], (Boolean) row[2]);
+    }
+
+    private UserRecord record(Login login) {
+        try {
+            return firebase.getUser(login.firebaseUid());
+        } catch (FirebaseAuthException error) {
+            throw unavailable();
+        }
+    }
+
+    private static boolean hasPassword(UserRecord record) {
+        UserInfo[] providers = record.getProviderData();
+        if (providers == null) return false;
+        for (UserInfo provider : providers) {
+            if (PASSWORD_PROVIDER.equals(provider.getProviderId())) return true;
+        }
+        return false;
+    }
+
+    private static AuthException unavailable() {
+        return new AuthException(HttpStatus.SERVICE_UNAVAILABLE, "PASSWORD_UNAVAILABLE", "Passwords are temporarily unavailable");
+    }
+}

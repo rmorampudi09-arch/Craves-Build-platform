@@ -1,0 +1,158 @@
+package in.craves.auth.password;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.google.firebase.auth.AuthErrorCode;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
+import com.google.firebase.auth.UserInfo;
+import com.google.firebase.auth.UserRecord;
+import in.craves.auth.exception.AuthException;
+import in.craves.auth.repository.AuthAuditRepository;
+import in.craves.auth.security.CurrentUser;
+import java.sql.ResultSet;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+
+class LoginPasswordServiceTest {
+    private static final String UID = "synthetic-uid";
+    private static final String EMAIL = "asha@example.test";
+
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final FirebaseAuth firebase = mock(FirebaseAuth.class);
+    private final AuthAuditRepository audits = mock(AuthAuditRepository.class);
+    private final LoginPasswordService service = new LoginPasswordService(jdbc, firebase, audits);
+    private final UUID id = UUID.randomUUID();
+    private final CurrentUser user = new CurrentUser(id, UID, "+10000000000", List.of("CUSTOMER"), 3);
+    private final UserRecord record = mock(UserRecord.class);
+
+    @BeforeEach
+    void setup() throws Exception {
+        identity(EMAIL, true, "ACTIVE", 3);
+        when(firebase.getUser(UID)).thenReturn(record);
+        providers("phone");
+    }
+
+    @Test
+    void setsTheVerifiedEmailAndPasswordOnALoginThatHasNone() throws Exception {
+        LoginPasswordService.State state = service.set(user, "homefood24");
+
+        assertTrue(state.passwordSet());
+        assertEquals(EMAIL, state.email());
+        verify(firebase).updateUser(any());
+        verify(audits).save(any());
+    }
+
+    @Test
+    void refusesWithoutAVerifiedEmail() throws Exception {
+        identity(EMAIL, false, "ACTIVE", 3);
+        assertEquals("EMAIL_VERIFICATION_REQUIRED", refused("homefood24"));
+        identity(null, true, "ACTIVE", 3);
+        assertEquals("EMAIL_VERIFICATION_REQUIRED", refused("homefood24"));
+        verify(firebase, never()).updateUser(any());
+    }
+
+    @Test
+    void neverReplacesAPasswordThatIsAlreadySet() throws Exception {
+        providers("phone", "password");
+        assertTrue(service.state(user).passwordSet());
+        assertEquals("PASSWORD_ALREADY_SET", refused("homefood24"));
+        verify(firebase, never()).updateUser(any());
+        verifyNoInteractions(audits);
+    }
+
+    @Test
+    void refusesAPasswordThatIsTooShortOrTooLongBeforeAnyLookup() {
+        assertEquals("PASSWORD_INVALID", refused("1234567"));
+        assertEquals("PASSWORD_INVALID", refused("x".repeat(129)));
+        assertEquals("PASSWORD_INVALID", refused(null));
+        verifyNoInteractions(firebase, jdbc);
+    }
+
+    @Test
+    void saysSoWhenAnotherLoginAlreadyHasTheEmail() throws Exception {
+        FirebaseAuthException taken = mock(FirebaseAuthException.class);
+        when(taken.getAuthErrorCode()).thenReturn(AuthErrorCode.EMAIL_ALREADY_EXISTS);
+        when(firebase.updateUser(any())).thenThrow(taken);
+        assertEquals("EMAIL_IN_USE", refused("homefood24"));
+        verifyNoInteractions(audits);
+    }
+
+    @Test
+    void refusesAStaleOrInactiveSession() throws Exception {
+        identity(EMAIL, true, "ACTIVE", 4);
+        assertEquals("AUTHENTICATION_REQUIRED", refused("homefood24"));
+        identity(EMAIL, true, "SUSPENDED", 3);
+        assertEquals("IDENTITY_NOT_ACTIVE", refused("homefood24"));
+        verify(firebase, never()).updateUser(any());
+    }
+
+    @Test
+    void aLoginWithAPasswordFollowsANewVerifiedEmail() throws Exception {
+        providers("phone", "password");
+        when(record.getEmail()).thenReturn("old@example.test");
+        service.followVerifiedEmail(id);
+        verify(firebase).updateUser(any());
+    }
+
+    @Test
+    void aLoginWithoutAPasswordOrAlreadyOnTheEmailIsLeftAlone() throws Exception {
+        service.followVerifiedEmail(id);
+        providers("phone", "password");
+        when(record.getEmail()).thenReturn("Asha@Example.test");
+        service.followVerifiedEmail(id);
+        verify(firebase, never()).updateUser(any());
+    }
+
+    @Test
+    void aFailedFollowNeverFailsTheVerification() throws Exception {
+        providers("phone", "password");
+        when(record.getEmail()).thenReturn("old@example.test");
+        when(firebase.updateUser(any())).thenThrow(mock(FirebaseAuthException.class));
+        assertDoesNotThrow(() -> service.followVerifiedEmail(id));
+        assertFalse(service.state(user).email().isEmpty());
+    }
+
+    private String refused(String password) {
+        return assertThrows(AuthException.class, () -> service.set(user, password)).getCode();
+    }
+
+    private void providers(String... ids) {
+        UserInfo[] providers = new UserInfo[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            providers[i] = mock(UserInfo.class);
+            when(providers[i].getProviderId()).thenReturn(ids[i]);
+        }
+        when(record.getProviderData()).thenReturn(providers);
+    }
+
+    /** The identity row both queries read: firebase_uid, email, email_verified, status, token_version. */
+    @SuppressWarnings("unchecked")
+    private void identity(String email, boolean verified, String status, long tokenVersion) throws Exception {
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(id))).thenAnswer(call -> {
+            ResultSet rs = mock(ResultSet.class);
+            when(rs.getString(1)).thenReturn(UID);
+            when(rs.getString(2)).thenReturn(email);
+            when(rs.getBoolean(3)).thenReturn(verified);
+            when(rs.getString(4)).thenReturn(status);
+            when(rs.getLong(5)).thenReturn(tokenVersion);
+            return List.of(((RowMapper<Object>) call.getArgument(1)).mapRow(rs, 0));
+        });
+    }
+}

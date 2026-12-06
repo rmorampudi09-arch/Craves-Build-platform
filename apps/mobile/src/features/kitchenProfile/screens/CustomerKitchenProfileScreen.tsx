@@ -77,6 +77,7 @@ import {
   type PublicKitchenReview,
   type PublicKitchenReviewSummary,
 } from '../../reviews/api/publicKitchenReviewsApi';
+import {ReviewActions} from '../../reviews/components/ReviewActions';
 import type {CustomerKitchenMenuItemSummary} from '../api/kitchenProfileApi';
 import {CustomerKitchenMenuCard} from '../components/CustomerKitchenMenuCard';
 import {
@@ -703,6 +704,7 @@ export function CustomerKitchenProfileScreen() {
                               ))}
                             </View>
                           ) : null}
+                          <ReviewActions helpfulCount={review.helpfulCount} reviewId={review.reviewId} />
                         </View>
                       ))}
                     </View>

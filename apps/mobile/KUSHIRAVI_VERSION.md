@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.28 - Helpful and Report on kitchen reviews, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Kitchen page: each published review has "Helpful · N" and "Report" under it, for signed-in people.
+- Helpful: one tap marks it, another takes it back; the count is the server's answer. The server does not say who marked a review, so after the page reloads the button shows the count only.
+- Report: a sheet with five reasons (not about this kitchen, abusive or hateful words, spam or advertising, false information, something else) and optional details up to 1000 characters. One report for each review; the button then reads "Reported".
+- The server's own reason shows when it refuses (a person's own review).
+
 ### Version 1.36.27 - delivery code on the live map, Call sheet, FSSAI note, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).

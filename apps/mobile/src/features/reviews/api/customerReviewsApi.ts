@@ -5,9 +5,9 @@ const UUID_PATTERN =
 const TAG_CODE_PATTERN = /^[A-Z0-9_]{1,64}$/;
 
 // Delivered-order review GET/POST/PUT is published through the current Order APIM.
-// Newer review history/tag/helpful/report routes remain source-only until separately published.
+// Helpful and report answer from order-service through the gateway (probed 6 Dec 2026), so they are on.
 export const CUSTOMER_REVIEWS_AVAILABLE = true;
-export const CUSTOMER_REVIEW_EXTRAS_AVAILABLE = false;
+export const CUSTOMER_REVIEW_EXTRAS_AVAILABLE = true;
 const REVIEW_STATUSES = [
   'PENDING_MODERATION',
   'PUBLISHED',

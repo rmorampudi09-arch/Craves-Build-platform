@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {CustomerProfileStackParamList} from '../../../app/navigation/types';
@@ -35,6 +35,9 @@ import {deletionCopy} from '../../accountDeletion/domain/deletionCopy';
 import {YourDataCard} from '../../tasteData/tasteData';
 import {useLatestDeletion} from '../../accountDeletion/query/useLatestDeletion';
 import {firebaseAuth} from '../../auth/firebase/firebaseAuth';
+import {toAppApiError} from '../../../core/http/apiError';
+import {EmailVerificationPanel} from '../../customerProfile/components/EmailVerificationPanel';
+import {loginPasswordApi, useLoginPassword, validateNewPassword, type LoginPasswordState} from '../../loginPassword/loginPassword';
 import {completeLogout} from '../../auth/state/logoutCoordinator';
 import {CustomerReferralScreen} from '../../referralsV2/screens/CustomerReferralScreens';
 import {LEGAL_DOCUMENTS} from '../content/legalText';
@@ -193,13 +196,25 @@ export function CustomerSettingsPrivacySecurityScreen() {
   const navigation = useNavigation<SettingsNavigation>();
   const {loggingOut, logout} = useConfirmLogout();
   const {showRow} = useLatestDeletion();
+  // Someone who signed up with a number has no password yet: the row offers to set one.
+  const {state: password, reload: reloadPassword} = useLoginPassword();
+  useFocusEffect(
+    useCallback(() => {
+      reloadPassword().catch(() => undefined);
+    }, [reloadPassword]),
+  );
+  const passwordRow = !password
+    ? {title: 'Change password', subtitle: 'Only for accounts that sign in with email and password'}
+    : password.passwordSet
+      ? {title: 'Change password', subtitle: password.email ? `For logging in with ${password.email}` : 'For logging in with your email'}
+      : {title: 'Set a password', subtitle: 'Log in with your email and a password too'};
 
   return (
     <ChildScaffold title="Privacy & security" subtitle={deletionCopy.row.privacySubtitle}>
       <View style={styles.card}>
         <ActionRow
-          title="Change password"
-          subtitle="Only for accounts that sign in with email and password"
+          title={passwordRow.title}
+          subtitle={passwordRow.subtitle}
           onPress={() => navigation.navigate('CustomerSettingsChangePassword')}
         />
         <View style={styles.divider} />
@@ -237,7 +252,142 @@ export function CustomerSettingsPrivacySecurityScreen() {
   );
 }
 
+/** "Set a password" for a login that has none (a number sign-up), else "Change password". */
 export function CustomerSettingsChangePasswordScreen() {
+  const {state, loading, reload} = useLoginPassword();
+  if (loading) {
+    return (
+      <ChildScaffold title="Password">
+        <ActivityIndicator accessibilityLabel="Loading" color={colors.flameRed} style={styles.passwordLoading} />
+      </ChildScaffold>
+    );
+  }
+  return state && !state.passwordSet ? <SetPasswordForm reload={reload} state={state} /> : <ChangePasswordForm />;
+}
+
+function SetPasswordForm({state, reload}: {state: LoginPasswordState; reload: () => Promise<void>}) {
+  const navigation = useNavigation<SettingsNavigation>();
+  const [email, setEmail] = useState(state.email ?? '');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const verified = state.emailVerified && Boolean(state.email);
+  const errors = validateNewPassword(password, again);
+  const ready = verified && !errors.password && !errors.again && !submitting;
+  const submit = async () => {
+    setTouched(true);
+    if (!ready) {
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      await loginPasswordApi.set(password);
+      Alert.alert('Password saved', 'You can now log in with your email.', [{text: 'Done', onPress: () => navigation.goBack()}]);
+    } catch (failure) {
+      const problem = toAppApiError(failure);
+      // 409: the email belongs to another login, or a password was set meanwhile, in the server's own words.
+      setFormError((problem.status === 409 && problem.backendMessage) || 'We could not save your password. Try again.');
+      if (problem.status === 409) reload().catch(() => undefined);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ChildScaffold
+      title="Set a password"
+      subtitle="Then you can log in with your email too. Your number and OTP keep working.">
+      <View style={styles.formCard}>
+        {verified ? (
+          <>
+            <Text style={styles.fieldLabel}>Your email</Text>
+            <View accessibilityLabel={`Your email, ${state.email}, verified`} accessible style={[styles.input, styles.lockedEmail]}>
+              <Text numberOfLines={1} style={styles.lockedEmailText}>{state.email}</Text>
+              <Text style={styles.verifiedText}>Verified</Text>
+            </View>
+          </>
+        ) : (
+          <>
+            <Notice
+              title="Add and verify your email first"
+              body="A password works only with a verified email."
+            />
+            <Text style={styles.fieldLabel}>Email address</Text>
+            <TextInput
+              accessibilityLabel="Email address"
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              keyboardType="email-address"
+              maxLength={255}
+              onChangeText={value => setEmail(value.trim())}
+              placeholder="you@example.com"
+              placeholderTextColor={colors.placeholder}
+              style={styles.input}
+              value={email}
+            />
+            {email.includes('@') ? (
+              <EmailVerificationPanel email={email} onVerified={() => reload().catch(() => undefined)} />
+            ) : null}
+          </>
+        )}
+        <Text style={styles.fieldLabel}>New password</Text>
+        <View style={styles.passwordField}>
+          <TextInput
+            accessibilityLabel="New password"
+            autoCapitalize="none"
+            autoComplete="new-password"
+            autoCorrect={false}
+            editable={verified && !submitting}
+            onChangeText={setPassword}
+            secureTextEntry={!visible}
+            style={[styles.input, styles.passwordInput, !verified && styles.primaryButtonDisabled]}
+            value={password}
+          />
+          <IconButton
+            accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+            icon={visible ? 'eye-off' : 'eye'}
+            onPress={() => setVisible(value => !value)}
+          />
+        </View>
+        <Text style={touched && errors.password ? styles.fieldError : styles.fieldHint}>Use at least 8 characters.</Text>
+        <Text style={styles.fieldLabel}>Type it again</Text>
+        <TextInput
+          accessibilityLabel="Type it again"
+          autoCapitalize="none"
+          autoComplete="new-password"
+          autoCorrect={false}
+          editable={verified && !submitting}
+          onChangeText={setAgain}
+          secureTextEntry={!visible}
+          style={[styles.input, !verified && styles.primaryButtonDisabled]}
+          value={again}
+        />
+        {touched && errors.again ? <Text style={styles.fieldError}>{errors.again}</Text> : null}
+        {formError ? <Text accessibilityRole="alert" style={styles.formError}>{formError}</Text> : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Save password"
+          accessibilityState={{disabled: !verified || submitting}}
+          disabled={!verified || submitting}
+          onPress={submit}
+          style={({pressed}) => [
+            styles.primaryButton,
+            (!verified || submitting) && styles.primaryButtonDisabled,
+            pressed ? styles.primaryButtonPressed : null,
+          ]}>
+          {submitting ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>Save password</Text>}
+        </Pressable>
+      </View>
+    </ChildScaffold>
+  );
+}
+
+function ChangePasswordForm() {
   const navigation = useNavigation<SettingsNavigation>();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -450,6 +600,13 @@ const styles = StyleSheet.create({
   fieldLabel: {marginTop: spacing.xs, color: colors.espressoBrown, fontSize: typography.small, fontWeight: fontWeight.semibold},
   input: {minHeight: touchTarget.minimum, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: borderWidth.standard, borderColor: colors.border, backgroundColor: colors.white, color: colors.espressoBrown, fontSize: typography.body},
   fieldError: {color: colors.error, fontSize: typography.tiny},
+  fieldHint: {color: colors.textSecondary, fontSize: typography.tiny},
+  passwordLoading: {marginTop: spacing.xl},
+  passwordField: {flexDirection: 'row', alignItems: 'center', gap: spacing.xxs},
+  passwordInput: {flex: 1},
+  lockedEmail: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.surfaceMuted},
+  lockedEmailText: {flex: 1, color: colors.espressoBrown, fontSize: typography.body},
+  verifiedText: {color: colors.successText, fontSize: typography.small, fontWeight: fontWeight.semibold},
   formError: {marginTop: spacing.sm, color: colors.error, fontSize: typography.small, lineHeight: 20},
   primaryButton: {minHeight: touchTarget.minimum, marginTop: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: colors.flameRed},
   primaryButtonDisabled: {opacity: 0.45},

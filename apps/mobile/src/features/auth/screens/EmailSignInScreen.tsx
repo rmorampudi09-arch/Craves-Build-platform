@@ -181,6 +181,11 @@ export function EmailSignInScreen({ navigation, route }: Props) {
           {requestError}
         </Text>
       ) : null}
+      {requestError ? (
+        <Text style={styles.description}>
+          Signed up with your number? Log in with OTP, then set a password in Profile, Privacy & security.
+        </Text>
+      ) : null}
       <Pressable
         accessibilityRole="link"
         accessibilityState={{ disabled: busy }}

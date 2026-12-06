@@ -19,6 +19,17 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.42 - Set a password (log in with email after a number sign-up), 6 Dec 2026
+
+- Owner's design (canvas "Craves set a password", approved 6 Dec 2026).
+- A person who signed up with a number had no password, so email log-in and "Forgot password?" could not work for them.
+- Profile, Privacy & security: the row reads "Set a password" while the login has none, and "Change password" once it has one.
+- "Set a password": shows the verified email, "New password" (with show/hide), "Type it again", "Save password". At least 8 characters. Without a verified email the same screen asks to verify it first, and the password part stays locked.
+- Email log-in: after a failed try, a line says "Signed up with your number? Log in with OTP, then set a password in Profile, Privacy & security."
+- Needs the server step `/api/v1/auth/password` (branch `feat/set-password`). Until it is deployed the row stays "Change password", as before.
+- Differs from the drawing: "Password saved" shows as a pop-up with Done (as "Password changed" does), not a dark strip.
+- Not in this version: the chef side's "Login & security" has no password row; a chef sets it in customer mode.
+
 ### Version 1.36.41 - Home banners back, chef sign-up knows your name, 6 Dec 2026
 
 - Home: the banner row is back. The app asks for app banners first; while none is uploaded in Admin it shows the website's banners, as it did before 1.36.26.

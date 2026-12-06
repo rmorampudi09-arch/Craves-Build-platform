@@ -19,6 +19,12 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.40 - verify the email on "Create your profile", 6 Dec 2026
+
+- Found by the owner on the phone on 6 Dec: a new customer who typed an email on "Create your profile" got "Verify this email before continuing" with no way to verify it, so the profile could not be created.
+- Cause: the server keeps an email only when the person has verified it; this screen had the email box but no verify step. (Chef sign-up and Profile > Edit already had it.)
+- Now: when an email is typed, the same "Verify email" panel as chef sign-up shows under it (send a code, enter it). "Create profile" with an unverified email stays on the screen and says "Verify this email below, or clear it and add it later in Profile." Leaving the email empty creates the profile as before.
+
 ### Version 1.36.39 - report a dish or a kitchen, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features 2", approved 6 Dec 2026).

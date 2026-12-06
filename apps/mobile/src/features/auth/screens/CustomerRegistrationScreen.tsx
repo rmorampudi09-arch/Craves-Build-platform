@@ -8,6 +8,7 @@ import type {RootStackParamList} from '../../../app/navigation/types';
 import {useAppDispatch, useAppSelector} from '../../../app/store/hooks';
 import {colors, spacing} from '../../../design/tokens';
 import {customerRegistrationSchema} from '../../../utils/validation';
+import {EmailVerificationPanel} from '../../customerProfile/components/EmailVerificationPanel';
 import {profileApi} from '../api/profileApi';
 import {AuthCard} from '../components/AuthCard';
 import {AuthShell} from '../components/AuthShell';
@@ -29,18 +30,30 @@ export function CustomerRegistrationScreen({navigation}: Props) {
   const accountResolution = useAppSelector(state => state.auth.accountResolution);
   const [serverError, setServerError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  // The server keeps an email only once the person has proved it is theirs (a code sent to it).
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const {
     control,
     handleSubmit,
     setError,
+    watch,
     formState: {errors, isSubmitting},
   } = useForm<Form>({
     resolver: zodResolver(customerRegistrationSchema),
     defaultValues: {firstName: '', lastName: '', email: ''},
   });
 
+  const email = watch('email').trim();
+  const emailVerified = Boolean(verifiedEmail && verifiedEmail.trim().toLowerCase() === email.toLowerCase());
+
   const submit = handleSubmit(async values => {
     setServerError(null);
+
+    // Email is optional, but one that is typed must be verified first: the server refuses it otherwise.
+    if (email && !emailVerified) {
+      setError('email', {type: 'manual', message: 'Verify this email below, or clear it and add it later in Profile.'});
+      return;
+    }
 
     if (
       accountResolution?.flow !== 'CUSTOMER' ||
@@ -137,6 +150,9 @@ export function CustomerRegistrationScreen({navigation}: Props) {
             />
           )}
         />
+        {email.includes('@') ? (
+          <EmailVerificationPanel disabled={isSubmitting || signingOut} email={email} onVerified={setVerifiedEmail} />
+        ) : null}
         {serverError ? <Text style={styles.error}>{serverError}</Text> : null}
         <PrimaryButton label="Create profile" loading={isSubmitting} disabled={signingOut} onPress={submit} />
         <PrimaryButton

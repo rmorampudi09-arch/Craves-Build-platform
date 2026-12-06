@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.33 - Saved upgrades, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.16).
+- Saved, Dishes: under a dish ordered two or more times, "You ordered it N times". Under a dish that is not cooking: "Not cooking today. <kitchen> opens again at 6:00 pm." and "Cooking now at <kitchen>" with up to 3 of that kitchen's dishes; tapping one opens the dish. Nothing is added to the cart by itself.
+- Saved, Home chefs: "Your regulars", up to 10 kitchens ordered from but not saved, each with its order count, last order date and a Save button.
+- The screen's own lists and calls are unchanged. When the saved feed is off or cannot be read, Saved looks exactly as before.
+- Differs from the drawing: the dishes a kitchen cooks now show as names with prices, without photos, because the saved feed carries no photos.
+
 ### Version 1.36.32 - busy time, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.15).

@@ -81,6 +81,8 @@ type FavoritesNavigation = NativeStackNavigationProp<
 type CustomerTabsNavigation = BottomTabNavigationProp<CustomerTabParamList>;
 type SavedTab = 'DISHES' | 'HOME_CHEFS';
 
+import {SavedDishExtras, SavedRegulars, useSavedFeed} from '../savedFeed';
+
 const SAVED_TABS = [
   {key: 'DISHES', label: 'Dishes'},
   {key: 'HOME_CHEFS', label: 'Home chefs'},
@@ -167,7 +169,11 @@ export function CustomerFavoritesScreen() {
     navigation.goBack();
   }, [navigation]);
 
+  // On top of the lists above: how often a dish was ordered, help for one that is not cooking, and regulars.
+  const savedFeed = useSavedFeed();
+  const reloadSavedFeed = savedFeed.reload;
   const refresh = React.useCallback(() => {
+    reloadSavedFeed();
     Promise.all([
       favorites.refetch(),
       savedCatalog.menuItemIds.length > 0 ? savedCatalog.refetch() : Promise.resolve(undefined),
@@ -184,6 +190,7 @@ export function CustomerFavoritesScreen() {
     favorites,
     homeFeed,
     kitchenWatches,
+    reloadSavedFeed,
     savedCatalog,
   ]);
 
@@ -445,6 +452,14 @@ export function CustomerFavoritesScreen() {
     ],
   );
 
+  const openDish = (menuItemId: string) => navigation.navigate('CustomerDishDetail', {menuItemId});
+  const renderDish = (dish: SavedCatalogItem) => (
+    <React.Fragment key={dish.menuItemId}>
+      {renderDishCard(dish)}
+      <SavedDishExtras extra={savedFeed.feed?.dishes.get(dish.menuItemId)} onOpenDish={openDish} />
+    </React.Fragment>
+  );
+
   const renderHomeEntry = (entry: SavedHomeEntry) => {
     const {card, kitchenId, chefIdentityId} = entry;
     const state = favoriteHomeStateCopy(card);
@@ -653,7 +668,7 @@ export function CustomerFavoritesScreen() {
               <Text style={styles.todaySubtitle}>Order them while they are on today's menu.</Text>
             </View>
           </View>
-          {cookingToday.map(renderDishCard)}
+          {cookingToday.map(renderDish)}
         </View>
       ) : (
         <View style={styles.calmStatusCard}>
@@ -670,7 +685,7 @@ export function CustomerFavoritesScreen() {
             <Text accessibilityRole="header" style={styles.sectionTitle}>Saved for later</Text>
             <Text style={styles.countText}>{savedForLater.length}</Text>
           </View>
-          {savedForLater.map(renderDishCard)}
+          {savedForLater.map(renderDish)}
         </View>
       ) : null}
     </>
@@ -728,7 +743,20 @@ export function CustomerFavoritesScreen() {
               </View>
             ) : null}
 
-            {activeTab === 'DISHES' ? dishTab : homeChefsTab}
+            {activeTab === 'DISHES' ? (
+              dishTab
+            ) : (
+              <>
+                {homeChefsTab}
+                <SavedRegulars
+                  onOpenKitchen={kitchenId => navigation.navigate('CustomerKitchenProfile', {kitchenId})}
+                  onSave={kitchenId => toggleKitchen.mutate({kitchenId, favorite: false})}
+                  // A kitchen saved a moment ago leaves the list before the feed is read again.
+                  regulars={(savedFeed.feed?.regulars ?? []).filter(kitchen => !favoriteKitchenIds.has(kitchen.kitchenId))}
+                  saving={toggleKitchen.isPending}
+                />
+              </>
+            )}
           </View>
         </ScrollView>
       </View>

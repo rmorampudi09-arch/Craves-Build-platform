@@ -1638,51 +1638,45 @@ describe('Home', () => {
   afterEach(() => (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null));
 
   it('holds Go online for the one phone setup step still off, and opens that step', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     // Location and notifications are on; the rider never said autostart is on.
     await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
     await act(async () => press('rider-go-online').props.onPress());
     expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
-    const [title, body, buttons] = alert.mock.calls[0];
-    expect([title, body]).toEqual(['Finish phone setup first', '"Autostart on" is not done yet. Finish it to go online.']);
-    expect(buttons?.map(button => button.text)).toEqual(['Cancel', 'Fix now']);
-    buttons?.[1].onPress?.();
+    // In the app's own sheet, not a system alert.
+    expect(allText()).toContain('Finish phone setup first | "Autostart on" is not done yet. Finish it to go online. | Fix now | Not now');
+    await act(async () => press('rider-gate-fix').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup', {at: 'autostart'});
-    alert.mockRestore();
+    expect(allText()).not.toContain('Finish phone setup first');
   });
 
   it('reads the setup answers again when the rider comes back, so a step just done no longer holds Go online', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
     await act(async () => press('rider-go-online').props.onPress());
-    expect(alert).toHaveBeenCalledTimes(1);
+    expect(allText()).toContain('Finish phone setup first');
+    await act(async () => press('rider-gate-later').props.onPress());
     // Phone setup saved the answers meanwhile; coming back to the app reads them.
     setupDone();
     const [, onActive] = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').pop()!;
     await act(async () => (onActive as (state: string) => void)('active'));
     await act(async () => press('rider-go-online').props.onPress());
-    expect(alert).toHaveBeenCalledTimes(1);
+    expect(allText()).not.toContain('Finish phone setup first');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
-    alert.mockRestore();
   });
 
   it('holds Go online for a document that expired or is not verified, by name', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     setupDone();
     const expired = {label: 'Vehicle insurance', status: 'VERIFIED' as const, expiresOn: '2020-01-01'};
     await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified, expired]}]]);
     await act(async () => press('rider-go-online').props.onPress());
-    expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Check your documents', 'Vehicle insurance has expired. Upload the new one to go online.']);
-    alert.mock.calls[0][2]?.[1].onPress?.();
+    expect(allText()).toContain('Check your documents | Vehicle insurance has expired. Upload the new one to go online. | Open documents | Not now');
+    await act(async () => press('rider-gate-fix').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Profile'});
 
-    alert.mockClear();
     const checking = {label: 'Pollution certificate (PUC)', status: 'PENDING' as const};
     await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [checking]}]]);
     await act(async () => press('rider-go-online').props.onPress());
-    expect(alert.mock.calls[0][1]).toBe('Pollution certificate (PUC) is not verified yet. You can go online once it is verified.');
+    expect(allText()).toContain('Pollution certificate (PUC) is not verified yet. You can go online once it is verified.');
     expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
-    alert.mockRestore();
   });
 
   it('offline: the status, the server banner and today, with Help and SOS on top', async () => {

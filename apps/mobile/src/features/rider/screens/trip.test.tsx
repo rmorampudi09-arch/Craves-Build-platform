@@ -577,7 +577,6 @@ describe('Trip: deliver with the OTP (step 4)', () => {
   });
 
   it('asks before Delivered when the phone is far from the address, and never refuses', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     // About 1.6 km from the customer's pin.
     mockFix.value = {...nearFix, lat: 17.4483, lng: 78.3915};
     await render(atDrop);
@@ -585,21 +584,18 @@ describe('Trip: deliver with the OTP (step 4)', () => {
     (tripQueue.enqueue as jest.Mock).mockClear();
     await press('rider-delivered');
     expect(tripQueue.enqueue).not.toHaveBeenCalled();
-    const [title, body, buttons] = alert.mock.calls[0];
-    expect(title).toMatch(/^You are \d\.\d km away from the address\. Are you at the gate\?$/);
-    expect(body).toBe('Craves checks deliveries made far from the address.');
-    expect(buttons?.map(button => button.text)).toEqual(['Not yet', "Yes, I'm at the gate"]);
+    // In the app's own sheet, not a system alert.
+    expect(allText()).toMatch(/You are \d\.\d km away from the address\. Are you at the gate\? \| Craves checks deliveries made far from the address\. \| Yes, I'm at the gate \| Not yet/);
     // Yes: the delivery goes as it would have, with the fix, so Craves sees where it was made.
-    await act(async () => buttons?.[1].onPress?.());
+    await press('rider-far-yes');
     expect(tripQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({action: 'delivered', body: expect.objectContaining({otp: '4719'})}));
     // A fix too old to say where the rider stands asks nothing.
-    alert.mockClear();
+    (tripQueue.enqueue as jest.Mock).mockClear();
     mockFix.value = {...nearFix, lat: 17.4483, lng: 78.3915, ageMs: 600_000} as typeof nearFix;
     await render(atDrop);
     await typeOtp('4719');
     await press('rider-delivered');
-    expect(alert).not.toHaveBeenCalled();
-    alert.mockRestore();
+    expect(tripQueue.enqueue).toHaveBeenCalledTimes(1);
     mockFix.value = nearFix;
   });
 

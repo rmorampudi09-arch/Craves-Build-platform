@@ -235,6 +235,8 @@ export function HomeScreen() {
   const trip = useActiveTrip();
   const phone = usePhoneReadiness();
   const [sheet, setSheet] = useState<'issues' | 'offline' | null>(null);
+  // What still holds Go online, in the app's own pop-up: the one thing missing and the way to fix it.
+  const [gate, setGate] = useState<{title: string; body: string; label: string; fix: () => void} | null>(null);
 
   const tripInProgress = Boolean(trip.data && !ENDED.includes(trip.data.step));
   const online = home.data?.online ?? false;
@@ -381,15 +383,19 @@ export function HomeScreen() {
     if (!block) {
       navigation.navigate('GoOnline');
     } else if (block.kind === 'setup') {
-      Alert.alert(h.gateSetupTitle, h.gateSetup(s[block.id]), [
-        {text: strings.common.cancel, style: 'cancel'},
-        {text: h.gateFix, onPress: () => navigation.navigate('PhoneSetup', {at: block.id})},
-      ]);
+      setGate({
+        title: h.gateSetupTitle,
+        body: h.gateSetup(s[block.id]),
+        label: h.gateFix,
+        fix: () => navigation.navigate('PhoneSetup', {at: block.id}),
+      });
     } else {
-      Alert.alert(h.gateDocTitle, (block.expired ? h.gateDocExpired : h.gateDocNotVerified)(block.label), [
-        {text: strings.common.cancel, style: 'cancel'},
-        {text: h.gateOpenDocs, onPress: () => navigation.navigate('Tabs', {screen: 'Profile'})},
-      ]);
+      setGate({
+        title: h.gateDocTitle,
+        body: (block.expired ? h.gateDocExpired : h.gateDocNotVerified)(block.label),
+        label: h.gateOpenDocs,
+        fix: () => navigation.navigate('Tabs', {screen: 'Profile'}),
+      });
     }
   }
 
@@ -560,6 +566,24 @@ export function HomeScreen() {
           <IssueRow key={issue.id} issue={issue} fix={fixes[issue.id]} divided={index > 0} testID={`rider-sheet-fix-${issue.id}`} />
         ))}
         <BottomAction label={h.notNow} variant="ghost" onPress={close} style={styles.center} testID="rider-issues-later" />
+      </Sheet>
+      <Sheet
+        visible={focused && gate !== null}
+        still={still}
+        title={gate?.title ?? ''}
+        icon="alert-outline"
+        onClose={() => setGate(null)}
+        testID="rider-gate-sheet">
+        <Text style={styles.secondary}>{gate?.body}</Text>
+        <BottomAction
+          label={gate?.label ?? ''}
+          onPress={() => {
+            gate?.fix();
+            setGate(null);
+          }}
+          testID="rider-gate-fix"
+        />
+        <BottomAction label={h.notNow} variant="ghost" onPress={() => setGate(null)} style={styles.center} testID="rider-gate-later" />
       </Sheet>
       <Sheet
         visible={focused && sheet === 'offline'}

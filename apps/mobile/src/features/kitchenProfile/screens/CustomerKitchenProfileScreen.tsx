@@ -81,6 +81,7 @@ import {refreshCartSnapshot} from '../../cart/state/cartRefresh';
 import {GroupOrdersModal, useGroupOrdersOn} from '../../groupOrders/GroupOrders';
 import {useKitchenLoad} from '../../kitchenLoad/kitchenLoad';
 import {ReviewActions} from '../../reviews/components/ReviewActions';
+import {ReportLink} from '../../trustReports/ReportLink';
 import type {CustomerKitchenMenuItemSummary} from '../api/kitchenProfileApi';
 import {CustomerKitchenMenuCard} from '../components/CustomerKitchenMenuCard';
 import {
@@ -736,6 +737,7 @@ export function CustomerKitchenProfileScreen() {
                   )}
                 </View>
               ) : null}
+              <ReportLink name={kitchenName} targetId={route.params.kitchenId} targetType="KITCHEN" />
             </View>
           </View>
 

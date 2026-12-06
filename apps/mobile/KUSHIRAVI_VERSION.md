@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.39 - report a dish or a kitchen, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 2", approved 6 Dec 2026).
+- Dish page (under "PREPARED BY") and kitchen page (under the reviews): a quiet "Report this dish" / "Report this kitchen" link for signed-in people.
+- It opens a sheet: "What's wrong?" with eight reasons (Food safety, Hygiene, Wrong label, Misleading, Abuse, Fraud, Spam, Other) and "Tell Craves more" (needed, up to 1000 characters). After sending the link reads "Report sent. Craves staff will look at it."
+- The server's own words show when it refuses (already reported, too many reports today).
+- Not in this version: "Link my order" (the sheet has no order to offer), and disputes about a paid order (the server needs a staff-set window first).
+
 ### Version 1.36.38 - Download my data, the full copy, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features 2", approved 6 Dec 2026).

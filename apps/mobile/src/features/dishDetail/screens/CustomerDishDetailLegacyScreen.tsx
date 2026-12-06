@@ -73,6 +73,7 @@ import {useCustomerKitchenProfileQuery} from '../../kitchenProfile/query/kitchen
 import {kitchenNavigationAction} from '../dishDetailNavigation';
 import {DishFoodFactsCard} from '../../foodFacts/components/DishFoodFactsCard';
 import {AddToListSheet, useFoodListsOn} from '../../foodLists/FoodListsUi';
+import {ReportLink} from '../../trustReports/ReportLink';
 import {useCustomerDishDetailQuery} from '../query/dishDetailQueries';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 
@@ -743,6 +744,7 @@ export function CustomerDishDetailScreen() {
                 </View>
               </View>
             </Pressable>
+            <ReportLink name={dish.itemName} targetId={route.params.menuItemId} targetType="DISH" />
 
             {moreDishes.length > 0 ? (
               <View style={styles.moreSection}>

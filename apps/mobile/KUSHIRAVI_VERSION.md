@@ -19,6 +19,15 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.34 - food lists (private), 6 Dec 2026
+
+- Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.17).
+- Saved gets a third tab, Lists: the person's lists with their dish counts, "New list", and a list opened in place with its dishes (name, price, "Not available now"), rename, delete, and remove a dish. The phone's Back closes an open list first.
+- Dish page: a list button beside the heart and share buttons opens "Add to a list": tap a list to add the dish, or "New list" to make one with the dish in it. The heart works as before.
+- The server's own words show for its limits and name clashes (50 lists, 200 dishes in a list, "You already have a list with this name").
+- Lists are private in this version: no share button. The Lists tab and the list button show only while the server offers food lists.
+- Differs from the drawing: list rows have no photo collage (the lists answer carries no photos).
+
 ### Version 1.36.33 - Saved upgrades, 6 Dec 2026
 
 - Owner's design (canvas "Craves new features", approved 2 Nov 2026; design doc numbers it 1.36.16).

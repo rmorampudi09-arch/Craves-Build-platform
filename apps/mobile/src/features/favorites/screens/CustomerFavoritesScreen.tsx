@@ -79,14 +79,17 @@ type FavoritesNavigation = NativeStackNavigationProp<
   'CustomerFavorites'
 >;
 type CustomerTabsNavigation = BottomTabNavigationProp<CustomerTabParamList>;
-type SavedTab = 'DISHES' | 'HOME_CHEFS';
+type SavedTab = 'DISHES' | 'HOME_CHEFS' | 'LISTS';
 
+import {FoodListsTab, useFoodListsOn} from '../../foodLists/FoodListsUi';
 import {SavedDishExtras, SavedRegulars, useSavedFeed} from '../savedFeed';
 
 const SAVED_TABS = [
   {key: 'DISHES', label: 'Dishes'},
   {key: 'HOME_CHEFS', label: 'Home chefs'},
 ] as const;
+// The third tab, only while the server offers food lists.
+const SAVED_TABS_WITH_LISTS = [...SAVED_TABS, {key: 'LISTS', label: 'Lists'}] as const;
 
 function FilledIcon({
   name,
@@ -149,6 +152,7 @@ export function CustomerFavoritesScreen() {
     favoriteKitchens.items.map(item => item.kitchenId),
   );
   const [activeTab, setActiveTab] = React.useState<SavedTab>('DISHES');
+  const listsOn = useFoodListsOn();
   const [cartErrors, setCartErrors] = React.useState<Record<string, string>>({});
 
   const browseMeals = React.useCallback(() => {
@@ -705,7 +709,7 @@ export function CustomerFavoritesScreen() {
           fill
           onSelect={setActiveTab}
           selected={activeTab}
-          tabs={SAVED_TABS}
+          tabs={listsOn ? SAVED_TABS_WITH_LISTS : SAVED_TABS}
         />
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -745,6 +749,8 @@ export function CustomerFavoritesScreen() {
 
             {activeTab === 'DISHES' ? (
               dishTab
+            ) : activeTab === 'LISTS' && listsOn ? (
+              <FoodListsTab onOpenDish={openDish} />
             ) : (
               <>
                 {homeChefsTab}

@@ -17,7 +17,7 @@ import type {ChatBubble} from '../state/useSupportChat';
 export const ASSISTANT = 'Craves Assistant';
 
 // Only Craves links, emails and the support phone become tappable; anything else the model writes stays plain text.
-const TOKEN = /(https?:\/\/(?:www\.)?craves\.in(?:\/[^\s<>"]*)?|\b[a-z]+@craves\.in\b|\b8367366787\b|"[^"\n]{1,48}")/gi;
+const TOKEN = /(https?:\/\/(?:www\.)?craves\.in(?:\/[^\s<>"]*)?|\b[a-z]+@craves\.in\b|\b8367366787\b|\b040 ?4590 ?3153\b|"[^"\n]{1,48}")/gi;
 
 export const clock = (at: number) =>
   new Date(at).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
@@ -37,8 +37,8 @@ export function richText(text: string): React.ReactNode[] {
     }
     const target = part.includes('@')
       ? `mailto:${part}`
-      : /^\d+$/.test(part)
-        ? `tel:${part}`
+      : /^[\d ]+$/.test(part)
+        ? `tel:${part.replace(/ /g, '')}`
         : part.replace(/[.,;:!?)]+$/, '');
     const label = target.startsWith('http') ? target.replace(/^https?:\/\/(www\.)?/, '') : part;
     return (

@@ -312,6 +312,15 @@ export function CustomerOrderTrackingScreen() {
             {status?.detail ??
               'A delivery partner has not been assigned yet. This page refreshes while Craves is open.'}
           </Text>
+          {/* The server sends the code only while a Craves rider carries the order and it is not used yet. */}
+          {projection.deliveryCode ? (
+            <View style={styles.codeBlock}>
+              <Text style={[iosType.headline, styles.primaryText]}>Delivery code {projection.deliveryCode}</Text>
+              <Text style={[iosType.footnote, styles.secondaryText]}>
+                Share this code with your rider when your food arrives.
+              </Text>
+            </View>
+          ) : null}
           {projection.observedAt ? (
             <Text style={[iosType.footnote, styles.secondaryText]}>
               Updated {formatCustomerDeliveryTimestamp(projection.observedAt)}
@@ -425,6 +434,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   statusBlock: {gap: spacing.xxs},
+  codeBlock: {marginTop: spacing.xs, gap: 2},
   secondaryButton: {
     minHeight: 50,
     flexDirection: 'row',

@@ -597,7 +597,7 @@ export type FssaiFlow = Pick<ChefOnboardingFlow, 'details' | 'fieldErrors' | 'st
 
 /** Shown at sign-up: FSSAI is not asked now, but is needed before dishes go live. */
 export function FssaiLaterNote() {
-  return <Note tone="neutral">{FSSAI_LATER_NOTE}</Note>;
+  return <Note tone="outline">{FSSAI_LATER_NOTE}</Note>;
 }
 
 export function ChefFssaiDetails({flow}: {flow: FssaiFlow}) {

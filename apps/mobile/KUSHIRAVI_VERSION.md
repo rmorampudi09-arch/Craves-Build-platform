@@ -19,6 +19,13 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.27 - delivery code on the live map, Call sheet, FSSAI note, 6 Dec 2026
+
+- Owner's design (canvas "Craves new features 3", approved 6 Dec 2026).
+- Live map: "Delivery code NNNN / Share this code with your rider when your food arrives." shows under the status, the same block as on Order details. The server sends the code only while a Craves rider carries the order.
+- Help & support: Call opens a "Call Craves" sheet with 040 4590 3153 (any time; English, Telugu, Hindi, Kannada) and +91 83673 66787. The note line names both. The 040 number is tappable in support chat replies.
+- Chef sign-up: the "FSSAI later" note is white with an edge. It was grey on the grey page and hard to see.
+
 ### Version 1.36.26 - catch up with the server on main, 6 Dec 2026
 
 - Chef sign-up no longer asks for FSSAI (the server dropped that step, main #648). The form is Basic details, Your kitchen, Identity verification, Bank details. A note on Basic details and on Review says the number is needed later, before dishes go live.

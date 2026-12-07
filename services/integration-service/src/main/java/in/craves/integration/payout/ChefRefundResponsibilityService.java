@@ -90,6 +90,13 @@ public class ChefRefundResponsibilityService {
         }
         jdbc.update("INSERT INTO payment_schema.finance_refund_responsibility(refund_id,chef_identity_id,chef_order_id,responsibility,amount,journal_id,request_key,reason,decided_by) VALUES (?,?,?,?,?,?,?,?,?)",
             refundId,chef,current.chefOrderId(),request.responsibility(),amount,journal,request.requestKey(),reason,actor.identityId());
+        // V130 put the chef on hold when the refund was written, until this decision. Lift that hold, and only that one
+        // (an operator's hold has another reason), once no other refund of this chef is waiting or in progress.
+        jdbc.update("UPDATE payment_schema.finance_chef_payout_control c SET on_hold=false,hold_reason='Refund responsibility decided',updated_at=now() "
+            +"WHERE c.chef_identity_id=? AND c.on_hold AND c.hold_reason LIKE 'Refund affects a posted earning;%' AND NOT EXISTS("
+            +"SELECT 1 FROM payment_schema.refund r JOIN payment_schema.finance_earning_projection e ON e.chef_order_id=r.chef_sub_order_id "
+            +"WHERE e.chef_identity_id=c.chef_identity_id AND r.status NOT IN ('FAILED','CANCELLED') "
+            +"AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_refund_responsibility d WHERE d.refund_id=r.id))",chef);
         return jdbc.query(ROWS+" AND r.id=?",this::row,refundId).getFirst();
     }
     private Row row(java.sql.ResultSet rs,int n) throws java.sql.SQLException {

@@ -20,6 +20,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ord
   if (!isUuid(orderId)) return NextResponse.json({ error: "INVALID_ORDER_ID" }, { status: 400 });
   const engine = process.env.CRAVES_ROUTE_ENGINE_BASE_URL?.replace(/\/+$/, "");
   if (!engine) return answer(NO_ROUTE);
+  // The mobile app has no cookie: it sends its access token as a bearer header. Read-only, and the API checks the token.
+  const bearer = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (bearer && !request.cookies.has("craves_access_token")) request.cookies.set("craves_access_token", bearer);
   try {
     const [order, delivery] = await Promise.all([
       authenticatedApiFetch(request, `/orders/${orderId}`),

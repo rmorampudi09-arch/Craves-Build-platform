@@ -223,6 +223,56 @@ describe("chef finance owner boundaries", () => {
   });
 });
 
+describe("chef bank page: UPI ID and the bank's name before saving", () => {
+  it("shows the bank's name on the first tap and saves the UPI ID on the second", async () => {
+    const saved = { id: "33333333-3333-4333-8333-333333333333", state: "QUEUED", lastFour: null, ifsc: null, bankValidated: false, applicationApproved: true, automaticActivation: true, message: "Saved", updatedAt: "2026-12-07T10:00:00Z", bankName: "UPI", branchName: "ch****@okbank" };
+    const posts: { url: string; body: Record<string, unknown> }[] = [];
+    fetcher.mockImplementation(async (input, init) => {
+      if (init?.method !== "POST") return normal(input);
+      posts.push({ url: String(input), body: JSON.parse(String(init.body)) });
+      return String(input).endsWith("/name") ? Response.json({ status: "FOUND", nameAtBank: "CHEF A FIXTURE" }) : Response.json(saved);
+    });
+    render(createElement(ChefBankOnboardingPanel));
+    fireEvent.click(await screen.findByRole("button", { name: "UPI ID" }));
+    expect(screen.queryByLabelText(/^IFSC/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^UPI ID/), { target: { value: "chefa@okbank" } });
+    fireEvent.change(screen.getByLabelText(/^Confirm UPI ID/), { target: { value: "chefa@okbank" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Save bank details" }));
+    expect(await screen.findByText("Name at the bank: CHEF A FIXTURE")).toBeTruthy();
+    expect(posts.map(post => post.url)).toEqual(["/api/chef-onboarding/bank/name"]);
+    fireEvent.click(screen.getByRole("button", { name: "This is my account. Save" }));
+    expect(await screen.findByText("UPI ID ch****@okbank")).toBeTruthy();
+    expect(posts.map(post => post.url)).toEqual(["/api/chef-onboarding/bank/name", "/api/chef-onboarding/bank"]);
+    expect(posts[1]!.body).toMatchObject({ accountNumber: "chefa@okbank", accountNumberConfirmation: "chefa@okbank", ifsc: "" });
+    expect(posts[1]!.body.requestKey).toBe(posts[0]!.body.requestKey);
+  });
+  it("does not save details the bank cannot find, and forgets a shown name when the details change", async () => {
+    let answer: unknown = { status: "INVALID", nameAtBank: null };
+    const urls: string[] = [];
+    fetcher.mockImplementation(async (input, init) => {
+      if (init?.method !== "POST") return normal(input);
+      urls.push(String(input));
+      return Response.json(answer);
+    });
+    render(createElement(ChefBankOnboardingPanel));
+    fireEvent.change(await screen.findByLabelText(/^Account number/), { target: { value: "123456789" } });
+    fireEvent.change(screen.getByLabelText(/^Confirm account number/), { target: { value: "123456789" } });
+    fireEvent.change(screen.getByLabelText(/^IFSC/), { target: { value: "HDFC0000053" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Save bank details" }));
+    expect(await screen.findByText(/The bank could not find this account/)).toBeTruthy();
+    expect(urls).toEqual(["/api/chef-onboarding/bank/name"]);
+    answer = { status: "FOUND", nameAtBank: "SOMEONE ELSE" };
+    fireEvent.click(screen.getByRole("button", { name: "Save bank details" }));
+    expect(await screen.findByText("Name at the bank: SOMEONE ELSE")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Account number/), { target: { value: "123456780" } });
+    expect(screen.queryByText("Name at the bank: SOMEONE ELSE")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save bank details" })).toBeTruthy();
+    expect(urls.filter(url => url === "/api/chef-onboarding/bank")).toEqual([]);
+  });
+});
+
 describe("profile owner privacy", () => {
   it("replaces loaded profile, addresses and history for a new owner", async () => {
     render(createElement(ProfilePage));

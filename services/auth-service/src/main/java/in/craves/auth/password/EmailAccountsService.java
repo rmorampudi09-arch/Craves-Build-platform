@@ -4,13 +4,11 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
-import in.craves.auth.domain.AuthAudit;
 import in.craves.auth.exception.AuthException;
 import in.craves.auth.repository.AuthAuditRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,19 +19,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 /**
- * One email can be verified on several accounts (one per phone number), but the login system keeps an email and its
- * password on one login only. After an email + password sign-in this lists every account that holds the same email,
- * and opens the one the person chooses.
+ * The account behind an email + password sign-in. One email belongs to one account (EmailVerificationService refuses
+ * to verify an address another active account holds), so this lists and opens the caller's own account only: a
+ * password on one account never opens another account that once verified the same address.
  *
- * <p>Who may see the list: the caller must prove the email with a fresh email + password sign-in whose own account
+ * <p>Who gets an answer: the caller must prove the email with a fresh email + password sign-in whose own account
  * holds that email as verified by Craves. A Firebase user somebody made themselves has no such account, so it reaches
- * nothing. Every listed account verified the same email with Craves' own code.
+ * nothing.
  */
 @Service
 public class EmailAccountsService {
     /** A sign-in older than this must be done again before it can open another account. */
     static final Duration FRESH = Duration.ofMinutes(15);
     private static final String PASSWORD_PROVIDER = "password";
+    /** shortcut: one shared bucket, so a flood also refuses honest sign-ins for that hour; per-address limits when email sign-in is busy. */
+    static final int HOURLY_LIMIT = 1200;
 
     private final JdbcTemplate jdbc;
     private final FirebaseAuth firebase;
@@ -57,33 +57,22 @@ public class EmailAccountsService {
         this.clock = clock;
     }
 
-    /** The accounts on the signed-in email, the caller's own first. Empty when the sign-in proves no email: the app then signs in as before. */
+    /** The caller's own account, alone. Empty when the sign-in proves no email: the app then signs in as before. */
     public List<Account> list(String firebaseIdToken) {
         Row own = owner(firebaseIdToken);
         if (own == null) return List.of();
-        List<Account> accounts = new ArrayList<>();
-        for (Row row : sameEmail(own.email())) {
-            List<String> roles = jdbc.queryForList(
-                "SELECT role_code FROM auth_identity_role WHERE identity_id = ? AND role_code IN ('CUSTOMER', 'CHEF') ORDER BY role_code DESC",
-                String.class, row.id());
-            Account account = new Account(row.id(), maskPhone(row.phoneNumber()), roles, row.id().equals(own.id()));
-            if (account.current()) accounts.add(0, account);
-            else accounts.add(account);
-        }
-        return accounts;
+        List<String> roles = jdbc.queryForList(
+            "SELECT role_code FROM auth_identity_role WHERE identity_id = ? AND role_code IN ('CUSTOMER', 'CHEF') ORDER BY role_code DESC",
+            String.class, own.id());
+        return List.of(new Account(own.id(), maskPhone(own.phoneNumber()), roles, true));
     }
 
-    /** A custom token for the chosen account's login: the app signs in with it exactly as after a phone OTP. */
+    /** A custom token for the caller's own login; any other account is refused, whatever email it holds. */
     public String choose(String firebaseIdToken, UUID accountId) {
         Row own = owner(firebaseIdToken);
-        if (own == null || accountId == null) throw refused();
-        Row chosen = sameEmail(own.email()).stream().filter(row -> row.id().equals(accountId)).findFirst().orElseThrow(EmailAccountsService::refused);
+        if (own == null || !own.id().equals(accountId)) throw refused();
         try {
-            String token = firebase.createCustomToken(chosen.firebaseUid());
-            if (!chosen.id().equals(own.id())) {
-                audits.save(new AuthAudit(chosen.id(), "EMAIL_ACCOUNT_CHOSEN", "Opened by an email sign-in on account " + own.id(), null, null));
-            }
-            return token;
+            return firebase.createCustomToken(own.firebaseUid());
         } catch (FirebaseAuthException error) {
             throw new AuthException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_ACCOUNTS_UNAVAILABLE", "Sign-in is temporarily unavailable");
         }
@@ -92,6 +81,7 @@ public class EmailAccountsService {
     /** The caller's own account when the token is a fresh email + password sign-in on an email that account holds as verified; else null. */
     private Row owner(String firebaseIdToken) {
         if (!StringUtils.hasText(firebaseIdToken)) throw refused();
+        limit();
         FirebaseToken token;
         try {
             token = firebase.verifyIdToken(firebaseIdToken, true);
@@ -107,9 +97,17 @@ public class EmailAccountsService {
         return holdsEmail ? own : null;
     }
 
-    private List<Row> sameEmail(String email) {
-        return jdbc.query(SELECT + "WHERE lower(email) = lower(?) AND email_verified AND status = 'ACTIVE' ORDER BY created_at, id",
-            EmailAccountsService::row, email);
+    /**
+     * These routes are open to anyone and each call makes Auth ask Firebase, so all callers together get
+     * HOURLY_LIMIT an hour. Counted in the phone OTP limits table, whose clean-up removes hour buckets after two days.
+     */
+    private void limit() {
+        Integer count = jdbc.queryForObject("INSERT INTO auth_phone_otp_limits(scope,bucket,count) VALUES (?,?,1) "
+            + "ON CONFLICT(scope,bucket) DO UPDATE SET count=auth_phone_otp_limits.count+1 RETURNING count",
+            Integer.class, "email-accounts", clock.millis() / 3_600_000);
+        if (count == null || count > HOURLY_LIMIT) {
+            throw new AuthException(HttpStatus.TOO_MANY_REQUESTS, "EMAIL_ACCOUNTS_RATE_LIMIT", "Too many requests. Please try again later.");
+        }
     }
 
     private static final String SELECT = "SELECT id, firebase_uid, phone_number, email, email_verified, status FROM auth_identity ";

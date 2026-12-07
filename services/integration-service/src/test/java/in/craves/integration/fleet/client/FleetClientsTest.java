@@ -54,6 +54,26 @@ class FleetClientsTest {
     }
 
     @Test
+    void roadPathComesFromTheOwnRouteEngineWhenItIsSetAndNeverFromOla() {
+        RestClient.Builder engine = RestClient.builder().baseUrl("http://valhalla.internal");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(engine).build();
+        server.expect(ExpectedCount.once(), requestTo("http://valhalla.internal/route")).andExpect(method(HttpMethod.POST))
+            .andExpect(content().json("{\"locations\":[{\"lat\":17.4483,\"lon\":78.3915},{\"lat\":17.4374,\"lon\":78.3897}],"
+                + "\"costing\":\"motor_scooter\",\"directions_type\":\"none\"}"))
+            .andRespond(withSuccess("{\"trip\":{\"legs\":[{\"shape\":\"ownShape6\"}],\"status\":0}}", MediaType.APPLICATION_JSON));
+        server.expect(ExpectedCount.once(), requestTo("http://valhalla.internal/route")).andRespond(withServerError());
+        // An Ola client that would fail the test if it were called.
+        RestClient.Builder ola = RestClient.builder().baseUrl("http://user-chef.internal");
+        MockRestServiceServer olaServer = MockRestServiceServer.bindTo(ola).build();
+        RoadDistanceClient client = new RoadDistanceClient(ola.build(), "secret", engine.build());
+
+        assertThat(client.path(17.4483, 78.3915, 17.4374, 78.3897)).isEqualTo("ownShape6");
+        assertThat(client.path(17.4483, 78.3915, 17.4374, 78.3897)).as("engine down: no path, and no Ola path").isNull();
+        server.verify();
+        olaServer.verify();
+    }
+
+    @Test
     void roadPathReturnsPolyline() {
         RestClient.Builder builder = RestClient.builder().baseUrl("http://user-chef.internal");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

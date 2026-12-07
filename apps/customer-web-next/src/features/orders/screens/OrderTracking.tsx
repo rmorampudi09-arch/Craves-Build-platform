@@ -320,6 +320,7 @@ export default function TrackingPage({ orderId: id }: { orderId: string }) {
                 <OrderMap
                   home={homePin(order)}
                   courier={delivery?.courierLocation ?? null}
+                  route={delivery?.route ?? null}
                   blurred={!pickedUp}
                   interactive
                   label={pickedUp ? "Delivery map" : "Map, hidden until your order is picked up"}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
+import { OWN_MAP_BOUNDS } from "@/features/orders/lib/delivery-status";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Bike, Check, ChefHat, Clock3, Home, Route, ShoppingBag } from "lucide-react";
 import { KITCHEN_STEPS, type MapPoint } from "@/features/orders/lib/order-journey";
@@ -13,14 +14,14 @@ const MAP_STYLE_URL = "/api/location/map-tiles/styles/default-light-standard/sty
 // On since the owner's go-ahead of 7 Dec 2026; `?map=ola` on an order page shows the Ola map again.
 const OWN_MAP = true;
 const OWN_STYLE_URL = "/media/maps/style.json";
-/** The own map's coverage: west, south, east, north. */
-const OWN_BOUNDS: [number, number, number, number] = [78.1, 17.1, 78.85, 17.75];
 /** The longest the rider pin takes to reach a new position. */
 const GLIDE_MAX_MS = 5_000;
 /** Hyderabad, where Craves delivers today: the blurred backdrop when an order has no map pin. */
 const FALLBACK: MapPoint = { latitude: 17.385, longitude: 78.4867 };
 const PADDING = { top: 72, right: 56, bottom: 56, left: 56 };
 const ROUTE = "order-route";
+/** The road route from Craves' own route engine, drawn solid; without one the dotted straight line stays. */
+const ROAD = "order-road";
 
 const lngLat = (point: MapPoint): [number, number] => [point.longitude, point.latitude];
 const routeLine = (from: MapPoint | null, to: MapPoint | null): GeoJSON.Feature => ({
@@ -28,6 +29,24 @@ const routeLine = (from: MapPoint | null, to: MapPoint | null): GeoJSON.Feature 
   properties: {},
   geometry: { type: "LineString", coordinates: from && to ? [lngLat(from), lngLat(to)] : [] },
 });
+
+const line = (points: MapPoint[]): GeoJSON.Feature => ({
+  type: "Feature",
+  properties: {},
+  geometry: { type: "LineString", coordinates: points.map(lngLat) },
+});
+/**
+ * The road still ahead: from the rider, through the route from the point nearest the rider, to the customer's door.
+ * The part behind the rider, back to the kitchen, is never drawn.
+ */
+function roadAhead(route: MapPoint[], rider: MapPoint, home: MapPoint): MapPoint[] {
+  let nearest = 0, best = Infinity;
+  route.forEach((point, index) => {
+    const d = (point.latitude - rider.latitude) ** 2 + (point.longitude - rider.longitude) ** 2;
+    if (d < best) [best, nearest] = [d, index];
+  });
+  return [rider, ...route.slice(nearest + 1), home];
+}
 
 /** Calls `draw` on every animation frame with a point moving from `from` to `to` at a steady speed. */
 function glide(from: MapPoint, to: MapPoint, ms: number, draw: (at: MapPoint) => void): () => void {
@@ -52,6 +71,7 @@ function glide(from: MapPoint, to: MapPoint, ms: number, draw: (at: MapPoint) =>
 export function OrderMap({
   home,
   courier,
+  route = null,
   blurred,
   interactive = false,
   label,
@@ -60,6 +80,7 @@ export function OrderMap({
 }: {
   home: MapPoint | null;
   courier: MapPoint | null;
+  route?: MapPoint[] | null;
   blurred: boolean;
   interactive?: boolean;
   label: string;
@@ -98,7 +119,7 @@ export function OrderMap({
         const next = new Map({
           container: containerRef.current,
           style: ownMap ? OWN_STYLE_URL : MAP_STYLE_URL,
-          ...(ownMap ? { maxBounds: OWN_BOUNDS } : {}),
+          ...(ownMap ? { maxBounds: OWN_MAP_BOUNDS } : {}),
           center: lngLat(FALLBACK),
           zoom: 12,
           interactive,
@@ -131,6 +152,14 @@ export function OrderMap({
             layout: { "line-cap": "round", "line-join": "round" },
             paint: { "line-color": "#1A1A1A", "line-width": 3.5, "line-dasharray": [0.1, 2] },
           });
+          next.addSource(ROAD, { type: "geojson", data: line([]) });
+          next.addLayer({
+            id: ROAD,
+            type: "line",
+            source: ROAD,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": "#1A1A1A", "line-width": 4 },
+          });
           if (!disposed) setMap(next);
         });
         setPins({
@@ -160,7 +189,7 @@ export function OrderMap({
   // Runs after every render; the key keeps a poll that changed nothing from moving the camera.
   useEffect(() => {
     if (!map || !pins) return;
-    const key = JSON.stringify([home, rider, blurred]);
+    const key = JSON.stringify([home, rider, blurred, route?.length ?? 0]);
     if (key === placedRef.current) return;
     const duration =
       placedRef.current && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -169,12 +198,14 @@ export function OrderMap({
     placedRef.current = key;
     if (home) pins.home.setLngLat(lngLat(home)).addTo(map);
     else pins.home.remove();
-    // The rider pin glides to each new position, and the dotted line follows it.
+    // The rider pin glides to each new position, and the line follows it.
     const shown = riderRef.current;
     const drawRider = (at: MapPoint | null) => {
       shown.at = at;
       if (at) pins.courier.setLngLat(lngLat(at));
-      (map.getSource(ROUTE) as GeoJSONSource | undefined)?.setData(routeLine(at, home));
+      const road = at && home && route ? roadAhead(route, at, home) : null;
+      (map.getSource(ROUTE) as GeoJSONSource | undefined)?.setData(routeLine(road ? null : at, home));
+      (map.getSource(ROAD) as GeoJSONSource | undefined)?.setData(line(road ?? []));
     };
     const now = performance.now();
     shown.stop();

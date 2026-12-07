@@ -43,6 +43,7 @@ const fake = vi.hoisted(() => {
     doubleClickZoom = toggle();
     handlers: Record<string, Handler[]> = {};
     route = { setData: vi.fn() };
+    road = { setData: vi.fn() };
     fitBounds = vi.fn();
     easeTo = vi.fn();
     remove = vi.fn();
@@ -62,8 +63,8 @@ const fake = vi.hoisted(() => {
     }
     addSource() {}
     addLayer() {}
-    getSource() {
-      return this.route;
+    getSource(id: string) {
+      return id === "order-road" ? this.road : this.route;
     }
     getCanvas() {
       return this.canvas;
@@ -222,6 +223,42 @@ describe("order map", () => {
       }),
     );
     expect(frames).toHaveLength(0);
+  });
+
+  it("draws the road still ahead of the rider when there is a road route, and the dotted line when there is not", async () => {
+    // Kitchen to door along a bend; the rider is nearest the second point.
+    const route = [
+      { latitude: 17.45, longitude: 78.47 },
+      { latitude: 17.43, longitude: 78.47 },
+      { latitude: 17.43, longitude: 78.45 },
+      { latitude: 17.41, longitude: 78.45 },
+    ];
+    const props = { home: HOME, courier: RIDER, blurred: false, label: "Delivery map" };
+    const view = render(createElement(OrderMap, { ...props, route }));
+    const map = await loadedMap();
+    expect(map.road.setData).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        geometry: {
+          type: "LineString",
+          coordinates: [[78.47, 17.43], [78.45, 17.43], [78.45, 17.41], [78.44, 17.41]],
+        },
+      }),
+    );
+    expect(map.route.setData).toHaveBeenLastCalledWith(
+      expect.objectContaining({ geometry: { type: "LineString", coordinates: [] } }),
+    );
+
+    view.rerender(createElement(OrderMap, { ...props, route: null }));
+    await waitFor(() =>
+      expect(map.road.setData).toHaveBeenLastCalledWith(
+        expect.objectContaining({ geometry: { type: "LineString", coordinates: [] } }),
+      ),
+    );
+    expect(map.route.setData).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        geometry: { type: "LineString", coordinates: [[78.47, 17.43], [78.44, 17.41]] },
+      }),
+    );
   });
 
   it("goes back to the Ola map when the page asks for it", async () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DeliveryStatusContractError,
+  decodeRoute,
   parseDeliveryStatusResponse,
   presentationFor,
   safeTrackingUrl,
@@ -80,4 +81,35 @@ test('classifies terminal and attention states', () => {
   assert.equal(presentationFor('FAILED').attention, true);
   assert.equal(shouldAutoRefresh('RETURNED'), false);
   assert.equal(shouldAutoRefresh('IN_TRANSIT'), true);
+});
+
+// Encoded polyline (Google's algorithm) at the given number of decimal places.
+function encodePolyline(points: Array<[number, number]>, places: number): string {
+  let out = '', lastLat = 0, lastLng = 0;
+  const put = (delta: number) => {
+    let value = delta < 0 ? ~(delta << 1) : delta << 1;
+    while (value >= 0x20) { out += String.fromCharCode((0x20 | (value & 0x1f)) + 63); value >>= 5; }
+    out += String.fromCharCode(value + 63);
+  };
+  for (const [lat, lng] of points) {
+    const y = Math.round(lat * 10 ** places), x = Math.round(lng * 10 ** places);
+    put(y - lastLat); put(x - lastLng); lastLat = y; lastLng = x;
+  }
+  return out;
+}
+
+test('decodes the own route engine\'s road route and drops every other kind', () => {
+  const road: Array<[number, number]> = [[17.448312, 78.391544], [17.4401, 78.389], [17.437402, 78.389701]];
+  assert.deepEqual(decodeRoute(encodePolyline(road, 6)), road.map(([latitude, longitude]) => ({ latitude, longitude })));
+  assert.equal(decodeRoute(encodePolyline(road, 5)), null, 'a five-decimal route (Ola) lands outside the map');
+  assert.equal(decodeRoute(encodePolyline([[17.44, 78.39], [28.61, 77.2]], 6)), null, 'a point outside Hyderabad');
+  assert.equal(decodeRoute(encodePolyline([road[0]], 6)), null, 'one point is not a route');
+  assert.equal(decodeRoute(encodePolyline(road, 6).slice(0, -1) + ' '), null, 'a broken line');
+  assert.equal(decodeRoute(undefined), null);
+  assert.equal(decodeRoute('x'.repeat(20_001)), null);
+
+  const base = { orderId: ORDER_ID, deliveryJobId: null, providerId: 'craves_fleet', status: 'IN_TRANSIT', trackingUrl: null, observedAt: null, history: [], deliveryCode: null };
+  assert.equal(parseDeliveryStatusResponse({ ...base, routePath: encodePolyline(road, 6) }).route?.length, 3);
+  assert.equal('route' in parseDeliveryStatusResponse({ ...base, routePath: encodePolyline(road, 5) }), false);
+  assert.equal('route' in parseDeliveryStatusResponse(base), false);
 });

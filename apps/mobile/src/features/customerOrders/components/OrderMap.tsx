@@ -15,6 +15,7 @@ import {iosType} from '../../../design/iosType';
 import {insideOwnMap, mapTilesBaseUrl, olaMapStyleUrl, OWN_MAP_BOUNDS, OWN_MAP_STYLE_URL} from '../../maps/olaMapTiles';
 import {useMapTilesReferer, type MapPoint} from '../../maps/OlaMapPicker';
 import {glideDuration, pointBetween, remainingRoute} from '../presentation/orderRoute';
+import {useOwnRoadRoute} from '../query/useOwnRoadRoute';
 
 /** Hyderabad, where Craves delivers today: the blurred backdrop when an order has no map pin. */
 const FALLBACK_CENTER: MapPoint = {latitude: 17.385, longitude: 78.4867};
@@ -27,6 +28,8 @@ interface Props {
   courier: MapPoint | null;
   /** The road path kitchen to house, decoded; drawn solid when the courier is on it. */
   routePath?: MapPoint[] | null;
+  /** The order, so the own map can ask Craves' route engine for the road from the rider to the door. */
+  orderId?: string;
   /** Before pickup the map is only a backdrop: blurred, washed out and still. */
   blurred: boolean;
   interactive?: boolean;
@@ -108,6 +111,7 @@ export function OrderMap({
   home,
   courier,
   routePath,
+  orderId,
   blurred,
   interactive = false,
   bottomInset = 0,
@@ -126,8 +130,11 @@ export function OrderMap({
   // The pin glides between positions; the camera and the map choice follow the reported position itself.
   const pin = useGlide(courier);
   const showCourier = pin && !blurred;
-  // The server's road path comes from Ola, so it is drawn on the Ola map only; the own map keeps the dotted line.
-  const onRoad = !own && home && showCourier && routePath ? remainingRoute(routePath, pin) : null;
+  // The server's road path comes from Ola, so it is drawn on the Ola map only; the own map draws the road from
+  // Craves' own route engine, and keeps the dotted line when there is none.
+  const ownRoad = useOwnRoadRoute(orderId, Boolean(own && home && showCourier));
+  const path = own ? ownRoad : routePath;
+  const onRoad = home && showCourier && path ? remainingRoute(path, pin) : null;
   const last = onRoad?.[onRoad.length - 1];
   const road =
     onRoad && home

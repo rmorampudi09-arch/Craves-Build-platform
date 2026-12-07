@@ -2,7 +2,7 @@ name: Craves customer and chef APK
 
 # Builds the customer and chef app (com.cravesapp) from this branch as an installable test APK, signed with the same
 # internal test key as the PC script (apps/mobile/scripts/build-kushiravi-release-apk.ps1), so it installs over it.
-# Then puts it at one fixed link: release customer-app-latest. A build starts when this file changes on the branch.
+# Then puts it at one fixed link: release customer-app-latest. A build starts when this file changes on the branch (last: 1.36.45).
 on:
   workflow_dispatch:
   push:

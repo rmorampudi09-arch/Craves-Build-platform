@@ -65,6 +65,8 @@ public class AuthService {
     private in.craves.auth.referrals.ReferralEnrollment referralEnrollment;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private LoginFailureRecorder loginFailures;
+    @org.springframework.beans.factory.annotation.Value("${CRAVES_CENTRAL_OTP_CLIENT_IP_HEADER:}")
+    private String edgeIpHeader;
 
     public AuthService(
         FirebaseApp firebaseApp,
@@ -413,7 +415,16 @@ public class AuthService {
         return value == null ? null : String.valueOf(value);
     }
 
-    private static String clientIp(HttpServletRequest request) {
+    /**
+     * The caller's address for sign-in and audit records. Where the edge sets its own header
+     * (CRAVES_CENTRAL_OTP_CLIENT_IP_HEADER, the one the OTP limits trust) that header is used, because a caller can
+     * write X-Forwarded-For. Without that setting it is read as before.
+     */
+    private String clientIp(HttpServletRequest request) {
+        if (StringUtils.hasText(edgeIpHeader)) {
+            String edge = request.getHeader(edgeIpHeader.strip());
+            return truncate(StringUtils.hasText(edge) ? edge.strip() : request.getRemoteAddr(), 64);
+        }
         String forwardedFor = request.getHeader("X-Forwarded-For");
         if (StringUtils.hasText(forwardedFor)) {
             return truncate(forwardedFor.split(",")[0].trim(), 64);

@@ -61,6 +61,21 @@ class RefreshReuseTest {
         verify(identities, never()).incrementTokenVersion(any());
     }
 
+    @Test
+    void recordsTheAddressTheEdgeSetNotOneTheCallerWrote() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "edgeIpHeader", "X-Azure-SocketIP");
+        used("synthetic-edge", "ROTATED", Instant.now().minusSeconds(120));
+        when(refreshes.revokeAllLive(id, "REFRESH_REUSE")).thenReturn(1);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-Forwarded-For", "203.0.113.9");
+        request.addHeader("X-Azure-SocketIP", "198.51.100.7");
+
+        assertThrows(AuthException.class, () -> service.refresh("synthetic-edge", null, request));
+        var saved = org.mockito.ArgumentCaptor.forClass(in.craves.auth.domain.AuthAudit.class);
+        verify(audits).save(saved.capture());
+        assertEquals("198.51.100.7", org.springframework.test.util.ReflectionTestUtils.getField(saved.getValue(), "ipAddress"));
+    }
+
     private void used(String token, String reason, Instant at) {
         RefreshSession session = new RefreshSession(id, hash.sha256Base64Url(token), "mobile", null, Instant.now().plusSeconds(86400));
         session.setRevokedAt(at);

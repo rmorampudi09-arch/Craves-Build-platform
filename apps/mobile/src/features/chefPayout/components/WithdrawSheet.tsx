@@ -1,7 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text} from 'react-native';
 import {colors, fontWeight, spacing, textDefaults, typography} from '../../../design/tokens';
-import type {ChefBankStatus} from '../../chefBankOnboarding/api/chefBankOnboardingApi';
+import {savedUpiId, type ChefBankStatus} from '../../chefBankOnboarding/api/chefBankOnboardingApi';
 import {ChefActionButton, ChefCard, ChefSheet, ListGroup, ListRow, StatusChip} from '../../chefShell/components/ui';
 import {formatRupees} from '../../chefShell/domain/chefFormat';
 
@@ -20,7 +20,7 @@ export interface WithdrawSheetProps {
 }
 
 const bankDetail = (bank: ChefBankStatus) =>
-  [bank.lastFour ? `Account ••${bank.lastFour}` : null, bank.accountHolderName].filter(Boolean).join(' · ');
+  [bank.lastFour ? `Account ••${bank.lastFour}` : savedUpiId(bank), bank.accountHolderName].filter(Boolean).join(' · ');
 
 /** Amount, destination and one confirm button. */
 export function WithdrawSheet({visible, onClose, amount, bank, busy, locked, onConfirm, onAddBank}: WithdrawSheetProps) {

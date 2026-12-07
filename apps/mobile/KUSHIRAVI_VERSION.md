@@ -19,6 +19,15 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.44 - chef UPI ID and the name at the bank, 8 Dec 2026
+
+- Chef > Bank account: a "Bank account | UPI ID" choice. A UPI ID (name@bank) is typed twice and has no IFSC; it is sent in the account number fields with an empty IFSC, as on the website.
+- "Verify and save" first asks the bank whose account it is and shows "Name at the bank: …"; the next press ("Save") saves. If the bank cannot find the account nothing is saved. If the name cannot be had right now, saving goes ahead (the server checks the name before any payout).
+- A saved UPI ID shows as "UPI ID" on the account card, the Earnings row and the withdraw sheet.
+- The consent line says "payment partner" instead of Razorpay.
+- Needs `/api/v1/chef-onboarding/bank/name` on api.craves.in. Until the public gateway has that route, the name step is skipped and saving works as before.
+- Not in this version: the bank step inside the chef application (`ChefOnboardingBank`) still takes a bank account only.
+
 ### Version 1.36.43 - choose an account when one email is on two numbers, 7 Dec 2026
 
 - Owner's design (canvas "Craves set a password", boards 6 to 8, approved 7 Dec 2026).

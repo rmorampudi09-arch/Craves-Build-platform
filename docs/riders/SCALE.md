@@ -59,7 +59,7 @@ What breaks first, where and why, and what fixes it.
 
 ```text
  Rider app (native location service + outbox: fixes kept offline up to an hour, 20 sent a call)
-   │  HTTPS POST /locations every 10 s waiting for offers (5–30 s, set by the server), every 15 s on a trip;
+   │  HTTPS POST /locations every 10 s waiting for offers (5–30 s, set by the server), every 5 s on a trip;
    │  trip steps; accept / decline
    ▼
  GATEWAY   APIM api.craves.in (TLS, RIDER JWT or shift credential, rate limits)
@@ -204,7 +204,7 @@ Rules that keep it safe:
 Assumptions (*estimate*):
 
 - up to the large-city row, one rider event per call, a call every 10 s;
-- at the 500,000 target, every fix (one every 3 s) is its own event. That is the brief's figure and the worst case: today's app sends a trip's 3-second fixes together every 15 s;
+- at the 500,000 target, every fix (one every 3 s) is its own event. That is the brief's figure and the worst case: today's app sends a trip's 3-second fixes together every 5 s;
 - 2 orders an hour per online rider at peak;
 - engine CPU per event, from the benchmarks above: 11 µs for a waiting rider, 20 µs for one whose index moves.
 

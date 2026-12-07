@@ -1,7 +1,10 @@
 import type {MapPoint} from '../../maps/OlaMapPicker';
 
-/** Google encoded polyline, precision 5. A malformed or cut-off string gives []. */
-export function decodePolyline(encoded: string): MapPoint[] {
+/**
+ * Google encoded polyline. Precision 5 (1e5) is what the order service sends; Craves' own route engine sends
+ * precision 6 (1e6). A malformed or cut-off string gives [].
+ */
+export function decodePolyline(encoded: string, scale: 1e5 | 1e6 = 1e5): MapPoint[] {
   const points: MapPoint[] = [];
   let index = 0;
   let lat = 0;
@@ -31,7 +34,7 @@ export function decodePolyline(encoded: string): MapPoint[] {
     }
     lat += dLat;
     lng += dLng;
-    points.push({latitude: lat / 1e5, longitude: lng / 1e5});
+    points.push({latitude: lat / scale, longitude: lng / scale});
   }
   return points;
 }

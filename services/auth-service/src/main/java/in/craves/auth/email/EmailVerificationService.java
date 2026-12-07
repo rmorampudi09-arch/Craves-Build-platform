@@ -23,6 +23,8 @@ public class EmailVerificationService {
     private final EmailVerificationTransport transport;
     private final Clock clock;
     private final EmailVerificationTestBypass testBypass;
+    /** Replacing a verified email needs an OTP or password sign-in this recent (auth_identity.last_login_at). */
+    static final java.time.Duration RECENT_SIGN_IN=java.time.Duration.ofMinutes(15);
     public EmailVerificationService(JdbcTemplate jdbc, PlatformTransactionManager manager,
         EmailVerificationSettings settings, EmailVerificationTransport transport, Clock clock) {
         this(jdbc, manager, settings, transport, clock, EmailVerificationTestBypass.disabled(clock));
@@ -98,6 +100,9 @@ public class EmailVerificationService {
             if (changed>0) audit(user.identityId(),null,"REPLACEMENT_CANCELLED",identity.revision,now);
             return null;
         }
+        // A new address takes over sign-in and password recovery: a copied session alone must not start that.
+        if (identity.verified && (identity.lastLoginAt==null || identity.lastLoginAt.plus(RECENT_SIGN_IN).isBefore(now)))
+            throw AuthException.forbidden("RECENT_SIGN_IN_REQUIRED","Sign in again to change your email");
         List<Instant> recent=jdbc.query("SELECT created_at FROM auth_email_challenge WHERE identity_id=? ORDER BY created_at DESC LIMIT 1",
             (rs,row)->rs.getTimestamp(1).toInstant(),user.identityId());
         if (!recent.isEmpty() && recent.getFirst().plusSeconds(60).isAfter(now)) throw rateLimited();
@@ -106,11 +111,7 @@ public class EmailVerificationService {
         if (count!=null && count>=6) throw rateLimited();
         String recipientKey=EmailVerificationCrypto.recipientKey(settings.codeKey(),email);
         // Serialize destination-wide limits even when different authenticated users target one mailbox.
-        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
-            try (var statement=connection.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
-                statement.setString(1,recipientKey); statement.execute(); return null;
-            }
-        });
+        lockRecipient(recipientKey);
         count=jdbc.queryForObject("SELECT count(*) FROM auth_email_challenge WHERE recipient_key=? AND created_at>?",
             Integer.class,recipientKey,Timestamp.from(now.minusSeconds(3600)));
         if (count!=null && count>=10) throw rateLimited();
@@ -150,6 +151,14 @@ public class EmailVerificationService {
                 attempts,attempts>=5?"EXHAUSTED":"PENDING",attempts>=5?Timestamp.from(now):null,id);
             audit(user.identityId(),id,attempts>=5?"ATTEMPTS_EXHAUSTED":"CODE_REJECTED",identity.revision,now); return false;
         }
+        // One email, one account. The temporary test addresses are each tied to one test number already.
+        if (!testBypass.configured(challenge.email)) {
+            // Two accounts proving the same address at once: the second waits here and then sees the first.
+            lockRecipient(EmailVerificationCrypto.recipientKey(settings.codeKey(),challenge.email));
+            Integer holders=jdbc.queryForObject("SELECT count(*) FROM auth_identity WHERE lower(email)=lower(?) AND email_verified AND status='ACTIVE' AND id<>?",
+                Integer.class,challenge.email,user.identityId());
+            if (holders!=null && holders>0) throw AuthException.conflict("EMAIL_IN_USE","This email is already used by another Craves account");
+        }
         long revision=Math.addExact(identity.revision,1);
         jdbc.update("UPDATE auth_identity SET email=?,email_verified=true,email_revision=?,email_verified_at=?,updated_at=? WHERE id=?",
             challenge.email,revision,Timestamp.from(now),Timestamp.from(now),user.identityId());
@@ -173,13 +182,21 @@ public class EmailVerificationService {
     }
     private Identity identity(CurrentUser user) {
         if (user==null) throw AuthException.unauthorized("AUTHENTICATION_REQUIRED","Authentication is required");
-        List<Identity> rows=jdbc.query("SELECT email,email_verified,email_revision,status,token_version FROM auth_identity WHERE id=? FOR UPDATE",
-            (rs,row)->new Identity(rs.getString(1),rs.getBoolean(2),rs.getLong(3),rs.getString(4),rs.getLong(5)),user.identityId());
+        List<Identity> rows=jdbc.query("SELECT email,email_verified,email_revision,status,token_version,last_login_at FROM auth_identity WHERE id=? FOR UPDATE",
+            (rs,row)->new Identity(rs.getString(1),rs.getBoolean(2),rs.getLong(3),rs.getString(4),rs.getLong(5),
+                rs.getTimestamp(6)==null?null:rs.getTimestamp(6).toInstant()),user.identityId());
         if (rows.isEmpty()) throw AuthException.unauthorized("AUTHENTICATION_REQUIRED","Authentication is required");
         Identity identity=rows.getFirst();
         if (!"ACTIVE".equals(identity.status)) throw AuthException.forbidden("IDENTITY_NOT_ACTIVE","Identity is not active");
         if (identity.tokenVersion!=user.tokenVersion()) throw AuthException.unauthorized("AUTHENTICATION_REQUIRED","Authentication is required");
         return identity;
+    }
+    private void lockRecipient(String recipientKey) {
+        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
+            try (var statement=connection.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
+                statement.setString(1,recipientKey); statement.execute(); return null;
+            }
+        });
     }
     private Challenge challenge(ResultSet rs,int row) throws SQLException {
         return new Challenge(rs.getObject("id",UUID.class),rs.getString("pending_email"),rs.getString("code_mac"),
@@ -203,7 +220,7 @@ public class EmailVerificationService {
     private Instant now() { return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS); }
     private static AuthException invalidCode() { return AuthException.badRequest("EMAIL_CODE_INVALID","The code could not be verified. Request a new code if needed."); }
     private static AuthException rateLimited() { return new AuthException(HttpStatus.TOO_MANY_REQUESTS,"EMAIL_VERIFICATION_RATE_LIMITED","Please wait before requesting another verification code"); }
-    private record Identity(String email,boolean verified,long revision,String status,long tokenVersion) { }
+    private record Identity(String email,boolean verified,long revision,String status,long tokenVersion,Instant lastLoginAt) { }
     private record Challenge(UUID id,String email,String mac,String status,int attempts,Instant expiresAt,Instant resendAt,String delivery) { }
     private record Issuance(UUID id,String email,String code,Instant expiresAt) {
         @Override public String toString() { return "Issuance[REDACTED]"; }

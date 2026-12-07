@@ -9,6 +9,14 @@ import { KITCHEN_STEPS, type MapPoint } from "@/features/orders/lib/order-journe
 
 // Same tile proxy as the address map: the Ola key never reaches the browser.
 const MAP_STYLE_URL = "/api/location/map-tiles/styles/default-light-standard/style.json";
+// Craves' own Hyderabad map (OpenStreetMap data in /media/maps): opening it bills no Ola map load.
+// Off until the owner switches it on; `?map=own` on an order page previews it.
+const OWN_MAP = false;
+const OWN_STYLE_URL = "/media/maps/style.json";
+/** The own map's coverage: west, south, east, north. */
+const OWN_BOUNDS: [number, number, number, number] = [78.1, 17.1, 78.85, 17.75];
+/** The longest the rider pin takes to reach a new position. */
+const GLIDE_MAX_MS = 5_000;
 /** Hyderabad, where Craves delivers today: the blurred backdrop when an order has no map pin. */
 const FALLBACK: MapPoint = { latitude: 17.385, longitude: 78.4867 };
 const PADDING = { top: 72, right: 56, bottom: 56, left: 56 };
@@ -20,6 +28,21 @@ const routeLine = (from: MapPoint | null, to: MapPoint | null): GeoJSON.Feature 
   properties: {},
   geometry: { type: "LineString", coordinates: from && to ? [lngLat(from), lngLat(to)] : [] },
 });
+
+/** Calls `draw` on every animation frame with a point moving from `from` to `to` at a steady speed. */
+function glide(from: MapPoint, to: MapPoint, ms: number, draw: (at: MapPoint) => void): () => void {
+  const start = performance.now();
+  let frame = requestAnimationFrame(function step(now) {
+    const t = Math.min(1, Math.max(0, (now - start) / ms));
+    if (t >= 1) return draw(to);
+    draw({
+      latitude: from.latitude + (to.latitude - from.latitude) * t,
+      longitude: from.longitude + (to.longitude - from.longitude) * t,
+    });
+    frame = requestAnimationFrame(step);
+  });
+  return () => cancelAnimationFrame(frame);
+}
 
 /**
  * The order's map: the home pin, the delivery partner once the server reports one, and a straight
@@ -44,6 +67,12 @@ export function OrderMap({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const placedRef = useRef("");
+  const riderRef = useRef<{ at: MapPoint | null; movedAt: number; stop: () => void }>({
+    at: null,
+    movedAt: 0,
+    stop: () => undefined,
+  });
+  const [own, setOwn] = useState(OWN_MAP);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [pins, setPins] = useState<{ home: Marker; courier: Marker } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -56,13 +85,18 @@ export function OrderMap({
     const fail = () => {
       if (!disposed) setFailed(true);
     };
-    void import("maplibre-gl")
-      .then(({ Map, Marker, getVersion, setWorkerUrl }) => {
+    const ownMap = OWN_MAP || new URLSearchParams(window.location.search).get("map") === "own";
+    setOwn(ownMap);
+    void Promise.all([import("maplibre-gl"), ownMap ? import("pmtiles") : null])
+      .then(([{ Map, Marker, addProtocol, getVersion, setWorkerUrl }, pmtiles]) => {
         if (disposed || !containerRef.current) return;
         setWorkerUrl(`/vendor/maplibre-gl-worker.mjs?v=${getVersion()}`);
+        // The own map is one file; this reads tiles out of it with range requests.
+        if (pmtiles) addProtocol("pmtiles", new pmtiles.Protocol().tile);
         const next = new Map({
           container: containerRef.current,
-          style: MAP_STYLE_URL,
+          style: ownMap ? OWN_STYLE_URL : MAP_STYLE_URL,
+          ...(ownMap ? { maxBounds: OWN_BOUNDS } : {}),
           center: lngLat(FALLBACK),
           zoom: 12,
           interactive,
@@ -133,9 +167,24 @@ export function OrderMap({
     placedRef.current = key;
     if (home) pins.home.setLngLat(lngLat(home)).addTo(map);
     else pins.home.remove();
-    if (rider) pins.courier.setLngLat(lngLat(rider)).addTo(map);
+    // The rider pin glides to each new position, and the dotted line follows it.
+    const shown = riderRef.current;
+    const drawRider = (at: MapPoint | null) => {
+      shown.at = at;
+      if (at) pins.courier.setLngLat(lngLat(at));
+      (map.getSource(ROUTE) as GeoJSONSource | undefined)?.setData(routeLine(at, home));
+    };
+    const now = performance.now();
+    shown.stop();
+    shown.stop = () => undefined;
+    if (rider && shown.at && duration) {
+      shown.stop = glide(shown.at, rider, Math.min(GLIDE_MAX_MS, now - shown.movedAt), drawRider);
+    } else {
+      drawRider(rider);
+    }
+    shown.movedAt = now;
+    if (rider) pins.courier.addTo(map);
     else pins.courier.remove();
-    (map.getSource(ROUTE) as GeoJSONSource | undefined)?.setData(routeLine(rider, home));
     if (home && rider) {
       map.fitBounds(
         [
@@ -153,6 +202,8 @@ export function OrderMap({
     }
   });
 
+  useEffect(() => () => riderRef.current.stop(), []);
+
   return (
     <div className={`relative overflow-hidden bg-[#ECEAE7] ${className}`} aria-busy={!map && !failed}>
       {/* maplibre-gl.css makes its container position:relative, so it must not be the absolute layer.
@@ -167,7 +218,7 @@ export function OrderMap({
         <div className="pointer-events-none absolute inset-0 bg-white/40" />
       ) : failed ? null : (
         <p className="pointer-events-none absolute bottom-1.5 right-2 rounded bg-white/80 px-1 text-[9px] font-semibold leading-3 text-[#6B6B6B]">
-          © Ola Maps · © OpenStreetMap contributors
+          {own ? "© OpenStreetMap contributors" : "© Ola Maps · © OpenStreetMap contributors"}
         </p>
       )}
       {pins

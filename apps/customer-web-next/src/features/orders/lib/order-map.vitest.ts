@@ -69,13 +69,20 @@ const fake = vi.hoisted(() => {
       return this.canvas;
     }
   }
-  return { maps: [] as FakeMap[], markers: [] as FakeMarker[], FakeMap, FakeMarker };
+  return { maps: [] as FakeMap[], markers: [] as FakeMarker[], FakeMap, FakeMarker, addProtocol: vi.fn() };
 });
 vi.mock("maplibre-gl", () => ({
   Map: fake.FakeMap,
   Marker: fake.FakeMarker,
+  addProtocol: fake.addProtocol,
   getVersion: () => "6.13.0",
   setWorkerUrl: () => undefined,
+}));
+
+vi.mock("pmtiles", () => ({
+  Protocol: class {
+    tile = "pmtiles-loader";
+  },
 }));
 
 import { OrderMap } from "../components/OrderMap";
@@ -94,8 +101,14 @@ const [home, rider] = [() => fake.markers[0], () => fake.markers[1]];
 beforeEach(() => {
   fake.maps.length = 0;
   fake.markers.length = 0;
+  fake.addProtocol.mockClear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
+});
 
 describe("order map", () => {
   it("before pickup is a still, blurred backdrop on the home pin with no rider", async () => {
@@ -176,10 +189,49 @@ describe("order map", () => {
       }),
     );
     expect(map.fitBounds).toHaveBeenCalledTimes(2);
-    expect(rider().lngLat).toEqual([78.46, 17.42]);
+    await waitFor(() => expect(rider().lngLat).toEqual([78.46, 17.42]));
 
     view.unmount();
     expect(map.remove).toHaveBeenCalled();
+  });
+
+  it("glides the rider pin to a new position frame by frame, with the line following", async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const props = { home: HOME, blurred: false, label: "Delivery map" };
+    const view = render(createElement(OrderMap, { ...props, courier: RIDER }));
+    const map = await loadedMap();
+    expect(rider().lngLat).toEqual([78.47, 17.43]);
+
+    // The next position arrives 2 s later, so the glide takes 2 s.
+    clock.mockReturnValue(2_000);
+    view.rerender(createElement(OrderMap, { ...props, courier: { latitude: 17.41, longitude: 78.45 } }));
+    expect(rider().lngLat).toEqual([78.47, 17.43]);
+    act(() => frames.pop()?.(3_000));
+    expect(rider().lngLat?.[0]).toBeCloseTo(78.46, 6);
+    expect(rider().lngLat?.[1]).toBeCloseTo(17.42, 6);
+    act(() => frames.pop()?.(4_000));
+    expect(rider().lngLat).toEqual([78.45, 17.41]);
+    expect(map.route.setData).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        geometry: { type: "LineString", coordinates: [[78.45, 17.41], [78.44, 17.41]] },
+      }),
+    );
+    expect(frames).toHaveLength(0);
+  });
+
+  it("uses Craves' own map when the page asks for it", async () => {
+    window.history.replaceState(null, "", "/orders/1/tracking?map=own");
+    render(createElement(OrderMap, { home: HOME, courier: RIDER, blurred: false, label: "Delivery map" }));
+    const map = await loadedMap();
+    expect(map.options).toMatchObject({
+      style: "/media/maps/style.json",
+      maxBounds: [78.1, 17.1, 78.85, 17.75],
+    });
+    expect(fake.addProtocol).toHaveBeenCalledWith("pmtiles", "pmtiles-loader");
+    expect(screen.getByText("© OpenStreetMap contributors")).toBeTruthy();
   });
 
   it("shows the home pin alone until the server reports the rider, and Hyderabad without either", async () => {

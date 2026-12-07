@@ -30,6 +30,7 @@ in.craves.integration.fleet.slots.FleetSlotCapacityController
 in.craves.integration.fleet.support.FleetSupportAdminController
 in.craves.integration.fleet.support.FleetSupportController
 in.craves.integration.fleet.trip.FleetTripController
+in.craves.integration.ocr.OcrController
 in.craves.integration.referrals.ReferralOperationsController
 in.craves.integration.referrals.checkout.ReferralCheckoutRecoveryController
 in.craves.integration.referrals.payout.ReferralFinanceController

@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.45 - Craves' own map on order tracking, 8 Dec 2026
+
+- The order map (order detail and Track order) opens Craves' own Hyderabad map, the same style file as the website (`https://craves.in/media/maps/style.json`, one PMTiles file read by MapLibre Native). No Ola map load is billed for it.
+- The Ola map is still used when the own map does not load, or when the home or rider pin is outside what the own map covers (Hyderabad).
+- On the own map the line from the rider to the house is the dotted straight line: the server's road path comes from Ola and is drawn on the Ola map only. The website gets its road line from Craves' route engine through a website-only step; the app has no such step yet.
+- The address picker stays on the Ola map, as on the website.
+- Not checked on a phone: needs one look at an order's tracking screen.
+
 ### Version 1.36.44 - chef UPI ID and the name at the bank, 8 Dec 2026
 
 - Chef > Bank account: a "Bank account | UPI ID" choice. A UPI ID (name@bank) is typed twice and has no IFSC; it is sent in the account number fields with an empty IFSC, as on the website.

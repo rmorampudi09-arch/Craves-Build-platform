@@ -59,3 +59,20 @@ CREATE OR REPLACE FUNCTION payment_schema.finance_manual_money_held(chef UUID) R
    WHERE r.beneficiary_id=chef AND a.amount>(r.amount_paise+coalesce((SELECT sum(x.amount_paise)
      FROM payment_schema.chef_referral_posting x WHERE x.original_posting_id=r.posting_id),0))::numeric/100);
 $$;
+
+-- V130's trigger puts the chef on hold on every write to a refund row, "approved responsibility ... required". Once
+-- the responsibility is decided, a later write to that row (a status re-check) must not put the hold back.
+CREATE OR REPLACE FUNCTION payment_schema.hold_refund_affected_chef() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE chef UUID;
+BEGIN
+ IF NEW.status NOT IN ('FAILED','CANCELLED') AND NEW.chef_sub_order_id IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_refund_responsibility d WHERE d.refund_id=NEW.id) THEN
+  SELECT chef_identity_id INTO chef FROM payment_schema.finance_earning_projection WHERE chef_order_id=NEW.chef_sub_order_id;
+  IF chef IS NOT NULL THEN
+   PERFORM pg_advisory_xact_lock(hashtextextended('chef-payout/'||chef::text,0));
+   UPDATE payment_schema.finance_chef_payout_control SET on_hold=true,
+    hold_reason='Refund affects a posted earning; approved responsibility and accounting adjustment are required',updated_at=now()
+    WHERE chef_identity_id=chef;
+  END IF;
+ END IF;RETURN NULL;
+END;$$;

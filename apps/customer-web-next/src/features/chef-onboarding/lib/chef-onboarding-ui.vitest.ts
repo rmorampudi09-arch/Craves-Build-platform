@@ -538,7 +538,9 @@ describe("Authoritative status and bank verification", () => {
     await screen.findByText("offline");
     fireEvent.submit(document.getElementById("chef-bank-form")!);
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(bank));
-    const posts=fetcher.mock.calls.filter(([,init])=>init?.method==="POST");
+    // Each confirm step also asks the bank's name; only the two saves must share one request key.
+    expect(fetcher.mock.calls.some(([url])=>String(url).endsWith("/api/chef-onboarding/bank/name"))).toBe(true);
+    const posts=fetcher.mock.calls.filter(([url,init])=>init?.method==="POST" && String(url).endsWith("/api/chef-onboarding/bank"));
     expect(posts).toHaveLength(2);
     expect(posts[0]![1]?.body).toBe(posts[1]![1]?.body);
   });

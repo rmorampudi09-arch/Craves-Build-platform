@@ -92,3 +92,21 @@ BEGIN
  IF items=0 OR actual-deducted<>expected THEN RAISE EXCEPTION 'Payout allocations must equal frozen instruction amount' USING ERRCODE='23514'; END IF;
  RETURN NULL;
 END;$$;
+
+-- V130's guard on sending a payout, unchanged except that a completed refund with a decision no longer blocks it.
+CREATE OR REPLACE FUNCTION payment_schema.guard_source_payout_dispatch() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.status='SUBMITTING' AND OLD.status='RESERVED' THEN
+  IF EXISTS(SELECT 1 FROM payment_schema.finance_payout_allocation a
+   JOIN payment_schema.finance_payable p ON p.id=a.payable_id
+   JOIN payment_schema.finance_order_binding b ON b.chef_order_id=p.chef_order_id
+   WHERE a.instruction_id=NEW.id AND a.active AND b.state<>'DELIVERED')
+   OR EXISTS(SELECT 1 FROM payment_schema.finance_payout_allocation a
+   JOIN payment_schema.finance_payable p ON p.id=a.payable_id
+   JOIN payment_schema.refund r ON r.chef_sub_order_id=p.chef_order_id
+   WHERE a.instruction_id=NEW.id AND a.active AND r.status NOT IN ('FAILED','CANCELLED')
+    AND NOT (r.status='SUCCESS' AND EXISTS(SELECT 1 FROM payment_schema.finance_refund_responsibility d WHERE d.refund_id=r.id))) THEN
+   RAISE EXCEPTION 'Unresolved source or refund exposure blocks a new provider submission' USING ERRCODE='23514';
+  END IF;
+ END IF;RETURN NEW;
+END;$$;

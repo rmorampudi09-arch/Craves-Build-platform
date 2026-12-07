@@ -123,7 +123,7 @@ describe("order map", () => {
     const map = await loadedMap();
     expect(map.options).toMatchObject({
       interactive: false,
-      style: "/api/location/map-tiles/styles/default-light-standard/style.json",
+      style: "/media/maps/style.json",
     });
     expect(
       screen.getByRole("img", { name: "Map, hidden until your order is picked up" }),
@@ -166,7 +166,7 @@ describe("order map", () => {
       ],
       expect.objectContaining({ maxZoom: 16, duration: 0 }),
     );
-    expect(screen.getByText("© Ola Maps · © OpenStreetMap contributors")).toBeTruthy();
+    expect(screen.getByText("© OpenStreetMap contributors")).toBeTruthy();
 
     // A poll that changed nothing leaves the camera alone; a new position moves it.
     view.rerender(
@@ -224,8 +224,19 @@ describe("order map", () => {
     expect(frames).toHaveLength(0);
   });
 
-  it("uses Craves' own map when the page asks for it", async () => {
-    window.history.replaceState(null, "", "/orders/1/tracking?map=own");
+  it("goes back to the Ola map when the page asks for it", async () => {
+    window.history.replaceState(null, "", "/orders/1/tracking?map=ola");
+    render(createElement(OrderMap, { home: HOME, courier: RIDER, blurred: false, label: "Delivery map" }));
+    const map = await loadedMap();
+    expect(map.options).toMatchObject({
+      style: "/api/location/map-tiles/styles/default-light-standard/style.json",
+    });
+    expect(map.options).not.toHaveProperty("maxBounds");
+    expect(fake.addProtocol).not.toHaveBeenCalled();
+    expect(screen.getByText("© Ola Maps · © OpenStreetMap contributors")).toBeTruthy();
+  });
+
+  it("uses Craves' own map", async () => {
     render(createElement(OrderMap, { home: HOME, courier: RIDER, blurred: false, label: "Delivery map" }));
     const map = await loadedMap();
     expect(map.options).toMatchObject({

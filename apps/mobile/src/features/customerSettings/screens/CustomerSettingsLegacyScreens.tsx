@@ -205,6 +205,8 @@ export function CustomerSettingsPrivacySecurityScreen() {
   );
   const passwordRow = !password
     ? {title: 'Change password', subtitle: 'Only for accounts that sign in with email and password'}
+    : password.sharedPassword
+      ? {title: 'Password', subtitle: `Shared with your other account on ${password.email ?? 'this email'}`}
     : password.passwordSet
       ? {title: 'Change password', subtitle: password.email ? `For logging in with ${password.email}` : 'For logging in with your email'}
       : {title: 'Set a password', subtitle: 'Log in with your email and a password too'};
@@ -262,7 +264,36 @@ export function CustomerSettingsChangePasswordScreen() {
       </ChildScaffold>
     );
   }
+  if (state?.sharedPassword) {
+    return <SharedPasswordInfo state={state} />;
+  }
   return state && !state.passwordSet ? <SetPasswordForm reload={reload} state={state} /> : <ChangePasswordForm />;
+}
+
+/** This account's email already has a password, set on the person's other account: say how to use it. */
+function SharedPasswordInfo({state}: {state: LoginPasswordState}) {
+  return (
+    <ChildScaffold title="Password" subtitle="One password for every account on this email.">
+      <View style={styles.formCard}>
+        <Text style={styles.fieldLabel}>Your email</Text>
+        <View accessibilityLabel={`Your email, ${state.email}, verified`} accessible style={[styles.input, styles.lockedEmail]}>
+          <Text numberOfLines={1} style={styles.lockedEmailText}>{state.email}</Text>
+          <Text style={styles.verifiedText}>Verified</Text>
+        </View>
+      </View>
+      <Notice
+        title="This email already has a password"
+        body="You set it on your other Craves account."
+      />
+      <View style={styles.formCard}>
+        <Text style={styles.sharedStep}>1. Log in with this email and that password.</Text>
+        <Text style={styles.sharedStep}>2. Craves asks which account to open. Choose this one.</Text>
+      </View>
+      <Text style={styles.fieldHint}>
+        To change the password, tap "Forgot password?" on the log-in screen. The new one works for both accounts.
+      </Text>
+    </ChildScaffold>
+  );
 }
 
 function SetPasswordForm({state, reload}: {state: LoginPasswordState; reload: () => Promise<void>}) {
@@ -601,6 +632,7 @@ const styles = StyleSheet.create({
   input: {minHeight: touchTarget.minimum, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: borderWidth.standard, borderColor: colors.border, backgroundColor: colors.white, color: colors.espressoBrown, fontSize: typography.body},
   fieldError: {color: colors.error, fontSize: typography.tiny},
   fieldHint: {color: colors.textSecondary, fontSize: typography.tiny},
+  sharedStep: {color: colors.espressoBrown, fontSize: typography.body, lineHeight: 22},
   passwordLoading: {marginTop: spacing.xl},
   passwordField: {flexDirection: 'row', alignItems: 'center', gap: spacing.xxs},
   passwordInput: {flex: 1},

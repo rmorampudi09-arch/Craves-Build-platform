@@ -127,8 +127,21 @@ describe('set a password', () => {
     expect(lines()).toEqual(expect.arrayContaining(['Change password', 'Current password']));
   });
 
+  it('says the password is shared when the other account on the email has it', async () => {
+    get.mockResolvedValue({...NO_PASSWORD, sharedPassword: true});
+    await mount(<CustomerSettingsPrivacySecurityScreen />);
+    expect(lines()).toEqual(expect.arrayContaining(['Password', 'Shared with your other account on asha@example.com']));
+    act(() => tree.unmount());
+
+    await mount(<CustomerSettingsChangePasswordScreen />);
+    expect(lines()).toEqual(
+      expect.arrayContaining(['One password for every account on this email.', 'This email already has a password', '2. Craves asks which account to open. Choose this one.']),
+    );
+    expect(labelled('Save password')).toBeUndefined();
+  });
+
   it('reads the server state strictly and checks the two entries', () => {
-    expect(parseLoginPasswordState({passwordSet: true, email: ' a@b.c ', emailVerified: true})).toEqual({passwordSet: true, email: 'a@b.c', emailVerified: true});
+    expect(parseLoginPasswordState({passwordSet: true, email: ' a@b.c ', emailVerified: true})).toEqual({passwordSet: true, email: 'a@b.c', emailVerified: true, sharedPassword: false});
     expect(() => parseLoginPasswordState({email: 'a@b.c'})).toThrow();
     expect(validateNewPassword('1234567', '1234567')).toEqual({password: 'Use at least 8 characters.'});
     expect(validateNewPassword('12345678', '1234567x')).toEqual({again: 'Passwords do not match.'});

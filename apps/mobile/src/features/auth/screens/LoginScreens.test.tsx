@@ -185,6 +185,7 @@ describe('reference login styling preserves auth contracts', () => {
     expect(authService.emailLogin).toHaveBeenCalledWith(
       'user@example.com',
       'password123',
+      expect.any(Function),
     );
     expect(mockDispatch).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'auth/signedInFresh' }),

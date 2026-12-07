@@ -9,6 +9,8 @@ import { authService } from './authService';
 jest.mock('../api/authApi', () => ({
   authApi: {
     exchangeFirebaseToken: jest.fn(),
+    listEmailAccounts: jest.fn(),
+    chooseEmailAccount: jest.fn(),
     me: jest.fn(),
     logout: jest.fn(),
   },
@@ -216,6 +218,59 @@ describe('authService MSG91 to existing CRAVES identity/session contract', () =>
 
     expect(clearLocalMock).toHaveBeenCalledTimes(1);
     expect(signOutMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('an email that is on two accounts', () => {
+    const accounts = [
+      { accountId: 'account-own', phone: '+91 ••••• 43210', roles: ['CUSTOMER', 'CHEF'], current: true },
+      { accountId: 'account-other', phone: '+91 ••••• 78901', roles: ['CUSTOMER'], current: false },
+    ];
+    const signedIn = { identity: { id: 'identity-1' } } as unknown as AuthTokenResponse;
+    const list = authApi.listEmailAccounts as jest.Mock;
+    const chooseAccount = authApi.chooseEmailAccount as jest.Mock;
+    const emailSignIn = firebaseAuth.signInWithEmail as jest.Mock;
+    const tokenSignIn = firebaseAuth.signInWithBackendToken as jest.Mock;
+    const exchange = authApi.exchangeFirebaseToken as jest.Mock;
+
+    beforeEach(() => {
+      emailSignIn.mockResolvedValue('email-id-token');
+      list.mockResolvedValue(accounts);
+      exchange.mockResolvedValue(signedIn);
+    });
+
+    it('opens the other account with its own login when it is chosen', async () => {
+      chooseAccount.mockResolvedValue('custom-token');
+      tokenSignIn.mockResolvedValue('other-id-token');
+      const choose = jest.fn(async () => 'account-other');
+
+      await expect(authService.emailLogin('a@b.c', 'password', choose)).resolves.toEqual(signedIn);
+
+      expect(choose).toHaveBeenCalledWith(accounts);
+      expect(chooseAccount).toHaveBeenCalledWith('email-id-token', 'account-other');
+      expect(tokenSignIn).toHaveBeenCalledWith('custom-token');
+      expect(exchange).toHaveBeenCalledWith('other-id-token');
+    });
+
+    it('opens the account that owns the password without another sign-in', async () => {
+      await expect(authService.emailLogin('a@b.c', 'password', async () => 'account-own')).resolves.toEqual(signedIn);
+      expect(chooseAccount).not.toHaveBeenCalled();
+      expect(exchange).toHaveBeenCalledWith('email-id-token');
+    });
+
+    it('signs nobody in when the person backs out of the chooser', async () => {
+      await expect(authService.emailLogin('a@b.c', 'password', async () => null)).resolves.toBeNull();
+      expect(exchange).not.toHaveBeenCalled();
+      expect(firebaseAuth.signOut).toHaveBeenCalled();
+    });
+
+    it('does not ask when the email is on one account, or the server has no such step', async () => {
+      list.mockResolvedValue([accounts[0]]);
+      const choose = jest.fn();
+      await expect(authService.emailLogin('a@b.c', 'password', choose)).resolves.toEqual(signedIn);
+      list.mockResolvedValue([]);
+      await expect(authService.emailLogin('a@b.c', 'password', choose)).resolves.toEqual(signedIn);
+      expect(choose).not.toHaveBeenCalled();
+    });
   });
 
   it('discards retained local authentication before leaving startup recovery', async () => {

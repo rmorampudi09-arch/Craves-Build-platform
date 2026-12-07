@@ -19,6 +19,16 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.43 - choose an account when one email is on two numbers, 7 Dec 2026
+
+- Owner's design (canvas "Craves set a password", boards 6 to 8, approved 7 Dec 2026).
+- The same email can be verified on more than one account (one per mobile number). Email log-in used to open only the account that owns the password.
+- Email log-in: when the email is on two or more accounts, a "Choose an account" sheet lists them by the last 5 digits of the mobile number, with "Customer", "Chef" or "Customer and chef". Tap one to open it. "Use phone OTP instead" is on the sheet.
+- One password per email, for all its accounts. On an account that shares it, Privacy & security reads "Password / Shared with your other account on <email>" and opens a page that says how to use and change it.
+- Needs the server steps `/api/v1/auth/email-accounts` (branch `feat/email-account-chooser`). Until they are deployed, email log-in works as before.
+- Differs from the drawing: the row does not show the kitchen name (the sign-in service does not know it).
+- Not in this version: the website's email log-in has no chooser.
+
 ### Version 1.36.42 - Set a password (log in with email after a number sign-up), 6 Dec 2026
 
 - Owner's design (canvas "Craves set a password", approved 6 Dec 2026).

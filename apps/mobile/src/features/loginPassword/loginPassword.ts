@@ -6,6 +6,8 @@ export interface LoginPasswordState {
   passwordSet: boolean;
   email: string | null;
   emailVerified: boolean;
+  /** This account has no password of its own, but the email has one on the person's other account. */
+  sharedPassword: boolean;
 }
 
 export const LOGIN_PASSWORD_PATH = '/api/v1/auth/password';
@@ -20,6 +22,7 @@ export function parseLoginPasswordState(data: unknown): LoginPasswordState {
     passwordSet: raw.passwordSet,
     email: typeof raw.email === 'string' && raw.email.trim() ? raw.email.trim() : null,
     emailVerified: raw.emailVerified,
+    sharedPassword: raw.sharedPassword === true,
   };
 }
 

@@ -242,6 +242,7 @@ export function CustomerOrderTrackingScreen() {
         bottomInset={24}
         courier={projection.courierLocation}
         routePath={routePath}
+        orderId={route.params.orderId}
         home={home}
         interactive
         style={{height: Math.round(windowHeight * 0.46)}}>

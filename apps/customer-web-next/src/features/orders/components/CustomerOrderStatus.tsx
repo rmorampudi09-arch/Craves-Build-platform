@@ -446,7 +446,6 @@ export function CustomerOrderStatus({
                 <OrderMap
                   home={home}
                   courier={delivery?.courierLocation ?? null}
-                  route={delivery?.route ?? null}
                   blurred={false}
                   label="Delivery map"
                   className="h-[280px] rounded-2xl"

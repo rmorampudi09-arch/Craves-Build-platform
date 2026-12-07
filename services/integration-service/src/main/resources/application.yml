@@ -160,8 +160,6 @@ craves:
       user-chef-base-url: ${CRAVES_USER_CHEF_INTERNAL_BASE_URL:}
       order-base-url: ${CRAVES_FLEET_ORDER_BASE_URL:}
       notification-base-url: ${CRAVES_NOTIFICATION_INTERNAL_BASE_URL:}
-      # Craves' own route engine (Valhalla). When set, the customer map's road path comes from it and never from Ola.
-      route-engine-base-url: ${CRAVES_ROUTE_ENGINE_BASE_URL:}
     # Rider money (P4, docs/riders/BACKEND.md "Money"). Credits post to the financial journal, so they also need
     # CRAVES_LEDGER_POSTING_ENABLED. TDS stays off until the CA names the section and rate (100 basis points = 1%).
     money-interval-ms: ${CRAVES_FLEET_MONEY_INTERVAL_MS:60000}

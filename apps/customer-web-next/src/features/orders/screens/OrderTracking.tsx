@@ -19,6 +19,7 @@ import { loadSession } from "@/features/auth/api/cravesAuth";
 import { trackingPresentation } from "@/features/orders/lib/tracking-presentation";
 import { hasLeftKitchen, homePin, orderJourney } from "@/features/orders/lib/order-journey";
 import { LockedMapNote, OrderMap } from "@/features/orders/components/OrderMap";
+import { useRoadRoute } from "@/features/orders/lib/use-road-route";
 import { sessionFetch } from "@/shared/lib/session-fetch";
 import { shortOrderNumber } from "@/shared/lib/order-number";
 import { CustomerSectionSkeleton } from "@/shared/components/loading/CustomerPageSkeleton";
@@ -206,6 +207,12 @@ export default function TrackingPage({ orderId: id }: { orderId: string }) {
     return () => window.clearInterval(timer);
   }, [id, riderOnTheWay]);
 
+  const road = useRoadRoute(
+    id,
+    riderOnTheWay ? (delivery?.courierLocation ?? null) : null,
+    homePin(order) !== null,
+  );
+
   if (!id || !UUID.test(id)) return null;
 
   const currentPresentation = trackingPresentation(order?.status ?? null, delivery?.status ?? null);
@@ -320,7 +327,7 @@ export default function TrackingPage({ orderId: id }: { orderId: string }) {
                 <OrderMap
                   home={homePin(order)}
                   courier={delivery?.courierLocation ?? null}
-                  route={delivery?.route ?? null}
+                  route={road}
                   blurred={!pickedUp}
                   interactive
                   label={pickedUp ? "Delivery map" : "Map, hidden until your order is picked up"}

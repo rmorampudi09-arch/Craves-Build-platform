@@ -108,8 +108,4 @@ test('decodes the own route engine\'s road route and drops every other kind', ()
   assert.equal(decodeRoute(undefined), null);
   assert.equal(decodeRoute('x'.repeat(20_001)), null);
 
-  const base = { orderId: ORDER_ID, deliveryJobId: null, providerId: 'craves_fleet', status: 'IN_TRANSIT', trackingUrl: null, observedAt: null, history: [], deliveryCode: null };
-  assert.equal(parseDeliveryStatusResponse({ ...base, routePath: encodePolyline(road, 6) }).route?.length, 3);
-  assert.equal('route' in parseDeliveryStatusResponse({ ...base, routePath: encodePolyline(road, 5) }), false);
-  assert.equal('route' in parseDeliveryStatusResponse(base), false);
 });

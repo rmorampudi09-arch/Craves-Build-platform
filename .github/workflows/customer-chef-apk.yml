@@ -1,0 +1,101 @@
+name: Craves customer and chef APK
+
+# Builds the customer and chef app (com.cravesapp) from this branch as an installable test APK, signed with the same
+# internal test key as the PC script (apps/mobile/scripts/build-kushiravi-release-apk.ps1), so it installs over it.
+# Then puts it at one fixed link: release customer-app-latest.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'rmorampudi09-arch-patch-*'
+    paths:
+      - .github/workflows/customer-chef-apk.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install packages
+        working-directory: apps/mobile
+        run: npm ci --no-audit --no-fund
+
+      - name: Production API settings
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          grep -qx 'CRAVES_ENVIRONMENT=production' .env
+          grep -qx 'CRAVES_API_BASE_URL=https://api.craves.in' .env
+          test -s android/app/google-services.json
+          test -s android/app/debug.keystore
+
+      - name: Build the APK (ARM phones)
+        working-directory: apps/mobile/android
+        env:
+          NODE_ENV: production
+          CRAVES_ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/apps/mobile/android/app/debug.keystore
+          CRAVES_ANDROID_KEYSTORE_PASSWORD: android
+          CRAVES_ANDROID_KEY_ALIAS: androiddebugkey
+          CRAVES_ANDROID_KEY_PASSWORD: android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+
+      - name: Check the APK (package, version, signature)
+        id: apk
+        run: |
+          set -euo pipefail
+          APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/aapt" dump badging "$APK" | head -3 | tee badging.txt
+          grep -q "package: name='com.cravesapp'" badging.txt
+          if "$tools/aapt" dump badging "$APK" | grep -q application-debuggable; then echo 'FAIL: debuggable APK'; exit 1; fi
+          "$tools/apksigner" verify --print-certs "$APK"
+          version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" badging.txt)
+          code=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" badging.txt)
+          cp "$APK" craves-app.apk
+          sha256sum craves-app.apk
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: craves-app-${{ steps.apk.outputs.version }}
+          path: craves-app.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Put the APK at the fixed link (release customer-app-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.apk.outputs.version }}
+          CODE: ${{ steps.apk.outputs.code }}
+        run: |
+          set -euo pipefail
+          title="Craves app $VERSION (build $CODE)"
+          notes="Customer and chef test app $VERSION, versionCode $CODE, commit ${GITHUB_SHA::7} on $GITHUB_REF_NAME. Internal test key: installs over earlier test builds."
+          if gh release view customer-app-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload customer-app-latest craves-app.apk --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit customer-app-latest --title "$title" --notes "$notes" -R "$GITHUB_REPOSITORY"
+          else
+            gh release create customer-app-latest craves-app.apk --prerelease --target "$GITHUB_SHA" --title "$title" --notes "$notes" -R "$GITHUB_REPOSITORY"
+          fi

@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.47 - road line on Craves' own map, 8 Dec 2026
+
+- Track order, on the own map: the line from the rider to the house follows the roads. The app asks the website's step `GET https://craves.in/api/orders/{id}/road-route` (Craves' own route engine, scooter route) with its access token, every 30 seconds while the rider is shown, and draws the part still ahead of the rider.
+- No road (engine down, rider more than 300 m off it, before the website change is live): the dotted straight line, as before.
+- Needs the website change that lets that step take the app's bearer token (branch `road-route-app`). Until it is live the step answers 401 and the line stays dotted.
+- The small map on the order page keeps the dotted line, as on the website.
+- Not tried on a phone.
+
 ### Version 1.36.46 - smoother rider tracking, sign-in changes, 8 Dec 2026
 
 - Track order: while the rider's position is known the screen refreshes every 5 seconds (30 before), as the website does, and the rider pin glides to each new position (it jumps when the phone has reduced motion on).

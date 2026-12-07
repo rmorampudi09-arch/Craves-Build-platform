@@ -198,18 +198,26 @@ class ManualChefSettlementDatabaseTest {
         assertFalse(f.jdbc.queryForObject("SELECT instruction_id IS NOT NULL FROM payment_schema.finance_refund_responsibility WHERE refund_id=?",Boolean.class,refund));
     }
     @Test void aDeductionCannotExceedTheEarningOnTheOrderOrBeDecidedTwice() {
-        BigDecimal before=chefPayableJournalBalance();UUID first=refund("SUCCESS","200.00"),second=refund("SUCCESS","200.00");
+        BigDecimal before=chefPayableJournalBalance();UUID first=refund("SUCCESS","200.00");
         assertThrows(RuntimeException.class,()->decide(first,"CHEF","338.53"));
         assertThrows(RuntimeException.class,()->decide(first,"CHEF","0.00"));
         assertThrows(RuntimeException.class,()->decide(first,"CRAVES","10.00"));
+        assertTrue(manual.held(f.chef)); // nothing was decided yet
         assertEquals("300.00",decide(first,"CHEF","300.00").deducted());
         assertThrows(RuntimeException.class,()->decide(first,"CRAVES",null));
-        assertEquals("38.52",refunds().list(f.admin).stream().filter(r->r.refundId().equals(second)).findFirst().orElseThrow().maximumDeduction());
-        assertThrows(RuntimeException.class,()->decide(second,"CHEF","38.53"));
-        assertEquals("38.52",decide(second,"CHEF","38.52").deducted());
-        assertEquals(2,f.count("finance_refund_responsibility"));assertEquals(0,before.subtract(new BigDecimal("338.52")).compareTo(chefPayableJournalBalance()));
+        assertThrows(RuntimeException.class,()->decide(first,"CHEF","38.52"));
+        assertEquals(1,f.count("finance_refund_responsibility"));assertEquals(0,before.subtract(new BigDecimal("300.00")).compareTo(chefPayableJournalBalance()));
         assertThrows(RuntimeException.class,()->f.jdbc.update("UPDATE payment_schema.finance_refund_responsibility SET amount=1"));
         assertThrows(RuntimeException.class,()->f.jdbc.update("DELETE FROM payment_schema.finance_refund_responsibility"));
+    }
+    @Test void aLaterWriteToADecidedRefundDoesNotHoldTheChefAgain() {
+        UUID refund=refund("SUCCESS","100.00");decide(refund,"CRAVES",null);assertFalse(manual.held(f.chef));
+        f.jdbc.update("UPDATE payment_schema.refund SET updated_at=now() WHERE id=?",refund);assertFalse(manual.held(f.chef));
+    }
+    @Test void decidingARefundDoesNotLiftAnOperatorsHold() {
+        UUID refund=refund("SUCCESS","100.00");
+        f.tx.execute(s->{balances.hold(f.admin,f.chef,new ChefPayoutService.Hold(true,"TEST operator hold"));return null;});
+        decide(refund,"CRAVES",null);assertTrue(manual.held(f.chef));
     }
     @Test void aPayoutThatWasNotSentGivesItsDeductionBackToBeTakenAgain() {
         UUID refund=refund("SUCCESS","50.00");decide(refund,"CHEF","50.00");

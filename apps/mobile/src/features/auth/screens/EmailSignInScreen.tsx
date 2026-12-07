@@ -10,6 +10,8 @@ import { AuthTextField } from '../components/AuthTextField';
 import { AuthActionButton } from '../components/AuthActionButton';
 import { AuthRoleCards } from '../components/AuthRoleCards';
 import { loginStyles as styles } from '../components/loginStyles';
+import { EmailAccountChooser } from '../components/EmailAccountChooser';
+import type { EmailAccount } from '../api/authApi';
 import {
   createEmailAuthRoleContext,
   createEmailRequestGate,
@@ -64,6 +66,19 @@ export function EmailSignInScreen({ navigation, route }: Props) {
     clearRequestError();
   };
 
+  // Open while the person picks one of the accounts on their email; `answer` hands the pick back to the sign-in.
+  const [chooser, setChooser] = useState<{
+    accounts: EmailAccount[];
+    email: string;
+    answer: (accountId: string | null) => void;
+  } | null>(null);
+  const usePhoneAfterChooser = useRef(false);
+  const answerChooser = (accountId: string | null, usePhone = false) => {
+    usePhoneAfterChooser.current = usePhone;
+    chooser?.answer(accountId);
+    setChooser(null);
+  };
+
   const submit = async () => {
     setTouched({ email: true, password: true });
     if (!valid || busy || !requestGate.current.tryAcquire()) {
@@ -78,7 +93,22 @@ export function EmailSignInScreen({ navigation, route }: Props) {
       const tokens = await authService.emailLogin(
         submission.email,
         submission.password,
+        accounts =>
+          new Promise<string | null>(answer =>
+            setChooser({ accounts, email: submission.email, answer }),
+          ),
       );
+      if (!tokens) {
+        // Backed out of the account chooser: stay signed out, or go to the phone sign-in they asked for.
+        if (usePhoneAfterChooser.current) {
+          usePhoneAfterChooser.current = false;
+          navigation.replace(
+            'PhoneSignIn',
+            createEmailAuthRoleContext(submission.role),
+          );
+        }
+        return;
+      }
       dispatch(authActions.signedInFresh(tokens.identity));
     } catch (error) {
       const mapped = toAppApiError(error);
@@ -210,6 +240,12 @@ export function EmailSignInScreen({ navigation, route }: Props) {
         label="Use phone OTP instead"
         disabled={busy}
         onPress={openPhoneSignIn}
+      />
+      <EmailAccountChooser
+        accounts={chooser?.accounts ?? null}
+        email={chooser?.email ?? ''}
+        onCancel={usePhone => answerChooser(null, usePhone)}
+        onChoose={accountId => answerChooser(accountId)}
       />
     </VideoAuthLayout>
   );

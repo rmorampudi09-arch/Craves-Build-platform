@@ -14,6 +14,22 @@ const msg91VerificationSchema = z.object({
   firebaseCustomToken: z.string().min(100).max(20000),
 });
 
+const emailAccountsSchema = z.object({
+  accounts: z
+    .array(
+      z.object({
+        accountId: z.uuid(),
+        phone: z.string().min(1).max(40),
+        roles: z.array(z.string().max(40)).max(10),
+        current: z.boolean(),
+      }),
+    )
+    .max(50),
+});
+
+/** One Craves account that holds the email: `phone` is masked to its last five digits by the server. */
+export type EmailAccount = z.infer<typeof emailAccountsSchema>['accounts'][number];
+
 const authPath = '/api/v1/auth';
 
 export const authApi = {
@@ -50,6 +66,42 @@ export const authApi = {
       throw new AppApiError(
         'OTP_RESTART',
         'Sign-in could not be completed. Go back and request a new code.',
+      );
+    }
+    return parsed.data.firebaseCustomToken;
+  },
+  /**
+   * The accounts that hold the email just signed in with. Empty when there is nothing to choose,
+   * or when the server has no such step (an older server): the sign-in then goes on as before.
+   */
+  async listEmailAccounts(firebaseIdToken: string): Promise<EmailAccount[]> {
+    try {
+      const response = await publicApiClient.post<unknown>(
+        `${authPath}/email-accounts`,
+        { firebaseIdToken },
+        { timeout: 10000 },
+      );
+      const parsed = emailAccountsSchema.safeParse(response.data);
+      return parsed.success ? parsed.data.accounts : [];
+    } catch {
+      return [];
+    }
+  },
+  /** A custom token for the chosen account, used exactly like the one after a phone OTP. */
+  async chooseEmailAccount(
+    firebaseIdToken: string,
+    accountId: string,
+  ): Promise<string> {
+    const response = await publicApiClient.post<unknown>(
+      `${authPath}/email-accounts/select`,
+      { firebaseIdToken, accountId },
+      { timeout: 10000 },
+    );
+    const parsed = msg91VerificationSchema.safeParse(response.data);
+    if (!parsed.success) {
+      throw new AppApiError(
+        'EMAIL_ACCOUNT_UNAVAILABLE',
+        'That account could not be opened. Log in again.',
       );
     }
     return parsed.data.firebaseCustomToken;

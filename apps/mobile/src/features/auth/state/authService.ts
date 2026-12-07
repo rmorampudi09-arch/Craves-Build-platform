@@ -1,6 +1,6 @@
 import { AppApiError, toAppApiError } from '../../../core/http/apiError';
 import { sessionManager } from '../api/sessionManager';
-import { authApi } from '../api/authApi';
+import { authApi, type EmailAccount } from '../api/authApi';
 import { firebaseAuth } from '../firebase/firebaseAuth';
 import { msg91Auth } from '../msg91/msg91Auth';
 import {
@@ -89,15 +89,44 @@ export const authService = {
       }
     });
   },
+  /**
+   * `choose` is asked when the email is on more than one account and answers the account to open,
+   * or null when the person backs out. The result is then null and nobody is signed in.
+   */
   async emailLogin(
     email: string,
     password: string,
-  ): Promise<AuthTokenResponse> {
+    choose?: (accounts: EmailAccount[]) => Promise<string | null>,
+  ): Promise<AuthTokenResponse | null> {
     try {
       const firebaseIdToken = await firebaseAuth.signInWithEmail(
         email,
         password,
       );
+      const accounts = choose
+        ? await authApi.listEmailAccounts(firebaseIdToken)
+        : [];
+      if (choose && accounts.length > 1) {
+        const accountId = await choose(accounts);
+        if (!accountId) {
+          await clearPartialAuthentication();
+          return null;
+        }
+        if (!accounts.find(account => account.accountId === accountId)?.current) {
+          let chosenIdToken: string;
+          try {
+            const customToken = await authApi.chooseEmailAccount(
+              firebaseIdToken,
+              accountId,
+            );
+            chosenIdToken = await firebaseAuth.signInWithBackendToken(customToken);
+          } catch (error) {
+            await clearPartialAuthentication();
+            throw error;
+          }
+          return await exchangeAndPersist(chosenIdToken);
+        }
+      }
       return await exchangeAndPersist(firebaseIdToken);
     } catch (error) {
       const mapped = mapFirebaseAuthError(error);

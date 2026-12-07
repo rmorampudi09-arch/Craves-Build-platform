@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Craves order map preview (simulated rider)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:#1a1a1a;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:640px;margin:0 auto;padding:16px}
+  h1{font-size:18px;margin:0 0 4px}
+  .note{margin:0 0 12px;color:#6b6b6b;font-size:13px}
+  .bar{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+  button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid #d7dadf;background:#fff;color:#1a1a1a;font:600 14px/1 inherit;cursor:pointer}
+  button[aria-pressed="true"]{background:#1a1a1a;border-color:#1a1a1a;color:#fff}
+  button:focus-visible{outline:3px solid rgba(26,26,26,.35);outline-offset:2px}
+  /* The frame, pins, line and label below are the tracking page's own (OrderMap.tsx). */
+  .frame{position:relative;overflow:hidden;background:#eceae7;height:46vh;min-height:16rem;max-height:32rem;border-radius:1rem}
+  .layer{position:absolute;inset:0}
+  .layer.blurred{pointer-events:none;transform:scale(1.1);filter:blur(12px) saturate(.5)}
+  #map{width:100%;height:100%}
+  .wash{pointer-events:none;position:absolute;inset:0;background:rgba(255,255,255,.4)}
+  .credit{pointer-events:none;position:absolute;bottom:6px;right:8px;margin:0;border-radius:4px;background:rgba(255,255,255,.8);padding:0 4px;font-size:9px;font-weight:600;line-height:12px;color:#6b6b6b}
+  .pin{display:flex;align-items:center;justify-content:center;border-radius:999px;border:3px solid #fff;color:#fff;box-shadow:0 2px 8px rgba(26,26,26,.3)}
+  .pin.home{width:36px;height:36px;background:#1a1a1a}.pin.home svg{width:18px;height:18px}
+  .pin.rider{width:40px;height:40px;background:#c4200f}.pin.rider svg{width:20px;height:20px}
+  .locked{pointer-events:none;position:absolute;inset:0;display:grid;place-items:center;padding:16px}
+  .locked p{display:inline-flex;align-items:center;gap:6px;margin:0;border-radius:999px;background:rgba(255,255,255,.9);padding:6px 12px;font-size:12px;font-weight:600}
+  .locked svg{width:14px;height:14px;flex:none}
+  [hidden]{display:none!important}
+  .state{margin:12px 0 0;font-size:13px;color:#4d4d4d}
+</style>
+</head>
+<body>
+<main>
+  <h1>Order map preview</h1>
+  <p class="note">The real Craves map, pins and movement from the tracking page. The rider here is simulated: a new position arrives every 5 seconds, as on a live order.</p>
+  <div class="bar" role="group" aria-label="Order stage">
+    <button type="button" id="before" aria-pressed="false">Before pickup</button>
+    <button type="button" id="after" aria-pressed="true">On the way</button>
+  </div>
+  <div class="frame">
+    <div class="layer" id="layer"><div id="map"></div></div>
+    <div class="wash" id="wash" hidden></div>
+    <p class="credit" id="credit">© OpenStreetMap contributors</p>
+    <div class="locked" id="locked" hidden><p>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+      Live map opens once your order is picked up</p></div>
+  </div>
+  <p class="state" id="state" aria-live="polite">Loading the map…</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pmtiles@3.2.0/dist/pmtiles.js"></script>
+<script>
+  // Same numbers as OrderMap.tsx.
+  const PADDING = { top: 72, right: 56, bottom: 56, left: 56 }, GLIDE_MAX_MS = 5000, POSITION_EVERY_MS = 5000;
+  const SPEED_M_PER_S = 7; // about 25 km/h, a scooter in traffic
+  const ICON = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const pin = (cls, inner) => { const el = document.createElement("div"); el.innerHTML = `<span class="pin ${cls}">${ICON(inner)}</span>`; return el; };
+  const $ = (id) => document.getElementById(id);
+  const metres = (a, b) => { const kx = 111320 * Math.cos(a[1] * Math.PI / 180); return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * 110540); };
+
+  maplibregl.addProtocol("pmtiles", new pmtiles.Protocol().tile);
+  const map = new maplibregl.Map({ container: "map", style: "/media/maps/style.json", center: [78.4, 17.437], zoom: 14,
+    maxBounds: [78.1, 17.1, 78.85, 17.75], cooperativeGestures: true, attributionControl: false, dragRotate: false,
+    pitchWithRotate: false, touchPitch: false, renderWorldCopies: false });
+  const homePin = new maplibregl.Marker({ element: pin("home", '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>') });
+  const riderPin = new maplibregl.Marker({ element: pin("rider", '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>') });
+  const line = (from, to) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: from && to ? [from, to] : [] } });
+
+  // A real road for the simulated rider: the longest chain of major-road pieces in view.
+  function roadInView() {
+    const pieces = map.querySourceFeatures("protomaps", { sourceLayer: "roads" })
+      .filter((f) => f.geometry.type === "LineString" && ["major_road", "highway"].includes(f.properties.kind))
+      .map((f) => f.geometry.coordinates);
+    let best = [];
+    for (const start of pieces) {
+      const path = start.slice(), used = new Set([start]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const piece of pieces) {
+          if (used.has(piece)) continue;
+          const end = path[path.length - 1];
+          const next = metres(end, piece[0]) < 12 ? piece : metres(end, piece[piece.length - 1]) < 12 ? piece.slice().reverse() : null;
+          if (next) { path.push(...next.slice(1)); used.add(piece); grew = true; }
+        }
+      }
+      const length = path.reduce((sum, p, i) => sum + (i ? metres(path[i - 1], p) : 0), 0);
+      if (length > (best.length_ || 0)) { best = path; best.length_ = length; }
+    }
+    return best;
+  }
+  const along = (path, distance) => {
+    for (let i = 1; i < path.length; i++) {
+      const step = metres(path[i - 1], path[i]);
+      if (distance <= step) { const t = step ? distance / step : 0; return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t]; }
+      distance -= step;
+    }
+    return path[path.length - 1];
+  };
+
+  let home = null, shown = null, movedAt = 0, stop = () => {}, placed = false, blurred = false, travelled = 0, road = [];
+  // The tracking page's glide: steady speed, one clock, a frame at a time.
+  function glide(from, to, ms, draw) {
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step() {
+      const t = Math.min(1, (performance.now() - start) / ms);
+      if (t >= 1) return draw(to);
+      draw([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }
+  function place(rider) {
+    const still = !placed || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = still ? 0 : 600;
+    placed = true;
+    const draw = (at) => { shown = at; if (at) riderPin.setLngLat(at); map.getSource("order-route").setData(line(at, home)); };
+    const now = performance.now();
+    stop(); stop = () => {};
+    if (rider && shown && duration) stop = glide(shown, rider, Math.min(GLIDE_MAX_MS, now - movedAt), draw); else draw(rider);
+    movedAt = now;
+    if (rider) riderPin.addTo(map); else riderPin.remove();
+    if (rider) map.fitBounds([[Math.min(home[0], rider[0]), Math.min(home[1], rider[1])], [Math.max(home[0], rider[0]), Math.max(home[1], rider[1])]], { padding: PADDING, maxZoom: 16, duration });
+    else map.easeTo({ center: home, zoom: 14, duration });
+  }
+  function stage(before) {
+    blurred = before;
+    $("before").setAttribute("aria-pressed", String(before)); $("after").setAttribute("aria-pressed", String(!before));
+    $("layer").classList.toggle("blurred", before); $("wash").hidden = !before; $("locked").hidden = !before; $("credit").hidden = before;
+    if (!home) return;
+    if (before) { place(null); $("state").textContent = "Before pickup: the map is a blurred backdrop and the rider is not shown."; }
+    else tick();
+  }
+  function tick() {
+    if (blurred || !home) return;
+    if (travelled >= road.length_) travelled = 0;
+    const left = Math.round(road.length_ - travelled);
+    place(along(road, travelled));
+    $("state").textContent = left > 30 ? `On the way: rider about ${left >= 1000 ? (left / 1000).toFixed(1) + " km" : left + " m"} from the door (simulated).` : "Arriving now (simulated). The trip starts again in a moment.";
+    travelled += SPEED_M_PER_S * POSITION_EVERY_MS / 1000;
+  }
+  map.once("idle", () => {
+    map.addSource("order-route", { type: "geojson", data: line(null, null) });
+    map.addLayer({ id: "order-route", type: "line", source: "order-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#1A1A1A", "line-width": 3.5, "line-dasharray": [0.1, 2] } });
+    road = roadInView();
+    if (road.length < 2) { $("state").textContent = "The map loaded, but no road was found for the simulated rider. Reload to try again."; return; }
+    home = road[road.length - 1];
+    homePin.setLngLat(home).addTo(map);
+    stage(false);
+    setInterval(tick, POSITION_EVERY_MS);
+  });
+  map.on("error", () => { if (!map.isStyleLoaded()) $("state").textContent = "The map could not be loaded."; });
+  $("before").addEventListener("click", () => stage(true));
+  $("after").addEventListener("click", () => stage(false));
+</script>
+</body>
+</html>

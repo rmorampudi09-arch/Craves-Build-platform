@@ -68,3 +68,16 @@ it("refuses a bad order id and reports a missing session", async () => {
   expect((await ask()).status).toBe(401);
   expect(engine).not.toHaveBeenCalled();
 });
+
+it("takes the mobile app's bearer token as the session when there is no cookie, and never replaces a cookie", async () => {
+  serve(order, delivery);
+  engine.mockResolvedValue(Response.json({ trip: { legs: [{ shape: SHAPE }], status: 0 } }));
+  const url = `https://craves.in/api/orders/${ID}/road-route`;
+  const tokenSeen = () => (upstream.mock.calls.at(-1)![0] as NextRequest).cookies.get("craves_access_token")?.value;
+  await GET(new NextRequest(url, { headers: { authorization: "Bearer aaa.bbb.ccc" } }), { params: Promise.resolve({ orderId: ID }) });
+  expect(tokenSeen()).toBe("aaa.bbb.ccc");
+  await GET(new NextRequest(url, { headers: { authorization: "Bearer aaa.bbb.ccc", cookie: "craves_access_token=web.session.token" } }), { params: Promise.resolve({ orderId: ID }) });
+  expect(tokenSeen()).toBe("web.session.token");
+  await GET(new NextRequest(url, { headers: { authorization: "Basic abc" } }), { params: Promise.resolve({ orderId: ID }) });
+  expect(tokenSeen()).toBeUndefined();
+});

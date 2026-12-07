@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Craves own map check (maplibre-gl 6.13.0 + pmtiles 4.5.0)</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>html,body,#map{margin:0;height:100%}</style>
+</head>
+<body>
+<div id="map" aria-label="Own map check"></div>
+<script type="module">
+  import * as ml from "./maplibre-gl.mjs";
+  import { Protocol } from "https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/+esm";
+  window.errs = [];
+  ml.setWorkerUrl(new URL("./maplibre-gl-worker.mjs", location.href).href);
+  ml.addProtocol("pmtiles", new Protocol().tile);
+  const map = new ml.Map({ container: "map", style: "/media/maps/style.json", center: [78.4, 17.44], zoom: 14,
+    maxBounds: [78.1, 17.1, 78.85, 17.75], attributionControl: false, dragRotate: false, renderWorldCopies: false });
+  map.on("error", (e) => window.errs.push(String((e.error && e.error.message) || e)));
+  window.map = map; window.mlVersion = ml.getVersion();
+</script>
+</body>
+</html>

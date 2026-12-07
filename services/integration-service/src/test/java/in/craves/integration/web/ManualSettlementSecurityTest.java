@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ManualSettlementSecurityTest {
     @Autowired MockMvc mvc;
     @MockBean ManualChefSettlementService service;
+    @MockBean in.craves.integration.payout.ChefRefundResponsibilityService refunds;
     @MockBean JwtVerifier verifier;
     final String route="/api/v1/admin/finance/manual-settlements";
     final String reserve="/api/v1/admin/finance/chefs/"+UUID.randomUUID()+"/manual-settlements";
@@ -44,6 +45,15 @@ class ManualSettlementSecurityTest {
     @Test void financeReaderCannotMutate()throws Exception {
         actor("AUDIT_ADMIN");mvc.perform(post(reserve).header("Authorization","Bearer token").contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isForbidden());verifyNoInteractions(service);
+    }
+    @Test void refundResponsibilityIsReadByFinanceReadersAndDecidedOnlyByOperators()throws Exception {
+        String decide="/api/v1/admin/finance/refund-responsibility/"+UUID.randomUUID();
+        mvc.perform(get("/api/v1/admin/finance/refund-responsibility")).andExpect(status().is4xxClientError());
+        for(String role:List.of("CUSTOMER","CHEF")){actor(role);mvc.perform(post(decide).header("Authorization","Bearer token").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());}
+        actor("AUDIT_ADMIN");when(refunds.list(any())).thenReturn(List.of());
+        mvc.perform(get("/api/v1/admin/finance/refund-responsibility").header("Authorization","Bearer token")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(post(decide).header("Authorization","Bearer token").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+        verify(refunds,never()).decide(any(),any(),any());
     }
     @Test void oversizedBodyIsRejectedBeforeService()throws Exception {
         actor("PAYMENTS_ADMIN");mvc.perform(post(reserve).header("Authorization","Bearer token").contentType(MediaType.APPLICATION_JSON).content("x".repeat(16385)))

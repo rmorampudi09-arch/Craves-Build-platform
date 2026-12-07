@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Own map + live rider position: the production steps, for Azure Cloud Shell signed in as the account that owns
 # subscription cae6fb0e (rg-craves-prod). Follows docs/runbooks/deploy-container-apps.md.
-#   bash go-live.sh web <main commit>   build the website from that commit and deploy it (image only)
+#   bash go-live.sh web <main commit>   build the website from that commit and deploy it
 #   bash go-live.sh feed                switch on the customer position feed, 5-second interval (integration app)
+#   bash go-live.sh engine              create Craves' own route engine (Valhalla), inside the environment only
 #   bash go-live.sh status              what runs now (read-only)
 # Prints no secret value. Each step prints its own roll-back line.
 set -euo pipefail
 SUB=cae6fb0e-2208-4485-abb7-df794a122536; RG=rg-craves-prod; ACR=cravesacrcae6fb
 GH=rmorampudi09-arch/Craves-Build-platform; IMG=craves/customer-web-next
+ENV=cae-craves-vnet; ENGINE=valhalla
+# Where the website's server finds the route engine: its address inside the environment, never public.
+engine_url() { echo "https://$ENGINE.internal.$(az containerapp env show -g "$RG" -n "$ENV" --query properties.defaultDomain -o tsv)"; }
 
 image() { az containerapp show -g "$RG" -n "$1" --query "properties.template.containers[0].image" -o tsv; }
 state() {
@@ -34,6 +38,25 @@ status)
   az containerapp show -g "$RG" -n integration \
     --query "properties.template.containers[0].env[?starts_with(name,'CRAVES_FLEET_CUSTOMER_POSITION')].[name,value]" -o tsv
   site https://craves.in/ https://craves.in/media/maps/style.json
+  echo "version page: $(curl -s -m 20 https://craves.in/api/version || true)"
+  if az containerapp show -g "$RG" -n "$ENGINE" -o none 2>/dev/null; then
+    echo "== $ENGINE: $(image $ENGINE)"; state $ENGINE
+    az containerapp logs show -g "$RG" -n "$ENGINE" --tail 300 2>/dev/null | grep -oE 'Starting valhalla service|Tile extract successfully loaded[^"]*|Building[^"]{0,60}|[Ee]rror[^"]{0,80}' | tail -4 || true
+  else
+    echo "== $ENGINE: not created"
+  fi
+  ;;
+engine)
+  # One always-on copy, 1 vCPU / 2 Gi (about Rs 3-6k a month). On start it downloads the Telangana OpenStreetMap
+  # extract (104 MB) and builds its road graph, a few minutes; it does so again after any restart.
+  az containerapp create -g "$RG" -n "$ENGINE" --environment "$ENV" --workload-profile-name Consumption \
+    --image ghcr.io/valhalla/valhalla-scripted:latest --ingress internal --target-port 8002 \
+    --min-replicas 1 --max-replicas 1 --cpu 1 --memory 2Gi \
+    --env-vars tile_urls=https://download.openstreetmap.fr/extracts/asia/india/telangana-latest.osm.pbf \
+      build_elevation=False build_admins=False build_time_zones=False serve_tiles=True server_threads=1 \
+    --query "{rev:properties.latestRevisionName,state:properties.provisioningState}" -o tsv
+  echo "ENGINE CREATED at $(engine_url). Remove with: az containerapp delete -g $RG -n $ENGINE"
+  echo "It answers once its log says 'Starting valhalla service': bash go-live.sh status"
   ;;
 web)
   SHA=${2:?give the commit on main to deploy}
@@ -70,8 +93,10 @@ web)
     rm -rf "$D"
     grep -qx "$TAG" <<<"$(tags)" || { echo "STOP: the build did not produce $TAG"; exit 1; }
   fi
-  # 4. Deploy: the image and nothing else.
-  az containerapp update -g "$RG" -n web --image "$ACR.azurecr.io/$IMG:$TAG" --query properties.latestRevisionName -o tsv
+  # 4. Deploy: the image, the commit it was built from (shown at /api/version) and the route engine's address.
+  az containerapp update -g "$RG" -n web --image "$ACR.azurecr.io/$IMG:$TAG" \
+    --set-env-vars "CRAVES_BUILD_SHA=$SHA" "CRAVES_ROUTE_ENGINE_BASE_URL=$(engine_url)" \
+    --query properties.latestRevisionName -o tsv
   # 5. Check.
   settle web; state web
   site https://craves.in/ https://craves.in/home https://craves.in/sign-in https://craves.in/chef/sign-in https://craves.in/orders \

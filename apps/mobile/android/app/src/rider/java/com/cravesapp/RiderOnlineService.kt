@@ -664,7 +664,8 @@ class RiderOnlineService : Service() {
     }
     private const val PREFS = "craves_rider_shift"
     private const val CREDENTIAL_HEADER = "X-Craves-Shift-Credential"
-    private const val TRIP_UPLOAD_MS = 15_000L
+    /** On a trip the customer watches the rider move, so positions go up this often. */
+    private const val TRIP_UPLOAD_MS = 5_000L
     /** A batch a little early still uploads. */
     private const val DUE_SLACK_MS = 2_000L
     /** The most one upload keeps the phone awake: the call's own 15 s timeout and its answer. */

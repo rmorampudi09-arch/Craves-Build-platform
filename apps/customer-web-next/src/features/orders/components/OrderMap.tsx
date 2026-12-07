@@ -10,8 +10,8 @@ import { KITCHEN_STEPS, type MapPoint } from "@/features/orders/lib/order-journe
 // Same tile proxy as the address map: the Ola key never reaches the browser.
 const MAP_STYLE_URL = "/api/location/map-tiles/styles/default-light-standard/style.json";
 // Craves' own Hyderabad map (OpenStreetMap data in /media/maps): opening it bills no Ola map load.
-// Off until the owner switches it on; `?map=own` on an order page previews it.
-const OWN_MAP = false;
+// On since the owner's go-ahead of 7 Dec 2026; `?map=ola` on an order page shows the Ola map again.
+const OWN_MAP = true;
 const OWN_STYLE_URL = "/media/maps/style.json";
 /** The own map's coverage: west, south, east, north. */
 const OWN_BOUNDS: [number, number, number, number] = [78.1, 17.1, 78.85, 17.75];
@@ -86,7 +86,8 @@ export function OrderMap({
     const fail = () => {
       if (!disposed) setFailed(true);
     };
-    const ownMap = OWN_MAP || new URLSearchParams(window.location.search).get("map") === "own";
+    const asked = new URLSearchParams(window.location.search).get("map");
+    const ownMap = asked === "own" || (OWN_MAP && asked !== "ola");
     setOwn(ownMap);
     void Promise.all([import("maplibre-gl"), ownMap ? import("pmtiles") : null])
       .then(([{ Map, Marker, addProtocol, getVersion, setWorkerUrl }, pmtiles]) => {

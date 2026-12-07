@@ -21,7 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmailVerificationController {
     private final EmailVerificationService service;
     private final ObjectMapper mapper;
-    public EmailVerificationController(EmailVerificationService service,ObjectMapper mapper) { this.service=service; this.mapper=mapper; }
+    private final in.craves.auth.password.LoginPasswordService loginPassword;
+    public EmailVerificationController(EmailVerificationService service,ObjectMapper mapper,in.craves.auth.password.LoginPasswordService loginPassword) {
+        this.service=service; this.mapper=mapper; this.loginPassword=loginPassword;
+    }
     @GetMapping public EmailVerificationState state(Authentication authentication) { return service.state(user(authentication)); }
     @PostMapping(value="/challenges",consumes="application/json") @ResponseStatus(HttpStatus.ACCEPTED)
     public EmailVerificationState issue(Authentication authentication,HttpServletRequest request) {
@@ -33,7 +36,10 @@ public class EmailVerificationController {
     public EmailVerificationState verify(Authentication authentication,HttpServletRequest request) {
         CurrentUser user=user(authentication);
         JsonNode body=body(request,Set.of("challengeId","code"));
-        return service.verify(user,uuid(body,"challengeId"),text(body,"code"));
+        EmailVerificationState state=service.verify(user,uuid(body,"challengeId"),text(body,"code"));
+        // A login with a password signs in by email: it moves to the address just verified.
+        loginPassword.followVerifiedEmail(user.identityId());
+        return state;
     }
     @PostMapping(value="/resend",consumes="application/json") @ResponseStatus(HttpStatus.ACCEPTED)
     public EmailVerificationState resend(Authentication authentication,HttpServletRequest request) {

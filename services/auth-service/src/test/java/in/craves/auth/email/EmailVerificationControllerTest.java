@@ -13,7 +13,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 
 class EmailVerificationControllerTest {
     private final EmailVerificationService service=mock(EmailVerificationService.class);
-    private final EmailVerificationController controller=new EmailVerificationController(service,new ObjectMapper());
+    private final in.craves.auth.password.LoginPasswordService loginPassword=mock(in.craves.auth.password.LoginPasswordService.class);
+    private final EmailVerificationController controller=new EmailVerificationController(service,new ObjectMapper(),loginPassword);
     private final CurrentUser user=new CurrentUser(UUID.randomUUID(),"synthetic","+10000000000",List.of("CUSTOMER"),1);
     private final UsernamePasswordAuthenticationToken authentication=new UsernamePasswordAuthenticationToken(user,null);
     @Test void derivesIdentityOnlyFromAuthentication() {
@@ -37,6 +38,7 @@ class EmailVerificationControllerTest {
         UUID id=UUID.randomUUID();
         controller.verify(authentication,request("{\"challengeId\":\""+id+"\",\"code\":\"012345\"}"));
         verify(service).verify(user,id,"012345");
+        verify(loginPassword).followVerifiedEmail(user.identityId());
     }
     @Test void resendTakesOnlyOwnedChallengeAndIdempotencyIdentifier() {
         UUID id=UUID.randomUUID(),receipt=UUID.randomUUID();

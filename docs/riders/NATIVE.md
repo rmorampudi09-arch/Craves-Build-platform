@@ -39,7 +39,7 @@ JS side: `src/features/rider/native/riderOnlineService.ts` uses the module in li
 |---|---|---|
 | Location priority | `PRIORITY_BALANCED_POWER_ACCURACY` | `PRIORITY_HIGH_ACCURACY` |
 | Fix interval | 10 s | 3 s |
-| Upload (and max batch delay) | every 10 s (`nextPollSec`, 5 to 30) | every 15 s |
+| Upload (and max batch delay) | every 10 s (`nextPollSec`, 5 to 30) | every 5 s |
 
 ### FCM offer push
 

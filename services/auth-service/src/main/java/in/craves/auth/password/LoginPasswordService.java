@@ -37,7 +37,8 @@ public class LoginPasswordService {
     private final FirebaseAuth firebase;
     private final AuthAuditRepository audits;
 
-    public record State(boolean passwordSet, String email, boolean emailVerified) {}
+    /** `sharedPassword`: this login has none, but the email already has one on the person's other account (see EmailAccountsService). */
+    public record State(boolean passwordSet, String email, boolean emailVerified, boolean sharedPassword) {}
 
     private record Login(String firebaseUid, String email, boolean emailVerified) {}
 
@@ -54,7 +55,24 @@ public class LoginPasswordService {
 
     public State state(CurrentUser user) {
         Login login = login(user);
-        return new State(hasPassword(record(login)), login.email(), login.emailVerified());
+        boolean own = hasPassword(record(login));
+        return new State(own, login.email(), login.emailVerified(), !own && sharedPassword(login));
+    }
+
+    /** True when another active account that holds this same verified email has the password for it. */
+    private boolean sharedPassword(Login login) {
+        if (!login.emailVerified() || !StringUtils.hasText(login.email())) return false;
+        try {
+            UserRecord holder = firebase.getUserByEmail(login.email());
+            if (holder.getUid().equals(login.firebaseUid()) || !hasPassword(holder)) return false;
+            Integer accounts = jdbc.queryForObject(
+                "SELECT count(*) FROM auth_identity WHERE firebase_uid = ? AND status = 'ACTIVE' AND email_verified AND lower(email) = lower(?)",
+                Integer.class, holder.getUid(), login.email());
+            return accounts != null && accounts > 0;
+        } catch (FirebaseAuthException error) {
+            // Nobody has a login on this email (or Firebase is unreachable): offer "Set a password" as before.
+            return false;
+        }
     }
 
     public State set(CurrentUser user, String password) {
@@ -79,7 +97,7 @@ public class LoginPasswordService {
             throw unavailable();
         }
         audits.save(new AuthAudit(user.identityId(), "LOGIN_PASSWORD_SET", "Password set for email sign-in", null, null));
-        return new State(true, login.email(), true);
+        return new State(true, login.email(), true, false);
     }
 
     /**

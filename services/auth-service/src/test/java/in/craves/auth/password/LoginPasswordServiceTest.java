@@ -78,6 +78,33 @@ class LoginPasswordServiceTest {
     }
 
     @Test
+    void saysThePasswordIsSharedWhenTheOtherAccountOnTheEmailHasIt() throws Exception {
+        UserRecord holder = mock(UserRecord.class);
+        UserInfo password = mock(UserInfo.class);
+        when(password.getProviderId()).thenReturn("password");
+        when(holder.getUid()).thenReturn("other-uid");
+        when(holder.getProviderData()).thenReturn(new UserInfo[] {password});
+        when(firebase.getUserByEmail(EMAIL)).thenReturn(holder);
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq("other-uid"), eq(EMAIL))).thenReturn(1);
+
+        LoginPasswordService.State state = service.state(user);
+        assertFalse(state.passwordSet());
+        assertTrue(state.sharedPassword());
+
+        // The holder is not an account on this email (a stray login): "Set a password" stays on offer.
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq("other-uid"), eq(EMAIL))).thenReturn(0);
+        assertFalse(service.state(user).sharedPassword());
+    }
+
+    @Test
+    void offersSetAPasswordWhenNoLoginHasTheEmail() throws Exception {
+        when(firebase.getUserByEmail(EMAIL)).thenThrow(mock(FirebaseAuthException.class));
+        LoginPasswordService.State state = service.state(user);
+        assertFalse(state.passwordSet());
+        assertFalse(state.sharedPassword());
+    }
+
+    @Test
     void refusesAPasswordThatIsTooShortOrTooLongBeforeAnyLookup() {
         assertEquals("PASSWORD_INVALID", refused("1234567"));
         assertEquals("PASSWORD_INVALID", refused("x".repeat(129)));

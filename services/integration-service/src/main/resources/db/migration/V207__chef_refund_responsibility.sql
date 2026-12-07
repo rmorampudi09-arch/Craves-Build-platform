@@ -76,3 +76,19 @@ BEGIN
   END IF;
  END IF;RETURN NULL;
 END;$$;
+
+-- A payout pays what it allocates less the refund deductions it takes (V145's check, with that one subtraction).
+CREATE OR REPLACE FUNCTION payment_schema.assert_finance_payout_total() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE instruction UUID; expected NUMERIC; actual NUMERIC; items BIGINT; deducted NUMERIC;
+BEGIN
+ IF TG_TABLE_NAME='finance_payout_instruction' THEN instruction:=NEW.id; ELSE instruction:=NEW.instruction_id; END IF;
+ SELECT amount INTO STRICT expected FROM payment_schema.finance_payout_instruction WHERE id=instruction;
+ SELECT count(*),coalesce(sum(amount),0) INTO items,actual FROM (
+  SELECT p.amount FROM payment_schema.finance_payout_allocation a
+   JOIN payment_schema.finance_payable p ON p.id=a.payable_id WHERE a.instruction_id=instruction
+  UNION ALL SELECT a.amount FROM payment_schema.finance_referral_allocation a WHERE a.instruction_id=instruction
+ ) allocations;
+ SELECT coalesce(sum(d.amount),0) INTO deducted FROM payment_schema.finance_refund_responsibility d WHERE d.instruction_id=instruction;
+ IF items=0 OR actual-deducted<>expected THEN RAISE EXCEPTION 'Payout allocations must equal frozen instruction amount' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END;$$;

@@ -6,6 +6,7 @@ import { AlertTriangle, Search, X } from "lucide-react";
 import { adminFetch } from "@/features/admin/shell/lib/admin-renewal";
 import { formatAdminTimestamp } from "@/features/admin/shell/lib/admin-navigation";
 import { ManualChefSettlementPanel } from "@/features/admin/finance/components/manual-chef-settlement-panel";
+import { RefundResponsibilityPanel } from "@/features/admin/finance/components/refund-responsibility-panel";
 import type { Jump } from "@/features/admin/finance/components/finance-overview";
 import { chefBalancesSchema, isZero, rupees, type ChefBalance } from "@/features/admin/finance/lib/insights-contract";
 import { useInsights, usePaneFocus } from "@/features/admin/finance/lib/use-insights";
@@ -62,6 +63,7 @@ export function FinancePayouts({ names, onJump }: { names: (chefId: string | nul
       <div><dt>Not yet due</dt><dd className="fn-num">{rupees(position.notYetDue)}</dd><dd>Still inside the waiting time</dd></div>
       <div><dt>Being paid</dt><dd className="fn-num">{rupees(position.inProgress)}</dd><dd>Set aside or with the bank</dd></div>
     </dl>
+    <RefundResponsibilityPanel names={names} onChanged={reload} />
     <div className="fn-split" data-open={chef ? "true" : undefined}>
       <section className="fn-card fn-list">
         <header><div><h2>What each chef is owed</h2><p className="fn-small">As of {formatAdminTimestamp(data.generatedAt)}. {data.payoutMode === "CRAVES_MANUAL"

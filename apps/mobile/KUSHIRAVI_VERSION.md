@@ -19,6 +19,12 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.48 - forms go to the field that needs fixing, 8 Dec 2026
+
+- Chef application (personal, kitchen, documents, review steps): when Continue is refused, the page scrolls to the first field with an error instead of leaving the chef to look for it. It does so on every refused attempt, not while typing.
+- Customer profile and the older chef registration form: the first field with an error is focused, which also scrolls it into view and opens the keyboard. `InputField` now passes a `ref` to its text box for this.
+- Not covered: the bank step's own form. Not checked on a phone: built by CI only.
+
 ### Version 1.36.47 - road line on Craves' own map, 8 Dec 2026
 
 - Track order, on the own map: the line from the rider to the house follows the roads. The app asks the website's step `GET https://craves.in/api/orders/{id}/road-route` (Craves' own route engine, scooter route) with its access token, every 30 seconds while the rider is shown, and draws the part still ahead of the rider.

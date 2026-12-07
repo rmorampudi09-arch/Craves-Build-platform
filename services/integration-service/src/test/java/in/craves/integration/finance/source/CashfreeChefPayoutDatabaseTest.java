@@ -29,7 +29,7 @@ import static org.mockito.Mockito.*;
 @EnabledIfEnvironmentVariable(named="LEDGER_TEST_JDBC_URL",matches=".+")
 class CashfreeChefPayoutDatabaseTest {
     OrderFinancialFinalizationDatabaseTest f;
-    ChefPayoutService balances;CashfreeChefPayouts automatic;BankDataCipher cipher;
+    ChefPayoutService balances;CashfreeChefPayouts automatic;BankDataCipher cipher;ManualChefSettlementService manual;
     final CashfreePayoutClient cashfree=mock(CashfreePayoutClient.class);
     final in.craves.integration.payout.CashfreePayeeVerifier verifier=mock(in.craves.integration.payout.CashfreePayeeVerifier.class);
     @BeforeEach void setup() {
@@ -37,11 +37,11 @@ class CashfreeChefPayoutDatabaseTest {
         f=new OrderFinancialFinalizationDatabaseTest();f.setup();
         f.payment(f.quote.total(),"PAID",f.customer);assertEquals("POSTED",f.accept(f.event(f.snapshot,"DELIVERED")).result());
         var ledger=new LedgerPostingService(f.jdbc,f.json,true);
-        var manual=new ManualChefSettlementService(f.jdbc,f.json,f.policies,ledger,true);
+        manual=new ManualChefSettlementService(f.jdbc,f.json,f.policies,ledger,true);
         balances=new ChefPayoutService(f.jdbc,f.json,f.policies,ledger,mock(RazorpayXPayoutClient.class),manual);
         cipher=new BankDataCipher(f.json,"k1","{\"k1\":\""+Base64.getEncoder().encodeToString(new byte[32])+"\"}");
         when(verifier.required()).thenReturn(true);when(verifier.check(any(),any())).thenReturn(verdict("MATCH"));
-        automatic=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager());
+        automatic=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"");
     }
     void withdraw() {f.tx.execute(s->balances.withdraw(new CravesPrincipal(f.chef,"",Set.of("CHEF")),new ChefPayoutService.Withdrawal(UUID.randomUUID(),"338.52")));}
     void savedBankAccount() {saved("123456789012","HDFC0001234");}
@@ -86,6 +86,19 @@ class CashfreeChefPayoutDatabaseTest {
         assertTrue(automatic.run());verify(cashfree,never()).submit(any());assertEquals("FAILED",status());
         assertEquals(0,f.count("finance_payout_allocation WHERE active"));
         assertTrue(f.jdbc.queryForObject("SELECT on_hold FROM payment_schema.finance_chef_payout_control WHERE chef_identity_id=?",Boolean.class,f.chef));
+    }
+    @Test void aWithdrawalAskedForAfterTheLastRunWaitsForTheNextOne() {
+        // "00:00": the last run was midnight (IST), before this withdrawal was asked for.
+        var twiceADay=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"00:00");
+        savedBankAccount();withdraw();
+        assertTrue(twiceADay.run());assertTrue(twiceADay.run());
+        assertEquals("RESERVED",status());verify(cashfree,never()).submit(any());
+        assertTrue(automatic.run());
+        verify(cashfree,times(1)).submit(any());assertEquals("SUBMITTING",status());
+        // Once sent, every look follows it, whatever the run times.
+        when(cashfree.fetch(anyString(),anyString())).thenReturn(new Receipt("777","SUCCESS","COMPLETED","123456789012"));
+        twiceADay.run();twiceADay.run();
+        assertEquals("PAID",status());verify(cashfree,times(1)).submit(any());
     }
     @Test void aChefWithNoSavedBankAccountIsLeftForAnAdmin() {
         withdraw();assertTrue(automatic.run());

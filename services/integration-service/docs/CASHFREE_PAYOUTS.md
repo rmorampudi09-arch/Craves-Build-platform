@@ -30,6 +30,7 @@ To stop: set `CRAVES_CASHFREE_PAYOUT_ENABLED=false`. Transfers already sent stil
 
 ## Known limits
 
+- **Chef withdrawals go out in runs, not at once.** `CRAVES_CASHFREE_PAYOUT_CHEF_RUN_TIMES` (default `10:00,18:00`, IST): a withdrawal asked for before a run time is sent at that run; one asked for after it waits for the next. A chef asks once a day, so twice a day is enough (owner, 8 Dec 2026). Transfers already sent are still followed at every look. Rider withdrawals keep their own daily run from 9:00.
 - No Cashfree webhook: the worker asks Cashfree every five minutes, and once an hour rechecks everything it recorded paid in the last seven days. Money a bank returns in that week is recorded as a reversal by itself (rider: payout failed, balance restored, payouts paused; chef: reversed, on hold). A return later than seven days is recorded by an admin with the existing Reverse action.
 - A transfer Cashfree reports as sent with a UTR but never confirmed or returned is recorded paid after 72 hours.
 - The name check is Cashfree's score, 85 or more (`CRAVES_CASHFREE_VERIFICATION_MINIMUM_NAME_SCORE`). A real owner whose bank holds a very different spelling fails it and is paid by an admin by hand. Each check is charged by Cashfree, including one that fails.

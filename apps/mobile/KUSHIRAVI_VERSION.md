@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.46 - smoother rider tracking, sign-in changes, 8 Dec 2026
+
+- Track order: while the rider's position is known the screen refreshes every 5 seconds (30 before), as the website does, and the rider pin glides to each new position (it jumps when the phone has reduced motion on).
+- Change password: the app takes a new session straight after, because the server now ends the sessions from before a password change (#766). If that fails the password is still changed and the person logs in again.
+- Set a password shows the server's new answers: the password is too easy to guess, or log in again first (a first password needs a log-in from the last 15 minutes).
+- Email verification says when the email is already used by another Craves account (one email, one account) and when a new log-in is needed before a verified email is replaced.
+- Not checked on a phone: built by CI only.
+
 ### Version 1.36.45 - Craves' own map on order tracking, 8 Dec 2026
 
 - The order map (order detail and Track order) opens Craves' own Hyderabad map, the same style file as the website (`https://craves.in/media/maps/style.json`, one PMTiles file read by MapLibre Native). No Ola map load is billed for it.

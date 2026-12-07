@@ -1,5 +1,5 @@
-import React, {useRef, useState, type ReactNode} from 'react';
-import {StyleSheet, Text, View, type StyleProp, type ViewStyle} from 'react-native';
+import React, {useEffect, useRef, useState, type ReactNode} from 'react';
+import {AccessibilityInfo, StyleSheet, Text, View, type StyleProp, type ViewStyle} from 'react-native';
 import {BlurTargetView, BlurView} from 'expo-blur';
 import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
 import {
@@ -14,7 +14,7 @@ import {colors, iconSize} from '../../../design/tokens';
 import {iosType} from '../../../design/iosType';
 import {insideOwnMap, mapTilesBaseUrl, olaMapStyleUrl, OWN_MAP_BOUNDS, OWN_MAP_STYLE_URL} from '../../maps/olaMapTiles';
 import {useMapTilesReferer, type MapPoint} from '../../maps/OlaMapPicker';
-import {remainingRoute} from '../presentation/orderRoute';
+import {glideDuration, pointBetween, remainingRoute} from '../presentation/orderRoute';
 
 /** Hyderabad, where Craves delivers today: the blurred backdrop when an order has no map pin. */
 const FALLBACK_CENTER: MapPoint = {latitude: 17.385, longitude: 78.4867};
@@ -62,6 +62,48 @@ function cameraFor(
   return {center: lngLat(center), zoom: blurred ? 14 : 15.5, padding, duration: 600};
 }
 
+/**
+ * The courier pin's shown position. A new position arrives every few seconds; the pin moves to it over the time since
+ * the previous one, so it reads as steady movement. With reduced motion on, it jumps.
+ */
+function useGlide(target: MapPoint | null): MapPoint | null {
+  const [shown, setShown] = useState(target);
+  const current = useRef(target);
+  const arrivedAt = useRef(Date.now());
+  const still = useRef(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(reduced => {
+        still.current = reduced;
+      })
+      .catch(() => undefined);
+  }, []);
+  const latitude = target?.latitude;
+  const longitude = target?.longitude;
+  useEffect(() => {
+    const to = latitude === undefined || longitude === undefined ? null : {latitude, longitude};
+    const from = current.current;
+    const began = Date.now();
+    const duration = glideDuration(began - arrivedAt.current);
+    arrivedAt.current = began;
+    if (!to || !from || still.current) {
+      current.current = to;
+      setShown(to);
+      return;
+    }
+    let frame = requestAnimationFrame(function step() {
+      const next = pointBetween(from, to, (Date.now() - began) / duration);
+      current.current = next;
+      setShown(next);
+      if (next.latitude !== to.latitude || next.longitude !== to.longitude) {
+        frame = requestAnimationFrame(step);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [latitude, longitude]);
+  return shown;
+}
+
 export function OrderMap({
   home,
   courier,
@@ -81,9 +123,11 @@ export function OrderMap({
   const [ownFailed, setOwnFailed] = useState(false);
   const own = !ownFailed && [home, courier].every(point => !point || insideOwnMap(point));
   const gestures = interactive && !blurred;
-  const showCourier = courier && !blurred;
+  // The pin glides between positions; the camera and the map choice follow the reported position itself.
+  const pin = useGlide(courier);
+  const showCourier = pin && !blurred;
   // The server's road path comes from Ola, so it is drawn on the Ola map only; the own map keeps the dotted line.
-  const onRoad = !own && home && showCourier && routePath ? remainingRoute(routePath, courier) : null;
+  const onRoad = !own && home && showCourier && routePath ? remainingRoute(routePath, pin) : null;
   const last = onRoad?.[onRoad.length - 1];
   const road =
     onRoad && home
@@ -98,7 +142,7 @@ export function OrderMap({
           properties: {},
           geometry: {
             type: 'LineString',
-            coordinates: (road ?? [courier, home]).map(lngLat),
+            coordinates: (road ?? [pin, home]).map(lngLat),
           },
         }
       : null;
@@ -146,7 +190,7 @@ export function OrderMap({
               </Marker>
             ) : null}
             {showCourier ? (
-              <Marker id="order-courier" lngLat={lngLat(courier)} anchor="center">
+              <Marker id="order-courier" lngLat={lngLat(pin)} anchor="center">
                 <View style={styles.courierPin}>
                   <MaterialDesignIcons name="moped" size={iconSize.sm} color={colors.white} />
                 </View>

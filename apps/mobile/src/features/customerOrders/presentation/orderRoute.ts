@@ -73,3 +73,20 @@ export function remainingRoute(
   const rest = path.slice(nearest + 1);
   return [courier, ...(rest.length ? rest : [path[path.length - 1]])];
 }
+
+/** How long the pin takes to reach a new position: the time since the previous one, between 0.3 and 5 seconds. */
+export function glideDuration(sinceLastMs: number): number {
+  return Math.min(5000, Math.max(300, sinceLastMs));
+}
+
+/** The point a share of the way from one position to the next; at or past 1 it is the next position itself. */
+export function pointBetween(from: MapPoint, to: MapPoint, share: number): MapPoint {
+  if (!(share < 1)) {
+    return to;
+  }
+  const t = Math.max(0, share);
+  return {
+    latitude: from.latitude + (to.latitude - from.latitude) * t,
+    longitude: from.longitude + (to.longitude - from.longitude) * t,
+  };
+}

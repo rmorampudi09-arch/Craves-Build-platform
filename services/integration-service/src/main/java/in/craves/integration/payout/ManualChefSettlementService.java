@@ -41,6 +41,8 @@ public class ManualChefSettlementService {
     public record Balance(UUID chefIdentityId, String available, boolean onHold, boolean enabled,
                           boolean manualRequestUsedToday, List<Instruction> recent,
                           in.craves.integration.settlement.ChefAccountingSummary accounting) {}
+    /** The one service identity that may act here: automatic Cashfree payouts. Its journal entries say SERVICE (V204). */
+    public static final UUID AUTOMATIC=UUID.fromString("ca5f0000-0000-4000-8000-00000000c4ef");
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final FinancePolicyService policies;
@@ -146,7 +148,7 @@ public class ManualChefSettlementService {
             String key="chef-manual-payout/"+id+(reversal?"/reversed":"/confirmed");
             var receipt=ledger.post(new LedgerJournal.Entry(key,UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)),"craves-manual",
                     reversal?"CHEF_MANUAL_PAYOUT_REVERSED":"CHEF_MANUAL_PAYOUT_CONFIRMED",null,null,"INR",request.paidAt(),request.evidenceReference(),
-                    reversal?(UUID)row.get("settlement_journal_id"):null,"HUMAN",actor.identityId().toString(),lines));
+                    reversal?(UUID)row.get("settlement_journal_id"):null,AUTOMATIC.equals(actor.identityId())?"SERVICE":"HUMAN",actor.identityId().toString(),lines));
             if(receipt.outcome()==LedgerJournal.Outcome.CONFLICT) {
                 jdbc.update("UPDATE payment_schema.finance_chef_payout_control SET on_hold=true,hold_kind='OPERATIONAL',hold_reason='Manual settlement journal conflict requires review',updated_at=now() WHERE chef_identity_id=?",chef);
                 audit(id,chef,actor,"MANUAL_JOURNAL_CONFLICT",request.reason());

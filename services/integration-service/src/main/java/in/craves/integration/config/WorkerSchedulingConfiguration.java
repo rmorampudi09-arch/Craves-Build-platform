@@ -61,7 +61,7 @@ public class WorkerSchedulingConfiguration {
     // Chef payouts and bank onboarding.
     @Bean(name = PAYOUT_SCHEDULER)
     ThreadPoolTaskScheduler payoutScheduler() {
-        return pool("payout-", 2);
+        return pool("payout-", 3);
     }
 
     @Bean(name = FINANCE_SCHEDULER)

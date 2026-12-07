@@ -59,6 +59,8 @@ export const emailVerificationErrors: Record<string, { status: number; message: 
   EMAIL_VERIFICATION_DISABLED: { status: 503, message: "Email verification is temporarily unavailable. Please try again later." },
   AUTHENTICATION_REQUIRED: { status: 401, message: "Your session has expired. Sign in again to verify your email." },
   IDENTITY_NOT_ACTIVE: { status: 403, message: "This account cannot verify an email. Contact Craves support." },
+  EMAIL_IN_USE: { status: 409, message: "This email is already used by another Craves account. Use a different email." },
+  RECENT_SIGN_IN_REQUIRED: { status: 403, message: "To change your email, sign out, sign in again and then try once more." },
 };
 
 export function emailVerificationErrorMessage(code: unknown): string {

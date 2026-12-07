@@ -45,6 +45,7 @@ class EmailAccountsServiceTest {
 
     @BeforeEach
     void setup() throws Exception {
+        when(jdbc.queryForObject(contains("auth_phone_otp_limits"), eq(Integer.class), any(), any())).thenReturn(1);
         when(firebase.verifyIdToken("id-token", true)).thenReturn(token);
         when(token.getUid()).thenReturn("uid-first");
         when(token.getEmail()).thenReturn("Asha@Example.test");
@@ -58,26 +59,31 @@ class EmailAccountsServiceTest {
     }
 
     @Test
-    void listsEveryAccountOnTheEmailWithMaskedNumbersTheCallersOwnFirst() {
+    void listsTheCallersOwnAccountOnlyEvenWhenAnotherAccountHoldsTheSameEmail() {
         List<EmailAccountsService.Account> accounts = service.list("id-token");
 
-        assertEquals(2, accounts.size());
-        assertEquals(new EmailAccountsService.Account(first, "+91 ••••• 43210", List.of("CUSTOMER", "CHEF"), true), accounts.get(0));
-        assertEquals(new EmailAccountsService.Account(second, "+91 ••••• 78901", List.of("CUSTOMER"), false), accounts.get(1));
+        assertEquals(List.of(new EmailAccountsService.Account(first, "+91 ••••• 43210", List.of("CUSTOMER", "CHEF"), true)), accounts);
     }
 
     @Test
-    void opensTheChosenAccountWithItsOwnLoginAndRecordsIt() throws Exception {
-        when(firebase.createCustomToken("uid-second")).thenReturn("custom-token");
+    void opensTheCallersOwnAccount() throws Exception {
+        when(firebase.createCustomToken("uid-first")).thenReturn("custom-token");
 
-        assertEquals("custom-token", service.choose("id-token", second));
-        verify(audits).save(any());
+        assertEquals("custom-token", service.choose("id-token", first));
     }
 
     @Test
-    void neverOpensAnAccountThatIsNotOnTheEmail() throws Exception {
+    void neverOpensAnotherAccountEvenOneThatHoldsTheSameVerifiedEmail() throws Exception {
+        assertEquals("EMAIL_SIGN_IN_REQUIRED", assertThrows(AuthException.class, () -> service.choose("id-token", second)).getCode());
         assertEquals("EMAIL_SIGN_IN_REQUIRED", assertThrows(AuthException.class, () -> service.choose("id-token", UUID.randomUUID())).getCode());
         verify(firebase, never()).createCustomToken(anyString());
+    }
+
+    @Test
+    void refusesEveryCallerOnceTheHourlyLimitIsSpentWithoutAskingFirebase() throws Exception {
+        when(jdbc.queryForObject(contains("auth_phone_otp_limits"), eq(Integer.class), any(), any())).thenReturn(EmailAccountsService.HOURLY_LIMIT + 1);
+        assertEquals("EMAIL_ACCOUNTS_RATE_LIMIT", assertThrows(AuthException.class, () -> service.list("id-token")).getCode());
+        verifyNoInteractions(firebase);
     }
 
     @Test
@@ -113,11 +119,11 @@ class EmailAccountsServiceTest {
     }
 
     @Test
-    void aBadOrMissingTokenIsRefusedBeforeAnyLookup() throws Exception {
+    void aBadOrMissingTokenIsRefusedBeforeAnyAccountLookup() throws Exception {
         when(firebase.verifyIdToken("forged", true)).thenThrow(mock(FirebaseAuthException.class));
         assertThrows(AuthException.class, () -> service.list("forged"));
         assertThrows(AuthException.class, () -> service.list(" "));
-        verifyNoInteractions(jdbc);
+        verify(jdbc, never()).queryForList(anyString(), eq(String.class), any(UUID.class));
     }
 
     @Test

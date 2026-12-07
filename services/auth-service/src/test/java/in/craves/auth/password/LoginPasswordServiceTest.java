@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,8 @@ import in.craves.auth.exception.AuthException;
 import in.craves.auth.repository.AuthAuditRepository;
 import in.craves.auth.security.CurrentUser;
 import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +44,8 @@ class LoginPasswordServiceTest {
     private final UUID id = UUID.randomUUID();
     private final CurrentUser user = new CurrentUser(id, UID, "+10000000000", List.of("CUSTOMER"), 3);
     private final UserRecord record = mock(UserRecord.class);
+    /** auth_identity.last_login_at: the last OTP or password sign-in. */
+    private Instant signedInAt = Instant.now();
 
     @BeforeEach
     void setup() throws Exception {
@@ -113,6 +118,41 @@ class LoginPasswordServiceTest {
     }
 
     @Test
+    void aSessionWithoutARecentSignInCannotAddAPassword() throws Exception {
+        signedInAt = Instant.now().minus(LoginPasswordService.RECENT_SIGN_IN).minusSeconds(5);
+        assertEquals("RECENT_SIGN_IN_REQUIRED", refused("homefood24"));
+        signedInAt = null;
+        assertEquals("RECENT_SIGN_IN_REQUIRED", refused("homefood24"));
+        verify(firebase, never()).updateUser(any());
+        verifyNoInteractions(audits);
+    }
+
+    @Test
+    void refusesAPasswordThatIsEasyToGuess() throws Exception {
+        assertEquals("PASSWORD_WEAK", refused("        "));
+        assertEquals("PASSWORD_WEAK", refused("Password123"));
+        assertEquals("PASSWORD_WEAK", refused("aaaaaaaaaa"));
+        assertEquals("PASSWORD_WEAK", refused("0000000000"));
+        assertEquals("PASSWORD_WEAK", refused("ASHA@example.test"));
+        verify(firebase, never()).updateUser(any());
+    }
+
+    @Test
+    void aFollowThatFailsOnceIsTriedAgainButNotWhenAnotherLoginHoldsTheAddress() throws Exception {
+        providers("phone", "password");
+        when(record.getEmail()).thenReturn("old@example.test");
+        when(firebase.updateUser(any())).thenThrow(mock(FirebaseAuthException.class)).thenReturn(record);
+        service.followVerifiedEmail(id);
+        verify(firebase, times(2)).updateUser(any());
+
+        FirebaseAuthException taken = mock(FirebaseAuthException.class);
+        when(taken.getAuthErrorCode()).thenReturn(AuthErrorCode.EMAIL_ALREADY_EXISTS);
+        when(firebase.updateUser(any())).thenThrow(taken);
+        assertDoesNotThrow(() -> service.followVerifiedEmail(id));
+        verify(firebase, times(3)).updateUser(any());
+    }
+
+    @Test
     void saysSoWhenAnotherLoginAlreadyHasTheEmail() throws Exception {
         FirebaseAuthException taken = mock(FirebaseAuthException.class);
         when(taken.getAuthErrorCode()).thenReturn(AuthErrorCode.EMAIL_ALREADY_EXISTS);
@@ -179,6 +219,7 @@ class LoginPasswordServiceTest {
             when(rs.getBoolean(3)).thenReturn(verified);
             when(rs.getString(4)).thenReturn(status);
             when(rs.getLong(5)).thenReturn(tokenVersion);
+            when(rs.getTimestamp(6)).thenReturn(signedInAt == null ? null : Timestamp.from(signedInAt));
             return List.of(((RowMapper<Object>) call.getArgument(1)).mapRow(rs, 0));
         });
     }

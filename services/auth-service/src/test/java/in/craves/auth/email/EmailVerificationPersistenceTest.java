@@ -80,7 +80,8 @@ class EmailVerificationPersistenceTest {
     }
     CurrentUser newOwner() {
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO auth_identity(id,firebase_uid,phone_number) VALUES(?,?,?)",id,"synthetic-"+id,"s-"+id.toString().substring(0,25));
+        // last_login_at: the person signed in just now, as replacing a verified email requires.
+        jdbc.update("INSERT INTO auth_identity(id,firebase_uid,phone_number,last_login_at) VALUES(?,?,?,?)",id,"synthetic-"+id,"s-"+id.toString().substring(0,25),Timestamp.from(clock.instant()));
         return new CurrentUser(id,"synthetic-"+id,"+10000000000",List.of("CUSTOMER"),1);
     }
     String address() { return "chef-"+owner.identityId()+"@example.test"; }
@@ -165,6 +166,26 @@ class EmailVerificationPersistenceTest {
         assertThrows(AuthException.class,()->service.verify(owner,old,transport.code(old)));
         var finalState=service.verify(owner,next,transport.code(next));
         assertEquals("changed-"+owner.identityId()+"@example.test",finalState.email()); assertEquals(2,finalState.emailRevision());
+    }
+    @Test void replacingAVerifiedEmailNeedsARecentSignInButAFirstEmailDoesNot() {
+        CurrentUser longAgo=newOwner(); clock.advance(EmailVerificationService.RECENT_SIGN_IN.toSeconds()+1);
+        assertNotNull(service.issue(longAgo,"first-"+longAgo.identityId()+"@example.test",UUID.randomUUID()).pending());
+        verified(); clock.advance(60);
+        assertEquals("RECENT_SIGN_IN_REQUIRED",assertThrows(AuthException.class,()->issue("replacement-"+owner.identityId()+"@example.test")).getCode());
+        assertEquals(address(),service.state(owner).email()); assertNull(service.state(owner).pending());
+        jdbc.update("UPDATE auth_identity SET last_login_at=? WHERE id=?",Timestamp.from(clock.instant()),owner.identityId());
+        assertNotNull(issue("replacement-"+owner.identityId()+"@example.test").pending());
+    }
+    @Test void anEmailOneActiveAccountHoldsCannotBeVerifiedByAnother() {
+        verified(); CurrentUser other=newOwner();
+        var pending=service.issue(other,address().toUpperCase().replace("@EXAMPLE.TEST","@example.test"),UUID.randomUUID());
+        UUID id=pending.pending().challengeId();
+        assertEquals("EMAIL_IN_USE",assertThrows(AuthException.class,()->service.verify(other,id,transport.code(id))).getCode());
+        assertFalse(service.state(other).emailVerified());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM auth_email_projection_outbox WHERE identity_id=?",Integer.class,other.identityId()));
+        // Once the holder is no longer active, the address is free again.
+        jdbc.update("UPDATE auth_identity SET status='SUSPENDED' WHERE id=?",owner.identityId());
+        assertTrue(service.verify(other,id,transport.code(id)).emailVerified());
     }
     @Test void choosingCurrentVerifiedAddressCancelsPendingReplacementWithoutReverification() {
         verified(); clock.advance(60); var pending=issue("replacement-"+owner.identityId()+"@example.test");

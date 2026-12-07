@@ -45,8 +45,21 @@ export async function changePassword(phoneNumber: string, currentPassword: strin
   try {
     await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
     await updatePassword(user, newPassword);
-    await user.getIdToken(true);
   } catch {
     throw new Error(PASSWORD_CHANGE_FAILED);
+  }
+  // A password change ends every Craves session that began before it, on every device. This device proved the
+  // current password a moment ago, so it gets a new session now and stays signed in. If that fails the password
+  // is still changed: the person is asked to sign in again within a few minutes.
+  try {
+    const firebaseIdToken = await user.getIdToken(true);
+    await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ firebaseIdToken }),
+    });
+  } catch {
+    // Nothing to undo.
   }
 }

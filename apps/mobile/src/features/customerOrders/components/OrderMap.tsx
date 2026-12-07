@@ -12,7 +12,7 @@ import {
 } from '@maplibre/maplibre-react-native';
 import {colors, iconSize} from '../../../design/tokens';
 import {iosType} from '../../../design/iosType';
-import {mapTilesBaseUrl, olaMapStyleUrl} from '../../maps/olaMapTiles';
+import {insideOwnMap, mapTilesBaseUrl, olaMapStyleUrl, OWN_MAP_BOUNDS, OWN_MAP_STYLE_URL} from '../../maps/olaMapTiles';
 import {useMapTilesReferer, type MapPoint} from '../../maps/OlaMapPicker';
 import {remainingRoute} from '../presentation/orderRoute';
 
@@ -77,9 +77,13 @@ export function OrderMap({
   useMapTilesReferer(base);
   const target = useRef<View>(null);
   const [failed, setFailed] = useState(false);
+  // Craves' own map first; the Ola map if it does not load, or when a pin is outside what the own map covers.
+  const [ownFailed, setOwnFailed] = useState(false);
+  const own = !ownFailed && [home, courier].every(point => !point || insideOwnMap(point));
   const gestures = interactive && !blurred;
   const showCourier = courier && !blurred;
-  const onRoad = home && showCourier && routePath ? remainingRoute(routePath, courier) : null;
+  // The server's road path comes from Ola, so it is drawn on the Ola map only; the own map keeps the dotted line.
+  const onRoad = !own && home && showCourier && routePath ? remainingRoute(routePath, courier) : null;
   const last = onRoad?.[onRoad.length - 1];
   const road =
     onRoad && home
@@ -107,7 +111,7 @@ export function OrderMap({
             style={StyleSheet.absoluteFill}
             // A TextureView is part of the view tree, so the blur can sample it.
             androidView="texture"
-            mapStyle={olaMapStyleUrl(base)}
+            mapStyle={own ? OWN_MAP_STYLE_URL : olaMapStyleUrl(base)}
             dragPan={gestures}
             touchZoom={gestures}
             doubleTapZoom={gestures}
@@ -117,8 +121,8 @@ export function OrderMap({
             compass={false}
             logo={false}
             attribution={false}
-            onDidFailLoadingMap={() => setFailed(true)}>
-            <Camera {...cameraFor(home, courier, blurred, bottomInset)} />
+            onDidFailLoadingMap={() => (own ? setOwnFailed(true) : setFailed(true))}>
+            <Camera {...cameraFor(home, courier, blurred, bottomInset)} maxBounds={own ? OWN_MAP_BOUNDS : undefined} />
             {route ? (
               <GeoJSONSource id="order-route" data={route}>
                 <Layer
@@ -165,7 +169,7 @@ export function OrderMap({
         </>
       ) : (
         <Text style={[iosType.caption2, styles.attribution]}>
-          © Ola Maps · © OpenStreetMap contributors
+          {own ? '© OpenStreetMap contributors' : '© Ola Maps · © OpenStreetMap contributors'}
         </Text>
       )}
       {children}

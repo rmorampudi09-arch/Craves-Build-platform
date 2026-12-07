@@ -4,7 +4,7 @@ import { sessionFetch } from "@/shared/lib/session-fetch";
 import { chefErrorText } from "@/features/chef/lib/chef-errors";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { z } from "zod";
-import { bankConsentVersion, bankStatusSchema, bankSubmissionSchema, type BankStatus } from "@/features/admin/finance/lib/bank-onboarding-contract";
+import { bankConsentVersion, bankNameSchema, bankStatusSchema, bankSubmissionSchema, type BankStatus } from "@/features/admin/finance/lib/bank-onboarding-contract";
 import { captureSessionContext, isSessionReady, loadSession, subscribeSession } from "@/features/auth/api/cravesAuth";
 import { ChevronDown, Info, Landmark, RefreshCw } from "lucide-react";
 import { ChefFlash, ChefNotice, ChefPill, ChefSection, type ChefTone } from "@/features/chef/components/chef-ui";
@@ -54,6 +54,19 @@ const TEXT = messages({
     save: "Save bank details",
     safety: "Money goes only to a bank account that has been checked. Your account number isn’t kept on this phone.",
     checkAgain: "Check again",
+    kindLabel: "Send my money to",
+    kindBank: "Bank account",
+    kindUpi: "UPI ID",
+    upi: "UPI ID",
+    confirmUpi: "Confirm UPI ID",
+    upiHint: "Like name@bank. Use your own UPI ID.",
+    checkFieldsUpi: "Check that both UPI IDs match and look like name@bank, and the consent box is ticked.",
+    checkingName: "Checking the name at the bank…",
+    nameFound: "Name at the bank: {name}",
+    nameFoundNote: "If this is your account, save it. If not, correct the details.",
+    nameInvalid: "The bank could not find this account. Check the details and try again.",
+    saveConfirmed: "This is my account. Save",
+    upiSaved: "UPI ID {id}",
   },
   te: {
     title: "బ్యాంక్ ఖాతా",
@@ -86,6 +99,19 @@ const TEXT = messages({
     save: "బ్యాంక్ వివరాలు సేవ్ చేయండి",
     safety: "చెక్ చేసిన బ్యాంక్ ఖాతాకు మాత్రమే డబ్బు వెళ్తుంది. మీ ఖాతా నంబర్ ఈ ఫోన్‌లో ఉంచము.",
     checkAgain: "మళ్లీ చూడండి",
+    kindLabel: "నా డబ్బు ఇక్కడికి పంపండి",
+    kindBank: "బ్యాంక్ ఖాతా",
+    kindUpi: "UPI ID",
+    upi: "UPI ID",
+    confirmUpi: "UPI ID మళ్లీ నమోదు చేయండి",
+    upiHint: "name@bank లాగా ఉంటుంది. మీ సొంత UPI ID వాడండి.",
+    checkFieldsUpi: "రెండు UPI IDలు ఒకేలా, name@bank రూపంలో ఉన్నాయో, అంగీకార పెట్టె టిక్ చేశారో చూడండి.",
+    checkingName: "బ్యాంక్‌లో పేరు చూస్తున్నాం…",
+    nameFound: "బ్యాంక్‌లో ఉన్న పేరు: {name}",
+    nameFoundNote: "ఇది మీ ఖాతా అయితే సేవ్ చేయండి. కాకపోతే వివరాలు సరిచేయండి.",
+    nameInvalid: "బ్యాంక్‌కు ఈ ఖాతా దొరకలేదు. వివరాలు చూసి మళ్లీ ప్రయత్నించండి.",
+    saveConfirmed: "ఇది నా ఖాతా. సేవ్ చేయండి",
+    upiSaved: "UPI ID {id}",
   },
   kn: {
     title: "ಬ್ಯಾಂಕ್ ಖಾತೆ",
@@ -118,6 +144,19 @@ const TEXT = messages({
     save: "ಬ್ಯಾಂಕ್ ವಿವರಗಳನ್ನು ಉಳಿಸಿ",
     safety: "ಪರಿಶೀಲಿಸಿದ ಬ್ಯಾಂಕ್ ಖಾತೆಗೆ ಮಾತ್ರ ಹಣ ಹೋಗುತ್ತದೆ. ನಿಮ್ಮ ಖಾತೆ ಸಂಖ್ಯೆಯನ್ನು ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಡುವುದಿಲ್ಲ.",
     checkAgain: "ಮತ್ತೆ ನೋಡಿ",
+    kindLabel: "ನನ್ನ ಹಣವನ್ನು ಇಲ್ಲಿಗೆ ಕಳುಹಿಸಿ",
+    kindBank: "ಬ್ಯಾಂಕ್ ಖಾತೆ",
+    kindUpi: "UPI ID",
+    upi: "UPI ID",
+    confirmUpi: "UPI ID ಮತ್ತೆ ನಮೂದಿಸಿ",
+    upiHint: "name@bank ರೀತಿ ಇರುತ್ತದೆ. ನಿಮ್ಮ ಸ್ವಂತ UPI ID ಬಳಸಿ.",
+    checkFieldsUpi: "ಎರಡೂ UPI IDಗಳು ಒಂದೇ ಆಗಿವೆಯೇ, name@bank ರೂಪದಲ್ಲಿವೆಯೇ ಮತ್ತು ಒಪ್ಪಿಗೆ ಪೆಟ್ಟಿಗೆ ಟಿಕ್ ಆಗಿದೆಯೇ ನೋಡಿ.",
+    checkingName: "ಬ್ಯಾಂಕ್‌ನಲ್ಲಿ ಹೆಸರು ನೋಡುತ್ತಿದ್ದೇವೆ…",
+    nameFound: "ಬ್ಯಾಂಕ್‌ನಲ್ಲಿರುವ ಹೆಸರು: {name}",
+    nameFoundNote: "ಇದು ನಿಮ್ಮ ಖಾತೆಯಾಗಿದ್ದರೆ ಉಳಿಸಿ. ಇಲ್ಲದಿದ್ದರೆ ವಿವರಗಳನ್ನು ಸರಿಪಡಿಸಿ.",
+    nameInvalid: "ಬ್ಯಾಂಕ್‌ಗೆ ಈ ಖಾತೆ ಸಿಗಲಿಲ್ಲ. ವಿವರಗಳನ್ನು ನೋಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    saveConfirmed: "ಇದು ನನ್ನ ಖಾತೆ. ಉಳಿಸಿ",
+    upiSaved: "UPI ID {id}",
   },
 });
 
@@ -242,6 +281,10 @@ function ChefBankOnboardingContent({ titled }: { titled: boolean }) {
   const [account, setAccount] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [ifsc, setIfsc] = useState("");
+  const [upi, setUpi] = useState(false);
+  // The bank's name for exactly what is typed now; any edit clears it, so a name is never shown beside other details.
+  const [shownName, setShownName] = useState("");
+  const [checking, setChecking] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -283,24 +326,37 @@ function ChefBankOnboardingContent({ titled }: { titled: boolean }) {
     window.addEventListener("focus", quietly);
     return () => {mounted.current = false;clearInterval(timer);window.removeEventListener("focus", quietly);};
   }, [refresh]);
-  function edit(action: () => void) {pending.current = null; action();}
+  function edit(action: () => void) {pending.current = null; setShownName(""); action();}
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !registered || !bank?.automaticActivation) return;
     const value = pending.current || {requestKey: crypto.randomUUID(), expectedCurrentId: bank.id,
-      accountHolderName: name, accountNumber: account, accountNumberConfirmation: confirmation, ifsc,
-      consent, consentVersion: bankConsentVersion};
+      accountHolderName: name, accountNumber: upi ? account.trim() : account, accountNumberConfirmation: upi ? confirmation.trim() : confirmation,
+      ifsc: upi ? "" : ifsc, consent, consentVersion: bankConsentVersion};
     const parsed = bankSubmissionSchema.safeParse(value);
-    if (!parsed.success) {setMessage(text.checkFields);return;}
+    if (!parsed.success) {setMessage(upi ? text.checkFieldsUpi : text.checkFields);return;}
     pending.current = parsed.data; setBusy(true);setMessage("");setNotice("");
     try {
+      // First tap: ask the bank whose account this is and show the name. The second tap saves. When the bank's
+      // name cannot be had right now (not INVALID), saving goes ahead; the server checks the name before any payout.
+      if (!shownName) {
+        setChecking(true);
+        const asked = await sessionFetch("/api/chef-onboarding/bank/name", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(pending.current)}).catch(() => null);
+        const found = asked?.ok ? bankNameSchema.safeParse(await asked.json().catch(() => null)) : null;
+        setChecking(false);
+        if (found?.success && found.data.status === "INVALID") {setMessage(text.nameInvalid);return;}
+        if (found?.success && found.data.status === "FOUND" && found.data.nameAtBank) {setShownName(found.data.nameAtBank);return;}
+      }
       const response = await sessionFetch("/api/chef-onboarding/bank", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(pending.current)});
       if (!response.ok) throw new Error(response.status === 409 ? text.conflict : response.status === 429 ? text.tooOften : text.notConfirmed);
       const result = bankStatusSchema.parse(await response.json());
-      setBank(result); setAccount("");setConfirmation("");setIfsc("");setConsent(false);pending.current = null;
+      setBank(result); setAccount("");setConfirmation("");setIfsc("");setConsent(false);setShownName("");pending.current = null;
       setNotice(text.saved);
     } catch (error) {setMessage(chefErrorText(error, text.submitFailed));}
-    finally {setBusy(false);}
+    finally {setBusy(false);setChecking(false);}
   }
+  // A saved UPI ID has no last four digits: the server sends "UPI" as the bank and the masked ID as the branch.
+  const savedUpi = bank?.bankName === "UPI" && bank.branchName ? bank.branchName : "";
+  const hasSaved = Boolean(bank?.lastFour || savedUpi);
   const intro = bank?.automaticActivation ? text.introReady : bank ? text.introOff : availabilityError ? text.introFailed : text.introChecking;
   return <ChefSection title={titled ? text.title : undefined} note={intro} labelledBy={titled ? "chef-bank" : undefined}>
     <div className="grid gap-4">
@@ -309,22 +365,31 @@ function ChefBankOnboardingContent({ titled }: { titled: boolean }) {
       {bank?.automaticActivation ? <div className="flex items-start gap-3 rounded-xl bg-[#F1F3F5] p-4">
         <span className="chef-row-icon !bg-white"><Landmark className="h-5 w-5" aria-hidden="true" /></span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="font-semibold">{bank.lastFour ? format(text.ending, {lastFour: bank.lastFour}) : text.none}</p><ChefPill tone={BANK_STATE_TONE[bank.state] ?? "warning"}>{stateLabel[bank.state]}</ChefPill></div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="font-semibold">{bank.lastFour ? format(text.ending, {lastFour: bank.lastFour}) : savedUpi ? format(text.upiSaved, {id: savedUpi}) : text.none}</p><ChefPill tone={BANK_STATE_TONE[bank.state] ?? "warning"}>{stateLabel[bank.state]}</ChefPill></div>
           {bank.message ? <p className="mt-1 text-[0.875rem] leading-5 text-[#6B6B6B]">{serviceText(bank.message, language)}</p> : null}
         </div>
       </div> : null}
       {!bank ? (availabilityError ? <p className="text-[0.875rem] text-[#6B6B6B]">{text.tapCheck}</p> : <ChefBankSkeleton />)
       : !bank.automaticActivation ? null
       : !registered ? <p className="text-[0.875rem] text-[#6B6B6B]">{text.applyFirst}</p>
-      : <details className="group" open={!bank.lastFour}>
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-[#1A1A1A] [&::-webkit-details-marker]:hidden">{bank.lastFour ? text.change : text.add}<ChevronDown className="h-4 w-4 text-[#6B6B6B] transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
+      : <details className="group" open={!hasSaved}>
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-[#1A1A1A] [&::-webkit-details-marker]:hidden">{hasSaved ? text.change : text.add}<ChevronDown className="h-4 w-4 text-[#6B6B6B] transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
           <form onSubmit={save} className="mt-3 grid gap-4" autoComplete="off">
             <label className="block text-sm font-semibold">{text.holder}<input className={`${inputClass} bg-[#F7F8FA]`} value={name} readOnly aria-readonly="true" /><span className="mt-1.5 block text-[0.8125rem] font-normal leading-5 text-[#6B6B6B]">{text.holderNote}</span></label>
+            <fieldset><legend className="text-sm font-semibold">{text.kindLabel}</legend>
+              <div className="mt-2 grid grid-cols-2 gap-2">{([false, true] as const).map(option => <button key={String(option)} type="button" aria-pressed={upi === option} disabled={busy}
+                onClick={() => edit(() => {setUpi(option);setAccount("");setConfirmation("");setIfsc("");})}
+                className={`min-h-12 rounded-xl border px-4 text-base font-semibold ${upi === option ? "border-[#1A1A1A] bg-[#1A1A1A] text-white" : "bg-white text-[#1A1A1A]"}`}>{option ? text.kindUpi : text.kindBank}</button>)}</div></fieldset>
+            {upi ? <div className="grid gap-4 md:grid-cols-2"><label className="text-sm font-semibold">{text.upi}<RequiredMark /><input className={inputClass} inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" maxLength={97} value={account} disabled={busy} onChange={event => edit(() => setAccount(event.target.value))} required /><span className="mt-1.5 block text-[0.8125rem] font-normal leading-5 text-[#6B6B6B]">{text.upiHint}</span></label>
+              <label className="text-sm font-semibold">{text.confirmUpi}<RequiredMark /><input className={inputClass} inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" maxLength={97} value={confirmation} disabled={busy} onChange={event => edit(() => setConfirmation(event.target.value))} required /></label></div>
+            : <>
             <div className="grid gap-4 md:grid-cols-2"><label className="text-sm font-semibold">{text.account}<RequiredMark /><input className={inputClass} inputMode="numeric" type="password" autoComplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" maxLength={24} value={account} disabled={busy} onChange={event => edit(() => setAccount(event.target.value))} required /></label>
               <label className="text-sm font-semibold">{text.confirm}<RequiredMark /><input className={inputClass} inputMode="numeric" autoComplete="off" maxLength={24} value={confirmation} disabled={busy} onChange={event => edit(() => setConfirmation(event.target.value))} required /></label></div>
             <label className="block text-sm font-semibold">{text.ifsc}<RequiredMark /><input className={`${inputClass} uppercase`} maxLength={11} value={ifsc} disabled={busy} onChange={event => edit(() => setIfsc(event.target.value.toUpperCase()))} required /></label>
+            </>}
             <label className="flex items-start gap-3 text-[0.875rem] leading-6"><input className="mt-1 h-5 w-5 shrink-0 accent-[#1A1A1A]" type="checkbox" checked={consent} disabled={busy} onChange={event => edit(() => setConsent(event.target.checked))} required /><span>{text.consent}</span></label>
-            <button type="submit" aria-busy={busy} disabled={busy || !bank?.automaticActivation} className="chef-btn is-primary is-block">{busy ? text.saving : text.save}</button>
+            {shownName ? <div role="status" className="rounded-xl bg-[#F1F3F5] p-4"><p className="font-semibold">{format(text.nameFound, {name: shownName})}</p><p className="mt-1 text-[0.875rem] leading-5 text-[#6B6B6B]">{text.nameFoundNote}</p></div> : null}
+            <button type="submit" aria-busy={busy} disabled={busy || !bank?.automaticActivation} className="chef-btn is-primary is-block">{checking ? text.checkingName : busy ? text.saving : shownName ? text.saveConfirmed : text.save}</button>
           </form>
         </details>}
       <p className="text-[0.8125rem] leading-5 text-[#6B6B6B]">{text.safety}</p>

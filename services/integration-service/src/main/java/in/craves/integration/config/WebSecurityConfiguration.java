@@ -59,7 +59,7 @@ public class WebSecurityConfiguration {
                 // payout account: the services require their rider row. Every other rider route needs RIDER.
                 .requestMatchers("/api/v1/rider/me").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/rider/apply", "/api/v1/rider/payout-account",
-                    "/api/v1/rider/privacy-notice/accept").authenticated()
+                    "/api/v1/rider/payout-account/name", "/api/v1/rider/privacy-notice/accept").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/rider/profile").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/rider/documents").authenticated()
                 .requestMatchers("/api/v1/rider/**").hasRole("RIDER")

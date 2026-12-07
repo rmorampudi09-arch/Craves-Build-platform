@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOrigin } from "@/shared/lib/request-security";
 import { authenticatedApiFetch, SessionRequiredError } from "@/shared/lib/server-api";
-import { bankControlChangeSchema, bankControlsSchema, bankStatusSchema, bankSubmissionSchema } from "@/features/admin/finance/lib/bank-onboarding-contract";
+import { bankControlChangeSchema, bankControlsSchema, bankNameSchema, bankStatusSchema, bankSubmissionSchema } from "@/features/admin/finance/lib/bank-onboarding-contract";
 
 async function boundedJson(request: NextRequest): Promise<unknown> {
   if (!request.body) throw new Error("MISSING_BODY");
@@ -25,17 +25,18 @@ async function boundedJson(request: NextRequest): Promise<unknown> {
   } finally {clearTimeout(timer); reader.releaseLock();}
 }
 
-export async function bankOnboardingProxy(request: NextRequest, scope: "chef" | "admin") {
+// "name": the bank's name for details a chef typed (POST only, same body as saving; nothing is saved).
+export async function bankOnboardingProxy(request: NextRequest, scope: "chef" | "admin" | "name") {
   const headers = {"Cache-Control": "no-store", "Pragma": "no-cache"};
   const fail = (status: number, code: string) => NextResponse.json({code}, {status, headers});
-  if (!["GET", "POST"].includes(request.method)) return fail(405, "METHOD_NOT_ALLOWED");
+  if (!(scope === "name" ? ["POST"] : ["GET", "POST"]).includes(request.method)) return fail(405, "METHOD_NOT_ALLOWED");
   if (request.method === "POST" && !isSameOrigin(request)) return fail(403, "ORIGIN_REJECTED");
   let body: string | undefined;
   if (request.method === "POST") {
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return fail(415, "JSON_REQUIRED");
     try {
       const value = await boundedJson(request);
-      const parsed = (scope === "chef" ? bankSubmissionSchema : bankControlChangeSchema).safeParse(value);
+      const parsed = (scope === "admin" ? bankControlChangeSchema : bankSubmissionSchema).safeParse(value);
       if (!parsed.success) return fail(400, "INVALID_BANK_REQUEST");
       body = JSON.stringify(parsed.data);
     } catch (error) {
@@ -43,13 +44,13 @@ export async function bankOnboardingProxy(request: NextRequest, scope: "chef" | 
     }
   }
   try {
-    const path = scope === "chef" ? "/chef-onboarding/bank" : "/admin/finance/bank-onboarding";
+    const path = scope === "chef" ? "/chef-onboarding/bank" : scope === "name" ? "/chef-onboarding/bank/name" : "/admin/finance/bank-onboarding";
     const response = await authenticatedApiFetch(request, path, {method: request.method,
       ...(body === undefined ? {} : {headers: {"Content-Type": "application/json"}, body})}, 20_000);
     if (!response.ok) return fail(response.status, response.status === 409 ? "BANK_PROFILE_CHANGED_OR_PAYOUT_PENDING"
       : response.status === 429 ? "BANK_REQUEST_LIMIT_REACHED" : "BANK_ONBOARDING_UNAVAILABLE");
     const value: unknown = await response.json().catch(() => null);
-    const parsed = (scope === "chef" ? bankStatusSchema : bankControlsSchema).safeParse(value);
+    const parsed = (scope === "chef" ? bankStatusSchema : scope === "name" ? bankNameSchema : bankControlsSchema).safeParse(value);
     if (!parsed.success) return fail(502, "INVALID_BANK_RESPONSE");
     // Only the strict allowlisted read contract leaves the server. Bank numbers and encrypted data never do.
     return NextResponse.json(parsed.data, {headers});

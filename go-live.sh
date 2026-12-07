@@ -40,8 +40,9 @@ web)
   case "$SHA" in *[!0-9a-f]*) echo "not a commit id: $SHA"; exit 1;; esac
   [ ${#SHA} -eq 40 ] || { echo "give the full 40-character commit id"; exit 1; }
   # 0. The commit is on main and its required check passed.
-  curl -fsS "https://api.github.com/repos/$GH/compare/$SHA...main" | grep -Eq '"status": *"(ahead|identical)"' \
-    || { echo "STOP: $SHA is not on main"; exit 1; }
+  # Read whole before matching: an early match must not cut the download short and fail the pipe.
+  ONMAIN=$(curl -fsS "https://api.github.com/repos/$GH/compare/$SHA...main")
+  grep -Eq '"status": *"(ahead|identical)"' <<<"$ONMAIN" || { echo "STOP: $SHA is not on main"; exit 1; }
   CHECK=$(curl -fsS "https://api.github.com/repos/$GH/commits/$SHA/check-runs?check_name=Exact-SHA%20complete%20regression%20evidence" \
     | grep -o '"conclusion": *"[a-z_]*"' | head -1 || true)
   echo "required check: ${CHECK:-not finished}"
@@ -51,7 +52,8 @@ web)
   PREV=$(image web); echo "PREV $PREV"
   echo "ROLL BACK WITH: az containerapp update -g $RG -n web --image $PREV"
   # 3. Build in the registry (ACR Tasks bills the build time, a few rupees), unless the tag is already there.
-  if az acr repository show-tags -n "$ACR" --repository "$IMG" -o tsv | grep -qx "$TAG"; then
+  tags() { az acr repository show-tags -n "$ACR" --repository "$IMG" -o tsv; }
+  if grep -qx "$TAG" <<<"$(tags)"; then
     echo "image $TAG already in the registry"
   else
     D=$(mktemp -d); git -C "$D" init -q; git -C "$D" remote add origin "https://github.com/$GH.git"
@@ -66,7 +68,7 @@ web)
     printf '%s\n' "${ARGS[@]}" | grep -q '^NEXT_PUBLIC_RAZORPAY_MODE=' || { echo "STOP: NEXT_PUBLIC_RAZORPAY_MODE is not set on the live app"; exit 1; }
     az acr build -r "$ACR" -t "$IMG:$TAG" "${ARGS[@]}" --no-logs "$D/apps/customer-web-next" --query "{run:runId,status:status}" -o tsv
     rm -rf "$D"
-    az acr repository show-tags -n "$ACR" --repository "$IMG" -o tsv | grep -qx "$TAG" || { echo "STOP: the build did not produce $TAG"; exit 1; }
+    grep -qx "$TAG" <<<"$(tags)" || { echo "STOP: the build did not produce $TAG"; exit 1; }
   fi
   # 4. Deploy: the image and nothing else.
   az containerapp update -g "$RG" -n web --image "$ACR.azurecr.io/$IMG:$TAG" --query properties.latestRevisionName -o tsv

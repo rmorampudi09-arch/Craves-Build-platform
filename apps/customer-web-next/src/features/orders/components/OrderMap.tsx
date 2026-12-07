@@ -32,8 +32,9 @@ const routeLine = (from: MapPoint | null, to: MapPoint | null): GeoJSON.Feature 
 /** Calls `draw` on every animation frame with a point moving from `from` to `to` at a steady speed. */
 function glide(from: MapPoint, to: MapPoint, ms: number, draw: (at: MapPoint) => void): () => void {
   const start = performance.now();
-  let frame = requestAnimationFrame(function step(now) {
-    const t = Math.min(1, Math.max(0, (now - start) / ms));
+  // Reads the clock itself: a frame's own timestamp can count from a different start.
+  let frame = requestAnimationFrame(function step() {
+    const t = Math.min(1, (performance.now() - start) / ms);
     if (t >= 1) return draw(to);
     draw({
       latitude: from.latitude + (to.latitude - from.latitude) * t,

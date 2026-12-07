@@ -209,10 +209,12 @@ describe("order map", () => {
     clock.mockReturnValue(2_000);
     view.rerender(createElement(OrderMap, { ...props, courier: { latitude: 17.41, longitude: 78.45 } }));
     expect(rider().lngLat).toEqual([78.47, 17.43]);
-    act(() => frames.pop()?.(3_000));
+    clock.mockReturnValue(3_000);
+    act(() => frames.pop()?.(0));
     expect(rider().lngLat?.[0]).toBeCloseTo(78.46, 6);
     expect(rider().lngLat?.[1]).toBeCloseTo(17.42, 6);
-    act(() => frames.pop()?.(4_000));
+    clock.mockReturnValue(4_000);
+    act(() => frames.pop()?.(0));
     expect(rider().lngLat).toEqual([78.45, 17.41]);
     expect(map.route.setData).toHaveBeenLastCalledWith(
       expect.objectContaining({

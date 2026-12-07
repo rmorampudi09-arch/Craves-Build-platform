@@ -7,6 +7,7 @@ import { Building2, CheckCircle2, Eye, EyeOff, Landmark, Lock, RefreshCw } from 
 import {
   bankConsentVersion,
   bankStatusSchema,
+  bankNameSchema,
   bankSubmissionSchema,
   type BankStatus,
 } from "@/features/admin/finance/lib/bank-onboarding-contract";
@@ -48,6 +49,7 @@ const TEXT = messages({
     confirmTitle: "Confirm your bank details", holder: "Account holder", number: "Account number",
     checkCarefully: "Please check these details carefully. Your earnings will be transferred to this bank account.",
     reenter: "Re-enter bank details",
+    nameAtBank: "Name at the bank", nameChecking: "Checking…", bankNameNotFound: "The bank could not find this account. Check the account number and IFSC.",
   },
   te: {
     ifscNotFound: "ఈ IFSC దొరకలేదు. చూసి మళ్లీ ప్రయత్నించండి.", lookupFailed: "బ్యాంక్ బ్రాంచ్ వివరాలు రాలేదు.",
@@ -73,6 +75,7 @@ const TEXT = messages({
     confirmTitle: "మీ బ్యాంక్ వివరాలు సరిచూడండి", holder: "ఖాతాదారు", number: "ఖాతా నంబర్",
     checkCarefully: "ఈ వివరాలు జాగ్రత్తగా చూడండి. మీ సంపాదన ఈ బ్యాంక్ ఖాతాకే వస్తుంది.",
     reenter: "బ్యాంక్ వివరాలు మళ్లీ రాయండి",
+    nameAtBank: "బ్యాంక్‌లో ఉన్న పేరు", nameChecking: "చూస్తున్నాం…", bankNameNotFound: "బ్యాంక్‌కు ఈ ఖాతా దొరకలేదు. ఖాతా నంబర్, IFSC చూడండి.",
   },
   kn: {
     ifscNotFound: "ಈ IFSC ಸಿಗಲಿಲ್ಲ. ನೋಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", lookupFailed: "ಬ್ಯಾಂಕ್ ಶಾಖೆಯ ವಿವರ ಸಿಗಲಿಲ್ಲ.",
@@ -98,6 +101,7 @@ const TEXT = messages({
     confirmTitle: "ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ವಿವರ ಖಚಿತಪಡಿಸಿ", holder: "ಖಾತೆದಾರರು", number: "ಖಾತೆ ಸಂಖ್ಯೆ",
     checkCarefully: "ಈ ವಿವರಗಳನ್ನು ಜಾಗ್ರತೆಯಿಂದ ನೋಡಿ. ನಿಮ್ಮ ಗಳಿಕೆ ಈ ಬ್ಯಾಂಕ್ ಖಾತೆಗೇ ಬರುತ್ತದೆ.",
     reenter: "ಬ್ಯಾಂಕ್ ವಿವರ ಮತ್ತೆ ಬರೆಯಿರಿ",
+    nameAtBank: "ಬ್ಯಾಂಕ್‌ನಲ್ಲಿರುವ ಹೆಸರು", nameChecking: "ನೋಡುತ್ತಿದ್ದೇವೆ…", bankNameNotFound: "ಬ್ಯಾಂಕ್‌ಗೆ ಈ ಖಾತೆ ಸಿಗಲಿಲ್ಲ. ಖಾತೆ ಸಂಖ್ಯೆ ಮತ್ತು IFSC ನೋಡಿ.",
   },
 });
 
@@ -134,6 +138,8 @@ export function ChefOnboardingBank({
     [error, setError] = useState<{ field: FieldKey; message: string } | null>(null);
   const [showAccount, setShowAccount] = useState(false);
   const [changing, setChanging] = useState(false);
+  // The bank's name for the details being confirmed: "" not known, "…" being asked.
+  const [nameAtBank, setNameAtBank] = useState("");
   const request = useRef<ReturnType<typeof bankSubmissionSchema.parse> | null>(null);
   const inFlight = useRef(false);
   const confirmPanel = useRef<HTMLDivElement>(null);
@@ -222,6 +228,30 @@ export function ChefOnboardingBank({
     request.current = result.data;
     setConfirming(true);
     setError(null);
+    // Ask the bank whose account this is, so the chef sees the name before saving. Nothing is saved by asking, and
+    // when the name cannot be had right now the chef can still save: the server checks it before any payout.
+    const asked = result.data;
+    setNameAtBank("…");
+    void sessionFetch("/api/chef-onboarding/bank/name", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(asked),
+      signal: AbortSignal.timeout(20000),
+    })
+      .then(async (response) => (response.ok ? bankNameSchema.safeParse(await response.json()) : null))
+      .catch(() => null)
+      .then((found) => {
+        if (request.current !== asked) return;
+        if (found?.success && found.data.status === "INVALID") {
+          request.current = null;
+          setNameAtBank("");
+          setConfirming(false);
+          setError({ field: "account", message: text.bankNameNotFound });
+          return;
+        }
+        setNameAtBank(found?.success && found.data.status === "FOUND" ? (found.data.nameAtBank ?? "") : "");
+      });
   }
   async function save() {
     if (!request.current || busy || inFlight.current || !bank?.automaticActivation) return;
@@ -307,14 +337,14 @@ export function ChefOnboardingBank({
           <dl className="cob-rows">
             <div className="cob-row">
               <dt>{text.account}</dt>
-              <dd className="cob-mono">•••• {bank.lastFour}</dd>
+              <dd className="cob-mono">{bank.lastFour ? `•••• ${bank.lastFour}` : (bank.branchName ?? "")}</dd>
             </div>
             {bank.bankName ? (
               <div className="cob-row">
                 <dt>{text.bank}</dt>
                 <dd>
                   {bank.bankName}
-                  {bank.branchName ? `, ${bank.branchName}` : ""}
+                  {bank.branchName && bank.lastFour ? `, ${bank.branchName}` : ""}
                 </dd>
               </div>
             ) : null}
@@ -523,6 +553,12 @@ export function ChefOnboardingBank({
                 <dt>{text.number}</dt>
                 <dd className="cob-mono">•••• {account.slice(-4)}</dd>
               </div>
+              {nameAtBank ? (
+                <div className="cob-row">
+                  <dt>{text.nameAtBank}</dt>
+                  <dd>{nameAtBank === "…" ? text.nameChecking : nameAtBank}</dd>
+                </div>
+              ) : null}
               <div className="cob-row">
                 <dt>IFSC</dt>
                 <dd className="cob-mono">{ifsc}</dd>

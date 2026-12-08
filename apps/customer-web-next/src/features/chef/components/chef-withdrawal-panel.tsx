@@ -3,6 +3,7 @@ import Link from "next/link";
 import { sessionFetch } from "@/shared/lib/session-fetch";
 import { chefApiError, ChefError, chefErrorText } from "@/features/chef/lib/chef-errors";
 import { ChefAccountingBreakdown } from "@/features/chef/components/chef-accounting-breakdown";
+import { ChefRefundDeductions } from "@/features/chef/components/chef-refund-deductions";
 import { useChefBank } from "@/features/chef/components/chef-bank-onboarding-panel";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Info, Landmark, RefreshCw } from "lucide-react";
 import { ChefNotice, ChefPill, ChefSection, dateTime, formatInr } from "@/features/chef/components/chef-ui";
@@ -323,7 +324,7 @@ export function ChefWithdrawalPanel({ compact = false }: { compact?: boolean }) 
 
     {!compact && balance ? <details className="chef-section group">
       <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold text-[#1A1A1A] md:px-5 [&::-webkit-details-marker]:hidden">{text.workedOut}<ChevronDown className="h-5 w-5 text-[#6B6B6B] transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
-      <div className="border-t border-[#E3E6EA] p-4 md:p-5"><ChefAccountingBreakdown accounting={balance.accounting} /></div>
+      <div className="grid gap-5 border-t border-[#E3E6EA] p-4 md:p-5"><ChefAccountingBreakdown accounting={balance.accounting} /><ChefRefundDeductions /></div>
     </details> : null}
 
     {/* The Earnings tab keeps this for when something went wrong; the full page always has it. */}

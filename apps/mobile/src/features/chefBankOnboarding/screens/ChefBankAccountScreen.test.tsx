@@ -33,6 +33,8 @@ jest.mock('../api/chefBankOnboardingApi', () => ({
   chefBankOnboardingApi: {submit: jest.fn(), nameAtBank: jest.fn()},
 }));
 jest.mock('../../chefOnboarding/api/chefOnboardingApi', () => ({chefOnboardingApi: {bankBranch: jest.fn()}}));
+const mockReadPhoto = jest.fn();
+jest.mock('../../../core/media/readPhoto', () => ({readPhoto: (...args: unknown[]) => mockReadPhoto(...args)}));
 
 const submit = chefBankOnboardingApi.submit as jest.Mock;
 const nameAtBank = chefBankOnboardingApi.nameAtBank as jest.Mock;
@@ -381,5 +383,27 @@ describe('ChefBankAccountScreen when a later read of the application fails', () 
     expect(tree.root.findAllByType(TextInput).length).toBeGreaterThan(0);
     expect(tree.root.findByType(ChefScreen).props.footer).toBeTruthy();
     expect(hasText("We couldn't load your details.")).toBe(false);
+  });
+
+  it('fills the account number and IFSC read from a photo and leaves the second entry for the chef', async () => {
+    mockBank = {...mockBank, bank: notSubmitted()};
+    mockReadPhoto.mockResolvedValue({fields: {accountNumber: '3012 4567 8901', ifsc: 'sbin0011234', name: 'Someone'}});
+    mount();
+    await press('Read from a passbook or cheque photo');
+    await settle();
+    expect(mockReadPhoto).toHaveBeenCalledWith('CHEF_DOCUMENT');
+    expect(input('Account number').props.value).toBe('301245678901');
+    expect(input('Re-enter account number').props.value).toBe('');
+    expect(input('IFSC').props.value).toBe('SBIN0011234');
+    expect(hasText('Check these against your bank document: the reading can be wrong.')).toBe(true);
+  });
+
+  it('says so when nothing usable was read, and changes nothing', async () => {
+    mockBank = {...mockBank, bank: notSubmitted()};
+    mockReadPhoto.mockResolvedValue({fields: {accountNumber: '12', ifsc: 'nope'}});
+    mount();
+    await press('Read from a passbook or cheque photo');
+    expect(input('Account number').props.value).toBe('');
+    expect(hasText('The bank details could not be read from this photo. Type them in.')).toBe(true);
   });
 });

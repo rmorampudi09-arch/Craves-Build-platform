@@ -1,4 +1,5 @@
 "use client";
+import { MenuPhotoReader } from "@/features/chef/components/menu-photo-reader";
 import { sessionFetch } from "@/shared/lib/session-fetch";
 
 import { ChefError, chefApiError, chefErrorText, isChefAccessText } from "@/features/chef/lib/chef-errors";
@@ -600,6 +601,12 @@ export function ChefMenuManager() {
       // Older browsers keep their scroll position.
     }
   }
+  /** A dish read from a menu photo opens the new-dish form with its name, price and description for the chef to check. */
+  function startFromPhoto(dish: { name: string; nameInEnglish?: string | null; price?: string | null; description?: string | null }) {
+    start();
+    // The baseline stays the empty form, so leaving without saving asks first.
+    setForm({ ...EMPTY, itemName: (dish.nameInEnglish || dish.name).slice(0, 180), price: dish.price ?? "", description: dish.description ?? "" });
+  }
   function focusField(field: Field) {
     requestAnimationFrame(() => {
       const input = formRef.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
@@ -1008,6 +1015,7 @@ export function ChefMenuManager() {
           </button>
         }
       />
+      {!editing && <MenuPhotoReader disabled={loading || busy || !!loadError} onUse={startFromPhoto} />}
       <div className="chef-stack">
         <ChefMenuViews current="dishes" counts={{ dishes: loading || loadError ? undefined : items.length, plans: planCount }} />
         {loadError ? (

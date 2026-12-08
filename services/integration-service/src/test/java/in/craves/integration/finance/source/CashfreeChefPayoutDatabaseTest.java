@@ -75,7 +75,8 @@ class CashfreeChefPayoutDatabaseTest {
     }
     @Test void payoutDetailsChangedInTheLastDayAreLeftForAnAdminUntilTheDayIsOver() {
         UUID old=UUID.randomUUID();var before=new BankOnboardingModels.Details(f.chef,UUID.randomUUID(),"Test Chef","chef@example.test","9876543210","999999999999","HDFC0001234");
-        f.jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state) VALUES (?,?,?,?,'9999','HDFC0001234','TEST','SUPERSEDED')",old,f.chef,cipher.encrypt(old,f.chef,before),cipher.fingerprint(before));
+        f.jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state) VALUES (?,?,?,?,'9999','HDFC0001234','TEST','QUEUED')",old,f.chef,cipher.encrypt(old,f.chef,before),cipher.fingerprint(before));
+        f.jdbc.update("UPDATE payment_schema.finance_bank_request SET state='SUPERSEDED' WHERE id=?",old);
         savedBankAccount();withdraw();
         assertTrue(automatic.run());assertEquals("RESERVED",status());verify(cashfree,never()).submit(any());
         f.jdbc.execute("ALTER TABLE payment_schema.finance_bank_request DISABLE TRIGGER USER");

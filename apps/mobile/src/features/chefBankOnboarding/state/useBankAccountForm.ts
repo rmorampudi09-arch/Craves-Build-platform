@@ -1,6 +1,7 @@
 import React from 'react';
 import {uuid} from 'expo-modules-core';
 import {toAppApiError} from '../../../core/http/apiError';
+import {readPhoto} from '../../../core/media/readPhoto';
 import {chefOnboardingApi} from '../../chefOnboarding/api/chefOnboardingApi';
 import {
   buildChefBankSubmission,
@@ -46,6 +47,8 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
   const [lookup, setLookup] = React.useState<'idle' | 'loading' | 'failed'>('idle');
   const [lookupError, setLookupError] = React.useState('');
   const [lookupRetry, setLookupRetry] = React.useState(0);
+  const [reading, setReading] = React.useState(false);
+  const [readMessage, setReadMessage] = React.useState('');
   const pending = React.useRef<ChefBankSubmission | null>(null);
   const inFlight = React.useRef(false);
 
@@ -100,6 +103,41 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     setShowAccount(false);
     setError(null);
     setShownName(null);
+  };
+
+  // Fills the account number and IFSC from a passbook or cheque photo. The chef still types the number a second time.
+  const readFromPhoto = async () => {
+    if (reading) return;
+    setReading(true);
+    setReadMessage('');
+    try {
+      const body = await readPhoto('CHEF_DOCUMENT');
+      if (body === null) return;
+      const fields = (body as {fields?: Record<string, unknown>}).fields ?? {};
+      const clean = (value: unknown) => (typeof value === 'string' ? value.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+      const readAccount = clean(fields.accountNumber);
+      const readIfsc = clean(fields.ifsc);
+      const gotAccount = ACCOUNT_PATTERN.test(readAccount);
+      const gotIfsc = IFSC_PATTERN.test(readIfsc);
+      if (gotAccount || gotIfsc) {
+        edit(() => {
+          if (gotAccount) {
+            setAccount(readAccount);
+            setConfirmation('');
+          }
+          if (gotIfsc) setIfsc(readIfsc);
+        });
+      }
+      setReadMessage(
+        gotAccount || gotIfsc
+          ? 'Check these against your bank document: the reading can be wrong.'
+          : 'The bank details could not be read from this photo. Type them in.',
+      );
+    } catch {
+      setReadMessage('The bank details could not be read from this photo. Type them in.');
+    } finally {
+      setReading(false);
+    }
   };
 
   const save = async () => {
@@ -182,6 +220,9 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     toggleConsent: () => edit(() => setConsent(value => !value)),
     toggleShowAccount: () => setShowAccount(value => !value),
     retryLookup: () => setLookupRetry(count => count + 1),
+    reading,
+    readMessage,
+    readFromPhoto,
     save,
     /** Forget everything typed (the chef chose to discard it). */
     reset: clear,

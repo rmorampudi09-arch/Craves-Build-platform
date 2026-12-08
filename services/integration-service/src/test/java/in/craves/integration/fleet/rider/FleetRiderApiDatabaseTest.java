@@ -415,6 +415,26 @@ class FleetRiderApiDatabaseTest {
     }
 
     @Test
+    void anApprovedRiderChangesTheirPayoutAccountWithoutOps() throws Exception {
+        UUID mani = UUID.randomUUID();
+        when(verifier.verify("mani")).thenReturn(new CravesPrincipal(mani, phone(), Set.of("CUSTOMER")));
+        apply("mani", "{\"name\":\"Mani Rao\",\"language\":\"en\",\"vehicleKind\":\"BICYCLE\",\"adult\":true}").andExpect(status().isOk());
+        String first = "mani" + ThreadLocalRandom.current().nextInt(1_000_000) + "@okaxis";
+        payoutAccount("mani", "{\"method\":\"UPI\",\"holderName\":\"Mani Rao\",\"upiId\":\"" + first + "\"}").andExpect(status().isNoContent());
+        String states = "SELECT string_agg(a.state, ',' ORDER BY a.set_at) FROM fleet_schema.rider_payout_account a "
+            + "JOIN fleet_schema.rider r ON r.id = a.rider_id WHERE r.identity_id = ?";
+        assertThat(db.queryForObject(states, String.class, mani)).isEqualTo("SUBMITTED");
+
+        db.update("UPDATE fleet_schema.rider SET status = 'ACTIVE' WHERE identity_id = ?", mani);
+        String second = "mani" + ThreadLocalRandom.current().nextInt(1_000_000) + "@ybl";
+        payoutAccount("mani", "{\"method\":\"UPI\",\"holderName\":\"Mani Rao\",\"upiId\":\"" + second + "\"}").andExpect(status().isNoContent());
+        assertThat(db.queryForObject(states, String.class, mani)).isEqualTo("REPLACED,ACTIVE");
+        String third = "mani" + ThreadLocalRandom.current().nextInt(1_000_000) + "@ibl";
+        payoutAccount("mani", "{\"method\":\"UPI\",\"holderName\":\"Mani Rao\",\"upiId\":\"" + third + "\"}").andExpect(status().isNoContent());
+        assertThat(db.queryForObject(states, String.class, mani)).isEqualTo("REPLACED,REPLACED,ACTIVE");
+    }
+
+    @Test
     void aPendingRiderCorrectsTheirSignUpButNotTheNameOnAnAcceptedPanCard() throws Exception {
         UUID gopi = UUID.randomUUID();
         when(verifier.verify("gopi")).thenReturn(new CravesPrincipal(gopi, phone(), Set.of("CUSTOMER")));

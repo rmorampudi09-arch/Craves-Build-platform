@@ -1,6 +1,7 @@
 import React from 'react';
 import {uuid} from 'expo-modules-core';
 import {toAppApiError} from '../../../core/http/apiError';
+import {photoText} from '../../../core/media/photoText';
 import {readPhoto} from '../../../core/media/readPhoto';
 import {chefOnboardingApi} from '../../chefOnboarding/api/chefOnboardingApi';
 import {
@@ -130,11 +131,11 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
       }
       setReadMessage(
         gotAccount || gotIfsc
-          ? 'Check these against your bank document: the reading can be wrong.'
-          : 'The bank details could not be read from this photo. Type them in.',
+          ? photoText.bankCheck
+          : photoText.bankNothing,
       );
     } catch {
-      setReadMessage('The bank details could not be read from this photo. Type them in.');
+      setReadMessage(photoText.bankNothing);
     } finally {
       setReading(false);
     }

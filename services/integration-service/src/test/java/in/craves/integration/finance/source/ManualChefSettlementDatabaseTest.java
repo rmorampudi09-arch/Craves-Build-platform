@@ -219,6 +219,17 @@ class ManualChefSettlementDatabaseTest {
         f.tx.execute(s->{balances.hold(f.admin,f.chef,new ChefPayoutService.Hold(true,"TEST operator hold"));return null;});
         decide(refund,"CRAVES",null);assertTrue(manual.held(f.chef));
     }
+    @Test void decidingARefundAlsoEndsTheHoldOnAChefWhoEarnedAReferralRewardOnThatOrder() {
+        UUID referrer=UUID.randomUUID();
+        f.jdbc.update("INSERT INTO payment_schema.chef_referral_posting(posting_id,reward_id,chef_order_id,beneficiary_id,selling_chef_id,amount_paise,posting_month,posted_at,payload_hash,journal_id) "
+            +"VALUES (?,?,?,?,?,1000,date_trunc('month',now())::date,now(),repeat('a',64),(SELECT id FROM payment_schema.ledger_transaction ORDER BY id LIMIT 1))",
+            UUID.randomUUID(),UUID.randomUUID(),f.order,referrer,f.chef);
+        UUID refund=refund("SUCCESS","100.00");
+        assertTrue(manual.held(referrer));
+        decide(refund,"CRAVES",null);
+        assertFalse(manual.held(referrer));assertFalse(manual.held(f.chef));
+        f.jdbc.update("UPDATE payment_schema.refund SET updated_at=now() WHERE id=?",refund);assertFalse(manual.held(referrer));
+    }
     @Test void aPayoutThatWasNotSentGivesItsDeductionBackToBeTakenAgain() {
         UUID refund=refund("SUCCESS","50.00");decide(refund,"CHEF","50.00");
         var failed=act(act(reserve("288.52"),Action.AUTHORIZE_TRANSFER),Action.CONFIRM_NOT_SENT);

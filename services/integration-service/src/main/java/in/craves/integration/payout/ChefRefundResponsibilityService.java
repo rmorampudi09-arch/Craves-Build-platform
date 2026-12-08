@@ -97,6 +97,16 @@ public class ChefRefundResponsibilityService {
             +"SELECT 1 FROM payment_schema.refund r JOIN payment_schema.finance_earning_projection e ON e.chef_order_id=r.chef_sub_order_id "
             +"WHERE e.chef_identity_id=c.chef_identity_id AND r.status NOT IN ('FAILED','CANCELLED') "
             +"AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_refund_responsibility d WHERE d.refund_id=r.id))",chef);
+        // The same refund put every chef with a referral reward on this order on hold (V145). The decision ends that
+        // hold too, unless another refund on an order they were rewarded for is still open, or an operator holds them.
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended('chef-payout/'||b::text,0)) FROM (SELECT DISTINCT beneficiary_id b "
+            +"FROM payment_schema.chef_referral_posting WHERE chef_order_id=? AND beneficiary_id<>? ORDER BY 1) x",rs->{return null;},current.chefOrderId(),chef);
+        jdbc.update("UPDATE payment_schema.finance_chef_payout_control c SET on_hold=false,hold_reason='Refund responsibility decided',updated_at=now() "
+            +"WHERE c.on_hold AND c.hold_reason='Referral refund requires settlement reconciliation' "
+            +"AND c.chef_identity_id IN (SELECT beneficiary_id FROM payment_schema.chef_referral_posting WHERE chef_order_id=?) AND NOT EXISTS("
+            +"SELECT 1 FROM payment_schema.chef_referral_posting p JOIN payment_schema.refund r ON r.chef_sub_order_id=p.chef_order_id "
+            +"WHERE p.beneficiary_id=c.chef_identity_id AND r.status NOT IN ('FAILED','CANCELLED') "
+            +"AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_refund_responsibility d WHERE d.refund_id=r.id))",current.chefOrderId());
         return jdbc.query(ROWS+" AND r.id=?",this::row,refundId).getFirst();
     }
     private Row row(java.sql.ResultSet rs,int n) throws java.sql.SQLException {

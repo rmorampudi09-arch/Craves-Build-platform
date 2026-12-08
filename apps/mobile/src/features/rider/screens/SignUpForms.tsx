@@ -7,6 +7,7 @@ import type {PayoutAccountInput, RiderMe, RiderProfile, RiderSignUp, VehicleKind
 import {riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
 import {BottomAction} from '../components/BottomAction';
+import {chooseDocumentPhoto} from '../components/DocumentPhoto';
 import {ChoiceChip, ChoiceRow, Segmented} from '../components/Choices';
 import {StatusBadge} from '../components/StatusBadge';
 import {Card} from '../components/ui';
@@ -24,6 +25,50 @@ export const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 export const nameWords = (name: string) => name.toLowerCase().split(/[\s.,'-]+/).filter(Boolean).sort().join(' ');
 /** "  Ravi   Kumar " is "Ravi Kumar". */
 export const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ');
+
+/**
+ * "Read it from a photo": the rider photographs a document (RC, passbook, cheque) and the fields that could be read are
+ * handed to the form for the rider to check. Nothing is saved by reading.
+ */
+export function ReadFromPhoto({onRead, testID}: {onRead(fields: Record<string, string>): boolean; testID: string}) {
+  const {strings, language} = useStrings();
+  const a = strings.account;
+  const [state, setState] = useState<{busy: boolean; note: string}>({busy: false, note: ''});
+  const read = async () => {
+    const uri = await chooseDocumentPhoto({
+      title: a.apply.readPhoto,
+      take: a.apply.takePhoto,
+      gallery: a.apply.fromGallery,
+      cancel: strings.common.cancel,
+      denied: a.cameraDenied,
+      openSettings: a.openSettings,
+    });
+    if (!uri) {
+      return;
+    }
+    setState({busy: true, note: ''});
+    try {
+      setState({busy: false, note: onRead(await riderApi.readDocument(uri)) ? a.apply.readCheck : a.apply.readNothing});
+    } catch (error) {
+      setState({busy: false, note: riderMessage(error, strings, language)});
+    }
+  };
+  return (
+    <>
+      <BottomAction
+        label={state.busy ? a.apply.readingPhoto : a.apply.readPhoto}
+        variant="ghost"
+        size="compact"
+        disabled={state.busy}
+        onPress={() => {
+          read().catch(() => setState({busy: false, note: a.apply.readNothing}));
+        }}
+        testID={testID}
+      />
+      {state.note ? <Text style={styles.secondary}>{state.note}</Text> : null}
+    </>
+  );
+}
 
 /** What the rider rides: the kind, the plate and the make and model as typed. */
 export interface VehicleDraft {
@@ -100,6 +145,17 @@ export function VehicleFields({
           />
         ))}
       </ChoiceRow>
+      <ReadFromPhoto
+        testID="rider-join-read-rc"
+        onRead={fields => {
+          const plate = (fields.vehicleNumber ?? '').replace(/[\s-]/g, '').toUpperCase();
+          if (!PLATE.test(plate)) {
+            return false;
+          }
+          onChange({...draft, plate});
+          return true;
+        }}
+      />
       <RiderField
         label={j.plate}
         placeholder="TS09EA1234"
@@ -326,6 +382,23 @@ export function PayoutFields({form, kycName}: {form: PayoutForm; kycName: string
         />
       ) : (
         <>
+          <ReadFromPhoto
+            testID="rider-payout-read-bank"
+            onRead={fields => {
+              const account = (fields.accountNumber ?? '').replace(/\D/g, '');
+              const ifsc = (fields.ifsc ?? '').replace(/\s/g, '').toUpperCase();
+              if (account.length < 6 && !IFSC.test(ifsc)) {
+                return false;
+              }
+              if (account.length >= 6) {
+                form.setAccountNumber(account.slice(0, 22));
+              }
+              if (IFSC.test(ifsc)) {
+                form.setIfsc(ifsc);
+              }
+              return true;
+            }}
+          />
           <RiderField
             label={p.accountNumber}
             value={form.accountNumber}

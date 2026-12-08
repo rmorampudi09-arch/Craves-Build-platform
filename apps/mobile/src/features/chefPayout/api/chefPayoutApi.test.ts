@@ -9,6 +9,7 @@ import {
   normalizeChefEarningsLimit,
   parseChefEarningLedger,
   parseChefFinanceBalance,
+  parseChefRefundDeductions,
   parseChefEarningLedgerEntry,
 } from './chefPayoutApi';
 
@@ -208,5 +209,16 @@ describe('chefPayoutApi financial parsing', () => {
         dedupeKey: 'chef-earnings:200',
       },
     );
+  });
+
+  it('reads the refund deductions total, what is still owed and how many, and refuses anything else', () => {
+    expect(parseChefRefundDeductions({total: '150.00', owed: '50.00', items: [{amount: '100.00'}, {amount: '50.00'}], extra: 1})).toEqual({
+      total: '150.00',
+      owed: '50.00',
+      count: 2,
+    });
+    expect(parseChefRefundDeductions({total: '-1.00', owed: '0.00', items: []})).toBeNull();
+    expect(parseChefRefundDeductions({total: '1.00', owed: '0.00'})).toBeNull();
+    expect(parseChefRefundDeductions(null)).toBeNull();
   });
 });

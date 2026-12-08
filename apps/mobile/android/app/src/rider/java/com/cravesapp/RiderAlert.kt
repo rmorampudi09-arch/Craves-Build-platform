@@ -386,6 +386,8 @@ object RiderAlert {
       .putExtra(RiderOffers.EXTRA_OFFER, received.json)
       .putExtra(RiderOffers.EXTRA_RECEIVED_AT, received.receivedAtMs)
       .putExtra(RiderOffers.EXTRA_CHANNEL, received.channel)
+      // Without it the app treats the offer as another app's and drops it (RiderOffers.ours).
+      .putExtra(RiderOffers.EXTRA_PROOF, RiderOffers.proof(context))
     answer?.let { launch.putExtra(EXTRA_ANSWER, it) }
     try {
       context.startActivity(launch)

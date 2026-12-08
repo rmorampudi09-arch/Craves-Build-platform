@@ -41,6 +41,10 @@ public class BankOnboardingService {
         this.jdbc=jdbc; this.cipher=cipher; this.applicants=applicants; this.provider=provider;
         this.branches=branches;this.tx=new TransactionTemplate(manager); this.workerDeployed=workerDeployed;
     }
+    private static final Set<String> SAVED_NOT_VALIDATED=Set.of("QUEUED","SUBMITTING","VALIDATING","UNKNOWN","WAITING_APPROVAL");
+    private boolean cashfreePaysChefs;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cashfreePaysChefs(@Value("${craves.cashfree.payouts.chefs-enabled:false}") boolean on) {this.cashfreePaysChefs=on;}
     private in.craves.integration.payout.CashfreePayeeVerifier names;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     void payeeNames(in.craves.integration.payout.CashfreePayeeVerifier names) {this.names=names;}
@@ -62,6 +66,12 @@ public class BankOnboardingService {
         var applicant=applicants.fetch(actor.identityId());
         boolean matches=applicant.applicationId().equals(details.applicationId()) && normalizeName(applicant.name()).equals(normalizeName(details.name())) && Set.of("PENDING","APPROVED").contains(applicant.status());
         Status result=availability(saved);
+        // Cashfree pays a saved account without the RazorpayX validation step: the chef saw the bank's name when saving, and
+        // Cashfree checks the name again before the first transfer. So to the chef a saved account is the verified one;
+        // without this the app and the website wait for a validation that never runs and never offer Withdraw.
+        if(matches && cashfreePaysChefs && SAVED_NOT_VALIDATED.contains(result.state()))
+            return new Status(result.id(),"VERIFIED",result.lastFour(),result.ifsc(),result.bankValidated(),applicant.approved(),result.automaticActivation(),
+                "Saved. Your payouts go to this account.",result.updatedAt(),details.name(),result.bankName(),result.branchName());
         return new Status(result.id(),matches?result.state():"APPLICANT_ACTION_REQUIRED",result.lastFour(),result.ifsc(),matches && result.bankValidated(),applicant.approved(),result.automaticActivation(),
             matches?result.message():"Your applicant details changed. Confirm bank enrollment using your current name.",result.updatedAt(),details.name(),result.bankName(),result.branchName());
     }

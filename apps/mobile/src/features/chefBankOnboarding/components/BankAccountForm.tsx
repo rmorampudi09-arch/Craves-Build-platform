@@ -2,6 +2,7 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {borderWidth, colors, fontWeight, iconSize, spacing, textDefaults, touchTarget, typography} from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
+import {photoText} from '../../../core/media/photoText';
 import {InputField} from '../../../shared/components/InputField';
 import {ChefActionButton, ChefCard} from '../../chefShell/components/ui';
 import type {BankAccountForm} from '../state/useBankAccountForm';
@@ -63,7 +64,7 @@ export function BankAccountFields({form}: {form: BankAccountForm}) {
           <ChefActionButton
             busy={form.reading}
             icon="camera"
-            label="Read from a passbook or cheque photo"
+            label={photoText.bankRead}
             onPress={form.readFromPhoto}
             tone="neutral"
           />

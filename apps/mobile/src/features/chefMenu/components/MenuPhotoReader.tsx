@@ -2,9 +2,10 @@ import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {borderWidth, colors, fontWeight, radius, spacing, textDefaults, typography} from '../../../design/tokens';
 import {ChefActionButton} from '../../chefShell/components/ui';
+import {photoText} from '../../../core/media/photoText';
 import {readMenuPhoto, type MenuPhotoDish} from './menuPhoto';
 
-const NOTHING_READ = 'No dishes could be read from this photo. Try a clearer photo, or add the dish by hand.';
+const NOTHING_READ = photoText.menuNone;
 
 /**
  * A chef picks a photo of a menu; the dishes that could be read are listed, and choosing one opens the normal
@@ -33,7 +34,7 @@ export function MenuPhotoReader({onUse}: {onUse: (dish: MenuPhotoDish) => void})
 
   return (
     <View style={styles.box}>
-      <ChefActionButton busy={busy} icon="camera" label="Read dishes from a menu photo" onPress={read} tone="neutral" />
+      <ChefActionButton busy={busy} icon="camera" label={photoText.menuRead} onPress={read} tone="neutral" />
       {message ? (
         <Text accessibilityLiveRegion="polite" allowFontScaling={textDefaults.allowFontScaling} style={styles.hint}>
           {message}
@@ -42,20 +43,20 @@ export function MenuPhotoReader({onUse}: {onUse: (dish: MenuPhotoDish) => void})
       {dishes ? (
         <View style={styles.list}>
           <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.title}>
-            Dishes read from the photo
+            {photoText.menuFound}
           </Text>
           <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.hint}>
-            Choose a dish to fill the form. Check every detail before you save: the reading can be wrong.
+            {photoText.menuHint}
           </Text>
           {dishes.map((dish, index) => (
             <View key={`${index}-${dish.itemName}`} style={styles.row}>
               <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={2} style={styles.name}>
                 {dish.price ? `${dish.itemName} · ₹${dish.price}` : dish.itemName}
               </Text>
-              <ChefActionButton accessibilityLabel={`Use ${dish.itemName}`} compact label="Use" onPress={() => onUse(dish)} />
+              <ChefActionButton accessibilityLabel={`${photoText.use} ${dish.itemName}`} compact label={photoText.use} onPress={() => onUse(dish)} />
             </View>
           ))}
-          <ChefActionButton label="Close this list" onPress={() => setDishes(null)} tone="ghost" />
+          <ChefActionButton label={photoText.close} onPress={() => setDishes(null)} tone="ghost" />
         </View>
       ) : null}
     </View>

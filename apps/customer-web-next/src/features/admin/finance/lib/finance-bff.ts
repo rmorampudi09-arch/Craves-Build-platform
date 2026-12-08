@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { boundBffRequest } from "@/shared/lib/bff-request-limits";
 import { isSameOrigin } from "@/shared/lib/request-security";
 import { authenticatedApiFetch, SessionRequiredError } from "@/shared/lib/server-api";
-import { chefBalanceSchema, draftSchema, financeRoute, financeViewSchema, payoutSchema, subscriptionPreviewSchema, deliveryPreviewSchema } from "@/features/admin/finance/lib/finance-contract";
+import { chefBalanceSchema, chefRefundDeductionsSchema, draftSchema, financeRoute, financeViewSchema, payoutSchema, subscriptionPreviewSchema, deliveryPreviewSchema } from "@/features/admin/finance/lib/finance-contract";
 import { z } from "zod";
 
 export async function financeProxy(request: NextRequest, scope: "admin" | "chef", segments: string[]) {
@@ -30,7 +30,7 @@ export async function financeProxy(request: NextRequest, scope: "admin" | "chef"
     }
     const tail = segments.at(-1);
     const schema = tail === "settings" || tail === "activate" ? financeViewSchema : tail === "policies" ? draftSchema
-      : tail === "balance" ? chefBalanceSchema : tail === "withdrawals" ? payoutSchema : tail === "payouts" ? z.array(payoutSchema)
+      : tail === "balance" ? chefBalanceSchema : tail === "refund-deductions" ? chefRefundDeductionsSchema : tail === "withdrawals" ? payoutSchema : tail === "payouts" ? z.array(payoutSchema)
       : tail === "subscription-preview" ? subscriptionPreviewSchema : tail === "delivery-preview" ? deliveryPreviewSchema : z.object({status: z.string(), notice: z.string().optional()});
     const parsed = schema.safeParse(body);
     return parsed.success ? NextResponse.json(parsed.data, {status: response.status, headers: {"Cache-Control": "no-store"}})

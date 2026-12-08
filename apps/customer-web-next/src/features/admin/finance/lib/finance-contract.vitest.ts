@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { financeRoute, moneySchema, payoutSchema } from "./finance-contract";
+import { financeRoute, moneySchema, payoutSchema, chefRefundDeductionsSchema } from "./finance-contract";
 
 describe("finance contracts", () => {
   it.each(["0.00", "343.17", "99999999999999.99"])("preserves exact money %s", value => expect(moneySchema.safeParse(value).success).toBe(true));
@@ -13,6 +13,12 @@ describe("finance contracts", () => {
   });
   it("routes only declared reads and monetary actions", () => {
     expect(financeRoute("chef", "POST", ["withdrawals"])).toBe("/chef/finance/withdrawals");
+    expect(financeRoute("chef", "GET", ["refund-deductions"])).toBe("/chef/finance/refund-deductions");
+    expect(financeRoute("chef", "POST", ["refund-deductions"])).toBeNull();
+    expect(financeRoute("admin", "GET", ["refund-deductions"])).toBeNull();
+    expect(chefRefundDeductionsSchema.safeParse({total: "100.00", owed: "0.00", items: [{chefOrderId: "123e4567-e89b-42d3-a456-426614174000", amount: "100.00", decidedAt: "2026-12-08T04:00:00Z", taken: true, reason: "dropped"}]}).data?.items[0])
+      .toEqual({chefOrderId: "123e4567-e89b-42d3-a456-426614174000", amount: "100.00", decidedAt: "2026-12-08T04:00:00Z", taken: true});
+    expect(chefRefundDeductionsSchema.safeParse({total: "-1.00", owed: "0.00", items: []}).success).toBe(false);
     expect(financeRoute("admin", "GET", ["settings"])).toBe("/admin/finance/settings");
     expect(financeRoute("admin", "POST", ["policies", "00112233-4455-4677-8899-aabbccddeeff", "activate"])).toContain("/activate");
   });

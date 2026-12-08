@@ -56,6 +56,15 @@ public class CashfreePayeeVerifier {
     }
     /** false: the owner switched the check off (CRAVES_CASHFREE_VERIFICATION_REQUIRED=false) and payouts go out unchecked. */
     public boolean required() {return required;}
+    /** The verdict already kept for a saved account, without asking Cashfree. Null: not checked yet. */
+    public Outcome kept(UUID account) {
+        var kept=jdbc.query("SELECT outcome FROM payment_schema.cashfree_payee_verification WHERE account_id=?",(rs,n)->Outcome.valueOf(rs.getString(1)),account);
+        return kept.isEmpty()?null:kept.getFirst();
+    }
+    /** True when this payee was shown the bank's name for exactly these details: check() then answers without asking again. */
+    public boolean shown(BankOnboardingModels.Details payee) {
+        return cipher.ready() && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.cashfree_payee_name_shown WHERE owner_id=? AND account_fingerprint=? AND valid)",Boolean.class,payee.chefId(),fingerprint(payee)));
+    }
     /** account: the saved payout details' own id (a chef's bank request, a rider's payout account). */
     public Verdict check(UUID account,BankOnboardingModels.Details payee) {
         var kept=jdbc.query("SELECT outcome,reference FROM payment_schema.cashfree_payee_verification WHERE account_id=?",(rs,n)->new Verdict(Outcome.valueOf(rs.getString(1)),rs.getString(2)),account);
@@ -79,7 +88,7 @@ public class CashfreePayeeVerifier {
         } catch(RuntimeException e) {
             // No answer is not a refusal: free the claim so the next look asks again.
             jdbc.update("DELETE FROM payment_schema.cashfree_payee_verification WHERE account_id=? AND outcome='UNKNOWN'",account);
-            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE account={} {} (is Secure ID enabled, funded and this server whitelisted?)",account,e.getClass().getSimpleName());
+            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE account={} {} (is Secure ID enabled, funded and this server whitelisted?)",account,why(e));
             return new Verdict(Outcome.UNKNOWN,null);
         }
     }
@@ -98,7 +107,7 @@ public class CashfreePayeeVerifier {
         Answer answer;
         try {answer=ask(owner.toString().replace("-","")+"_"+System.currentTimeMillis(),payee);}
         catch(RuntimeException e) {
-            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE owner={} {} (is Secure ID enabled, funded and this server whitelisted?)",owner,e.getClass().getSimpleName());
+            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE owner={} {} (is Secure ID enabled, funded and this server whitelisted?)",owner,why(e));
             return new Shown("UNAVAILABLE",null);
         }
         boolean found=answer.valid() && !answer.nameAtBank().isBlank();
@@ -132,6 +141,14 @@ public class CashfreePayeeVerifier {
         String status=body.path(upi?"status":"account_status").asText();
         if(status.isEmpty()) throw new IllegalStateException("PAYEE_VERIFICATION_UNREADABLE");
         return new Answer("VALID".equals(status),body.path("name_at_bank").asText(""),body.path("name_match_score").asText(""),body.path("reference_id").asText(null));
+    }
+    /** Cashfree's own status and error code (never the request, which holds the account), so the alert says what to fix. */
+    static String why(RuntimeException e) {
+        if(e instanceof org.springframework.web.client.RestClientResponseException r) {
+            var code=java.util.regex.Pattern.compile("\"code\"\\s*:\\s*\"([a-zA-Z0-9_.-]{1,60})\"").matcher(r.getResponseBodyAsString());
+            return r.getStatusCode().value()+(code.find()?" "+code.group(1):"");
+        }
+        return e.getClass().getSimpleName();
     }
     private void keys(org.springframework.http.HttpHeaders h) {h.set("x-client-id",clientId);h.set("x-client-secret",clientSecret);h.set("x-api-version","2024-12-01");}
     /** Cashfree accepts letters, digits, spaces and . - / & in a name, 100 characters at most. */

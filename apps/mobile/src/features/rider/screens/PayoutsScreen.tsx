@@ -112,10 +112,24 @@ export function PayoutsScreen() {
         {left !== undefined && perDay !== undefined ? `${p.triesLeft(left, perDay)}. ${p.withdrawFree}` : p.withdrawFree}
       </Text>
     </View>
-  ) : mayAsk && noneLeft && perDay !== undefined ? (
-    <Banner tone="info" icon={null} inset text={p.noTriesLeft(perDay)} testID="rider-withdraw-none-left" />
-  ) : mayAsk && underMin ? (
-    <Banner tone="info" icon={null} inset text={p.minNote(formatRupees(minPaise))} testID="rider-withdraw-under-min" />
+  ) : payouts.data && features?.payoutsEnabled !== false && features?.withdrawEnabled ? (
+    // The button is always there for a rider with a payout account; when it cannot be used, the line under it says why.
+    <View style={styles.footer}>
+      <BottomAction label={p.withdraw(formatRupees(withdrawable))} disabled onPress={() => undefined} testID="rider-withdraw-off" />
+      {withdrawable <= 0 ? (
+        <Text style={[styles.meta, styles.centred]} testID="rider-withdraw-nothing">
+          {p.nothingYet}
+        </Text>
+      ) : noneLeft && perDay !== undefined ? (
+        <Text style={[styles.meta, styles.centred]} testID="rider-withdraw-none-left">
+          {p.noTriesLeft(perDay)}
+        </Text>
+      ) : (
+        <Text style={[styles.meta, styles.centred]} testID="rider-withdraw-under-min">
+          {p.minNote(formatRupees(minPaise))}
+        </Text>
+      )}
+    </View>
   ) : undefined;
 
   return (

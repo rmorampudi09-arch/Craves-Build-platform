@@ -6,12 +6,13 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import { z } from "zod";
 import { bankConsentVersion, bankNameSchema, bankStatusSchema, bankSubmissionSchema, type BankStatus } from "@/features/admin/finance/lib/bank-onboarding-contract";
 import { captureSessionContext, isSessionReady, loadSession, subscribeSession } from "@/features/auth/api/cravesAuth";
-import { ChevronDown, Info, Landmark, RefreshCw } from "lucide-react";
+import { Camera, ChevronDown, Info, Landmark, RefreshCw } from "lucide-react";
 import { ChefFlash, ChefNotice, ChefPill, ChefSection, type ChefTone } from "@/features/chef/components/chef-ui";
 import { ChefBankSkeleton } from "@/features/chef/components/chef-loading";
 import { format, messages, type Language } from "@/shared/i18n/language";
 import { useLanguage, useText } from "@/shared/i18n/language-context";
 import { RequiredMark } from "@/shared/ui/forms/required-mark";
+import { readPhoto } from "@/shared/lib/ocr-contract";
 
 const applicantSchema = z.object({firstName: z.string().nullable().optional(), lastName: z.string().nullable().optional(), status: z.string()});
 const inputClass = "mt-2 block min-h-12 w-full rounded-xl border bg-white px-4 text-base text-[#1A1A1A]";
@@ -25,6 +26,7 @@ const serverBankScope = () => "server";
 const TEXT = messages({
   en: {
     title: "Bank account",
+    readPhoto: "Read from a passbook or cheque photo", readingPhoto: "Reading the photo…", readCheck: "Check these against your bank document: the reading can be wrong.", readNothing: "The bank details could not be read from this photo. Type them in.",
     signIn: "Sign in to view or update your payout bank account.",
     notAvailable: "Bank account setup isn’t available yet. Your application hasn’t changed.",
     profileUnavailable: "Bank profile unavailable",
@@ -70,6 +72,7 @@ const TEXT = messages({
   },
   te: {
     title: "బ్యాంక్ ఖాతా",
+    readPhoto: "పాస్‌బుక్ లేదా చెక్ ఫోటో నుండి చదవండి", readingPhoto: "ఫోటో చదువుతోంది…", readCheck: "వీటిని మీ బ్యాంక్ పత్రంతో సరిచూడండి: చదివినది తప్పు కావచ్చు.", readNothing: "ఈ ఫోటో నుండి బ్యాంక్ వివరాలు చదవలేకపోయాం. వాటిని టైప్ చేయండి.",
     signIn: "మీ చెల్లింపుల బ్యాంక్ ఖాతా చూడడానికి లేదా మార్చడానికి సైన్ ఇన్ చేయండి.",
     notAvailable: "బ్యాంక్ ఖాతా జోడించడం ఇంకా అందుబాటులో లేదు. మీ దరఖాస్తులో ఏమీ మారలేదు.",
     profileUnavailable: "బ్యాంక్ వివరాలు అందుబాటులో లేవు",
@@ -115,6 +118,7 @@ const TEXT = messages({
   },
   kn: {
     title: "ಬ್ಯಾಂಕ್ ಖಾತೆ",
+    readPhoto: "ಪಾಸ್‌ಬುಕ್ ಅಥವಾ ಚೆಕ್ ಫೋಟೋದಿಂದ ಓದಿ", readingPhoto: "ಫೋಟೋ ಓದುತ್ತಿದೆ…", readCheck: "ಇವುಗಳನ್ನು ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ದಾಖಲೆಯೊಂದಿಗೆ ಪರಿಶೀಲಿಸಿ: ಓದಿದ್ದು ತಪ್ಪಾಗಿರಬಹುದು.", readNothing: "ಈ ಫೋಟೋದಿಂದ ಬ್ಯಾಂಕ್ ವಿವರಗಳನ್ನು ಓದಲಾಗಲಿಲ್ಲ. ಅವುಗಳನ್ನು ಟೈಪ್ ಮಾಡಿ.",
     signIn: "ನಿಮ್ಮ ಪಾವತಿ ಬ್ಯಾಂಕ್ ಖಾತೆ ನೋಡಲು ಅಥವಾ ಬದಲಾಯಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.",
     notAvailable: "ಬ್ಯಾಂಕ್ ಖಾತೆ ಸೇರಿಸುವುದು ಇನ್ನೂ ಲಭ್ಯವಿಲ್ಲ. ನಿಮ್ಮ ಅರ್ಜಿಯಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ.",
     profileUnavailable: "ಬ್ಯಾಂಕ್ ವಿವರಗಳು ಲಭ್ಯವಿಲ್ಲ",
@@ -292,6 +296,9 @@ function ChefBankOnboardingContent({ titled }: { titled: boolean }) {
   const [availabilityError, setAvailabilityError] = useState(false);
   const pending = useRef<z.infer<typeof bankSubmissionSchema> | null>(null);
   const mounted = useRef(true);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [readNote, setReadNote] = useState("");
   const loading = useRef(false);
   const bankRef = useRef<BankStatus | null>(null);
   useEffect(() => {
@@ -327,6 +334,19 @@ function ChefBankOnboardingContent({ titled }: { titled: boolean }) {
     return () => {mounted.current = false;clearInterval(timer);window.removeEventListener("focus", quietly);};
   }, [refresh]);
   function edit(action: () => void) {pending.current = null; setShownName(""); action();}
+  // Fills the account number and IFSC from a passbook or cheque photo. The chef still types the number a second time.
+  async function readBankPhoto(file: File | undefined) {
+    if (!file) return;
+    setReading(true); setReadNote("");
+    try {
+      const fields = (await readPhoto("CHEF_DOCUMENT", file)).fields;
+      const clean = (value = "") => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const readAccount = clean(fields.accountNumber), readIfsc = clean(fields.ifsc);
+      const gotAccount = /^[0-9]{6,24}$/.test(readAccount), gotIfsc = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(readIfsc);
+      if (gotAccount || gotIfsc) edit(() => {if (gotAccount) {setAccount(readAccount); setConfirmation("");} if (gotIfsc) setIfsc(readIfsc);});
+      setReadNote(gotAccount || gotIfsc ? text.readCheck : text.readNothing);
+    } catch (error) { setReadNote(error instanceof Error ? error.message : text.readNothing); } finally { setReading(false); if (photoInput.current) photoInput.current.value = ""; }
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !registered || !bank?.automaticActivation) return;
     const value = pending.current || {requestKey: crypto.randomUUID(), expectedCurrentId: bank.id,
@@ -383,6 +403,9 @@ function ChefBankOnboardingContent({ titled }: { titled: boolean }) {
             {upi ? <div className="grid gap-4 md:grid-cols-2"><label className="text-sm font-semibold">{text.upi}<RequiredMark /><input className={inputClass} inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" maxLength={97} value={account} disabled={busy} onChange={event => edit(() => setAccount(event.target.value))} required /><span className="mt-1.5 block text-[0.8125rem] font-normal leading-5 text-[#6B6B6B]">{text.upiHint}</span></label>
               <label className="text-sm font-semibold">{text.confirmUpi}<RequiredMark /><input className={inputClass} inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" maxLength={97} value={confirmation} disabled={busy} onChange={event => edit(() => setConfirmation(event.target.value))} required /></label></div>
             : <>
+            <div><input ref={photoInput} type="file" accept="image/jpeg,image/png" className="sr-only" aria-hidden="true" tabIndex={-1} onChange={event => void readBankPhoto(event.target.files?.[0])} />
+              <button type="button" className="chef-btn" disabled={busy || reading} onClick={() => photoInput.current?.click()}><Camera className="h-5 w-5" aria-hidden="true" /> {reading ? text.readingPhoto : text.readPhoto}</button>
+              {readNote && <p role="status" className="mt-2 text-[0.875rem] leading-5 text-[#6B6B6B]">{readNote}</p>}</div>
             <div className="grid gap-4 md:grid-cols-2"><label className="text-sm font-semibold">{text.account}<RequiredMark /><input className={inputClass} inputMode="numeric" type="password" autoComplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" maxLength={24} value={account} disabled={busy} onChange={event => edit(() => setAccount(event.target.value))} required /></label>
               <label className="text-sm font-semibold">{text.confirm}<RequiredMark /><input className={inputClass} inputMode="numeric" autoComplete="off" maxLength={24} value={confirmation} disabled={busy} onChange={event => edit(() => setConfirmation(event.target.value))} required /></label></div>
             <label className="block text-sm font-semibold">{text.ifsc}<RequiredMark /><input className={`${inputClass} uppercase`} maxLength={11} value={ifsc} disabled={busy} onChange={event => edit(() => setIfsc(event.target.value.toUpperCase()))} required /></label>

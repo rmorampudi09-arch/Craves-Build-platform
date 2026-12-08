@@ -73,6 +73,16 @@ class CashfreeChefPayoutDatabaseTest {
         assertEquals(0,f.count("finance_payout_allocation WHERE active"));
         assertTrue(f.jdbc.queryForObject("SELECT on_hold FROM payment_schema.finance_chef_payout_control WHERE chef_identity_id=?",Boolean.class,f.chef));
     }
+    @Test void payoutDetailsChangedInTheLastDayAreLeftForAnAdminUntilTheDayIsOver() {
+        UUID old=UUID.randomUUID();var before=new BankOnboardingModels.Details(f.chef,UUID.randomUUID(),"Test Chef","chef@example.test","9876543210","999999999999","HDFC0001234");
+        f.jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state) VALUES (?,?,?,?,'9999','HDFC0001234','TEST','SUPERSEDED')",old,f.chef,cipher.encrypt(old,f.chef,before),cipher.fingerprint(before));
+        savedBankAccount();withdraw();
+        assertTrue(automatic.run());assertEquals("RESERVED",status());verify(cashfree,never()).submit(any());
+        f.jdbc.execute("ALTER TABLE payment_schema.finance_bank_request DISABLE TRIGGER USER");
+        f.jdbc.update("UPDATE payment_schema.finance_bank_request SET created_at=now()-interval '25 hours' WHERE state='QUEUED'");
+        f.jdbc.execute("ALTER TABLE payment_schema.finance_bank_request ENABLE TRIGGER USER");
+        assertTrue(automatic.run());assertEquals("SUBMITTING",status());verify(cashfree).submit(any());
+    }
     @Test void aSavedUpiIdIsPaidAsUpi() {
         saved("test.chef@okaxis",null);withdraw();assertTrue(automatic.run());
         var sent=ArgumentCaptor.forClass(Transfer.class);verify(cashfree).submit(sent.capture());

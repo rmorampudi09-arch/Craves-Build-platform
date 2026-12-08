@@ -117,6 +117,8 @@ public class ChefRefundResponsibilityService {
             decided==null?null:decided.toInstant(),rs.getObject("instruction_id")!=null);
     }
     private static BigDecimal money(String value) {
+        // Plain digits only: "1E+999999999" is a valid BigDecimal that takes all memory to scale.
+        if(value==null || !value.matches("[0-9]{1,14}(\\.[0-9]{1,2})?")) throw bad("Give the amount in rupees with at most two decimals");
         try {
             BigDecimal amount=new BigDecimal(value);
             if(amount.scale()>2 || amount.signum()<0) throw bad("Give the amount in rupees with at most two decimals");

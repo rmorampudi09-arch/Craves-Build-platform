@@ -26,6 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * steps of manual Craves settlement itself: authorises a reserved withdrawal to the chef's saved bank account, sends
  * it, and records it paid with the bank's UTR, or not sent when Cashfree could not pay. Every hold and rule of that
  * channel still applies. A chef with no saved bank account, or a payout over the limit, is left for an admin.
+ * So is a chef whose payout details replaced earlier ones in the last 24 hours: a copied session must not move a payout
+ * to a new account with nobody looking.
  */
 @Service
 @ConditionalOnProperty(name="craves.cashfree.payouts.chefs-enabled",havingValue="true")
@@ -55,7 +57,7 @@ public class CashfreeChefPayouts {
     /** false: Cashfree's balance ran out, so stop for now. */
     public boolean run() {
         if(!manual.enabled() || !cipher.ready()) return true;
-        for(var row:jdbc.queryForList("SELECT i.id,i.manual_version,h.request_id FROM payment_schema.finance_payout_instruction i JOIN payment_schema.finance_bank_head h ON h.chef_identity_id=i.chef_identity_id JOIN payment_schema.finance_bank_request r ON r.id=h.request_id WHERE i.payout_channel='CRAVES_MANUAL' AND i.status='RESERVED' AND i.amount<=? AND i.created_at<=? AND r.state NOT IN ('VALIDATION_FAILED','NAME_MISMATCH','APPLICANT_ACTION_REQUIRED','SUPERSEDED') ORDER BY i.created_at,i.id LIMIT 25",transfers.limit(),java.sql.Timestamp.from(lastRun(runTimes,Instant.now()))))
+        for(var row:jdbc.queryForList("SELECT i.id,i.manual_version,h.request_id FROM payment_schema.finance_payout_instruction i JOIN payment_schema.finance_bank_head h ON h.chef_identity_id=i.chef_identity_id JOIN payment_schema.finance_bank_request r ON r.id=h.request_id WHERE i.payout_channel='CRAVES_MANUAL' AND i.status='RESERVED' AND i.amount<=? AND i.created_at<=? AND r.state NOT IN ('VALIDATION_FAILED','NAME_MISMATCH','APPLICANT_ACTION_REQUIRED','SUPERSEDED') AND (r.created_at<=now()-interval '24 hours' OR NOT EXISTS(SELECT 1 FROM payment_schema.finance_bank_request o WHERE o.chef_identity_id=r.chef_identity_id AND o.id<>r.id)) ORDER BY i.created_at,i.id LIMIT 25",transfers.limit(),java.sql.Timestamp.from(lastRun(runTimes,Instant.now()))))
             act(row,"authorize",Action.AUTHORIZE_TRANSFER,"cashfree/"+row.get("request_id"),null,null,null);
         for(var row:jdbc.queryForList("SELECT id,chef_identity_id,manual_version,amount,manual_destination_reference,manual_authorized_at FROM payment_schema.finance_payout_instruction WHERE payout_channel='CRAVES_MANUAL' AND status='SUBMITTING' AND manual_destination_reference LIKE 'cashfree/%' ORDER BY manual_authorized_at,id LIMIT 50")) {
             UUID id=(UUID)row.get("id");

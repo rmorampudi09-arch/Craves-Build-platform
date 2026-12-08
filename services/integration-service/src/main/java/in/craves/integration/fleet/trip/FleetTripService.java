@@ -274,11 +274,8 @@ public class FleetTripService {
         RiderFix fix = fixNear(tap.fix(), tap.ageMs() == null ? 0 : Math.max(0, tap.ageMs()));
         // food-not-ready can start the kitchen wait too, so it needs the same evidence as an arrival.
         boolean atKitchen = "arrived-pickup".equals(action) || "food-not-ready".equals(action);
-        boolean atDrop = "arrived-drop".equals(action);
-        // The tap's own fix, taken at the tap, at the place: also what lets the door wait start at an aged arrival tap.
-        boolean evidenced = atKitchen ? evidence(fix, trip.kitchenLat(), trip.kitchenLng(), KITCHEN_ZONE_M)
-            : atDrop && evidence(fix, trip.dropLat(), trip.dropLng(), DROP_ZONE_M);
-        if ((atKitchen || atDrop) && occurred.isBefore(trip.now()) && !evidenced) {
+        if ((atKitchen || "arrived-drop".equals(action)) && occurred.isBefore(trip.now()) && !(atKitchen
+            ? evidence(fix, trip.kitchenLat(), trip.kitchenLng(), KITCHEN_ZONE_M) : evidence(fix, trip.dropLat(), trip.dropLng(), DROP_ZONE_M))) {
             occurred = trip.now();
             fix = fixNear(tap.fix(), 0);
         }
@@ -297,9 +294,6 @@ public class FleetTripService {
         if (fromKitchen != null) {
             detail.put("metresFromKitchen", Math.round(fromKitchen));
             detail.put("insideKitchenZone", inZone);
-        }
-        if (atDrop) {
-            detail.put("doorEvidence", evidenced);
         }
         event(tripId, action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'), rider.id(), key, request, withTap(detail, tap), tap.fix());
         if (!"food-not-ready".equals(action)) {

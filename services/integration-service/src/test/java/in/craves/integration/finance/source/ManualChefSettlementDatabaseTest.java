@@ -178,6 +178,8 @@ class ManualChefSettlementDatabaseTest {
     }
     @Test void theChefsFaultIsTakenFromTheNextPayoutWhichPaysTheNet() {
         BigDecimal before=chefPayableJournalBalance();UUID refund=refund("SUCCESS","120.00");
+        // An amount written with an exponent is refused before it is scaled.
+        assertEquals(400,assertThrows(org.springframework.web.server.ResponseStatusException.class,()->decide(refund,"CHEF","1E+999999999")).getStatusCode().value());
         assertEquals("100.00",decide(refund,"CHEF","100.00").deducted());
         assertFalse(manual.held(f.chef));assertEquals("238.52",balances.balance(chef()).available());
         assertEquals(0,before.subtract(new BigDecimal("100.00")).compareTo(chefPayableJournalBalance()));

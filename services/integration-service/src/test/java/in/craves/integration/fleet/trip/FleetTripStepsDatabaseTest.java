@@ -528,11 +528,6 @@ class FleetTripStepsDatabaseTest {
         return new Tap(ageMs, new RiderFix(lat, lng, 9.0, Instant.now(), mock, ageMs + 3000));
     }
 
-    private String arrivalDetail(String key) {
-        return fleet.db.queryForObject("SELECT detail ->> ? FROM fleet_schema.trip_event WHERE trip_id = ? AND kind = 'ARRIVED_DROP'",
-            String.class, key, tripId);
-    }
-
     private double minutesAgo(String column) {
         return fleet.db.queryForObject("SELECT EXTRACT(EPOCH FROM now() - " + column + ")::float8 / 60 FROM fleet_schema.trip WHERE id = ?",
             Double.class, tripId);

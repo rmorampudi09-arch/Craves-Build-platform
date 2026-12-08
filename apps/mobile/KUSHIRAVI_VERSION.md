@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.50 - documents from a photo in the chef application, refunds line in Earnings, Telugu, 8 Dec 2026
+
+- Chef application, About you: "Read name and date of birth from an ID photo" (Aadhaar or PAN). A date that makes the chef under 18, or that cannot be read, is left for the chef to choose.
+- Chef application and the go-live FSSAI sheet: "Read the number from a photo of your FSSAI certificate" fills the 14-digit number.
+- Earnings: a chef with a refund an admin decided was theirs to bear sees one note: the total taken, how many orders, and what the next payout will still take. Reads `GET /api/v1/chef/finance/refund-deductions`; a chef with none, or a failed read, sees nothing. The balance already has the deduction taken off.
+- The photo buttons (menu, bank, ID, FSSAI) and their messages are in Telugu on a phone whose language is Telugu, English otherwise. The rest of the app is still English only.
+- Not tried on a phone. No real photo has been read yet.
+
 ### Version 1.36.49 - read a menu or bank document from a photo, 8 Dec 2026
 
 - Chef Menu, Dishes: "Read dishes from a menu photo". The chef picks a photo of a printed or handwritten menu (Telugu, English or another language); the dishes read are listed, and "Use" opens the normal add-dish form with the name, price and description filled. Nothing is created from the reading alone.

@@ -22,5 +22,7 @@ export async function readPhoto(kind: OcrKind, photo: File): Promise<OcrResult> 
   const response = await fetch("/api/ocr/read", { method: "POST", body: form });
   if (!response.ok) throw new Error(response.status === 401 ? "Your session expired. Sign in again." : response.status === 429 ? "You've read the most photos allowed for today. Type the details in, or try tomorrow."
     : response.status === 422 ? "This photo couldn't be used. Take a clear JPG or PNG photo." : "The photo couldn't be read right now. Type the details in, or try again.");
-  return ocrResultSchema.parse(await response.json());
+  const result = ocrResultSchema.safeParse(await response.json().catch(() => null));
+  if (!result.success) throw new Error("The photo couldn't be read right now. Type the details in, or try again.");
+  return result.data;
 }

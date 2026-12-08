@@ -56,6 +56,15 @@ public class CashfreePayeeVerifier {
     }
     /** false: the owner switched the check off (CRAVES_CASHFREE_VERIFICATION_REQUIRED=false) and payouts go out unchecked. */
     public boolean required() {return required;}
+    /** The verdict already kept for a saved account, without asking Cashfree. Null: not checked yet. */
+    public Outcome kept(UUID account) {
+        var kept=jdbc.query("SELECT outcome FROM payment_schema.cashfree_payee_verification WHERE account_id=?",(rs,n)->Outcome.valueOf(rs.getString(1)),account);
+        return kept.isEmpty()?null:kept.getFirst();
+    }
+    /** True when this payee was shown the bank's name for exactly these details: check() then answers without asking again. */
+    public boolean shown(BankOnboardingModels.Details payee) {
+        return cipher.ready() && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.cashfree_payee_name_shown WHERE owner_id=? AND account_fingerprint=? AND valid)",Boolean.class,payee.chefId(),fingerprint(payee)));
+    }
     /** account: the saved payout details' own id (a chef's bank request, a rider's payout account). */
     public Verdict check(UUID account,BankOnboardingModels.Details payee) {
         var kept=jdbc.query("SELECT outcome,reference FROM payment_schema.cashfree_payee_verification WHERE account_id=?",(rs,n)->new Verdict(Outcome.valueOf(rs.getString(1)),rs.getString(2)),account);

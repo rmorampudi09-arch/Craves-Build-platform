@@ -63,6 +63,12 @@ class BankOnboardingDatabaseTest {
         assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","two@okaxis",null,true,CONSENT_VERSION)));
         assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","one@okaxis","HDFC0000053",true,CONSENT_VERSION)));
         assertEquals(2,f.count("finance_bank_request"));
+        // Kept here for the same reason. With Cashfree paying chefs, the chef reads a saved account as the verified one.
+        assertEquals("QUEUED",banks.status(f.chef).state());
+        banks.cashfreePaysChefs(true);
+        var read=banks.status(f.chef);assertEquals("VERIFIED",read.state());assertEquals("Saved. Your payouts go to this account.",read.message());
+        assertEquals("QUEUED",f.jdbc.queryForObject("SELECT state FROM payment_schema.finance_bank_request WHERE id=?",String.class,upi.id()));
+        banks.cashfreePaysChefs(false);
     }
     @Test void identicalClientRetryAndNewAliasDoNotCreateAnotherBankValidation() {
         var request=request(UUID.randomUUID(),null,"001234567890");var first=banks.submit(f.chef,request);

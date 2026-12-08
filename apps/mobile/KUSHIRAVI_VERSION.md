@@ -19,6 +19,14 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.49 - read a menu or bank document from a photo, 8 Dec 2026
+
+- Chef Menu, Dishes: "Read dishes from a menu photo". The chef picks a photo of a printed or handwritten menu (Telugu, English or another language); the dishes read are listed, and "Use" opens the normal add-dish form with the name, price and description filled. Nothing is created from the reading alone.
+- Chef bank account form: "Read from a passbook or cheque photo" fills the account number and IFSC when they look valid. The chef still types the account number a second time.
+- Both send the photo to `POST /api/v1/ocr/read` (integration service, Azure OpenAI vision). Until that server change is live the buttons answer "could not be read" and the forms work as before.
+- Words are English only, like the rest of these screens.
+- Not tried on a phone. No real photo has been read yet.
+
 ### Version 1.36.48 - forms go to the field that needs fixing, 8 Dec 2026
 
 - Chef application (personal, kitchen, documents, review steps): when Continue is refused, the page scrolls to the first field with an error instead of leaving the chef to look for it. It does so on every refused attempt, not while typing.

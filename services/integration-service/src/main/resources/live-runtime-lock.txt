@@ -42,6 +42,7 @@ in.craves.integration.web.ChefDocumentSourceController
 in.craves.integration.web.ChefFeePolicyPreviewController
 in.craves.integration.web.ChefFinancialController
 in.craves.integration.web.ChefPayoutController
+in.craves.integration.web.ChefRefundDeductionController
 in.craves.integration.web.ChefTaxProfileController
 in.craves.integration.web.DeliveryIntelligenceController
 in.craves.integration.web.DeliveryOrchestrationInternalController

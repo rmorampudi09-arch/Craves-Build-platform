@@ -410,7 +410,7 @@ describe('Account status and the application', () => {
       await act(async () => press('rider-join-adult').props.onPress());
       await act(async () => press('rider-apply-next').props.onPress());
       // The sign-up takes the name together with the vehicle, so the vehicle comes next.
-      expect(allText()).toContain('Your vehicle | Petrol bike or scooter | Electric bike or scooter | No PUC needed | Number plate');
+      expect(allText()).toContain('Your vehicle | Petrol bike or scooter | Electric bike or scooter | No PUC needed | Read it from a photo | Number plate');
       expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 1 of 5');
       await act(async () => press('rider-apply-next').props.onPress());
       expect(allText()).toContain('Choose one');

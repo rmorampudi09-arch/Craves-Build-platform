@@ -237,6 +237,18 @@ class ManualChefSettlementDatabaseTest {
         assertNull(f.jdbc.queryForObject("SELECT instruction_id FROM payment_schema.finance_refund_responsibility WHERE refund_id=?",UUID.class,refund));
         assertEquals(1,refunds().list(f.admin).size());assertFalse(refunds().list(f.admin).getFirst().recovered());
     }
+    @Test void aChefSeesOnlyTheirOwnDeductionsAndWhetherAPayoutTookThem() {
+        assertEquals("0.00",refunds().mine(chef()).total());
+        UUID refund=refund("SUCCESS","120.00");decide(refund,"CHEF","100.00");
+        var mine=refunds().mine(chef());
+        assertEquals("100.00",mine.total());assertEquals("100.00",mine.owed());assertEquals(1,mine.items().size());
+        assertEquals(f.order,mine.items().getFirst().chefOrderId());assertFalse(mine.items().getFirst().taken());
+        act(act(reserve("238.52"),Action.AUTHORIZE_TRANSFER),Action.CONFIRM_PAID);
+        mine=refunds().mine(chef());
+        assertEquals("100.00",mine.total());assertEquals("0.00",mine.owed());assertTrue(mine.items().getFirst().taken());
+        assertThrows(RuntimeException.class,()->refunds().mine(f.admin));
+        assertEquals("0.00",refunds().mine(new in.craves.integration.security.CravesPrincipal(UUID.randomUUID(),"",java.util.Set.of("CHEF"))).total());
+    }
     @Test void sourceConflictBlocksEvenAfterOperatorHoldRelease() {
         f.jdbc.update("UPDATE payment_schema.finance_order_binding SET state='REVIEW_REQUIRED' WHERE chef_order_id=?",f.order);
         f.tx.execute(s->{balances.hold(f.admin,f.chef,new ChefPayoutService.Hold(false,"TEST cannot bypass source"));return null;});

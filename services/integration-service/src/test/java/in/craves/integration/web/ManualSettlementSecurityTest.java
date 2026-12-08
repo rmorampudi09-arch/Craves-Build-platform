@@ -19,8 +19,8 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(ManualChefSettlementController.class)
-@ContextConfiguration(classes={ManualChefSettlementController.class,ManualSettlementApiAdvice.class,
+@WebMvcTest({ManualChefSettlementController.class,ChefRefundDeductionController.class})
+@ContextConfiguration(classes={ManualChefSettlementController.class,ChefRefundDeductionController.class,ManualSettlementApiAdvice.class,
     WebSecurityConfiguration.class,CravesJwtAuthenticationFilter.class})
 class ManualSettlementSecurityTest {
     @Autowired MockMvc mvc;
@@ -54,6 +54,13 @@ class ManualSettlementSecurityTest {
         mvc.perform(get("/api/v1/admin/finance/refund-responsibility").header("Authorization","Bearer token")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(post(decide).header("Authorization","Bearer token").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
         verify(refunds,never()).decide(any(),any(),any());
+    }
+    @Test void aChefReadsTheirOwnRefundDeductionsAndNobodyAnonymousDoes()throws Exception {
+        String mine="/api/v1/chef/finance/refund-deductions";
+        mvc.perform(get(mine)).andExpect(status().is4xxClientError());verifyNoInteractions(refunds);
+        actor("CHEF");when(refunds.mine(any())).thenReturn(new in.craves.integration.payout.ChefRefundResponsibilityService.ChefDeductions("0.00","0.00",List.of()));
+        mvc.perform(get(mine).header("Authorization","Bearer token")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.total").value("0.00"));
     }
     @Test void oversizedBodyIsRejectedBeforeService()throws Exception {
         actor("PAYMENTS_ADMIN");mvc.perform(post(reserve).header("Authorization","Bearer token").contentType(MediaType.APPLICATION_JSON).content("x".repeat(16385)))

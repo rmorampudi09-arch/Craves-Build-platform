@@ -26,6 +26,22 @@ export const nameWords = (name: string) => name.toLowerCase().split(/[\s.,'-]+/)
 /** "  Ravi   Kumar " is "Ravi Kumar". */
 export const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ');
 
+/** What a document photo gave, cleaned for a form field; null when it is not usable. */
+export const readName = (fields: Record<string, string>): string | null => {
+  const name = cleanName(fields.name ?? '');
+  return name.length < 2 ? null : name;
+};
+export const readPlate = (fields: Record<string, string>): string | null => {
+  const plate = (fields.vehicleNumber ?? '').replace(/[\s-]/g, '').toUpperCase();
+  return PLATE.test(plate) ? plate : null;
+};
+export const readBank = (fields: Record<string, string>): {account?: string; ifsc?: string} | null => {
+  const account = (fields.accountNumber ?? '').replace(/\D/g, '');
+  const ifsc = (fields.ifsc ?? '').replace(/\s/g, '').toUpperCase();
+  const found = {...(account.length >= 6 ? {account: account.slice(0, 22)} : {}), ...(IFSC.test(ifsc) ? {ifsc} : {})};
+  return found.account || found.ifsc ? found : null;
+};
+
 /**
  * "Read it from a photo": the rider photographs a document (RC, passbook, cheque) and the fields that could be read are
  * handed to the form for the rider to check. Nothing is saved by reading.
@@ -148,12 +164,11 @@ export function VehicleFields({
       <ReadFromPhoto
         testID="rider-join-read-rc"
         onRead={fields => {
-          const plate = (fields.vehicleNumber ?? '').replace(/[\s-]/g, '').toUpperCase();
-          if (!PLATE.test(plate)) {
-            return false;
+          const plate = readPlate(fields);
+          if (plate) {
+            onChange({...draft, plate});
           }
-          onChange({...draft, plate});
-          return true;
+          return Boolean(plate);
         }}
       />
       <RiderField
@@ -237,6 +252,17 @@ function DetailsForm({edit}: {edit: Correction}) {
         error={nameError}
         helperText={d.nameHint}
         testID="rider-join-name"
+      />
+      <ReadFromPhoto
+        testID="rider-join-read-name"
+        onRead={fields => {
+          // The name as printed on the licence, Aadhaar or PAN; the rider still checks it.
+          const read = readName(fields);
+          if (read) {
+            setName(read);
+          }
+          return Boolean(read);
+        }}
       />
       {renamed ? <Banner tone="warning" inset text={d.resendPayout} testID="rider-join-resend-payout" /> : null}
       <LanguageField />
@@ -385,18 +411,14 @@ export function PayoutFields({form, kycName}: {form: PayoutForm; kycName: string
           <ReadFromPhoto
             testID="rider-payout-read-bank"
             onRead={fields => {
-              const account = (fields.accountNumber ?? '').replace(/\D/g, '');
-              const ifsc = (fields.ifsc ?? '').replace(/\s/g, '').toUpperCase();
-              if (account.length < 6 && !IFSC.test(ifsc)) {
-                return false;
+              const bank = readBank(fields);
+              if (bank?.account) {
+                form.setAccountNumber(bank.account);
               }
-              if (account.length >= 6) {
-                form.setAccountNumber(account.slice(0, 22));
+              if (bank?.ifsc) {
+                form.setIfsc(bank.ifsc);
               }
-              if (IFSC.test(ifsc)) {
-                form.setIfsc(ifsc);
-              }
-              return true;
+              return Boolean(bank);
             }}
           />
           <RiderField

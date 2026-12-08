@@ -93,7 +93,7 @@ public class BankOnboardingService {
         var branch=details.ifsc()==null?new IfscLookupClient.Branch(null,"UPI",account.substring(0,Math.min(2,at))+"****"+account.substring(at)):branches.lookup(details.ifsc());
         Status saved=tx.execute(s->save(actor.identityId(),request,details,branch));
         // The chef was shown the bank's name for exactly these details: keep that as Cashfree's verdict now, without a second paid ask.
-        if(cashfreePaysChefs && names!=null && saved!=null && saved.id()!=null && names.shown(details)) names.check(saved.id(),details);
+        if(cashfreePaysChefs && names!=null && saved!=null && saved.id()!=null) names.confirmShown(saved.id(),details);
         return status(actor);
     }
     private Status save(UUID chef,Submission request,Details details,IfscLookupClient.Branch branch) {

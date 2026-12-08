@@ -65,6 +65,18 @@ public class CashfreePayeeVerifier {
     public boolean shown(BankOnboardingModels.Details payee) {
         return cipher.ready() && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.cashfree_payee_name_shown WHERE owner_id=? AND account_fingerprint=? AND valid)",Boolean.class,payee.chefId(),fingerprint(payee)));
     }
+    /**
+     * The payee was shown the bank's name for exactly these details and saved them: that is their own confirmation, and it
+     * also settles an earlier automatic MISMATCH for this saved account (owner's rule: show the name, the payee decides).
+     * An account the bank could not find stays INVALID. False when the name was never shown for these details.
+     */
+    public boolean confirmShown(UUID account,BankOnboardingModels.Details payee) {
+        if(!cipher.ready()) return false;
+        var shown=jdbc.query("SELECT reference FROM payment_schema.cashfree_payee_name_shown WHERE owner_id=? AND account_fingerprint=? AND valid",(rs,n)->rs.getString(1),payee.chefId(),fingerprint(payee));
+        if(shown.isEmpty()) return false;
+        jdbc.update("INSERT INTO payment_schema.cashfree_payee_verification(account_id,outcome,reference) VALUES (?,'MATCH',?) ON CONFLICT(account_id) DO UPDATE SET outcome='MATCH',reference=EXCLUDED.reference,checked_at=now() WHERE cashfree_payee_verification.outcome<>'INVALID'",account,"shown/"+shown.getFirst());
+        return true;
+    }
     /** account: the saved payout details' own id (a chef's bank request, a rider's payout account). */
     public Verdict check(UUID account,BankOnboardingModels.Details payee) {
         var kept=jdbc.query("SELECT outcome,reference FROM payment_schema.cashfree_payee_verification WHERE account_id=?",(rs,n)->new Verdict(Outcome.valueOf(rs.getString(1)),rs.getString(2)),account);
@@ -131,16 +143,26 @@ public class CashfreePayeeVerifier {
     /** One paid question to Cashfree. id: at most 50 letters, digits and underscores, new for every ask. */
     Answer ask(String id,BankOnboardingModels.Details payee) {
         boolean upi=payee.ifsc()==null;String name=name(payee.name());
-        JsonNode body=upi
+        JsonNode body;
+        try {body=send(id,payee,upi,name);}
+        catch(org.springframework.web.client.RestClientResponseException e) {
+            // Cashfree refuses details that cannot be an account (a UPI ID or number it calls invalid) with 400 and a field code:
+            // that is an answer about the account, not Cashfree being down.
+            if(e.getStatusCode().value()==400 && why(e).matches("400 (vpa|bank_account|ifsc)_[a-z_]+")) return new Answer(false,"","",null);
+            throw e;
+        }
+        if(body==null) throw new IllegalStateException("PAYEE_VERIFICATION_EMPTY");
+        String status=body.path(upi?"status":"account_status").asText();
+        if(status.isEmpty()) throw new IllegalStateException("PAYEE_VERIFICATION_UNREADABLE");
+        return new Answer("VALID".equals(status),body.path("name_at_bank").asText(""),body.path("name_match_score").asText(""),body.path("reference_id").asText(null));
+    }
+    private JsonNode send(String id,BankOnboardingModels.Details payee,boolean upi,String name) {
+        return upi
             ?client.post().uri("/upi/penny-drop").headers(this::keys).body(Map.of("verification_id",id,"vpa",payee.accountNumber(),"name",name,
                 "user_consent",Map.of("obtained",true,"type","EXPLICIT","timestamp",Instant.now().truncatedTo(ChronoUnit.SECONDS).toString(),"purpose","Payout_account_verification_for_Craves")))
                 .retrieve().body(JsonNode.class)
             :client.post().uri("/bank-account/sync").headers(this::keys).body(Map.of("bank_account",payee.accountNumber(),"ifsc",payee.ifsc(),"name",name))
                 .retrieve().body(JsonNode.class);
-        if(body==null) throw new IllegalStateException("PAYEE_VERIFICATION_EMPTY");
-        String status=body.path(upi?"status":"account_status").asText();
-        if(status.isEmpty()) throw new IllegalStateException("PAYEE_VERIFICATION_UNREADABLE");
-        return new Answer("VALID".equals(status),body.path("name_at_bank").asText(""),body.path("name_match_score").asText(""),body.path("reference_id").asText(null));
     }
     /** Cashfree's own status and error code (never the request, which holds the account), so the alert says what to fix. */
     static String why(RuntimeException e) {

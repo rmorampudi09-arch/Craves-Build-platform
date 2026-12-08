@@ -60,6 +60,18 @@ export function BankAccountFields({form}: {form: BankAccountForm}) {
         </>
       ) : (
         <>
+          <ChefActionButton
+            busy={form.reading}
+            icon="camera"
+            label="Read from a passbook or cheque photo"
+            onPress={form.readFromPhoto}
+            tone="neutral"
+          />
+          {form.readMessage ? (
+            <Text accessibilityLiveRegion="polite" allowFontScaling={textDefaults.allowFontScaling} style={styles.readMessage}>
+              {form.readMessage}
+            </Text>
+          ) : null}
           <InputField
             autoComplete="off"
             autoCorrect={false}
@@ -168,6 +180,7 @@ export function BankAccountSubmit({form}: {form: BankAccountForm}) {
 }
 
 const styles = StyleSheet.create({
+  readMessage: {color: colors.textSecondary, fontSize: typography.small},
   form: {gap: spacing.md},
   kinds: {flexDirection: 'row', gap: spacing.sm},
   kind: {

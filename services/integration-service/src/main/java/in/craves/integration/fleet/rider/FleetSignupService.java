@@ -156,8 +156,8 @@ public class FleetSignupService {
     }
 
     /**
-     * The payout account the rider types, in their KYC name. It waits as SUBMITTED, replacing an earlier one they sent, and is
-     * paid only after ops confirms it; an account ops already set keeps being paid until then.
+     * The payout account the rider types, in their KYC name. For a rider still applying it waits as SUBMITTED, replacing an
+     * earlier one they sent, until the approval confirms it. For an approved rider it becomes the ACTIVE one at once.
      */
     @Transactional
     public void submitPayoutAccount(UUID identityId, PayoutAccountInput input) {
@@ -187,6 +187,12 @@ public class FleetSignupService {
                 + "holder_name, state, verified_in_person, set_by, set_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', false, ?, ?)",
             id, rider.id(), input.method(), encrypted, fingerprint, upi ? FleetRules.maskUpi(account) : FleetRules.maskAccount(account),
             ifsc, holder, identityId, rider.name());
+        // Owner, 9 Dec 2026: no ops click for an approved rider. The account they send is the one paid from now on; Cashfree
+        // still checks the name on it before the first transfer. A rider still applying has theirs confirmed with the approval.
+        if (!"PENDING".equals(rider.status())) {
+            jdbc.update("UPDATE fleet_schema.rider_payout_account SET state = 'REPLACED' WHERE rider_id = ? AND state = 'ACTIVE'", rider.id());
+            jdbc.update("UPDATE fleet_schema.rider_payout_account SET state = 'ACTIVE', set_at = now() WHERE id = ?", id);
+        }
     }
     /** The payout details a rider typed, checked: a UPI ID or a bank account with IFSC, in their KYC name. */
     private static BankOnboardingModels.Details payee(FleetRiderService.Rider rider, PayoutAccountInput input) {

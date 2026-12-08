@@ -88,7 +88,7 @@ public class CashfreePayeeVerifier {
         } catch(RuntimeException e) {
             // No answer is not a refusal: free the claim so the next look asks again.
             jdbc.update("DELETE FROM payment_schema.cashfree_payee_verification WHERE account_id=? AND outcome='UNKNOWN'",account);
-            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE account={} {} (is Secure ID enabled, funded and this server whitelisted?)",account,e.getClass().getSimpleName());
+            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE account={} {} (is Secure ID enabled, funded and this server whitelisted?)",account,why(e));
             return new Verdict(Outcome.UNKNOWN,null);
         }
     }
@@ -107,7 +107,7 @@ public class CashfreePayeeVerifier {
         Answer answer;
         try {answer=ask(owner.toString().replace("-","")+"_"+System.currentTimeMillis(),payee);}
         catch(RuntimeException e) {
-            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE owner={} {} (is Secure ID enabled, funded and this server whitelisted?)",owner,e.getClass().getSimpleName());
+            LOG.error("CRAVES_ALERT alert=CASHFREE_PAYEE_VERIFICATION_UNAVAILABLE owner={} {} (is Secure ID enabled, funded and this server whitelisted?)",owner,why(e));
             return new Shown("UNAVAILABLE",null);
         }
         boolean found=answer.valid() && !answer.nameAtBank().isBlank();
@@ -141,6 +141,14 @@ public class CashfreePayeeVerifier {
         String status=body.path(upi?"status":"account_status").asText();
         if(status.isEmpty()) throw new IllegalStateException("PAYEE_VERIFICATION_UNREADABLE");
         return new Answer("VALID".equals(status),body.path("name_at_bank").asText(""),body.path("name_match_score").asText(""),body.path("reference_id").asText(null));
+    }
+    /** Cashfree's own status and error code (never the request, which holds the account), so the alert says what to fix. */
+    static String why(RuntimeException e) {
+        if(e instanceof org.springframework.web.client.RestClientResponseException r) {
+            var code=java.util.regex.Pattern.compile("\"code\"\\s*:\\s*\"([a-zA-Z0-9_.-]{1,60})\"").matcher(r.getResponseBodyAsString());
+            return r.getStatusCode().value()+(code.find()?" "+code.group(1):"");
+        }
+        return e.getClass().getSimpleName();
     }
     private void keys(org.springframework.http.HttpHeaders h) {h.set("x-client-id",clientId);h.set("x-client-secret",clientSecret);h.set("x-api-version","2024-12-01");}
     /** Cashfree accepts letters, digits, spaces and . - / & in a name, 100 characters at most. */

@@ -654,4 +654,14 @@ describe('ChefEarningsScreen', () => {
     await settle();
     expect(mockNavigate).toHaveBeenCalledTimes(2);
   });
+
+  it('shows refunds taken from earnings only to a chef who has one', () => {
+    mount();
+    expect(allText().some(text => text.includes('refunds taken'))).toBe(false);
+    act(() => tree.unmount());
+    mockData = baseData({refundDeductions: {total: '150.00', owed: '50.00', count: 2}});
+    mount();
+    expect(allText().some(text => text.includes('in refunds taken from your earnings'))).toBe(true);
+    expect(allText().some(text => text.startsWith('2 orders were refunded') && text.includes('will come out of your next payout'))).toBe(true);
+  });
 });

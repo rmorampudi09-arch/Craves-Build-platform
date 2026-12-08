@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, TextInput} from 'react-native';
+import {Keyboard, StyleSheet, Text, TextInput} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {colors} from '../theme';
 import {CodeBoxes} from './CodeBoxes';
@@ -38,17 +38,30 @@ beforeEach(() => onChange.mockClear());
 afterEach(() => act(() => tree?.unmount()));
 
 describe('CodeBoxes', () => {
-  it('is one numeric one-time-code field drawn as four boxes', () => {
+  it("is one field drawn as four boxes that opens the phone's own number keyboard, with no SMS autofill", () => {
     render();
     expect(tree.root.findAllByType(TextInput)).toHaveLength(1);
     expect(input().props).toMatchObject({
       keyboardType: 'number-pad',
-      textContentType: 'oneTimeCode',
-      autoComplete: 'sms-otp',
+      autoComplete: 'off',
+      importantForAutofill: 'no',
       maxLength: 4,
       editable: true,
     });
+    // The customer reads the code out at the door: nothing for the phone to fill from an SMS.
+    expect(input().props.textContentType).toBeUndefined();
+    // The phone's keyboard opens when the rider taps the boxes; the app draws no number pad of its own.
+    expect(input().props.showSoftInputOnFocus).toBeUndefined();
+    expect(tree.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('otp-key-'))).toHaveLength(0);
     expect(digits()).toEqual(['', '', '', '']);
+  });
+
+  it('keeps the caret after the last digit, so Backspace always erases the last one', () => {
+    render({initial: '12'});
+    expect(input().props.selection).toEqual({start: 2, end: 2});
+    act(() => input().props.onChangeText('1'));
+    expect(digits()).toEqual(['1', '', '', '']);
+    expect(input().props.selection).toEqual({start: 1, end: 1});
   });
 
   it('fills a box per digit and keeps only digits from a paste', () => {
@@ -67,23 +80,27 @@ describe('CodeBoxes', () => {
     expect(hidden.length).toBeGreaterThan(0);
   });
 
-  it('marks the next box, and keeps the system keyboard down for its own number pad', () => {
+  it('puts the keyboard down once all four digits are in', () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    render();
+    act(() => input().props.onChangeText('471'));
+    expect(dismiss).not.toHaveBeenCalled();
+    act(() => input().props.onChangeText('4719'));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    dismiss.mockRestore();
+  });
+
+  it('marks the next box', () => {
     render({initial: '47'});
     expect(boxStyle(2).borderColor).toBe(colors.textPrimary);
     expect(boxStyle(3).borderColor).toBe(colors.borderStrong);
-    expect(input().props.showSoftInputOnFocus).toBe(false);
   });
 
-  it('types and deletes with the number pad', () => {
-    render({initial: '47'});
-    const key = (k: string) => tree.root.find(node => node.props.testID === `otp-key-${k}` && typeof node.props.onPress === 'function');
-    act(() => key('1').props.onPress());
-    expect(digits()).toEqual(['4', '7', '1', '']);
-    act(() => key('9').props.onPress());
-    act(() => key('5').props.onPress());
-    expect(onChange).toHaveBeenLastCalledWith('4719');
-    act(() => key('back').props.onPress());
-    expect(digits()).toEqual(['4', '7', '1', '']);
+  it('shows what sits under the boxes', () => {
+    act(() => {
+      tree = renderer.create(<CodeBoxes value="" onChangeText={onChange} below={<Text>Customer not answering?</Text>} testID="otp" />);
+    });
+    expect(texts()).toContain('Customer not answering?');
   });
 
   it('says how many tries are left after a wrong code', () => {
@@ -94,11 +111,10 @@ describe('CodeBoxes', () => {
   });
 
   it('stops input and shows the server message once locked', () => {
-    render({lockedMessage: 'Too many wrong OTPs. Use the photo option; ops will check it.'});
-    expect(texts()).toContain('Too many wrong OTPs. Use the photo option; ops will check it.');
+    render({lockedMessage: 'Too many wrong codes. Wait near the door: Craves is calling the customer.'});
+    expect(texts()).toContain('Too many wrong codes. Wait near the door: Craves is calling the customer.');
     expect(input().props.editable).toBe(false);
     expect(input().props.accessibilityState).toEqual({disabled: true});
     expect(boxStyle(0).backgroundColor).toBe(colors.muted);
-    expect(tree.root.find(node => node.props.testID === 'otp-key-1' && typeof node.props.onPress === 'function').props.disabled).toBe(true);
   });
 });

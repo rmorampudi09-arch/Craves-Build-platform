@@ -1,9 +1,13 @@
 package com.cravesapp
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -13,8 +17,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -30,9 +36,50 @@ import java.util.concurrent.TimeUnit
 
 /** Phone checks for the rider setup screen. Android can't report autostart, so the app asks the rider. */
 class RiderDeviceModule(private val reactContext: ReactApplicationContext) :
-  ReactContextBaseJavaModule(reactContext) {
+  ReactContextBaseJavaModule(reactContext), LifecycleEventListener {
 
   override fun getName(): String = "CravesRiderDevice"
+
+  /**
+   * Location, battery saver or this app's notifications switched, often from the quick settings panel: the app stays on
+   * screen then (under a pop-up it doesn't even get the screen's focus back), so JS reads the phone again on this event
+   * (riderDeviceChanged, usePhoneReadiness). Registered while the module lives; it only fires on such a switch.
+   */
+  private val changes = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (reactContext.hasActiveReactInstance()) reactContext.emitDeviceEvent(CHANGED_EVENT, null)
+    }
+  }
+
+  init {
+    val switches = IntentFilter().apply {
+      addAction(LocationManager.MODE_CHANGED_ACTION)
+      addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+      if (Build.VERSION.SDK_INT >= 28) {
+        addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
+        addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
+      }
+    }
+    // Only the system sends these: not exported, so no other app can.
+    runCatching { ContextCompat.registerReceiver(reactContext, changes, switches, ContextCompat.RECEIVER_NOT_EXPORTED) }
+    // Called at once if the app's screen already shows.
+    reactContext.addLifecycleEventListener(this)
+  }
+
+  /** Back to Craves (RiderBubble) follows the app's screen, to know when another app such as Google Maps is in front. */
+  override fun onHostResume() {
+    reactContext.currentActivity?.let { RiderBubble.follow(it) }
+  }
+
+  override fun onHostPause() = Unit
+
+  override fun onHostDestroy() = Unit
+
+  override fun invalidate() {
+    reactContext.removeLifecycleEventListener(this)
+    runCatching { reactContext.unregisterReceiver(changes) }
+    super.invalidate()
+  }
 
   @ReactMethod
   fun getDeviceState(promise: Promise) {
@@ -47,6 +94,12 @@ class RiderDeviceModule(private val reactContext: ReactApplicationContext) :
       state.putBoolean("notificationsEnabled", RiderOffers.canRing(reactContext))
       // An offer opens over the lock screen; Android 14+ asks the rider, so setup advises it (never required).
       state.putBoolean("fullScreenAllowed", RiderOffers.canShowFullScreen(reactContext))
+      // Back to Craves over Google Maps on a trip (RiderBubble) needs "Display over other apps"; setup advises it.
+      val overlayAllowed = Settings.canDrawOverlays(reactContext)
+      state.putBoolean("overlayAllowed", overlayAllowed)
+      // Android Go phones from Android 10 never allow it (the system refuses), so setup leaves that step out there.
+      val activities = reactContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+      state.putBoolean("overlayPossible", overlayAllowed || Build.VERSION.SDK_INT < 29 || !activities.isLowRamDevice)
       state.putString("manufacturer", Build.MANUFACTURER.lowercase())
       promise.resolve(state)
     } catch (error: Exception) {
@@ -88,6 +141,13 @@ class RiderDeviceModule(private val reactContext: ReactApplicationContext) :
       return
     }
     val screen = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", reactContext.packageName, null))
+    promise.resolve(start(screen) || openAppDetails())
+  }
+
+  /** Where the rider lets Craves Riders show over other apps (Back to Craves over Maps); else the app's details. */
+  @ReactMethod
+  fun openOverlaySettings(promise: Promise) {
+    val screen = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", reactContext.packageName, null))
     promise.resolve(start(screen) || openAppDetails())
   }
 
@@ -234,6 +294,8 @@ class RiderDeviceModule(private val reactContext: ReactApplicationContext) :
     }
 
   companion object {
+    const val CHANGED_EVENT = "riderDeviceChanged"
+
     /** Deletes a photo keepPhoto made (in filesDir/rider-photos), for JS and the native outbox; any other file is left alone. */
     fun deleteKeptPhoto(context: Context, uri: String): Boolean =
       try {

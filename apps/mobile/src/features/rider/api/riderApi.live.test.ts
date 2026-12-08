@@ -294,6 +294,13 @@ describe('live rider API: every path in rider-v1.yaml', () => {
       undefined,
       'rider-arrived-drop-t1-r1',
     );
+    // App 1.4.4: nobody answers at the door, so Craves decides; no body.
+    await liveRiderApi.tripAction(
+      't1',
+      'ask-craves',
+      undefined,
+      'rider-ask-craves-t1-r1',
+    );
     await liveRiderApi.tripAction(
       't1',
       'failed',
@@ -316,6 +323,11 @@ describe('live rider API: every path in rider-v1.yaml', () => {
       [
         '/api/v1/rider/trips/t1/arrived-drop',
         'rider-arrived-drop-t1-r1',
+        undefined,
+      ],
+      [
+        '/api/v1/rider/trips/t1/ask-craves',
+        'rider-ask-craves-t1-r1',
         undefined,
       ],
       [
@@ -461,6 +473,17 @@ describe('live rider API: every path in rider-v1.yaml', () => {
       ).rejects.toMatchObject({ code: 'PHOTO_MISSING' });
       expect(calls).toHaveLength(0);
     });
+  });
+
+  it('asks the server to read a document photo and keeps only short text fields', async () => {
+    reply = () => ({ status: 200, data: { kind: 'RIDER_DOCUMENT', fields: { vehicleNumber: 'TS09EA1234', odd: 7, long: 'x'.repeat(201) }, items: [] } });
+    await expect(liveRiderApi.readDocument('file:///rc.jpg')).resolves.toEqual({ vehicleNumber: 'TS09EA1234' });
+    const call = calls[calls.length - 1];
+    expect(call.url).toBe('/api/v1/ocr/read');
+    expect(parts(call)).toEqual([
+      ['kind', 'RIDER_DOCUMENT'],
+      ['photo', { uri: 'file:///rc.jpg', name: 'document.jpg', type: 'image/jpeg' }],
+    ]);
   });
 
   it('uploads a document photo as multipart with the upload timeout', async () => {

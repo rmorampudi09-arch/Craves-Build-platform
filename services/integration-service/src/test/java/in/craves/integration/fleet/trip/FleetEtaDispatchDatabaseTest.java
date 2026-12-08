@@ -26,7 +26,6 @@ import in.craves.integration.delivery.status.DeliveryStatusRepository;
 import in.craves.integration.delivery.status.DeliveryStatusUpdateService;
 import in.craves.integration.fleet.FleetDatabase;
 import in.craves.integration.fleet.FleetPolicyStore;
-import in.craves.integration.fleet.FleetStorage;
 import in.craves.integration.fleet.FleetTestMode;
 import in.craves.integration.fleet.client.DeliveryCodeClient;
 import in.craves.integration.fleet.client.RiderPushClient;
@@ -78,7 +77,7 @@ class FleetEtaDispatchDatabaseTest {
         DeliveryCodeClient codes = mock(DeliveryCodeClient.class);
         when(codes.verify(any(), anyString())).thenReturn(new DeliveryCodeClient.Result(DeliveryCodeClient.Outcome.VERIFIED, 0));
         trips = new FleetTripService(fleet.db, new FleetTripPay(fleet.db, policies, json, event -> { }), bridge, json, codes,
-            mock(FleetStorage.class), fleet.transactions, mock(RiderPushClient.class));
+            fleet.transactions, mock(RiderPushClient.class));
         north = FleetDispatchFixtures.riderOnShift(fleet, "+919800000001", KITCHEN_LAT + 0.001, KITCHEN_LNG, 5, false); // ~110 m
         south = FleetDispatchFixtures.riderOnShift(fleet, "+919800000002", KITCHEN_LAT - 0.004, KITCHEN_LNG, 5, false); // ~445 m
         FleetDispatchFixtures.kitchen(fleet.db, chefSubOrderId, true);

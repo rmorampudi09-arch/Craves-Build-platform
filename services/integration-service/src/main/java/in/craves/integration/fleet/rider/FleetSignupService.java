@@ -165,6 +165,31 @@ public class FleetSignupService {
         if ("DEACTIVATED".equals(rider.status())) {
             throw FleetApiException.forbidden();
         }
+        BankOnboardingModels.Details payee = payee(rider, input);
+        String holder = payee.name();
+        String ifsc = payee.ifsc();
+        boolean upi = ifsc == null;
+        if (!cipher.ready()) {
+            throw new FleetApiException(503, "PAYOUT_ACCOUNT_STORAGE_UNAVAILABLE", "Encrypted storage for payout accounts is not ready.");
+        }
+        String account = payee.accountNumber();
+        String fingerprint = cipher.accountFingerprint(FleetRules.payoutAccountKey(input.method(), account, ifsc));
+        jdbc.queryForObject("SELECT id FROM fleet_schema.rider WHERE id = ? FOR UPDATE", UUID.class, rider.id());
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.rider_payout_account "
+            + "WHERE fingerprint = ? AND rider_id <> ? AND state = 'ACTIVE')", Boolean.class, fingerprint, rider.id()))) {
+            throw FleetApiException.conflict("PAYOUT_ACCOUNT_NOT_UNIQUE", "This UPI ID or bank account belongs to another rider.");
+        }
+        UUID id = UUID.randomUUID();
+        // The same encrypted record ops writes: the rider is the owner, a UPI ID goes where the account number goes.
+        String encrypted = cipher.encrypt(id, rider.id(), payee);
+        jdbc.update("UPDATE fleet_schema.rider_payout_account SET state = 'REPLACED' WHERE rider_id = ? AND state = 'SUBMITTED'", rider.id());
+        jdbc.update("INSERT INTO fleet_schema.rider_payout_account (id, rider_id, method, encrypted_details, fingerprint, masked_account, ifsc, "
+                + "holder_name, state, verified_in_person, set_by, set_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', false, ?, ?)",
+            id, rider.id(), input.method(), encrypted, fingerprint, upi ? FleetRules.maskUpi(account) : FleetRules.maskAccount(account),
+            ifsc, holder, identityId, rider.name());
+    }
+    /** The payout details a rider typed, checked: a UPI ID or a bank account with IFSC, in their KYC name. */
+    private static BankOnboardingModels.Details payee(FleetRiderService.Rider rider, PayoutAccountInput input) {
         String holder = input == null || input.holderName() == null ? "" : input.holderName().trim();
         if (holder.length() < 2 || holder.length() > 120) {
             throw FleetApiException.invalid("Enter the account holder's name.");
@@ -179,23 +204,23 @@ public class FleetSignupService {
         if (!FleetRules.sameName(holder, rider.name())) {
             throw FleetApiException.unprocessable("HOLDER_NAME_MISMATCH", "The account must be in your name, as on your documents.");
         }
-        if (!cipher.ready()) {
-            throw new FleetApiException(503, "PAYOUT_ACCOUNT_STORAGE_UNAVAILABLE", "Encrypted storage for payout accounts is not ready.");
+        return new BankOnboardingModels.Details(rider.id(), null, holder, null, null, upi ? upiId.toLowerCase(Locale.ROOT) : accountNumber, ifsc);
+    }
+
+    private in.craves.integration.payout.CashfreePayeeVerifier names;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void payeeNames(in.craves.integration.payout.CashfreePayeeVerifier names) {
+        this.names = names;
+    }
+
+    /** The bank's name for the payout details a rider is about to send, so they can see it is their own account. Saves nothing. */
+    public in.craves.integration.payout.CashfreePayeeVerifier.Shown payoutAccountName(UUID identityId, PayoutAccountInput input) {
+        FleetRiderService.Rider rider = riders.rider(identityId);
+        if ("DEACTIVATED".equals(rider.status())) {
+            throw FleetApiException.forbidden();
         }
-        String account = upi ? upiId.toLowerCase(Locale.ROOT) : accountNumber;
-        String fingerprint = cipher.accountFingerprint(FleetRules.payoutAccountKey(input.method(), account, ifsc));
-        jdbc.queryForObject("SELECT id FROM fleet_schema.rider WHERE id = ? FOR UPDATE", UUID.class, rider.id());
-        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.rider_payout_account "
-            + "WHERE fingerprint = ? AND rider_id <> ? AND state = 'ACTIVE')", Boolean.class, fingerprint, rider.id()))) {
-            throw FleetApiException.conflict("PAYOUT_ACCOUNT_NOT_UNIQUE", "This UPI ID or bank account belongs to another rider.");
-        }
-        UUID id = UUID.randomUUID();
-        // The same encrypted record ops writes: the rider is the owner, a UPI ID goes where the account number goes.
-        String encrypted = cipher.encrypt(id, rider.id(), new BankOnboardingModels.Details(rider.id(), null, holder, null, null, account, ifsc));
-        jdbc.update("UPDATE fleet_schema.rider_payout_account SET state = 'REPLACED' WHERE rider_id = ? AND state = 'SUBMITTED'", rider.id());
-        jdbc.update("INSERT INTO fleet_schema.rider_payout_account (id, rider_id, method, encrypted_details, fingerprint, masked_account, ifsc, "
-                + "holder_name, state, verified_in_person, set_by, set_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', false, ?, ?)",
-            id, rider.id(), input.method(), encrypted, fingerprint, upi ? FleetRules.maskUpi(account) : FleetRules.maskAccount(account),
-            ifsc, holder, identityId, rider.name());
+        BankOnboardingModels.Details payee = payee(rider, input);
+        return names == null ? new in.craves.integration.payout.CashfreePayeeVerifier.Shown("UNAVAILABLE", null) : names.show(payee);
     }
 }

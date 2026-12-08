@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
@@ -72,7 +73,8 @@ public class FleetPayouts {
         + "JOIN fleet_schema.rider r ON r.id = i.rider_id JOIN fleet_schema.rider_payout_account a ON a.id = i.payout_account_id ";
     /**
      * One rider's money: released pay net of TDS (FleetEarnings.RELEASED), debt from negative adjustments (counted at
-     * once), payouts that did not fail (requested withdrawals included), and debt recovered so far.
+     * once), payouts the bank has paid, payouts still on their way (asked for or in a file, not yet paid or failed), and
+     * debt recovered so far.
      */
     static final String BALANCE = """
         SELECT
@@ -82,7 +84,9 @@ public class FleetPayouts {
           COALESCE((SELECT SUM(-e.net_paise) FROM fleet_schema.rider_earning e
                      WHERE e.rider_id = r.id AND e.component <> 'tds' AND e.net_paise < 0), 0) AS debt,
           COALESCE((SELECT SUM(i.amount_paise) FROM fleet_schema.rider_payout_instruction i
-                     WHERE i.rider_id = r.id AND i.state <> 'FAILED'), 0) AS paid,
+                     WHERE i.rider_id = r.id AND i.state = 'PAID'), 0) AS paid,
+          COALESCE((SELECT SUM(i.amount_paise) FROM fleet_schema.rider_payout_instruction i
+                     WHERE i.rider_id = r.id AND i.state = 'PENDING'), 0) AS pending,
           COALESCE((SELECT SUM(c.amount_paise) FROM fleet_schema.rider_recovery c WHERE c.rider_id = r.id), 0) AS recovered
         FROM fleet_schema.rider r WHERE r.id = ?""";
 
@@ -93,11 +97,27 @@ public class FleetPayouts {
     private final BankDataCipher cipher;
     private final long recoveryCapPaise;
     private final boolean ledgerOn;
+    private final int withdrawalsPerDay;
+    private final long withdrawalMinPaise;
 
+    /** With the usual limits: three withdrawals a day, ₹50 or more each. */
+    public FleetPayouts(JdbcTemplate jdbc, LedgerPostingService ledger, FleetAdminService admin, FleetEarnings earnings, BankDataCipher cipher,
+                        FleetProperties properties, long recoveryCapPaise, boolean ledgerOn) {
+        this(jdbc, ledger, admin, earnings, cipher, properties, recoveryCapPaise, ledgerOn, 3, 5_000);
+    }
+
+    @Autowired
     public FleetPayouts(JdbcTemplate jdbc, LedgerPostingService ledger, FleetAdminService admin, FleetEarnings earnings, BankDataCipher cipher,
                         FleetProperties properties,
                         @Value("${craves.fleet.recovery-weekly-cap-paise:50000}") long recoveryCapPaise,
-                        @Value("${craves.ledger.posting-enabled:false}") boolean ledgerOn) {
+                        @Value("${craves.ledger.posting-enabled:false}") boolean ledgerOn,
+                        @Value("${craves.fleet.withdrawals-per-day:3}") int withdrawalsPerDay,
+                        @Value("${craves.fleet.withdrawal-min-paise:5000}") long withdrawalMinPaise) {
+        if (withdrawalsPerDay < 1 || withdrawalMinPaise < 1) {
+            throw new IllegalStateException("craves.fleet.withdrawals-per-day and craves.fleet.withdrawal-min-paise must be at least 1");
+        }
+        this.withdrawalsPerDay = withdrawalsPerDay;
+        this.withdrawalMinPaise = withdrawalMinPaise;
         this.jdbc = jdbc;
         this.ledger = ledger;
         this.admin = admin;
@@ -134,12 +154,18 @@ public class FleetPayouts {
                     !"PENDING".equals(state) ? state : "SENT".equals(row.getString("batch")) ? "PROCESSING" : "SCHEDULED",
                     row.getString("utr"), "PAID".equals(state) ? row.getTimestamp("marked_at").toInstant() : null);
             }, riderId);
-        return new PayoutsPage(nextPayoutOn(ZonedDateTime.now(IST)), balance(riderId).withdrawable(), payouts);
+        Balance balance = balance(riderId);
+        Integer askedToday = jdbc.queryForObject("SELECT count(*)::int FROM fleet_schema.rider_withdrawal_day WHERE rider_id = ? "
+            + "AND request_date = (now() AT TIME ZONE 'Asia/Kolkata')::date", Integer.class, riderId);
+        return new PayoutsPage(nextPayoutOn(ZonedDateTime.now(IST)), balance.withdrawable(), payouts, balance.wallet(), balance.pending(),
+            Math.max(0, withdrawalsPerDay - (askedToday == null ? 0 : askedToday)), withdrawalsPerDay, withdrawalMinPaise);
     }
 
     /**
-     * One free withdrawal per rider per IST day, up to the withdrawable balance, paid in the next day's batch (by 13:00).
-     * A retry with the same Idempotency-Key and amount is accepted again; any other second request that day is refused.
+     * A withdrawal: at most withdrawalsPerDay per rider per IST day (3), at least withdrawalMinPaise (₹50), up to the
+     * withdrawable balance, paid in the next day's batch (by 13:00). The money stays in the rider's wallet as "on the way"
+     * until the bank pays it: only a PAID payout lowers the wallet, and what is on the way can't be asked for twice. A
+     * retry with the same Idempotency-Key and amount is accepted again, on any day.
      */
     @Transactional
     public void withdraw(UUID riderId, String key, Long amountPaise) {
@@ -150,17 +176,20 @@ public class FleetPayouts {
             throw FleetApiException.invalid("Choose an amount to withdraw.");
         }
         earnings.lockRider(riderId);
-        LocalDate today = jdbc.queryForObject("SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date", LocalDate.class);
-        List<Map<String, Object>> asked = jdbc.queryForList("SELECT amount_paise, idem_key FROM fleet_schema.rider_withdrawal_day "
-            + "WHERE rider_id = ? AND request_date = ?", riderId, today);
-        if (!asked.isEmpty()) {
-            if (!key.equals(asked.get(0).get("idem_key"))) {
-                throw FleetApiException.conflict("WITHDRAWAL_LIMIT", "You can withdraw once a day. Try again tomorrow; Monday's payout sends the rest.");
-            }
-            if (((Number) asked.get(0).get("amount_paise")).longValue() != amountPaise) {
+        List<Long> sameKey = jdbc.queryForList("SELECT amount_paise FROM fleet_schema.rider_withdrawal_day WHERE rider_id = ? AND idem_key = ?",
+            Long.class, riderId, key);
+        if (!sameKey.isEmpty()) {
+            if (sameKey.get(0).longValue() != amountPaise) {
                 throw FleetApiException.conflict("IDEMPOTENCY_KEY_REUSED", "This request was already sent with another amount.");
             }
             return;
+        }
+        LocalDate today = jdbc.queryForObject("SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date", LocalDate.class);
+        Integer askedToday = jdbc.queryForObject("SELECT count(*)::int FROM fleet_schema.rider_withdrawal_day WHERE rider_id = ? "
+            + "AND request_date = ?", Integer.class, riderId, today);
+        if (askedToday != null && askedToday >= withdrawalsPerDay) {
+            throw FleetApiException.conflict("WITHDRAWAL_LIMIT", "You have used all " + withdrawalsPerDay
+                + " withdrawals for today. Try again tomorrow; Monday's payout sends the rest.");
         }
         Map<String, Object> account = jdbc.queryForList("SELECT id, payouts_paused_at FROM fleet_schema.rider_payout_account WHERE rider_id = ? "
             + "AND state = 'ACTIVE'", riderId).stream().findFirst()
@@ -173,6 +202,9 @@ public class FleetPayouts {
         long withdrawable = balance(riderId).withdrawable();
         if (amountPaise > withdrawable) {
             throw FleetApiException.conflict("AMOUNT_OVER_BALANCE", "You can withdraw up to " + FleetRiderService.rupees(withdrawable) + " now.");
+        }
+        if (amountPaise < withdrawalMinPaise) {
+            throw FleetApiException.invalid("The smallest withdrawal is " + FleetRiderService.rupees(withdrawalMinPaise) + ".");
         }
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO fleet_schema.rider_payout_instruction (id, rider_id, kind, payout_date, amount_paise, payout_account_id) "
@@ -190,7 +222,7 @@ public class FleetPayouts {
 
     Balance balance(UUID riderId) {
         return jdbc.queryForObject(BALANCE, (row, n) -> new Balance(row.getLong("released"), row.getLong("debt"), row.getLong("paid"),
-            row.getLong("recovered"), recoveryCapPaise), riderId);
+            row.getLong("pending"), row.getLong("recovered"), recoveryCapPaise), riderId);
     }
 
     // ---- Ops (admin-fleet-v1 /payout-batches) ----
@@ -304,7 +336,7 @@ public class FleetPayouts {
             String money = LedgerMoney.text(BigDecimal.valueOf(((Number) payout.get("amount_paise")).longValue(), 2));
             String ledgerKey = "fleet-payout/" + payoutId + "/paid";
             var receipt = ledger.post(new LedgerJournal.Entry(ledgerKey, UUID.nameUUIDFromBytes(ledgerKey.getBytes(StandardCharsets.UTF_8)),
-                "craves-fleet", "RIDER_PAYOUT_PAID", null, null, "INR", Instant.now(), "utr/" + reference, null, "HUMAN", by.id().toString(),
+                "craves-fleet", "RIDER_PAYOUT_PAID", null, null, "INR", Instant.now(), "utr/" + reference, null, actor(by), by.id().toString(),
                 List.of(new LedgerJournal.Line("RIDER_PAYABLE", "INR", money, "0.00", null, null, "craves_fleet", null, null, payoutId),
                     new LedgerJournal.Line("BANK", "INR", "0.00", money, null, null, "craves_fleet", null, null, payoutId))));
             if (receipt.outcome() == LedgerJournal.Outcome.CONFLICT) {
@@ -369,7 +401,7 @@ public class FleetPayouts {
             String ledgerKey = "fleet-payout/" + payoutId + "/reversed";
             var receipt = ledger.post(new LedgerJournal.Entry(ledgerKey, UUID.nameUUIDFromBytes(ledgerKey.getBytes(StandardCharsets.UTF_8)),
                 "craves-fleet", "RIDER_PAYOUT_REVERSED", null, null, "INR", Instant.now(), "utr/" + payout.get("utr") + "/reversed", paidJournal,
-                "HUMAN", by.id().toString(),
+                actor(by), by.id().toString(),
                 List.of(new LedgerJournal.Line("RIDER_PAYABLE", "INR", "0.00", money, null, null, "craves_fleet", null, null, payoutId),
                     new LedgerJournal.Line("BANK", "INR", money, "0.00", null, null, "craves_fleet", null, null, payoutId))));
             if (receipt.outcome() == LedgerJournal.Outcome.CONFLICT) {
@@ -509,6 +541,11 @@ public class FleetPayouts {
             approved == null ? null : approved.toInstant(), sent == null ? null : sent.toInstant(), payouts);
     }
 
+    /** The journal's actor: automatic Cashfree payouts are a service, everyone else a person. */
+    private static String actor(Admin by) {
+        return FleetCashfreePayouts.MAKER.id().equals(by.id()) ? "SERVICE" : "HUMAN";
+    }
+
     private static String cut(String text, int max) {
         return text.length() > max ? text.substring(0, max) : text;
     }
@@ -522,13 +559,19 @@ public class FleetPayouts {
     }
 
     /**
-     * A rider's money. available = released - paid - recovered; outstanding debt = debt - recovered. A withdrawal or the
-     * weekly payout may take what is available less this week's recovery (the outstanding debt, at most the weekly cap),
-     * which the weekly batch takes from what is there, never more. Nothing is ever taken from the rider's bank.
+     * A rider's money. wallet = released - paid - recovered: what the rider sees, lowered only by a payout the bank has
+     * paid. pending is on its way to the bank and still in the wallet. available = wallet - pending; outstanding debt =
+     * debt - recovered. A withdrawal or the weekly payout may take what is available less this week's recovery (the
+     * outstanding debt, at most the weekly cap), which the weekly batch takes from what is there, never more. Nothing is
+     * ever taken from the rider's bank.
      */
-    record Balance(long released, long debt, long paid, long recovered, long cap) {
+    record Balance(long released, long debt, long paid, long pending, long recovered, long cap) {
+        long wallet() {
+            return Math.max(0, released - paid - recovered);
+        }
+
         long available() {
-            return released - paid - recovered;
+            return released - paid - pending - recovered;
         }
 
         long outstanding() {

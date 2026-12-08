@@ -151,6 +151,13 @@ describe('rider app in live mode', () => {
     (getIdToken as jest.Mock).mockResolvedValue('firebase-id-token');
     await start({me, home});
 
+    // A live build offers four languages, so sign-in starts by asking which.
+    expect(has('rider-language')).toBe(true);
+    await act(async () => press('rider-language-en').props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 400));
+    });
+    await settle();
     expect(has('rider-sign-in-phone')).toBe(true);
     await act(async () => input('rider-phone-input').props.onChangeText('9848012345'));
     await act(async () => press('rider-send-code').props.onPress());
@@ -164,6 +171,12 @@ describe('rider app in live mode', () => {
 
     // The sixth digit checks the code by itself (typed, pasted or filled in from the SMS); no Verify tap.
     await act(async () => input('rider-code-input').props.onChangeText('482913'));
+    await settle();
+    // "Code is right" stays a beat (0.7 s) before the app moves on.
+    expect(texts()).toContain('Code is right');
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 750));
+    });
     await settle();
     expect(JSON.parse(calls[1].data)).toEqual({challengeId: CHALLENGE, otp: '482913'});
     expect(calls[1].headers.get('X-Craves-Installation-Id')).toBe('android-id-1');
@@ -194,8 +207,44 @@ describe('rider app in live mode', () => {
     const accept = calls.find(c => c.url === '/api/v1/rider/terms/accept');
     expect(JSON.parse(accept?.data)).toEqual({version: 'v2'});
     const device = calls.find(c => c.url === '/api/v1/rider/devices');
-    expect(JSON.parse(device?.data)).toMatchObject({installationId: 'android-id-1', appVersion: '1.4.2'});
+    expect(JSON.parse(device?.data)).toMatchObject({installationId: 'android-id-1', appVersion: '1.4.5'});
     expect(calls.every(c => c.baseURL === 'https://api.example.invalid')).toBe(true);
+  });
+
+  describe("Profile's rows, signed in and working", () => {
+    beforeEach(() => {
+      secure.set('craves_refresh_session_v1', JSON.stringify({refreshToken: 'refresh-0', expiresAt: '2099-01-01T00:00:00Z'}));
+    });
+    /** The tab button that holds this label: the bottom tabs draw the label as text inside it. */
+    const tab = (label: string) => {
+      let node: ReactTestInstance | null = tree.root.findAll(found => found.type === Text && [found.props.children].flat().join('') === label)[0] ?? null;
+      while (node && typeof node.props.onPress !== 'function') {
+        node = node.parent;
+      }
+      return node;
+    };
+
+    it('opens How you get orders, Screen and Your data from Profile through the real screens (1.4.4)', async () => {
+      await start({me: {...me, acceptedTermsVersion: 'v2'}, home});
+      expect(has('rider-home')).toBe(true);
+      await act(async () => tab('Profile')?.props.onPress());
+      await settle();
+      expect(has('rider-profile')).toBe(true);
+      // Before 1.4.4 How you get orders was registered only for the gate screens, so this row opened nothing here.
+      const pages: [string, string][] = [
+        ['rider-open-rules', 'rider-rules'],
+        ['rider-open-screen', 'rider-screen-theme'],
+        ['rider-open-data', 'rider-your-data'],
+      ];
+      for (const [row, page] of pages) {
+        await act(async () => press(row).props.onPress());
+        await settle();
+        expect([row, has(page)]).toEqual([row, true]);
+        await act(async () => press('rider-back').props.onPress());
+        await settle();
+        expect(has('rider-profile')).toBe(true);
+      }
+    });
   });
 
   describe('an app older than minAppVersion, with a saved session', () => {

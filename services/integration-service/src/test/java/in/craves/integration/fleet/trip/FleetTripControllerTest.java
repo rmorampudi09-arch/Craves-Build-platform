@@ -90,6 +90,9 @@ class FleetTripControllerTest {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REQUIRED"));
         mvc.perform(post("/api/v1/rider/trips/" + TRIP + "/picked-up").header("Authorization", "Bearer rider"))
             .andExpect(status().isBadRequest());
+        // The server's own door-check key (FleetTripService.doorCheck) is never a rider's.
+        mvc.perform(post("/api/v1/rider/trips/" + TRIP + "/arrived-drop").header("Authorization", "Bearer rider")
+            .header("Idempotency-Key", "offline-otp-alert")).andExpect(status().isBadRequest());
         verifyNoInteractions(trips);
     }
 
@@ -146,11 +149,17 @@ class FleetTripControllerTest {
             .thenThrow(FleetApiException.conflict("STEP_CONFLICT", "This trip has moved on. Refreshing it now."));
         mvc.perform(post("/api/v1/rider/trips/" + TRIP + "/arrived-drop").header("Authorization", "Bearer rider").header("Idempotency-Key", "s2"))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("This trip has moved on. Refreshing it now."));
-        when(trips.deliveredByPhoto(eq(identity), eq(TRIP), eq(2), any(), eq("p1"), any(Tap.class))).thenReturn(trip());
+        // An app before 1.4.4 still sends the photo; it asks Craves instead and gets the reason.
+        when(trips.deliveredByPhoto(identity, TRIP, "p1")).thenThrow(FleetTripService.opsChecking());
         mvc.perform(multipart("/api/v1/rider/trips/" + TRIP + "/delivered")
                 .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff}))
                 .param("method", "PHOTO").param("callsMade", "2").header("Authorization", "Bearer rider").header("Idempotency-Key", "p1"))
-            .andExpect(status().isOk());
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPS_CHECKING"))
+            .andExpect(jsonPath("$.message").value("Craves is calling the customer now. Wait near the door: we'll call you."));
+        when(trips.askCraves(identity, TRIP)).thenReturn(trip());
+        mvc.perform(post("/api/v1/rider/trips/" + TRIP + "/ask-craves").header("Authorization", "Bearer rider").header("Idempotency-Key", "a1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.tripId").value(TRIP.toString()));
+        verify(trips).askCraves(identity, TRIP);
         when(trips.failed(identity, TRIP, "WRONG_ADDRESS", "Gate locked", "f1", Tap.NONE)).thenReturn(trip());
         mvc.perform(post("/api/v1/rider/trips/" + TRIP + "/failed").header("Authorization", "Bearer rider").header("Idempotency-Key", "f1")
             .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"WRONG_ADDRESS\",\"note\":\"Gate locked\"}")).andExpect(status().isOk());
@@ -160,7 +169,7 @@ class FleetTripControllerTest {
         verify(trips, org.mockito.Mockito.never()).deliveredByOtp(any(), any(), isNull(), anyString(), any());
     }
 
-    /** Blueprint A4: when and where the rider tapped reaches the service, from a JSON step and from the photo form. */
+    /** Blueprint A4: when and where the rider tapped reaches the service, from a JSON step. */
     @Test
     void theTapsAgeAndFixReachTheService() throws Exception {
         RiderFix fix = new RiderFix(17.46, 78.36, 9.0, Instant.parse("2026-10-27T09:00:00Z"), false, 7000L);
@@ -169,19 +178,6 @@ class FleetTripControllerTest {
         mvc.perform(post("/api/v1/rider/trips/" + TRIP + "/arrived-drop").header("Authorization", "Bearer rider").header("Idempotency-Key", "s3")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"ageMs\":5000,\"fix\":{\"lat\":17.46,\"lng\":78.36,\"accuracyM\":9,"
                     + "\"at\":\"2026-10-27T09:00:00Z\",\"mock\":false,\"ageMs\":7000}}"))
-            .andExpect(status().isOk());
-        when(trips.deliveredByPhoto(eq(identity), eq(TRIP), eq(2), any(), eq("p2"), eq(tap))).thenReturn(trip());
-        mvc.perform(multipart("/api/v1/rider/trips/" + TRIP + "/delivered")
-                .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff}))
-                .param("method", "PHOTO").param("callsMade", "2").param("ageMs", "5000")
-                .param("fix", "{\"lat\":17.46,\"lng\":78.36,\"accuracyM\":9,\"at\":\"2026-10-27T09:00:00Z\",\"mock\":false,\"ageMs\":7000}")
-                .header("Authorization", "Bearer rider").header("Idempotency-Key", "p2"))
-            .andExpect(status().isOk());
-        when(trips.deliveredByPhoto(eq(identity), eq(TRIP), eq(2), any(), eq("p3"), eq(Tap.NONE))).thenReturn(trip());
-        mvc.perform(multipart("/api/v1/rider/trips/" + TRIP + "/delivered")
-                .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff}))
-                .param("method", "PHOTO").param("callsMade", "2").param("ageMs", "soon").param("fix", "not json")
-                .header("Authorization", "Bearer rider").header("Idempotency-Key", "p3"))
             .andExpect(status().isOk());
         // A code the app typed offline says so (P1-05).
         when(trips.deliveredByOtp(identity, TRIP, "4821", "d9", new Tap(90000L, null, true))).thenReturn(trip());
@@ -220,6 +216,6 @@ class FleetTripControllerTest {
             new Kitchen("Madhapur", "Plot 7, Road 1", "Near the metro", 17.4483, 78.3915, "Lakshmi's Kitchen", "+914012345678"),
             new Customer("Kondapur", "Flat 2", null, 17.46, 78.36, "Anil", "+919876500000"), null, 480, 600, 150L, null,
             List.of(new PayLine("base", "base", 4000), new PayLine("drop-km", "drop distance", 1350)), false, null,
-            "2026-10-v1", 5350L, 1200, 3400, null, null);
+            "2026-10-v1", 5350L, 1200, 3400, null, null, null);
     }
 }

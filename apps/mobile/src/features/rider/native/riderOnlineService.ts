@@ -3,7 +3,7 @@ import {getRuntimeConfig} from '../../../core/config/runtimeConfig';
 import type {Offer, RiderFix, ShiftStart, TripAction, TripStep} from '../api/contract';
 import {riderApi} from '../api/riderApi';
 import {mockRider} from '../api/riderApi.mock';
-import type {ReceivedOffer} from '../domain/offerTiming';
+import type {OfferAnswer, ReceivedOffer} from '../domain/offerTiming';
 import {riderApiMode} from '../riderConfig';
 
 export interface RiderOnlineStatus {
@@ -30,6 +30,8 @@ export interface RiderOnlineService {
   stopRinging(offerId: string): void;
   lastFix(): RiderFix | undefined;
   onOffer(cb: (received: ReceivedOffer) => void): () => void;
+  /** Accept or Reject tapped on the order card that shows over another app (app 1.4.5, RiderAlert). */
+  onOfferAnswer(cb: (answered: {offerId: string; answer: OfferAnswer}) => void): () => void;
   onTripChanged(cb: (change: TripChange) => void): () => void;
   onStatus(cb: (status: RiderOnlineStatus) => void): () => void;
   /** The FCM token for POST /devices; null when Firebase can't give one. */
@@ -79,6 +81,25 @@ export interface ReachedPrompt {
   yes?: boolean;
 }
 
+/** The order card's answer, from native in live and demo builds alike; an event of another shape is dropped. */
+function onOfferAnswer(cb: (answered: {offerId: string; answer: OfferAnswer}) => void) {
+  const subscription = DeviceEventEmitter.addListener('riderOfferAnswer', (event?: {offerId?: unknown; answer?: unknown}) => {
+    if (typeof event?.offerId === 'string' && (event.answer === 'accept' || event.answer === 'decline')) {
+      cb({offerId: event.offerId, answer: event.answer});
+    }
+  });
+  return () => subscription.remove();
+}
+
+/** A demo build on a phone: native keeps the app running while online and rings its orders as a live build does. */
+interface NativeRiderDemo {
+  demoStart?(): Promise<void>;
+  demoStop?(): Promise<void>;
+  demoOffer?(offerJson: string): void;
+  stopRinging?(offerId: string): void;
+  testRing?(): Promise<void>;
+}
+
 const UPLOAD_EVERY_MS = 10_000;
 const RING = [0, 500, 250, 500, 250, 500];
 
@@ -96,7 +117,7 @@ function listeners<T extends unknown[]>() {
 }
 
 /** Mock mode, Jest and the customer app: a JS loop that works only while the app is open, against the mock server. */
-function createJsOnlineService() {
+function createJsOnlineService(demo?: NativeRiderDemo) {
   const offers = listeners<[ReceivedOffer]>();
   const trips = listeners<[TripChange]>();
   const statuses = listeners<[RiderOnlineStatus]>();
@@ -129,7 +150,11 @@ function createJsOnlineService() {
       }
       statuses.emit({state: 'ONLINE', lastFix: fix});
       response.offers.forEach(offer => {
-        Vibration.vibrate(RING);
+        if (demo?.demoOffer) {
+          demo.demoOffer(JSON.stringify(offer));
+        } else {
+          Vibration.vibrate(RING);
+        }
         offers.emit({offer, receivedAtMs: Date.now()});
       });
       const trip = response.activeTrip;
@@ -150,17 +175,25 @@ function createJsOnlineService() {
         throw new Error('Going online needs the rider app (native CravesRiderOnline module).');
       }
       halt();
+      // Without it (location not allowed yet) the demo still works while the app is open.
+      await demo?.demoStart?.().catch(() => undefined);
       timer = setInterval(poll, UPLOAD_EVERY_MS);
       await poll();
     },
     async stop() {
       halt();
+      await demo?.demoStop?.().catch(() => undefined);
       statuses.emit({state: 'OFFLINE', lastFix: fix});
     },
     async testRing() {
-      Vibration.vibrate(RING);
+      if (demo?.testRing) {
+        await demo.testRing();
+      } else {
+        Vibration.vibrate(RING);
+      }
     },
-    stopRinging: (_offerId: string) => undefined,
+    stopRinging: (offerId: string) => demo?.stopRinging?.(offerId),
+    onOfferAnswer,
     lastFix: () => fix,
     onOffer: offers.add,
     onTripChanged: trips.add,
@@ -206,6 +239,8 @@ interface NativeOffer {
   receivedAtMs: number;
   /** When it ends by the phone's clock (RiderOffers.deadlineMs, app 1.3.0). */
   deadlineMs?: number;
+  /** Accept or Reject on the order card, when its tap opened the app (app 1.4.5). */
+  answer?: string;
   channel: 'fcm' | 'locations';
 }
 
@@ -214,7 +249,12 @@ function parseOffer(event: NativeOffer): ReceivedOffer | null {
     const offer = JSON.parse(event.offer) as Offer;
     // A tapped offer comes from launch-intent extras, which any app can set, and its id goes into the accept URL.
     return typeof offer.offerId === 'string' && /^[\w-]{1,64}$/.test(offer.offerId) && typeof offer.expiresInSec === 'number'
-      ? {offer, receivedAtMs: event.receivedAtMs, deadlineMs: Number.isFinite(event.deadlineMs) ? event.deadlineMs : undefined}
+      ? {
+          offer,
+          receivedAtMs: event.receivedAtMs,
+          deadlineMs: Number.isFinite(event.deadlineMs) ? event.deadlineMs : undefined,
+          answer: event.answer === 'accept' || event.answer === 'decline' ? event.answer : undefined,
+        }
       : null;
   } catch {
     return null;
@@ -263,6 +303,7 @@ function createNativeOnlineService(native: NativeRiderOnline) {
     stopRinging: (offerId: string) => native.stopRinging?.(offerId),
     lastFix: () =>
       fix && fix.ageMs !== undefined ? {...fix, ageMs: fix.ageMs + Math.max(0, Date.now() - fixArrivedAt)} : fix,
+    onOfferAnswer,
     onOffer(cb: (received: ReceivedOffer) => void) {
       listening += 1;
       const off = on<NativeOffer>('riderOffer', event => {
@@ -300,9 +341,10 @@ function createNativeOnlineService(native: NativeRiderOnline) {
   };
 }
 
-// Present only in the rider flavor (android/app/src/rider); mock mode keeps the JS loop even there.
-const native = riderApiMode === 'live' ? (NativeModules.CravesRiderOnline as NativeRiderOnline | undefined) : undefined;
+// Present only in the rider flavor (android/app/src/rider); mock mode keeps the JS loop even there, with native's ring.
+const riderNative = NativeModules.CravesRiderOnline as (NativeRiderOnline & NativeRiderDemo) | undefined;
+const native = riderApiMode === 'live' ? riderNative : undefined;
 
 export const riderOnlineService: RiderOnlineService & {pollNow(): Promise<void>} = native
   ? createNativeOnlineService(native)
-  : createJsOnlineService();
+  : createJsOnlineService(riderNative);

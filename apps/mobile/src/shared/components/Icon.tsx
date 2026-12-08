@@ -42,9 +42,19 @@ export type IconName =
   | 'info'
   | 'send'
   | 'alert'
+  | 'alert-outline'
   | 'refresh'
   // Outline glyphs for the rider app (docs/riders/SCREENS.md 0.14); the name is the glyph.
   | 'account-outline'
+  | 'bank-outline'
+  | 'book-open-variant'
+  | 'card-account-details-outline'
+  | 'credit-card-outline'
+  | 'currency-inr'
+  | 'face-recognition'
+  | 'gas-station-outline'
+  | 'leaf'
+  | 'power-plug-outline'
   | 'arrow-right'
   | 'calendar-blank-outline'
   | 'camera-outline'
@@ -61,13 +71,26 @@ export type IconName =
   | 'map-marker-outline'
   | 'menu-down'
   | 'menu-right'
+  | 'message-processing-outline'
   | 'moped'
+  | 'navigation-variant'
   | 'navigation-variant-outline'
+  | 'pencil-outline'
   | 'phone-outline'
   | 'progress-clock'
   | 'shield-alert-outline'
   | 'shield-check-outline'
-  | 'weather-pouring';
+  | 'weather-pouring'
+  | 'crop-free'
+  | 'white-balance-sunny'
+  | 'bell-outline'
+  | 'bell-ring-outline'
+  | 'battery-outline'
+  | 'cellphone-lock'
+  | 'checkbox-multiple-blank-outline'
+  | 'power'
+  | 'pause'
+  | 'shopping-outline';
 
 interface Props {
   name: IconName;
@@ -116,8 +139,18 @@ const GLYPHS: Record<IconName, string> = {
   info: 'information-outline',
   send: 'send',
   alert: 'alert-circle-outline',
+  'alert-outline': 'alert-outline',
   refresh: 'refresh',
   'account-outline': 'account-outline',
+  'bank-outline': 'bank-outline',
+  'book-open-variant': 'book-open-variant',
+  'card-account-details-outline': 'card-account-details-outline',
+  'credit-card-outline': 'credit-card-outline',
+  'currency-inr': 'currency-inr',
+  'face-recognition': 'face-recognition',
+  'gas-station-outline': 'gas-station-outline',
+  'leaf': 'leaf',
+  'power-plug-outline': 'power-plug-outline',
   'arrow-right': 'arrow-right',
   'calendar-blank-outline': 'calendar-blank-outline',
   'camera-outline': 'camera-outline',
@@ -134,13 +167,26 @@ const GLYPHS: Record<IconName, string> = {
   'map-marker-outline': 'map-marker-outline',
   'menu-down': 'menu-down',
   'menu-right': 'menu-right',
+  'message-processing-outline': 'message-processing-outline',
   'moped': 'moped',
+  'navigation-variant': 'navigation-variant',
   'navigation-variant-outline': 'navigation-variant-outline',
+  'pencil-outline': 'pencil-outline',
   'phone-outline': 'phone-outline',
   'progress-clock': 'progress-clock',
   'shield-alert-outline': 'shield-alert-outline',
   'shield-check-outline': 'shield-check-outline',
   'weather-pouring': 'weather-pouring',
+  'crop-free': 'crop-free',
+  'white-balance-sunny': 'white-balance-sunny',
+  'bell-outline': 'bell-outline',
+  'bell-ring-outline': 'bell-ring-outline',
+  'battery-outline': 'battery-outline',
+  'cellphone-lock': 'cellphone-lock',
+  'checkbox-multiple-blank-outline': 'checkbox-multiple-blank-outline',
+  'power': 'power',
+  'pause': 'pause',
+  'shopping-outline': 'shopping-outline',
 };
 
 export function Icon({

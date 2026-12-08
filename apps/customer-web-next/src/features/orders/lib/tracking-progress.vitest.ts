@@ -2,7 +2,7 @@
 // Synthetic owned order; no network or customer mutations.
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import TrackingPage from '../screens/OrderTracking';
 
 const fixture = vi.hoisted(() => ({ id: '11111111-2222-4333-8444-555555555555', navigate: vi.fn(), session: vi.fn() }));
@@ -54,6 +54,29 @@ it('shows the delivery code while a Craves rider carries the order', async () =>
   expect(await screen.findByRole('heading', { name: 'Delivery code' })).toBeTruthy();
   expect(screen.getByRole('img', { name: '4 7 1 9' }).textContent).toBe('4719');
   expect(screen.getByText('Tell this code to your Craves rider at the door. Craves never asks for it on a call.')).toBeTruthy();
+});
+
+it('asks for the rider position every 5 seconds once the order is on the way, and not before', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    serve(order('OUT_FOR_DELIVERY'), { ...emptyDelivery, providerId: 'craves_fleet', status: 'IN_TRANSIT', deliveryCode: '4719' });
+    const view = render(createElement(TrackingPage, { orderId: fixture.id }));
+    await screen.findByRole('heading', { name: 'Delivery code' });
+    const calls = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    const before = calls().length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    expect(calls().slice(before)).toEqual([`/api/orders/${fixture.id}/delivery-status`, `/api/orders/${fixture.id}/delivery-status`]);
+    view.unmount();
+
+    serve(order('READY_FOR_PICKUP'), emptyDelivery);
+    render(createElement(TrackingPage, { orderId: fixture.id }));
+    await screen.findByRole('heading', { name: 'Ready for pickup' });
+    const quiet = calls().length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    expect(calls().length).toBe(quiet);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('keeps a customer whose sign-in could not be checked on the page, with Try again', async () => {

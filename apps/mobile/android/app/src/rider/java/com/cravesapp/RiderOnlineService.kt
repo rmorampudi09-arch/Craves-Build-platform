@@ -243,6 +243,8 @@ class RiderOnlineService : Service() {
     }
     wakeLock?.takeIf { it.isHeld }?.release()
     uploadLock?.takeIf { it.isHeld }?.release()
+    // Offline: no trip to come back to.
+    RiderBubble.trip(this, false)
     val message = stopMessage
     RiderEvents.emit("riderStatus") {
       Arguments.createMap().apply {
@@ -437,6 +439,8 @@ class RiderOnlineService : Service() {
     val nowOnTrip = trip != null && step !in ENDED_STEPS
     // The notification follows the step: a new trip, step or food-ready flag redraws it (R-04).
     tripNotice = if (nowOnTrip) trip else null
+    // So does Back to Craves over Maps (round 9).
+    RiderBubble.trip(this, nowOnTrip)
     val noticeNow = if (nowOnTrip) "$signature:$step:${trip?.has("chefReadyAt")}" else ""
     if (noticeNow != noticeSignature) {
       noticeSignature = noticeNow
@@ -660,7 +664,8 @@ class RiderOnlineService : Service() {
     }
     private const val PREFS = "craves_rider_shift"
     private const val CREDENTIAL_HEADER = "X-Craves-Shift-Credential"
-    private const val TRIP_UPLOAD_MS = 15_000L
+    /** On a trip the customer watches the rider move, so positions go up this often. */
+    private const val TRIP_UPLOAD_MS = 5_000L
     /** A batch a little early still uploads. */
     private const val DUE_SLACK_MS = 2_000L
     /** The most one upload keeps the phone awake: the call's own 15 s timeout and its answer. */

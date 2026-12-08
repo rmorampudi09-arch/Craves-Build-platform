@@ -1,4 +1,4 @@
-import {codeDigits, mobileDigits} from './signInInput';
+import {added, codeDigits, mobileDigits} from './signInInput';
 
 describe('mobileDigits', () => {
   it.each([
@@ -27,4 +27,17 @@ describe('codeDigits', () => {
     ['Order 12 is on its way. Your Craves code is 482616.', '482616'],
     ['', ''],
   ])('%j → %j', (text, digits) => expect(codeDigits(text)).toBe(digits));
+});
+
+describe('added', () => {
+  it.each([
+    // A key after the last digit, or with the cursor anywhere in the old code.
+    ['111111', '1111114', '4'],
+    ['111111', '1141111', '4'],
+    ['482615', '4826157', '7'],
+    ['482615', '7482615', '7'],
+    // A paste, at the end or in the middle.
+    ['111111', '111111482615', '482615'],
+    ['111111', '111482615111', '482615'],
+  ])('%j → %j adds %j', (before, after, key) => expect(added(before, after)).toBe(key));
 });

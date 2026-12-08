@@ -298,20 +298,20 @@ Early in the day everyone is at ₹0, so fair turns work like the queue at an au
 
 Behind `CRAVES_FLEET_RIDER_CHOICES_ENABLED` (off). `GET /me` reports it as `features.riderChoices`, and the app hides both choices until it is on. Turn it on only after the gateway re-run that adds the new routes (`GO-LIVE.md` §8). If the switch is turned off later, riders' saved limits are kept but ignored.
 
-**A break while online** (Home → "Take a break").
+**A break while online** (Home → "Take a break"; not in rider app 1.4.4, which only shows and ends a break an older app started).
 - **Length.** The app offers 10, 20 or 30 minutes; the server accepts 5 to 60.
 - **During it.** No offers arrive. The rider stays online and can come back any time with "I'm back", which always works, even after the switch goes off. A new break replaces the one running.
 - **Pay.** A break is not online time. It doesn't count toward a booked slot's guaranteed minimum, and it doesn't lower pay per online hour.
 - **An offer still ringing** when the break starts goes to the next rider at once, at no cost to this one.
 - **Fair turns.** Waiting counts again from the break's end.
 
-**Farthest pickup and drop** (Profile → "Orders you hear of").
+**Farthest pickup and drop** (Profile → "Orders you hear of"; not in rider app 1.4.4).
 - **To the kitchen:** any distance, or at most 1, 2, 3 or 5 km.
 - **Kitchen to customer:** any distance, or at most 3, 5, 8 or 12 km.
 - **Limits.** The server accepts 0.5 to 10 km and 1 to 20 km. The kitchen distance is measured as offers show it.
 - **Effect.** Dispatch leaves the rider out of any order beyond either limit, so fewer orders may reach them. The choice never counts against them.
 
-**Heading home** (Phase 5; Home → "Head home").
+**Heading home** (Phase 5; Home → "Head home"; not offered from rider app 1.4.3, and 1.4.4 has no home spot either: it only shows and stops one already running).
 - **The home spot.** The rider saves it in Profile, standing at home ("I'm home: save this spot"). The phone rounds it to 2 decimal places (an area about 1 km across) and the server keeps no more, so it is never an address. Only the rider sees it, in the app and in their data copy; ops's copy says only that one is kept. It can be deleted any time, even with the switch off, and is forgotten 90 days after it was last saved or used.
 - **For an hour** the rider hears only of orders whose drop leaves them at least 500 m nearer home, and whose ride (to the kitchen, to the customer, then home) adds at most 2 km, or a quarter of the way home if that is more, to riding straight home. Distances are straight lines. All the other rules still apply.
 - **It ends** after the hour, when the rider stops it ("Stop heading home" always works), when they go offline, or when a real fix comes within 1 km of the home spot. Turning it on again starts a new hour. There is no daily limit.

@@ -30,7 +30,6 @@ import in.craves.integration.fleet.FleetDatabase;
 import in.craves.integration.fleet.FleetPolicyStore;
 import in.craves.integration.fleet.FleetPolicyStore.DispatchPolicy;
 import in.craves.integration.fleet.FleetRain;
-import in.craves.integration.fleet.FleetStorage;
 import in.craves.integration.fleet.FleetTestMode;
 import in.craves.integration.fleet.client.DeliveryCodeClient;
 import in.craves.integration.fleet.client.RiderPushClient;
@@ -986,7 +985,7 @@ class FleetDispatchDatabaseTest {
         FleetPolicyStore policies = new FleetPolicyStore(fleet.db, json);
         FleetTripService trips = new FleetTripService(fleet.db, new FleetTripPay(fleet.db, policies, json, event -> { }),
             new FleetStatusBridge(fleet.db, new DeliveryOutboxRepository(fleet.db, json), commands, mock(DeliveryStatusUpdateService.class), json),
-            json, mock(DeliveryCodeClient.class), mock(FleetStorage.class), fleet.transactions, mock(RiderPushClient.class));
+            json, mock(DeliveryCodeClient.class), fleet.transactions, mock(RiderPushClient.class));
         trips.setCommandWake(new DeliveryCommandWake(fleet.db, publisher, json));
         UUID identity = fleet.db.queryForObject("SELECT identity_id FROM fleet_schema.rider WHERE id = ?", UUID.class, nearest);
         UUID offer = fleet.db.queryForObject("SELECT id FROM fleet_schema.trip_offer WHERE rider_id = ?", UUID.class, nearest);
@@ -1142,7 +1141,7 @@ class FleetDispatchDatabaseTest {
         FleetStatusBridge bridge = new FleetStatusBridge(fleet.db, new DeliveryOutboxRepository(fleet.db, json),
             new DeliveryCommandRepository(fleet.db, json), mock(DeliveryStatusUpdateService.class), json);
         FleetTripService trips = new FleetTripService(fleet.db, new FleetTripPay(fleet.db, policies, json, event -> { }), bridge, json,
-            mock(DeliveryCodeClient.class), mock(FleetStorage.class), fleet.transactions, mock(RiderPushClient.class));
+            mock(DeliveryCodeClient.class), fleet.transactions, mock(RiderPushClient.class));
         TransactionTemplate transaction = new TransactionTemplate(fleet.transactions);
         CountDownLatch go = new CountDownLatch(1);
         List<Future<Object>> taps = new ArrayList<>();

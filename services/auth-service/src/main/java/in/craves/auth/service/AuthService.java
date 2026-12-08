@@ -45,7 +45,11 @@ public class AuthService {
     private static final String ROLE_CHEF = "CHEF";
     private static final String ROLE_RIDER = "RIDER";
     private static final String STATUS_ACTIVE = "ACTIVE";
-    private static final Logger LOGGER = LoggerFactory.getLogger(AuthService.class);
+    /** A rotated refresh token shown again inside this time is a retry or two tabs; later it is a copy. */
+    private static final java.time.Duration REUSE_GRACE = java.time.Duration.ofSeconds(60);
+    /** Allowed difference between this server's clock and Firebase's. */
+    private static final long FIREBASE_CLOCK_SLACK_MS = 5_000;
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(AuthService.class);
 
     private final FirebaseApp firebaseApp;
     private final JwtProperties jwtProperties;
@@ -62,9 +66,10 @@ public class AuthService {
     private final AccountDeletionService accountDeletions;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private in.craves.auth.referrals.ReferralEnrollment referralEnrollment;
-    /** Off by default. When on, a refresh session older than the Firebase user's last revocation (password change or reset) is refused. */
-    @Value("${CRAVES_AUTH_REFRESH_FIREBASE_REVOCATION_CHECK_ENABLED:false}")
-    private boolean refreshFirebaseRevocationCheckEnabled;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private LoginFailureRecorder loginFailures;
+    @org.springframework.beans.factory.annotation.Value("${CRAVES_CENTRAL_OTP_CLIENT_IP_HEADER:}")
+    private String edgeIpHeader;
 
     public AuthService(
         FirebaseApp firebaseApp,
@@ -144,6 +149,17 @@ public class AuthService {
 
         Instant now = Instant.now();
         if (session.isRevoked()) {
+            // Each refresh token works once. One that was already exchanged and comes back later is a copy, and whoever
+            // used it first may be the thief: end every session of the person, so both must sign in again.
+            if ("ROTATED".equals(session.getRevokeReason()) && session.getRevokedAt() != null
+                && session.getRevokedAt().plus(REUSE_GRACE).isBefore(now)) {
+                int ended = refreshSessionRepository.revokeAllLive(session.getIdentityId(), "REFRESH_REUSE");
+                if (ended > 0) {
+                    identityRepository.incrementTokenVersion(session.getIdentityId());
+                    saveAudit(session.getIdentityId(), "REFRESH_REUSE_DETECTED", "Used refresh token presented again; " + ended + " sessions ended",
+                        clientIp(httpRequest), truncate(httpRequest.getHeader("User-Agent"), 512));
+                }
+            }
             throw AuthException.unauthorized("REFRESH_TOKEN_REVOKED", "Refresh token has been revoked");
         }
         if (session.isExpired(now)) {
@@ -156,12 +172,11 @@ public class AuthService {
         AuthIdentity identity = identityRepository.findById(session.getIdentityId())
             .orElseThrow(() -> AuthException.unauthorized("IDENTITY_NOT_FOUND", "Identity was not found"));
         assertActive(identity);
-        if (refreshFirebaseRevocationCheckEnabled && firebaseRevokedSince(identity, session)) {
+        if (credentialsChangedSince(identity, session)) {
             session.setRevokedAt(now);
-            session.setRevokeReason("FIREBASE_REVOKED");
+            session.setRevokeReason("CREDENTIAL_CHANGED");
             refreshSessionRepository.save(session);
-            // Answered as an expired token, which clients treat as terminal; REFRESH_TOKEN_REVOKED means "another tab rotated it".
-            throw AuthException.unauthorized("REFRESH_TOKEN_EXPIRED", "Refresh token has expired");
+            throw AuthException.unauthorized("REFRESH_TOKEN_REVOKED", "Refresh token has been revoked");
         }
 
         String ipAddress = clientIp(httpRequest);
@@ -364,18 +379,6 @@ public class AuthService {
         );
     }
 
-    // shortcut: fails open and calls Firebase inside the refresh transaction, so a stolen token still refreshes during a Firebase
-    // outage; upgrade to a locally stored revocation time (written at password change/reset) if that window matters.
-    private boolean firebaseRevokedSince(AuthIdentity identity, RefreshSession session) {
-        try {
-            long validAfterMillis = FirebaseAuth.getInstance(firebaseApp).getUser(identity.getFirebaseUid()).getTokensValidAfterTimestamp();
-            return session.getCreatedAt() != null && session.getCreatedAt().isBefore(Instant.ofEpochMilli(validAfterMillis));
-        } catch (Exception ex) {
-            LOGGER.warn("Firebase revocation check failed for identity {}; refresh continues: {}", identity.getId(), ex.getClass().getSimpleName());
-            return false;
-        }
-    }
-
     private void assertActive(AuthIdentity identity) {
         if (!STATUS_ACTIVE.equals(identity.getStatus())) {
             throw AuthException.forbidden("IDENTITY_NOT_ACTIVE", "Identity is not active");
@@ -383,7 +386,27 @@ public class AuthService {
     }
 
     private void saveLoginAttempt(String firebaseUid, String phoneNumber, boolean success, String failureCode, String ipAddress, String userAgent) {
-        loginAttemptRepository.save(new LoginAttempt(firebaseUid, phoneNumber, success, failureCode, ipAddress, userAgent));
+        LoginAttempt attempt = new LoginAttempt(firebaseUid, phoneNumber, success, failureCode, ipAddress, userAgent);
+        // A failure is followed by an exception that rolls this sign-in back: it is saved apart, so it stays.
+        if (!success && loginFailures != null) loginFailures.save(attempt);
+        else loginAttemptRepository.save(attempt);
+    }
+
+    /**
+     * Firebase ends its own sessions when a password is changed or reset (and when staff revoke them), and says since
+     * when. A Craves session that began before that moment ends at its next refresh, so a reset locks out whoever held
+     * the account before it. Only a login with a verified email can have a password, so only those are asked about.
+     */
+    private boolean credentialsChangedSince(AuthIdentity identity, RefreshSession session) {
+        if (firebaseApp == null || session.getCreatedAt() == null || !identity.isEmailVerified()) return false;
+        try {
+            long validAfter = FirebaseAuth.getInstance(firebaseApp).getUser(identity.getFirebaseUid()).getTokensValidAfterTimestamp();
+            return session.getCreatedAt().toEpochMilli() < validAfter - FIREBASE_CLOCK_SLACK_MS;
+        } catch (FirebaseAuthException | RuntimeException error) {
+            // Firebase cannot be asked right now: refresh as before, and try again at the next refresh.
+            LOGGER.warn("CRAVES_ALERT alert=REFRESH_CREDENTIAL_CHECK_SKIPPED error={}", error.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private void saveAudit(UUID identityId, String action, String details, String ipAddress, String userAgent) {
@@ -395,7 +418,16 @@ public class AuthService {
         return value == null ? null : String.valueOf(value);
     }
 
-    private static String clientIp(HttpServletRequest request) {
+    /**
+     * The caller's address for sign-in and audit records. Where the edge sets its own header
+     * (CRAVES_CENTRAL_OTP_CLIENT_IP_HEADER, the one the OTP limits trust) that header is used, because a caller can
+     * write X-Forwarded-For. Without that setting it is read as before.
+     */
+    private String clientIp(HttpServletRequest request) {
+        if (StringUtils.hasText(edgeIpHeader)) {
+            String edge = request.getHeader(edgeIpHeader.strip());
+            return truncate(StringUtils.hasText(edge) ? edge.strip() : request.getRemoteAddr(), 64);
+        }
         String forwardedFor = request.getHeader("X-Forwarded-For");
         if (StringUtils.hasText(forwardedFor)) {
             return truncate(forwardedFor.split(",")[0].trim(), 64);

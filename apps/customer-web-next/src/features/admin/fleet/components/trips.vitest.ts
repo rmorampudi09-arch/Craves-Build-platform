@@ -104,12 +104,15 @@ describe("trips and dispatch", () => {
     expect(posts()).toHaveLength(0);
   });
 
-  it("records what the customer said about a refused code typed offline, with a reason and a confirmation", async () => {
-    answer = (method, path) => method === "GET" ? json(path === "code-checks" ? { items: [check] } : lists[path])
+  it("records what the customer said about a delivery Craves decides, with why, a reason and a confirmation", async () => {
+    const asked = { ...check, tripId: "33333333-3333-4333-8333-333333333333", orderCode: "#0BDE0110", wrongCodes: 0, why: "NOT_ANSWERING" };
+    answer = (method, path) => method === "GET" ? json(path === "code-checks" ? { items: [check, asked] } : lists[path])
       : json({ ...trip, tripId: CHECK, orderCode: "#0BDE0109", state: "DELIVERED" });
     render(createElement(FleetTrips));
     const item = (await screen.findByText("#0BDE0109")).closest("article") as HTMLElement;
     expect(item.textContent).toContain("1 wrong code");
+    expect(item.textContent).toContain("A code typed without signal didn't match. The rider was told they could go.");
+    expect(screen.getByText("#0BDE0110").closest("article")?.textContent).toContain("The customer isn't answering. The rider is waiting at the door.");
     expect(within(item).getByRole("link", { name: "Ravi Kumar" }).getAttribute("href")).toBe(`/admin/riders/${RIDER}`);
     fireEvent.click(button("Customer has the food", item));
     fireEvent.change(within(item).getByLabelText(/Reason for/), { target: { value: "Customer confirmed on the phone" } });
@@ -122,7 +125,7 @@ describe("trips and dispatch", () => {
 
   it("says when no code waits and keeps trips when the code checks can't be read", async () => {
     render(createElement(FleetTrips));
-    expect(await screen.findByText("No delivery codes to check.")).toBeTruthy();
+    expect(await screen.findByText("No deliveries to check.")).toBeTruthy();
     cleanup();
     answer = (method, path) => path === "code-checks" ? json({ code: "UNAVAILABLE", message: "Fleet service unavailable." }, 503) : json(lists[path]);
     render(createElement(FleetTrips));

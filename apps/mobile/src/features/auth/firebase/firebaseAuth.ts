@@ -50,13 +50,14 @@ export const firebaseAuth = {
     const credential = EmailAuthProvider.credential(user.email, currentPassword);
     await reauthenticateWithCredential(user, credential);
     await updatePassword(user, newPassword);
-    const firebaseIdToken = await getIdToken(user, true);
-    // A new Craves session, as at sign-in, so this device stays signed in when sessions older than the change are refused.
+    // A password change ends every Craves session that began before it, on every device. This phone proved the
+    // current password a moment ago, so it takes a new session and stays signed in. If that fails the password
+    // is still changed: the person is asked to sign in again within a few minutes.
     try {
+      const firebaseIdToken = await getIdToken(user, true);
       await sessionManager.acceptTokenPair(await authApi.exchangeFirebaseToken(firebaseIdToken));
     } catch {
-      // The password is already saved, so this is not reported as a failed change. A failed exchange keeps the current
-      // session; a failed save of the new tokens clears them (sessionManager), and the next request asks to sign in again.
+      // Nothing to undo.
     }
   },
   async signOut(): Promise<void> {

@@ -22,8 +22,11 @@ object RiderText {
   fun language(context: Context): String = prefs(context).getString(LANGUAGE, null) ?: "en"
 
   /** A string resource in the rider's language, whatever language the phone itself is set to. */
-  fun get(context: Context, id: Int, vararg args: Any): String {
-    val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language(context))) }
+  fun get(context: Context, id: Int, vararg args: Any): String = getIn(context, language(context), id, *args)
+
+  /** The same in a language named here: the spoken order falls back to English when the phone has no voice for the rider's. */
+  fun getIn(context: Context, language: String, id: Int, vararg args: Any): String {
+    val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
     return context.createConfigurationContext(config).getString(id, *args)
   }
 

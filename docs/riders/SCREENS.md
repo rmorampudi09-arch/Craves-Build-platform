@@ -6,6 +6,7 @@ Source: the 21-page design PDF ("Craves Rider app screens"), rendered at 2x to `
 - **Weights.** 700 means bold. In the designs, Roboto shows only three weights: 400, 700 and 900. The shared components' `fontWeight.semibold` ('600') renders as Roboto Bold on Android, so 600 and 700 look the same.
 - **Colours** are tokens.ts names (`colors.X`). There is no raw hex in this file, except where no token exists, and those places are flagged.
 - **Sample data.** Ravi Kumar, Lakshmi's Kitchen, Anil, CR-4107 and all amounts are sample data. Every amount comes from the API in paise and is formatted with `formatRupees`.
+- **App 1.4.4 (round 9).** Every working screen is drawn plain, as prototype v15 draws Home and Profile: white (the surface colour), cards framed with a 2 dp line, section names small and bold right above their lists (DESIGN.md, "Redesign v15"). Where a section below says ground, cards with no line or 19/700 section titles, the plain look wins. The SOS screen keeps its alarm red.
 
 ---
 
@@ -103,7 +104,7 @@ Used on 09–12, not on 13.
 | **sos-call** | 72 | `colors.error` | 19/700 white | Phone icon 24, on 18. |
 | **outline** | 56 | `colors.white`, 1 dp `colors.borderStrong` | 16/700 `colors.textPrimary` | Optional left icon 24 `colors.textPrimary`. The shared `Button` outline uses a flameRed border and red label, which does not match the design. |
 | **outline-strong** | 72 | 1 dp `colors.textPrimary` | two lines: 19/700 + 13/700 `colors.textSecondary` | "Call 112" on 18. |
-| **outline-compact** (in-card) | 48 | 1 dp `colors.borderStrong` | 15/700 `colors.textPrimary` | Used for "Upload again", "Open autostart settings", "I've locked it", "Upload new policy", "Call for a claim", "Open the riders' WhatsApp group". |
+| **outline-compact** (in-card) | 48 | 1 dp `colors.borderStrong` | 15/700 `colors.textPrimary` | Used for "Upload again", "Open autostart settings", "I've locked it", "Upload new policy", "Call for a claim". |
 | **locked** (disabled) | 56 | `colors.muted`, no border | 16/700 `colors.textSecondary` | Lock icon 20 `colors.textSecondary`. The shared `Button` disabled state is opacity 0.48, which does not match. |
 | **text link, red** | min 48 hit area | none | `colors.flameRedAccessible` | Underlined: "Change number" (15/400 inline), "Customer not answering?" (16/700). Not underlined: "Ring again" (15/700), "Report a problem with this trip" (16/700), "Report a problem" on 17 (15/700). |
 | **text link, neutral** | min 48 hit area | none | 15/700 `colors.textSecondary`, centred | "Sign out", "Resend code in 24s". |
@@ -260,6 +261,8 @@ your area", and outline-compact "Check again". The reason card and "Disagree?" a
 
 **Removed from the app in 1.3.4:** nothing on this screen; the guarantee line below comes from the server and goes with its own change.
 
+**App 1.4.4:** the language chips show only where Profile can't be reached: while the terms wait for the rider to accept them, and on Terms and How you get orders read from the account, terms or privacy gate. Read from Profile there are none: the language is changed on Profile → Language.
+
 **Header:** variant A. Title "Terms and rate card", chip neutral "Offline". No tab bar.
 
 A rider accepting terms for the first time was just approved, so a success banner heads the screen: bold "You're
@@ -281,7 +284,7 @@ approved", then "One last step before your first order: read how you are paid, t
 
    Footnote 13/400 `colors.textSecondary`, no divider above it: "Any change to pay or rules appears here at least 14 days before it starts, with old and new example trips side by side."
 5. **Card "How you're paid"** (y 639–801). Title 19/700, then two 15/400 `colors.textPrimary` paragraphs with an 8 gap:
-   - "Your whole balance goes to your bank every Monday by 3 pm. You can also take out one free withdrawal a day."
+   - "Your whole balance goes to your bank every Monday by 3 pm. You can also take out up to 3 free withdrawals a day."
    - "No fees, deposits, kit costs or penalties, ever."
 6. **Card "Complaints and appeals"** (y 819–949). Title 19/700, then rate rows with no dividers:
    - "Craves rider support, every slot" — "[OPS PHONE]"
@@ -291,6 +294,8 @@ approved", then "One last step before your first order: read how you are paid, t
    - **outline** "Read the full terms"
 
 ## 4. Phone setup — `04-PhoneSetup.png` (390 × 1120)
+
+**App 1.4.4:** a seventh setting, recommended, before the test ring: "Craves button over Google Maps", whose button "Allow over other apps" opens the phone's Display over other apps page. With it on, a round Craves button floats over Google Maps on a trip and brings the rider back (`docs/riders/NATIVE.md`, Back to Craves). An Android Go phone with Android 10 or later can't allow it, so there the step isn't listed (six settings).
 
 **Header:** variant A. Title "Phone setup", chip neutral "Offline". No tab bar.
 
@@ -489,13 +494,12 @@ No header, no SOS, no tab bar. Full-screen card that rings; 40 s total, shown at
    2. Done — "Call again" / "7:43 pm, no answer"
    3. Current circle "3":
       - "Wait at the door" / "Stay near the drop point".
-      - Below the row: "You can leave at 7:53 pm" 15/700 (the second call plus the unreachable wait). Built as a time, not the designed "2:18" countdown and bar: no clock runs at the door (decision E5, P1-17).
-   4. Locked circle "4" — "Leave the order with a photo" / "Unlocks when the timer ends"
-3. **Neutral banner** (y 458–574), camera-outline: "The photo must show the food and the door or house number. Use the flash at night. Anil gets it straight away, with a button to say it didn't arrive."
-4. **locked** button "Take a photo and leave the order" (y 592–646). The enabled state after the timer is not designed; it is presumably **primary**.
-5. **outline** "Call Craves support" (phone).
-6. **Note** 13/400 `colors.textSecondary`: "Not safe to leave it? After the timer you can mark the trip failed with a reason. Ops decides what happens to the food."
-7. **Bottom action bar:** **outline** (not primary) "Anil came out: enter the OTP".
+      - Below the row: "You can ask Craves at 7:53 pm" 15/700 (the second call plus the unreachable wait). Built as a time, not the designed "2:18" countdown and bar: no clock runs at the door (decision E5, P1-17).
+   4. Locked circle "4" — "Ask Craves to call Anil" / "Unlocks when the wait ends", then "Craves calls them and tells you what to do."
+3. **Bottom action bar:** the one thing to do now: "Call Anil", then "Call again", then **primary** "Ask Craves to call Anil" (lock icon and disabled until the wait ends; it sends `ask-craves`).
+4. After the second call, a ghost "Call Anil" stays a tap away; a ghost "Anil came out: enter the OTP" goes back to the code boxes.
+
+App 1.4.4 (round 9) drops the designed photo route ("Leave the order with a photo", its banner and button) and "mark failed": the owner judged them open to abuse. After Ask Craves, or after five wrong codes, the trip shows **Craves is checking this order**: "We're calling Anil now. Stay near the door and keep the order with you. We'll call you and tell you what to do.", "Checking since 7:55 pm", **primary** "Call Craves support" and **outline** "Call Anil". After five wrong codes it adds "No more tries with the code for this order." and has no way back to the boxes; otherwise "Anil came out: enter the OTP" leads back to them, and the right code still delivers. For a code typed offline that came back wrong (the rider was told to go), it says "We're calling Anil to check this order. We'll call you and tell you what to do." instead. Ops decides on the console; the trip ends on the screen either way.
 
 ## 14. Trip complete — `14-TripComplete.png` (390 × 844)
 
@@ -573,7 +577,7 @@ No header, no SOS, no tab bar. Full-screen card that rings; 40 s total, shown at
    - "₹822" 30/700
    - 15/400 `colors.textSecondary`: "Pay from Monday and Tuesday. Today's ₹414 can be withdrawn from tomorrow."
    - **primary** "Withdraw ₹822" (inside the card)
-   - Caption, centred, 13/400 `colors.textSecondary`: "Free, once a day. Reaches you by 1 pm tomorrow."
+   - Caption, centred, 13/400 `colors.textSecondary`: "2 of 3 withdrawals left today. Free. Reaches you by 1 pm tomorrow." Above the button, a field "Amount to withdraw" holds everything that can be withdrawn until the rider types another amount (from the minimum up to that)
 2. **Card with icon** (y 335–433):
    - calendar-blank-outline.
    - Title "Next weekly payout: Mon 26 Oct, by 3 pm" 15/700.
@@ -677,7 +681,7 @@ No header, no tab bar.
    - "Talk to a person" 19/700
    - 15/400 `colors.textSecondary`: "Rider support answers in every slot, in Telugu, Hindi or English."
    - **primary** "Call rider support" (phone)
-   - **outline-compact** "Open the riders' WhatsApp group"
+   - (The designed "Open the riders' WhatsApp group" is gone from app 1.4.4: there is no group. So is the grievance card under the trips; the grievance officer is on Terms and rate card.)
 2. "Common questions" 19/700.
 3. **Card, accordion.** Rows separated by full-card-width dividers, caret icon 12–16 `colors.textPrimary`, question 15/700:
    - Expanded (menu-down): "Do I lose anything if I decline an offer?". Answer 15/400 `colors.textSecondary`: "No. Declining, or letting an offer run out, is free and never changes your future offers."
@@ -726,23 +730,23 @@ Built with the shared pieces above. The copy is in `strings/en.ts`, with Telugu 
   While a change is coming, the card also shows "How you get orders then", with the new lines.
 - **05 and 07 Home, the "today" card.** Pay per online hour, once the rider has been online 30 minutes today: "₹X an hour online today", with "Half of today's riders made ₹Y an hour or more." under it when five or more riders are online.
 - **07 Home, break card** (with rider choices on):
-  - **Offering a break:** an outline button "Take a break". Tapping it opens a card with "How long? You stay online, and no offers come.", outline buttons for 10, 20 and 30 min, "Break time doesn't count toward a slot's guaranteed minimum." and Cancel.
+  - **Offering a break** (gone from app 1.4.4, round 9): an outline button "Take a break". Tapping it opens a card with "How long? You stay online, and no offers come.", outline buttons for 10, 20 and 30 min, "Break time doesn't count toward a slot's guaranteed minimum." and Cancel.
   - **During a break:** a card with "On a break until 12:42", "No offers until then. Come back any time." and a button "I'm back". It shows even with rider choices off, so a rider can always come back.
 
   There is no countdown: it shows the end time, not the minutes left.
-- **20 Profile, "Orders you hear of"** (with rider choices on): the line "Only hear of orders within these distances. Fewer orders may reach you, and your choice never counts against you." Under it, two rows of chips:
+- **20 Profile, "Orders you hear of"** (with rider choices on; gone from app 1.4.4, round 9): the line "Only hear of orders within these distances. Fewer orders may reach you, and your choice never counts against you." Under it, two rows of chips:
   - "Ride to the kitchen, at most": Any, 1, 2, 3 or 5 km;
   - "Kitchen to customer, at most": Any, 3, 5, 8 or 12 km.
 
   The chosen chip is filled.
-- **20 Profile, "Your data".** The line "Get a copy of everything Craves keeps about you: trips, offers and why they came to you, pay, shifts and more." and an outline button "Share a copy of my data", which opens the phone's share sheet. If the copy is too big for the phone, it says to call rider support.
+- **20 Profile, "Your data"** (from app 1.4.4 a page of its own, opened from Profile's list, with "Privacy notice" and "Delete my account" under the share button; Profile is the rider's card, documents, payout account, then one list: Language, Screen, Phone setup, Terms and rate card, How you get orders, Accident insurance, Your data, Help, then Sign out). The line "Get a copy of everything Craves keeps about you: trips, offers and why they came to you, pay, shifts and more." and an outline button "Share a copy of my data", which opens the phone's share sheet. If the copy is too big for the phone, it says to call rider support.
 - **21 Help.** A fifth question, "Who gets an order first?", pointing to "How you get orders".
 
 ## 24. Phase 5 additions (no PNG)
 
 Heading home (`DISPATCH.md` §4), with rider choices on. The copy is in `strings/en.ts`, with Telugu and Hindi waiting for review.
 
-- **20 Profile, "Home spot for heading home"**, before "Your data":
+- **20 Profile, "Home spot for heading home"**, before "Your data" (gone from app 1.4.4, round 9):
   - **None saved:** "At home? Save this spot. Craves keeps only an area about 1 km across, never your address." and an outline button "I'm home: save this spot". With no location fix, an alert says "We couldn't find where you are. Turn on location and try again." and nothing is sent.
   - **Saved:** "Saved on 20 Oct. Craves keeps only an area about 1 km across, never your address, and staff never see it." and an outline button "Delete home spot". This shows even with rider choices off, so a rider can always delete it.
 - **07 Home, under the break card:**
@@ -801,9 +805,7 @@ These come from SCREENS-DESIGN.md plus gaps visible in the PNGs:
 - **Going online:** location, notification or battery permission denied when going online.
 - **Offer:** offer taken by another rider or expired; decline reasons.
 - **Trip and OTP:**
-  - wrong OTP, and the lockout after 5 attempts (switches to the photo fallback);
-  - "Take a photo and leave the order" enabled, plus the photo-taken confirmation;
-  - Mark-failed reason chips;
+  - wrong OTP, and the lockout after 5 attempts (app 1.4.4: Craves is checking this order);
   - the SOS fallback when location could not be sent.
 - **Content gaps:** "This week" earnings; empty earnings; the three collapsed FAQ answers.
 - **Every screen:** loading (Skeleton), error with retry, and offline/queued actions.

@@ -41,6 +41,8 @@ public class ManualChefSettlementService {
     public record Balance(UUID chefIdentityId, String available, boolean onHold, boolean enabled,
                           boolean manualRequestUsedToday, List<Instruction> recent,
                           in.craves.integration.settlement.ChefAccountingSummary accounting) {}
+    /** The one service identity that may act here: automatic Cashfree payouts. Its journal entries say SERVICE (V204). */
+    public static final UUID AUTOMATIC=UUID.fromString("ca5f0000-0000-4000-8000-00000000c4ef");
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final FinancePolicyService policies;
@@ -54,8 +56,10 @@ public class ManualChefSettlementService {
     public boolean configured() { return configured; }
     public boolean enabled() { var p=policies.current(); return configured && p.policyId()!=null && p.settings().ledgerEnabled() && p.settings().manualWithdrawalsEnabled(); }
     public boolean held(UUID chef) { return Boolean.TRUE.equals(jdbc.queryForObject("SELECT payment_schema.finance_manual_money_held(?)",Boolean.class,chef)); }
-    public BigDecimal available(UUID chef) {
-        return held(chef)?BigDecimal.ZERO:jdbc.queryForObject("SELECT coalesce(sum(p.amount),0) FROM payment_schema.finance_payable p WHERE p.chef_identity_id=? AND p.manual_available_at<=now() AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_payout_allocation a WHERE a.payable_id=p.id AND a.active)",BigDecimal.class,chef).add(ReferralManualPayables.total(jdbc,chef));
+    /** What can be paid now: earnings ready to pay, less what the chef owes from refunds decided as the chef's fault. Never below zero; the debt itself shows in the journal balance. */
+    public BigDecimal available(UUID chef) {return net(chef).max(BigDecimal.ZERO);}
+    private BigDecimal net(UUID chef) {
+        return held(chef)?BigDecimal.ZERO:jdbc.queryForObject("SELECT coalesce(sum(p.amount),0) FROM payment_schema.finance_payable p WHERE p.chef_identity_id=? AND p.manual_available_at<=now() AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_payout_allocation a WHERE a.payable_id=p.id AND a.active)",BigDecimal.class,chef).add(ReferralManualPayables.total(jdbc,chef)).subtract(ChefRefundResponsibilityService.owed(jdbc,chef));
     }
     public Balance balance(CravesPrincipal actor, UUID chef) {
         FinancePolicyService.reader(actor); requireChefId(chef);
@@ -100,13 +104,16 @@ public class ManualChefSettlementService {
                 (rs,n)->new Payable(rs.getObject(1,UUID.class),rs.getBigDecimal(2)),chef);
         var referralRows=ReferralManualPayables.available(jdbc,chef);
         BigDecimal total=rows.stream().map(Payable::amount).reduce(BigDecimal.ZERO,BigDecimal::add)
-            .add(referralRows.stream().map(ReferralManualPayables.Payable::amount).reduce(BigDecimal.ZERO,BigDecimal::add));
+            .add(referralRows.stream().map(ReferralManualPayables.Payable::amount).reduce(BigDecimal.ZERO,BigDecimal::add))
+            // The payout is the net: every deduction the chef owes comes out of it. Nothing is paid until earnings exceed the debt.
+            .subtract(ChefRefundResponsibilityService.owed(jdbc,chef));
         if(total.signum()<=0 || total.compareTo(expected)!=0) throw conflict("Available balance changed or is empty; refresh before reserving");
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO payment_schema.finance_payout_instruction(id,chef_identity_id,request_key,mode,amount,status,policy_revision,payout_channel,manual_request_hash) VALUES (?,?,?,'MANUAL',?,'RESERVED',?,'CRAVES_MANUAL',?)",
                 id,chef,request.requestKey(),total,policies.current().revision(),hash);
         for(var row:rows) jdbc.update("INSERT INTO payment_schema.finance_payout_allocation(instruction_id,payable_id) VALUES (?,?)",id,row.id());
         ReferralManualPayables.reserve(jdbc,id,referralRows);
+        ChefRefundResponsibilityService.take(jdbc,id,chef);
         jdbc.update("INSERT INTO payment_schema.finance_manual_withdrawal_day(chef_identity_id,business_date,instruction_id) VALUES (?,?,?)",chef,java.sql.Date.valueOf(Instant.now().atZone(FinancePolicy.ZONE).toLocalDate()),id);
         audit(id,chef,actor,"MANUAL_RESERVED",reason);
         return get(id);
@@ -146,7 +153,7 @@ public class ManualChefSettlementService {
             String key="chef-manual-payout/"+id+(reversal?"/reversed":"/confirmed");
             var receipt=ledger.post(new LedgerJournal.Entry(key,UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)),"craves-manual",
                     reversal?"CHEF_MANUAL_PAYOUT_REVERSED":"CHEF_MANUAL_PAYOUT_CONFIRMED",null,null,"INR",request.paidAt(),request.evidenceReference(),
-                    reversal?(UUID)row.get("settlement_journal_id"):null,"HUMAN",actor.identityId().toString(),lines));
+                    reversal?(UUID)row.get("settlement_journal_id"):null,AUTOMATIC.equals(actor.identityId())?"SERVICE":"HUMAN",actor.identityId().toString(),lines));
             if(receipt.outcome()==LedgerJournal.Outcome.CONFLICT) {
                 jdbc.update("UPDATE payment_schema.finance_chef_payout_control SET on_hold=true,hold_kind='OPERATIONAL',hold_reason='Manual settlement journal conflict requires review',updated_at=now() WHERE chef_identity_id=?",chef);
                 audit(id,chef,actor,"MANUAL_JOURNAL_CONFLICT",request.reason());
@@ -164,6 +171,7 @@ public class ManualChefSettlementService {
         }
         if(Set.of("CANCELLED","FAILED","REVERSED").contains(target)) jdbc.update("UPDATE payment_schema.finance_payout_allocation SET active=false WHERE instruction_id=? AND active",id);
         if(Set.of("CANCELLED","FAILED","REVERSED").contains(target)) ReferralManualPayables.release(jdbc,id);
+        if(Set.of("CANCELLED","FAILED","REVERSED").contains(target)) ChefRefundResponsibilityService.giveBack(jdbc,id);
         if(Set.of("UNKNOWN","FAILED","REVERSED").contains(target)) jdbc.update("UPDATE payment_schema.finance_chef_payout_control SET on_hold=true,hold_kind='OPERATIONAL',hold_reason='Manual bank payment requires operational review',updated_at=now() WHERE chef_identity_id=?",chef);
         audit(id,chef,actor,"MANUAL_"+request.action(),request.reason());return get(id);
     }

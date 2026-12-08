@@ -83,7 +83,7 @@ export default async function DeliveryPartnerPrivacyPage({ params }: { params: P
 
       <PolicySection title="Deleting your account">
         <p>
-          You can ask Craves to delete your account from the app (Profile, then Delete my account) or on this website. Craves reviews the request and settles any pending payout before deleting, and keeps the records it must keep.{" "}
+          You can ask Craves to delete your account from the app (Profile, then Your data, then Delete my account; before app 1.4.4, Profile, then Delete my account) or on this website. Craves reviews the request and settles any pending payout before deleting, and keeps the records it must keep.{" "}
           <Link className={linkClass} href="/account-deletion">Read how account deletion works for delivery partners</Link>.
         </p>
       </PolicySection>

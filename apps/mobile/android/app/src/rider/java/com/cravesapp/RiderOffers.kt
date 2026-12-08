@@ -35,6 +35,8 @@ import org.json.JSONObject
 object RiderOffers {
   /** Rings Craves's own sound (res/raw/offer_ring.wav). A channel's sound is fixed once made, so it has a new id (app 1.3.0). */
   const val OFFERS_CHANNEL = "rider_offers_ring"
+  /** The same notice without a sound of its own: RiderAlert rings, speaks and vibrates for it (app 1.4.5). */
+  const val QUIET_OFFERS_CHANNEL = "rider_offers_shown"
   /** The first offers channel, which rang the phone's ringtone; deleted when the new one is made. */
   private const val OLD_OFFERS_CHANNEL = "rider_offers"
   const val ONLINE_CHANNEL = "rider_online"
@@ -140,6 +142,11 @@ object RiderOffers {
       .setVibrationEnabled(true)
       .setVibrationPattern(RING)
       .build()
+    val shown = NotificationChannelCompat.Builder(QUIET_OFFERS_CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
+      .setName(RiderText.get(context, R.string.rider_channel_offers_shown))
+      .setSound(null, null)
+      .setVibrationEnabled(false)
+      .build()
     val online = NotificationChannelCompat.Builder(ONLINE_CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
       .setName(RiderText.get(context, R.string.rider_channel_online))
       .build()
@@ -152,7 +159,7 @@ object RiderOffers {
       .setSound(null, null)
       .setVibrationEnabled(true)
       .build()
-    manager.createNotificationChannelsCompat(listOf(offers, online, trip, reached))
+    manager.createNotificationChannelsCompat(listOf(offers, shown, online, trip, reached))
   }
 
   /** Returns true when this is the first arrival of a valid, unexpired offer. */
@@ -255,12 +262,16 @@ object RiderOffers {
   fun keepRinging(context: Context, openOfferIds: Set<String>, requestSentAtMs: Long) {
     val gone = synchronized(this) { seen.filter { (id, first) -> first.first < requestSentAtMs && id !in openOfferIds }.keys }
     val manager = NotificationManagerCompat.from(context)
-    gone.forEach { manager.cancel(it, OFFER_NOTIFICATION_ID) }
+    gone.forEach {
+      manager.cancel(it, OFFER_NOTIFICATION_ID)
+      RiderAlert.stop(context, it)
+    }
   }
 
   /** The rider answered the offer on screen (or the screen closed): its ring stops now, not at the next /locations answer. */
   fun stopRinging(context: Context, offerId: String) {
     NotificationManagerCompat.from(context).cancel(offerId, OFFER_NOTIFICATION_ID)
+    RiderAlert.stop(context, offerId)
   }
 
   /**
@@ -398,13 +409,18 @@ object RiderOffers {
     )
   }
 
-  /** Rings even with the screen off: the high-importance channel plays the sound and vibration, not JS. */
+  /**
+   * Rings even with the screen off, not from JS. While a service keeps the app running, RiderAlert rings, says the order
+   * and vibrates, and the notice itself is silent; otherwise the high-importance channel plays the sound and vibration.
+   */
   private fun ring(context: Context, offer: Received, title: String, body: String) {
-    post(context, offer.offerId, title, body, offer.deadlineMs - offer.receivedAtMs, openAppIntent(context, offer), offer = true)
+    val alert = RiderAlert.canPlay()
+    post(context, offer.offerId, title, body, offer.deadlineMs - offer.receivedAtMs, openAppIntent(context, offer), offer = true, quiet = alert)
+    if (alert) RiderAlert.start(context, offer)
   }
 
   /** The heading and line the server sends in English ("New order: ₹62", "Banjara Hills to Jubilee Hills"), from the offer itself, in the rider's language. */
-  private fun words(context: Context, json: String): Pair<String, String> {
+  internal fun words(context: Context, json: String): Pair<String, String> {
     val offer = JSONObject(json)
     val pay = offer.optLong("payPaise", -1L)
     val from = offer.optString("kitchenArea")
@@ -416,7 +432,7 @@ object RiderOffers {
     return title to body
   }
 
-  private fun post(context: Context, tag: String, title: String, body: String, timeoutMs: Long, open: PendingIntent, offer: Boolean) {
+  private fun post(context: Context, tag: String, title: String, body: String, timeoutMs: Long, open: PendingIntent, offer: Boolean, quiet: Boolean = false) {
     if (Build.VERSION.SDK_INT >= 33 &&
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) {
@@ -424,7 +440,7 @@ object RiderOffers {
       return
     }
     createChannels(context)
-    val builder = NotificationCompat.Builder(context, OFFERS_CHANNEL)
+    val builder = NotificationCompat.Builder(context, if (quiet) QUIET_OFFERS_CHANNEL else OFFERS_CHANNEL)
       // shortcut: the launcher icon as the small icon (a white blob on some phones); add a monochrome icon with the rider icons.
       .setSmallIcon(context.applicationInfo.icon)
       .setContentTitle(title)
@@ -433,21 +449,20 @@ object RiderOffers {
       .setAutoCancel(true)
       .setTimeoutAfter(timeoutMs)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      // Android 7 has no channels: these three give it the same ring.
       .setPriority(NotificationCompat.PRIORITY_MAX)
-      .setSound(ringUri(context))
-      .setVibrate(RING)
+    // Android 7 has no channels: these two give it the same ring.
+    if (!quiet) builder.setSound(ringUri(context)).setVibrate(RING)
     // On a locked or sleeping phone the offer screen opens by itself; refused (Android 14+), it stays a heads-up.
     if (offer && canShowFullScreen(context)) builder.setFullScreenIntent(open, true)
     val notification = builder.build()
     // An offer rings and vibrates over and over until it is answered or times out. Android 7 has no setTimeoutAfter, so
     // there it rings once: on and on, it could outlast the offer.
-    if (offer && Build.VERSION.SDK_INT >= 26) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+    if (offer && !quiet && Build.VERSION.SDK_INT >= 26) notification.flags = notification.flags or Notification.FLAG_INSISTENT
     NotificationManagerCompat.from(context).notify(tag, OFFER_NOTIFICATION_ID, notification)
   }
 
   /** By name, not id: a channel keeps its sound's URI, and a later build may number the resource differently. */
-  private fun ringUri(context: Context): Uri = Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/raw/offer_ring")
+  internal fun ringUri(context: Context): Uri = Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/raw/offer_ring")
 
   private fun ringAudio(): AudioAttributes =
     AudioAttributes.Builder()

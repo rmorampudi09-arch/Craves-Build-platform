@@ -33,11 +33,11 @@ const SAME = new Set([
   'account.payout.methods.UPI',
   'account.payout.upiId',
   'account.payout.ifsc',
+  'account.apply.three.upiApps',
   'languages.en',
   'languages.te',
   'languages.hi',
   'languages.kn',
-  'earnings.dated',
   'help.tripRow',
 ]);
 
@@ -74,6 +74,17 @@ describe.each([
         expect([path, script.test(text)]).toEqual([path, true]);
       }
     });
+  });
+});
+
+// Round 9: no delivery photo and no leaving the order at the door; when the code can't be used, Craves decides.
+describe('at the door', () => {
+  it('never tells a rider to photograph or leave an order, in Help or on the trip', () => {
+    const door = [...leaves(en.help, 'help'), ...leaves(en.trip, 'trip')]
+      // A photo an app before 1.4.4 queued can still be refused (PHOTO_MISSING): that text says to call support.
+      .filter(([path]) => path !== 'trip.photoMissing')
+      .map(([path, leaf]) => [path, shown(leaf)]);
+    expect(door.filter(([, text]) => /photo|leave the order|mark(ed)? failed/i.test(text))).toEqual([]);
   });
 });
 

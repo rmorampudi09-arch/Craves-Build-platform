@@ -11,7 +11,7 @@ android
 ## Users
 - **Primary:** Craves delivery riders ("delivery partners") in Hyderabad, starting with 5–10 known riders in one kitchen area during the pilot. Each rider works booked slots (for example lunch, or 7–10 pm) on a two-wheeler, usually their own scooter.
 - **Device and conditions:** mid-range Android phones (Xiaomi, Oppo, Vivo, Realme, Samsung), held one-handed, often in sun or rain, sometimes while wearing a helmet.
-- **The job:** go online, accept or decline an offer within 40 s, collect a sealed bag from a home kitchen by matching an order code, hand it over against the customer's OTP (or follow the customer-not-answering steps), and see and withdraw what they earned.
+- **The job:** go online, accept or decline an offer within 40 s, collect the bag from a home kitchen by matching an order code, hand it over against the customer's OTP (or follow the customer-not-answering steps), and see and withdraw what they earned.
 - **Languages:** English, Telugu and Hindi. Terms, offers and pay statements must exist in all three; the full app in Telugu and Hindi comes later.
 - **Secondary:** Craves ops staff, who review documents and selfies, decide holds and disputes, and answer rider support and SOS calls. They use the admin console, not this app.
 
@@ -42,9 +42,10 @@ These follow Telangana's gig-worker Act (Act 21 of 2026) and set Craves apart fr
 
 ## Operating Context
 - **Joining:** phone OTP sign-in; manual document checks by ops (no DigiLocker); a background check; then in-person training, a ride-along, and a free bag and T-shirt.
-- **Phone setup:** a one-time checklist (location, notifications, battery, autostart, lock in recent apps, a test ring), with per-manufacturer steps.
+- **Phone setup:** a one-time checklist (location, notifications, offers over the lock screen, battery, autostart, lock in recent apps, the Craves button over Google Maps, a test ring), with per-manufacturer steps.
+- **Back to Craves (1.4.4):** on a trip, while Google Maps or another app is in front, a round Craves button floats over it; a tap brings the rider back to the trip. Only with "Display over other apps" on.
 - **Shift:** go online with a selfie (ops checks identity; customers never see it), then wait for offers. Booked slots and their hourly guarantee: removed in 1.3.4.
-- **Trip:** offer (40 s) → to kitchen → at kitchen (order code, sealed bag, free-wait timer then waiting pay) → to customer → OTP handover, or the customer-not-answering flow (two calls, a wait timer, photo drop-off; pay may be held for ops review).
+- **Trip:** offer (40 s) → to kitchen → at kitchen (order code, when the food is ready, Call chef; no wait timer, seal tick or checklist) → to customer → OTP handover, or the customer-not-answering flow (two calls and a wait at the door, then Craves decides: ops calls the customer, then the rider; five wrong codes also hand it to Craves; pay may be held for ops review).
 - **Navigation** happens in the Google Maps app (two-wheeler mode). The rider app shows addresses and landmarks, not a map.
 - **Money:** pay is credited at handover and withdrawable after 24 hours. A weekly payout goes out every Monday by 3 pm to UPI or bank, plus one free withdrawal a day, each with a bank reference (UTR).
 - **Safety:** SOS on every working screen (call Craves ops, call 112) and 24×7 group accident cover.

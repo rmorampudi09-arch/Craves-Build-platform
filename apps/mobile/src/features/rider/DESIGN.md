@@ -271,12 +271,6 @@ components:
     typography: "{typography.orderCode}"
     rounded: 24px
     padding: "{spacing.md}"
-  keypad-key:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.textPrimary}"
-    typography: "{typography.title}"
-    rounded: 16px
-    height: 60px
   button-sos-call:
     backgroundColor: "{colors.error}"
     textColor: "{colors.white}"
@@ -442,13 +436,33 @@ below disagrees, this section and `theme.ts` win.
 - **Slide to confirm** (`SlideToConfirm`) for I've reached the kitchen, Picked up and I'm at the door: slide the knob,
   or tap and tap again within 3 s; TalkBack's double tap confirms at once (WCAG 2.5.7).
 - **Code board** at the kitchen: the order number on a tile on the kitchen panel, with "Show to chef" for a
-  full-screen copy. **Keypad** at the door: the app's own 60 dp number pad under the OTP boxes; the system keyboard
-  stays down.
+  full-screen copy. **Code boxes** at the door: a tap opens the phone's own number keyboard, which goes down once all
+  four digits are in.
 - **Buttons.** Primary 64 dp, radius 18, white 19 sp bold on flame red (passes as large text, 3.9:1); Accept 72 dp;
   outline 56 dp with a 2 dp line. Red text uses `redText` (#C4230F day, #FF7B66 night), never flame red.
 - **Light selfie screen** (the camera window on the ground, a red "Take selfie" button); **SOS screen** on fixed alarm
   red #C72C21 in both themes; **Trip complete** header on fixed deep green #0B6B4D with white words.
 - **Home** shows what is ready to pay out and the next weekly payout under Today (the server's figures only).
+
+## Redesign v15 (Dec 2026): the plain white screen
+
+Prototype v15 drew Home, Profile and the trip on one plain look; app 1.4.4 puts every working screen on it. Where an
+older line in this file disagrees (the warm ground, cards with no line), this section wins.
+
+- **`RiderScreen plain`.** The screen is the surface colour (white by day, #1A1716 by night), content 20 dp from the
+  sides, and no line above the bottom bar.
+- **Framed cards.** On a plain screen `Card` draws a 2 dp `borderInteractive` line at radius 18 by itself; the hero
+  card keeps its 2 dp dark line.
+- **Section names** sit right above their list: `{typography.small}`, bold, `textSecondary`.
+- **Lists** are one framed card of 56 dp rows, 14 dp in, a 1.5 dp line between rows, semibold 15 sp words and a chevron
+  at the right (Profile, Your data, Help). A question that opens in place turns its chevron down.
+- **Back to Craves** (native, `RiderBubble`): over Google Maps on a trip, a 56 dp circle in the logo's red with the
+  white Craves logo and a 2 dp white ring (no shadow), on the right edge a little above the middle; dragged, it settles
+  at the nearer side.
+- **Off the plain look:** the SOS screen (alarm red), and sign-in, apply and phone setup, which have their own white
+  frame (`SignInFrame`). The selfie screen is white too. The language chips stay only where Profile can't be reached:
+  terms waiting to be accepted, and Terms and How you get orders read from the account, terms or privacy gate. Profile →
+  Language changes the language everywhere else.
 
 ## Overview
 
@@ -611,7 +625,7 @@ tokens.ts `elevation.card` and `elevation.primaryAction` exist for other app sur
 
 **`attention-card`.** A card with a 1 dp `{colors.textPrimary}` line at `{rounded.md}`. Marks a step still waiting on the rider in a checklist (phone setup).
 
-**`timer-card`.** A card with a clock icon 24 and a live title in `{typography.heading}` ("Free waiting ends in 5:42"), then a 6 dp `timer-bar-fill` on a `{colors.muted}` track showing elapsed time, then one line of `{typography.body}` `{colors.textSecondary}` saying what happens when it ends. The ticking text and bar live in a leaf component.
+**`timer-card`.** A card with a clock icon 24 and a live title in `{typography.heading}`, then a 6 dp `timer-bar-fill` on a `{colors.muted}` track showing elapsed time, then one line of `{typography.body}` `{colors.textSecondary}` saying what happens when it ends. The ticking text and bar live in a leaf component.
 
 **Banners.** All banners have a soft fill, no line, and `{rounded.md}`.
 
@@ -655,7 +669,7 @@ All buttons use `{rounded.md}` and have no shadow.
 | `button-outline` | 56 | white, 1 dp `{colors.borderStrong}` | `{colors.textPrimary}` `{typography.button}` | Optional 24 dp icon. Two outline buttons may sit side by side with a 12 dp gap ("Call chef" / "Navigate"). |
 | `button-outline-compact` | 48 | as outline | `{typography.bodyStrong}` | In-card secondary actions: "Upload again", "Open autostart settings", "Call for a claim". |
 | outline-strong | 72 | 1 dp `{colors.textPrimary}` | two lines | "Call 112" / "Police, fire, ambulance". |
-| `button-locked` | 56 | `{colors.muted}`, no line | `{colors.textSecondary}`, lock icon 20 | Marks an action that unlocks later. Hint: "Unlocks when the timer ends". |
+| `button-locked` | 56 | `{colors.muted}`, no line | `{colors.textSecondary}`, lock icon 20 | Marks an action that unlocks later. Hint: "Unlocks when the wait ends". |
 | `button-ghost` | 48 hit area | none | `{colors.flameRed}` `{typography.button}` | Text-only action. Underlined when it is an escape route ("Customer not answering?", "Change number"). |
 | `button-ghost-neutral` | 48 hit area | none | `{colors.textSecondary}` `{typography.bodyStrong}` | "Sign out", "Resend code in 24s". |
 
@@ -798,7 +812,7 @@ There is no tablet layout; the rider app is phone-only.
 - Edge-to-edge with safe-area insets: no fixed top or bottom constants.
 - System Back always works. It never cancels a trip silently: it leaves the trip screen, and the trip stays active.
 - One exception: on a live offer Back does nothing, like an incoming call. The offer can't be opened again, so only Accept or Decline decide; once it has ended, Back closes it.
-- Going offline asks first ("Go offline?", Stay online / Go offline), and on a trip says the trip stays yours. Break and Head home are hidden during a trip.
+- Going offline asks first ("Go offline?", Stay online / Go offline), and on a trip says the trip stays yours. A break is hidden during a trip. Home has no Head home; one already running from an older version can still be stopped.
 - While ops checks an application, a card asks for notifications if they are off ("we'll tell you the moment ops decides"), so the decision can arrive as a notice; refused for good, its button opens the app's settings. Accepting the first pay terms opens Phone setup by itself.
 - A check the rider asks for (Check now, Check again) that finds nothing new still answers, in `{typography.small}` under the button: "Checked at 4:09 pm. …"; one that couldn't check says why instead (`riderMessage`), never that nothing changed.
 
@@ -816,7 +830,7 @@ There is no tablet layout; the rider app is phone-only.
 
 - **Night** is designed (R1). Shared components the rider app still uses keep their light look by night: the `InputField` box (its label, error and helper are drawn by `RiderField`), `Icon` glyphs take a colour, and `LoadingIndicator` takes a colour.
 - **How it adds up** (the earnings breakdown in the prototype) waits for the server to send the breakdown: the app never adds money up.
-- **States now built from "States" above,** not from a PNG: app update required, suspended account, selfie refused or too large, permission denied on going online, offer taken or expired, wrong OTP and lockout, the "This week" earnings tab, empty earnings and payouts, offline and server-down on every screen. Still without a design: decline reasons, the photo-taken confirmation and mark-failed reasons (built from SCREENS.md prose).
-- **Telugu, Hindi and Kannada** are translated but hidden from riders until a native speaker signs each off (`REVIEWED_LANGUAGES` in `strings/StringsProvider.tsx`); demo builds show all four. The server stores only en, te or hi, so a Kannada reader is English there (`serverLanguage`): its own messages (terms summary, refusals the app has no words for) arrive in English.
+- **States now built from "States" above,** not from a PNG: app update required, suspended account, selfie refused or too large, permission denied on going online, offer taken or expired, wrong OTP and lockout, the "This week" earnings tab, empty earnings and payouts, offline and server-down on every screen. Still without a design: decline reasons (built from SCREENS.md prose). The photo drop-off and mark-failed reasons are gone since app 1.4.4: Craves decides at the door.
+- **Telugu, Hindi and Kannada** are offered to riders in live builds, after a full review on 3 Dec 2026 (`REVIEWED_LANGUAGES` in `strings/StringsProvider.tsx`); demo builds show all four too. The server stores only en, te or hi, so a Kannada reader is English there (`serverLanguage`): its own messages (terms summary, refusals the app has no words for) arrive in English.
 - **Some values are estimates.** The OTP digit size (36) and the SOS label weight (800) were read from pixels, not from a source file.
 - **Not in Stitch's 8-prop component schema.** Borders and the selfie screen's dashed oval guide and shutter are described in prose only, because the schema has no line or stroke property.

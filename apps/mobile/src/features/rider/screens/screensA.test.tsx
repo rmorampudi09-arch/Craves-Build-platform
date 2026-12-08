@@ -6,6 +6,7 @@ import renderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AxiosError} from 'axios';
 import {AppApiError, toAppApiError} from '../../../core/http/apiError';
+import {RiderLanguageScreen} from '../../../app/rider/signIn/RiderLanguageScreen';
 import {RiderOtpScreen} from '../../../app/rider/signIn/RiderOtpScreen';
 import {RiderPhoneScreen} from '../../../app/rider/signIn/RiderPhoneScreen';
 import * as ImagePicker from 'expo-image-picker';
@@ -19,6 +20,8 @@ import {listenForSmsCode} from '../native/smsCode';
 import {openAfterGate, RiderShellContext, takeAfterGate} from '../navigation';
 import {ACCOUNT_EVENT, riderKeys} from '../state/riderQueries';
 import {RiderStringsProvider} from '../strings/StringsProvider';
+import {kn} from '../strings/kn';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AccountStatusScreen} from './AccountStatusScreen';
 import {GoOnlineScreen} from './GoOnlineScreen';
 import {HomeScreen} from './HomeScreen';
@@ -26,17 +29,22 @@ import {OfferScreen} from './OfferScreen';
 import {phoneBrand, PhoneSetupScreen} from './PhoneSetupScreen';
 import {PrivacyNoticeScreen} from './PrivacyNoticeScreen';
 import {TermsScreen} from './TermsScreen';
+import {te} from '../strings/te';
 
-const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true};
+// The stack the screen sits in: the app's has the tabs (Profile → Language); an account, terms or privacy gate's has none.
+const IN_APP = ['Tabs', 'Terms', 'Rules'];
+const mockStack = {routeNames: IN_APP};
+const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), popTo: jest.fn(), isFocused: () => true, getState: () => mockStack};
 const mockSession = {
   beginPhone: jest.fn(async (_phone: string) => ({autoRead: false})),
-  confirmOtp: jest.fn(async (_code: string) => undefined),
+  confirmOtp: jest.fn(async (_code: string, _beforeEntry?: () => Promise<void>) => undefined),
 };
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => mockNavigation,
+  useIsFocused: () => true,
 }));
 jest.mock('../../../app/rider/useRiderSession', () => ({useRiderSession: () => mockSession}));
 // The real listener, watched: demo builds send no SMS, so they never wait for one.
@@ -56,6 +64,7 @@ jest.mock('../native/riderOnlineService', () => ({
     stop: jest.fn(async () => undefined),
     testRing: jest.fn(async () => undefined),
     stopRinging: jest.fn(),
+    onOfferAnswer: jest.fn(() => () => undefined),
     lastFix: () => undefined,
   },
 }));
@@ -70,6 +79,8 @@ jest.mock('../native/riderDevice', () => ({
     openAutostartSettings: jest.fn(async () => true),
     openAppSettings: jest.fn(async () => true),
     openFullScreenSettings: jest.fn(async () => true),
+    openOverlaySettings: jest.fn(async () => true),
+    onChange: jest.fn(() => () => undefined),
     installationId: jest.fn(async () => 'android-id-1'),
     faces: jest.fn(async () => null),
   },
@@ -157,6 +168,7 @@ beforeEach(() => {
   // clearAllMocks keeps unused mock*Once values; never let one leak into the next test.
   mockSession.beginPhone.mockReset().mockResolvedValue({autoRead: false});
   mockSession.confirmOtp.mockReset().mockResolvedValue(undefined);
+  mockStack.routeNames = IN_APP;
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 });
 
@@ -171,7 +183,11 @@ describe('Sign in', () => {
 
   it('asks for a valid number, then sends the code', async () => {
     await render(<RiderPhoneScreen {...phoneProps} />);
-    expect(allText()).toContain("Craves never charges a fee, deposit or kit cost to join. Don't pay anyone who asks.");
+    // One question, how the code comes and that there is no fee, the +91 field, and that a new rider starts here too.
+    expect(allText()).toContain(
+      'Your mobile number | We send a 6-digit code by SMS. | +91 | By continuing you agree to the rider terms. New here? The same number starts your application.',
+    );
+    expect(input('rider-phone-input').props.placeholder).toBe('10-digit mobile number');
     await act(async () => input('rider-phone-input').props.onChangeText('12345'));
     await act(async () => press('rider-send-code').props.onPress());
     expect(allText()).toContain('Enter a 10-digit mobile number.');
@@ -186,13 +202,14 @@ describe('Sign in', () => {
   it('takes a number pasted or filled in with +91, 0 or spaces, and never lets Android cut it short', async () => {
     await render(<RiderPhoneScreen {...phoneProps} />);
     expect(input('rider-phone-input').props.maxLength).toBeUndefined();
+    // Shown five and five, as on the SIM's card.
     for (const typed of ['+91 98480 12345', '098480-12345', '0091 9848012345']) {
       await act(async () => input('rider-phone-input').props.onChangeText(typed));
-      expect(input('rider-phone-input').props.value).toBe('9848012345');
+      expect(input('rider-phone-input').props.value).toBe('98480 12345');
     }
     // An extra digit typed by mistake is ignored; the number never shifts.
-    await act(async () => input('rider-phone-input').props.onChangeText('91234567890'));
-    expect(input('rider-phone-input').props.value).toBe('9123456789');
+    await act(async () => input('rider-phone-input').props.onChangeText('91234 567890'));
+    expect(input('rider-phone-input').props.value).toBe('91234 56789');
     await act(async () => press('rider-send-code').props.onPress());
     expect(mockSession.beginPhone).toHaveBeenCalledWith('+919123456789');
   });
@@ -206,27 +223,51 @@ describe('Sign in', () => {
     expect(mockNavigation.navigate).not.toHaveBeenCalled();
   });
 
+  it('says the code is on its way, and keeps the number as sent meanwhile', async () => {
+    let sent!: (value: {autoRead: boolean}) => void;
+    mockSession.beginPhone.mockImplementationOnce(() => new Promise(resolve => (sent = resolve)));
+    await render(<RiderPhoneScreen {...phoneProps} />);
+    await act(async () => input('rider-phone-input').props.onChangeText('9848012345'));
+    // The button itself (not its wrapper's handler), which shows that it is busy.
+    const button = tree.root.findAll(node => node.props.testID === 'rider-send-code' && node.props.accessibilityRole === 'button')[0];
+    await act(async () => {
+      button.props.onPress();
+    });
+    expect(allText()).toContain('Sending code…');
+    expect(input('rider-phone-input').props.editable).toBe(false);
+    await act(async () => sent({autoRead: false}));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Otp', {phone: '+919848012345', autoRead: false});
+    expect(input('rider-phone-input').props.editable).toBe(true);
+  });
+
   it('shows the number, checks the code as soon as 6 digits are in, and says when it is wrong', async () => {
     mockSession.confirmOtp.mockRejectedValue(new Error('WRONG_CODE'));
     await render(<RiderOtpScreen {...otpProps} />);
-    expect(allText()).toContain('Sent by SMS to +91 98480 12345.');
-    expect(press('rider-verify').props.disabled).toBe(true);
+    // The prototype's short words: "Code from SMS", the number, and Change (TalkBack hears "Change number").
+    expect(allText()).toContain('Code from SMS | +91 98480 12345 | Change');
+    expect(tree.root.findByProps({testID: 'rider-change-number'}).props.accessibilityLabel).toBe('Change number');
+    // No button to press: six digits are checked by themselves.
+    expect(tree.root.findAll(node => node.props.testID === 'rider-verify')).toHaveLength(0);
     expect(input('rider-code-input').props.maxLength).toBeUndefined();
     await act(async () => input('rider-code-input').props.onChangeText('48 26 15'));
     expect(mockSession.confirmOtp).toHaveBeenCalledTimes(1);
-    expect(mockSession.confirmOtp).toHaveBeenCalledWith('482615');
-    expect(allText()).toContain('That code is wrong. Check the SMS and try again.');
-    // Verify tries the same code again; a corrected code is checked by itself.
-    expect(press('rider-verify').props.disabled).toBe(false);
-    await act(async () => press('rider-verify').props.onPress());
+    expect(mockSession.confirmOtp).toHaveBeenCalledWith('482615', expect.any(Function));
+    expect(allText()).toContain('Wrong code. Try again.');
+    // A wrong code is not offered again. The next key starts a new code: no six backspaces with gloves on.
+    expect(tree.root.findAll(node => node.props.testID === 'rider-verify')).toHaveLength(0);
+    await act(async () => input('rider-code-input').props.onChangeText('4826157'));
+    expect(input('rider-code-input').props.value).toBe('7');
+    expect(allText()).not.toContain('Wrong code.');
+    // A corrected code is checked by itself.
+    await act(async () => input('rider-code-input').props.onChangeText('482617'));
+    expect(mockSession.confirmOtp).toHaveBeenLastCalledWith('482617', expect.any(Function));
     expect(mockSession.confirmOtp).toHaveBeenCalledTimes(2);
     // A whole SMS pasted: its code, not the other numbers in it.
     await act(async () => input('rider-code-input').props.onChangeText('Order 12 is on its way. Your Craves code is 482616.'));
-    expect(mockSession.confirmOtp).toHaveBeenLastCalledWith('482616');
+    expect(mockSession.confirmOtp).toHaveBeenLastCalledWith('482616', expect.any(Function));
     expect(mockSession.confirmOtp).toHaveBeenCalledTimes(3);
-    // Demo build: no SMS to wait for, so no Allow sheet and no line about it.
+    // Demo build: no SMS to wait for.
     expect(listenForSmsCode).not.toHaveBeenCalled();
-    expect(allText()).not.toContain('tap Allow');
     await act(async () => press('rider-change-number').props.onPress());
     expect(mockNavigation.goBack).toHaveBeenCalled();
   });
@@ -234,18 +275,76 @@ describe('Sign in', () => {
   it('counts down before the code can be sent again', async () => {
     jest.useFakeTimers();
     await render(<RiderOtpScreen {...otpProps} />);
-    expect(allText()).toContain('Resend code in 30s');
-    expect(press('rider-resend').props.disabled).toBe(true);
+    // The ring and the time left while the SMS is due; no resend yet. TalkBack hears what the screen says, and the wait.
+    expect(allText()).toContain('Waiting for SMS');
+    expect(allText()).toContain('0:30');
+    expect(tree.root.findByProps({testID: 'rider-resend-wait'}).props.accessibilityLabel).toBe('Waiting for SMS, Resend code in 30s');
+    expect(tree.root.findAll(node => node.props.testID === 'rider-resend')).toHaveLength(0);
+    await act(async () => input('rider-code-input').props.onChangeText('4826'));
     for (let i = 0; i < 31; i += 1) {
       await act(async () => {
         jest.advanceTimersByTime(1000);
       });
     }
-    expect(allText()).toContain('Resend code');
-    expect(press('rider-resend').props.disabled).toBe(false);
+    expect(allText()).not.toContain('Waiting for SMS');
+    expect(press('rider-resend').props.disabled).toBeFalsy();
     await act(async () => press('rider-resend').props.onPress());
     expect(mockSession.beginPhone).toHaveBeenCalledWith('+919848012345');
-    expect(allText()).toContain('Resend code in 30s');
+    // The old digits go, it says the new code is on its way, and the wait starts again for the new SMS.
+    expect(input('rider-code-input').props.value).toBe('');
+    expect(allText()).toContain('New code sent');
+    expect(allText()).toContain('0:30');
+    expect(tree.root.findAll(node => node.props.testID === 'rider-resend')).toHaveLength(0);
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    }
+    expect(allText()).toContain('Waiting for SMS');
+  });
+
+  it('turns the boxes green and says the code is right, a beat before the next screen', async () => {
+    jest.useFakeTimers();
+    let entered = false;
+    mockSession.confirmOtp.mockImplementationOnce(async (_code, beforeEntry) => {
+      await beforeEntry?.();
+      entered = true;
+    });
+    await render(<RiderOtpScreen {...otpProps} />);
+    await act(async () => input('rider-code-input').props.onChangeText('123456'));
+    expect(allText()).toContain('Code is right');
+    expect(entered).toBe(false);
+    await act(async () => {
+      jest.advanceTimersByTime(700);
+    });
+    expect(entered).toBe(true);
+  });
+
+  it('starts with the four languages, each in its own script; a tap picks it and moves on to the number', async () => {
+    jest.useFakeTimers();
+    const languageProps = {route: {key: 'Language', name: 'Language' as const, params: undefined}, navigation: mockNavigation as never};
+    await render(
+      <RiderStringsProvider>
+        <RiderLanguageScreen {...languageProps} />
+      </RiderStringsProvider>,
+    );
+    expect(allText()).toContain('Craves Riders');
+    for (const name of ['English', 'తెలుగు', 'हिन्दी', 'ಕನ್ನಡ']) {
+      expect(allText()).toContain(name);
+    }
+    // Nothing is ticked until the rider picks.
+    const tile = (code: string) => tree.root.findAll(node => node.props.testID === `rider-language-${code}` && node.props.accessibilityRole === 'radio')[0];
+    for (const code of ['en', 'te', 'hi', 'kn']) {
+      expect(tile(code).props.accessibilityState).toEqual({checked: false});
+    }
+    await act(async () => press('rider-language-te').props.onPress());
+    // The tick moves at once; the number screen follows a beat later.
+    expect(tile('te').props.accessibilityState).toEqual({checked: true});
+    expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Phone');
   });
 });
 
@@ -287,108 +386,172 @@ describe('Account status and the application', () => {
   beforeEach(() => (riderApi.getProfile as jest.Mock).mockResolvedValue(applying));
 
   describe('a new rider applying', () => {
-    it('checks the name, age and plate before anything is sent, then sends the whole sign-up from step 2', async () => {
+    it('asks for the name and age, then the vehicle, and sends the whole sign-up from the vehicle step', async () => {
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
       let text = allText();
-      expect(text).toContain('Apply to ride | Not active yet');
-      expect(text).toContain('Step 1 of 4 | About you');
+      expect(text).toContain('3 steps to start | Takes about 5 minutes');
       expect(text).toContain('Joining is free. Craves never asks for a fee, deposit or kit cost.');
-      expect(input('rider-step-bar').props.accessibilityLabel).toBe('Step 1 of 4: About you');
+      expect(text).toContain('Mobile number | Done | 1 | About you | 3 left | 2 | Your vehicle | 5 left | 3 | Getting paid | 2 left');
       // Not a rider yet: GET /profile would answer 403.
       expect(riderApi.getProfile).not.toHaveBeenCalled();
+      // Help calls a person.
       jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      await act(async () => press('rider-call-support').props.onPress());
+      await act(async () => press('rider-help').props.onPress());
       expect(Linking.openURL).toHaveBeenCalledWith('tel:+910000000000');
 
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Your full name | Use your name exactly as on your PAN card. Craves pays only into an account in this name.');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('About you: 1 of 3');
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Enter your full name, as on your PAN card.');
-      expect(allText()).toContain('Tick that you are 18 or older.');
+      expect(allText()).toContain('Enter your name');
+      expect(allText()).toContain('Tick this box');
 
       await act(async () => input('rider-join-name').props.onChangeText('  Ravi   Kumar '));
       await act(async () => press('rider-join-adult').props.onPress());
       await act(async () => press('rider-apply-next').props.onPress());
-      text = allText();
-      expect(text).toContain('Step 2 of 4 | Your vehicle');
-      expect(text).toContain(
-        'Next, you send photos of: Driving licence, Vehicle RC, Vehicle insurance, PUC certificate, PAN card, Bank proof, Selfie.',
-      );
-
+      // The sign-up takes the name together with the vehicle, so the vehicle comes next.
+      expect(allText()).toContain('Your vehicle | Petrol bike or scooter | Electric bike or scooter | No PUC needed | Number plate');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 1 of 5');
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Choose one');
+      expect(allText()).toContain('Enter your number plate');
       await act(async () => input('rider-join-plate').props.onChangeText('TS 09'));
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Enter the number plate as on your RC, like TS09EA1234.');
+      expect(allText()).toContain('Like TS 09 EA 1234');
       expect(riderApi.signUp).not.toHaveBeenCalled();
 
-      // Back keeps what was typed on step 1.
-      await act(async () => press('rider-apply-back').props.onPress());
+      // Back on the three steps, what was typed is kept, and About you opens the name.
+      await act(async () => press('rider-back').props.onPress());
+      expect(allText()).toContain('3 steps left | About 5 minutes left');
+      await act(async () => press('rider-apply-stage-you').props.onPress());
       expect(input('rider-join-name').props.value).toBe('Ravi Kumar');
       await act(async () => press('rider-apply-next').props.onPress());
+      expect(input('rider-join-plate').props.value).toBe('TS 09');
 
       await act(async () => press('rider-join-ELECTRIC').props.onPress());
-      expect(allText()).toContain('Next, you send photos of: Driving licence, Vehicle RC, Vehicle insurance, PAN card, Bank proof, Selfie.');
       (riderApi.signUp as jest.Mock).mockResolvedValueOnce(pending);
       (riderApi.getProfile as jest.Mock).mockResolvedValue({
-        vehicle: {label: 'Ather 450X', kind: 'ELECTRIC', regNumberMasked: 'TS09xx1234'},
+        vehicle: {label: 'Electric two-wheeler', kind: 'ELECTRIC', regNumberMasked: 'TS09xx1234'},
         documents: requiredDocuments('ELECTRIC').map(type => doc(type, 'MISSING')),
       });
       await act(async () => input('rider-join-plate').props.onChangeText('ts 09-ea 1234'));
-      await act(async () => input('rider-join-model').props.onChangeText(' Ather  450X '));
       await act(async () => press('rider-apply-next').props.onPress());
       expect(riderApi.signUp).toHaveBeenCalledWith({
         name: 'Ravi Kumar',
         language: 'en',
         vehicleKind: 'ELECTRIC',
         vehicleRegNumber: 'TS09EA1234',
-        vehicleModel: 'Ather 450X',
         adult: true,
       });
       expect(client.getQueryData(riderKeys.me)).toMatchObject({status: 'PENDING'});
       await flush();
+      // Signed up: the vehicle's papers come next, one per screen (no PUC for an electric one).
       text = allText();
-      expect(text).toContain('Step 3 of 4 | Document photos | 0 of 6 sent');
-      expect(text).toContain('Driving licence | Not sent | Add photo');
-      expect(text).toContain('Send all 6 photos to go on. | Next: payout account');
-      expect(press('rider-apply-next').props.disabled).toBe(true);
+      expect(text).toContain('Driving licence | Front side');
+      // How to get it accepted the first time, in three short lines.
+      expect(text).toContain('Lay it flat, in good light | All four corners in the photo, no glare or blur | The original, not a photocopy');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 2 of 4');
+      expect(press('rider-apply-later')).toBeTruthy();
+    });
+
+    it("ignores the phone's Back while the papers load after the sign-up", async () => {
+      // The Back handlers this screen holds right now.
+      const active = new Set<() => boolean | null | undefined>();
+      const backPress = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+        active.add(listener);
+        return {remove: () => active.delete(listener)} as never;
+      });
+      const client = await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
+      // On the three steps the phone's Back is the phone's.
+      expect(active.size).toBe(0);
+      await act(async () => press('rider-apply-start').props.onPress());
+      await act(async () => input('rider-join-name').props.onChangeText('Ravi Kumar'));
+      await act(async () => press('rider-join-adult').props.onPress());
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(active.size).toBe(1);
+      await act(async () => press('rider-join-PETROL').props.onPress());
+      await act(async () => input('rider-join-plate').props.onChangeText('TS09EA1234'));
+      // The papers never arrive in this test: the screen stays on loading, where Back would reopen the vehicle form.
+      (riderApi.getProfile as jest.Mock).mockImplementation(() => new Promise(() => undefined));
+      (riderApi.signUp as jest.Mock).mockResolvedValueOnce(pending);
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(client.getQueryData(riderKeys.me)).toMatchObject({status: 'PENDING'});
+      expect(none('rider-application-loading')).toBe(false);
+      expect(active.size).toBe(0);
+      backPress.mockRestore();
     });
 
     it('offers no bicycle (removed in 1.3.4) and shows a phone already in use', async () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
+      await act(async () => press('rider-apply-start').props.onPress());
       await act(async () => input('rider-join-name').props.onChangeText('Sita Devi'));
       await act(async () => press('rider-join-adult').props.onPress());
       await act(async () => press('rider-apply-next').props.onPress());
       expect(none('rider-join-BICYCLE')).toBe(true);
       await act(async () => press('rider-join-ELECTRIC').props.onPress());
       await act(async () => input('rider-join-plate').props.onChangeText('TS09EA1234'));
-      expect(allText()).toContain('Next, you send photos of: Driving licence, Vehicle RC, Vehicle insurance, PAN card, Bank proof, Selfie.');
       (riderApi.signUp as jest.Mock).mockRejectedValueOnce(
         new AppApiError('PHONE_IN_USE', 'This number is already a Craves rider on another account. Call rider support.', 409),
       );
       await act(async () => press('rider-apply-next').props.onPress());
       expect(riderApi.signUp).toHaveBeenCalledWith({name: 'Sita Devi', language: 'en', vehicleKind: 'ELECTRIC', vehicleRegNumber: 'TS09EA1234', adult: true});
       expect(allText()).toContain('This number is already a Craves rider on another account.');
-      expect(allText()).toContain('Step 2 of 4');
+      expect(none('rider-apply-vehicle')).toBe(false);
     });
 
-    it('signs out from the first step', async () => {
+    it('signs out from the three steps, which have no way back', async () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, notRider]]);
-      expect(press('rider-apply-back')).toBeUndefined();
+      expect(none('rider-back')).toBe(true);
       await act(async () => press('rider-sign-out').props.onPress());
       expect(signOut).toHaveBeenCalled();
     });
   });
 
-  describe('document photos', () => {
-    it('lists each photo with its status, and adds one from the camera or the gallery', async () => {
+  describe('the papers', () => {
+    it('shows what is done, sent back and put off, and goes through one paper per screen', async () => {
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
+      let text = allText();
+      expect(text).toContain('2 steps left | About 3 minutes left');
+      expect(text).toContain('About you | Done');
+      expect(text).toContain('Your vehicle | 3 left');
+      expect(none('rider-apply-mini-DL-done')).toBe(false);
+      expect(none('rider-apply-mini-PUC-back')).toBe(false);
+      expect(none('rider-apply-mini-RC-todo')).toBe(false);
+
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Vehicle RC | Side with the number plate');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 3 of 5');
+      // Not with them now: the next paper; the three steps remember it.
+      await act(async () => press('rider-apply-later').props.onPress());
+      expect(allText()).toContain('Insurance | Page with the dates');
+      await act(async () => press('rider-apply-later').props.onPress());
+      // Sent back: ops's reason on its own screen.
+      expect(allText()).toContain('PUC (pollution) | Whole certificate | The photo is blurry.');
+      await act(async () => press('rider-apply-later').props.onPress());
+      text = allText();
+      expect(text).toContain('2 steps left');
+      expect(none('rider-apply-mini-RC-later')).toBe(false);
+      expect(none('rider-apply-mini-INSURANCE-later')).toBe(false);
+      expect(none('rider-apply-mini-PUC-back')).toBe(false);
+      // Continue skips what was put off: the payout account is next.
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name');
+    });
+
+    it("marks a payout account ops set aside, and asks for it again in the rider's name", async () => {
+      const returned = {...applying, payoutAccountReturned: true};
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(returned);
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, returned]]);
+      expect(none('rider-apply-mini-payout-back')).toBe(false);
+      await act(async () => press('rider-apply-stage-pay').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name | Send it again, in your name');
+    });
+
+    it('takes a paper from the camera or the gallery, says it is saved, then moves on', async () => {
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
-      const text = allText();
-      expect(text).toContain('Step 3 of 4 | Document photos | 2 of 6 sent');
-      expect(text).toContain('Driving licence | Accepted');
-      expect(text).toContain('Vehicle RC | Not sent | Add photo');
-      expect(text).toContain('PUC certificate | Not accepted | The photo is blurry. | Send a new photo');
-      expect(text).toContain('PAN card | Sent | Change photo');
-      expect(text).toContain("Bank proof | Not sent | A photo of your passbook's first page or a cancelled cheque.");
-      expect(press('rider-upload-DL')).toBeUndefined();
       (riderApi.uploadDocument as jest.Mock).mockResolvedValue(undefined);
       const refetch = jest.spyOn(client, 'invalidateQueries');
+      await act(async () => press('rider-apply-start').props.onPress());
 
       addPhoto('RC');
       expect(Alert.alert).toHaveBeenLastCalledWith('Vehicle RC', undefined, expect.any(Array), expect.objectContaining({cancelable: true}));
@@ -396,11 +559,20 @@ describe('Account status and the application', () => {
       expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(expect.objectContaining({cameraType: 'back'}));
       expect(riderApi.uploadDocument).toHaveBeenCalledWith('RC', 'file:///photo.jpg');
       expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.profile});
+      expect(allText()).toContain('Vehicle RC | Photo saved');
+      // A beat later the next paper comes by itself.
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 850));
+      });
+      expect(allText()).toContain('Insurance | Page with the dates');
 
       addPhoto('INSURANCE');
       await answer('Choose from gallery');
       expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({quality: 0.7}));
       expect(riderApi.uploadDocument).toHaveBeenLastCalledWith('INSURANCE', 'file:///gallery.png');
+      // Next moves on at once.
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('PUC (pollution)');
 
       // Cancel sends nothing.
       addPhoto('PUC');
@@ -408,14 +580,33 @@ describe('Account status and the application', () => {
       expect(riderApi.uploadDocument).toHaveBeenCalledTimes(2);
     });
 
+    it('stays on a paper taken again: the move on waits for the new photo', async () => {
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
+      (riderApi.uploadDocument as jest.Mock).mockResolvedValue(undefined);
+      await act(async () => press('rider-apply-start').props.onPress());
+      addPhoto('RC');
+      await answer('Take a photo');
+      expect(allText()).toContain('Vehicle RC | Photo saved | Next | Take again');
+      // Take again at once, then cancel: still on the RC, no move on.
+      addPhoto('RC');
+      await answer('Cancel');
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 850));
+      });
+      expect(allText()).toContain('Vehicle RC');
+      expect(allText()).not.toContain('Insurance | Page with the dates');
+    });
+
     it('takes the reference selfie live with the front camera, never from the gallery', async () => {
       const withSelfie = {...applying, documents: [...applying.documents, doc('SELFIE', 'MISSING')]};
       (riderApi.getProfile as jest.Mock).mockResolvedValue(withSelfie);
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, withSelfie]]);
-      expect(allText()).toContain('2 of 7 sent');
-      expect(allText()).toContain(
-        'Selfie | Not sent | Face the camera with your helmet and dark glasses off. Ops compares it with the photo on your licence or PAN card, and later with your go-online selfies. Customers never see it. | Add photo',
-      );
+      await act(async () => press('rider-apply-stage-you').props.onPress());
+      expect(allText()).toContain('Your photo | Face inside the oval. No helmet.');
+      // The paper tips are not for a face.
+      expect(allText()).not.toContain('Lay it flat');
+      // Everyone has their face with them: no putting it off.
+      expect(press('rider-apply-later')).toBeUndefined();
       (riderApi.uploadDocument as jest.Mock).mockResolvedValue(undefined);
       await act(async () => press('rider-upload-SELFIE').props.onPress());
       // No camera-or-gallery question: straight to the front camera.
@@ -430,20 +621,25 @@ describe('Account status and the application', () => {
     it('asks for the camera when it is denied, and never uploads', async () => {
       (ImagePicker.requestCameraPermissionsAsync as jest.Mock).mockResolvedValueOnce({granted: false});
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
-      addPhoto('PUC');
+      await act(async () => press('rider-apply-start').props.onPress());
+      addPhoto('RC');
       await answer('Take a photo');
       expect(Alert.alert).toHaveBeenLastCalledWith('Allow the camera to take a photo of the document.', undefined, expect.any(Array));
       expect(riderApi.uploadDocument).not.toHaveBeenCalled();
     });
 
-    it("shows the server's message under the photo when the upload fails", async () => {
+    it("shows the server's message under the paper when the upload fails", async () => {
       (riderApi.uploadDocument as jest.Mock).mockRejectedValueOnce(
         new AppApiError('DOCUMENT_FILE_INVALID', 'Send a clear JPG, PNG or PDF of the document, under 10 MB.', 422),
       );
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
+      await act(async () => press('rider-apply-stage-vehicle').props.onPress());
+      await act(async () => press('rider-apply-later').props.onPress());
+      await act(async () => press('rider-apply-later').props.onPress());
       addPhoto('PUC');
       await answer('Take a photo');
-      expect(allText()).toContain('The photo is blurry. | Send a clear JPG, PNG or PDF of the document, under 10 MB. | Send a new photo');
+      expect(allText()).toContain('The photo is blurry. | Send a clear JPG, PNG or PDF of the document, under 10 MB.');
+      expect(allText()).not.toContain('Photo saved');
     });
 
     it('offers a retry when the application cannot load', async () => {
@@ -453,105 +649,156 @@ describe('Account status and the application', () => {
       expect(allText()).toContain("Craves isn't answering | The problem is on our side. Try again in a minute. | Try again");
       await act(async () => press('rider-retry').props.onPress());
       expect(riderApi.getProfile).toHaveBeenCalledTimes(2);
-      expect(press('rider-call-support')).toBeTruthy();
+      expect(press('rider-help')).toBeTruthy();
     });
 
-    it("goes back to correct the vehicle, also with the phone's back button, keeping the plate on file", async () => {
+    it("goes back a screen with the phone's back button, and corrects the vehicle keeping the plate on file", async () => {
       const backPress = jest.spyOn(BackHandler, 'addEventListener');
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
-      const [, onBack] = backPress.mock.calls[backPress.mock.calls.length - 1];
+      await act(async () => press('rider-apply-start').props.onPress());
+      const back = () => {
+        const [, onBack] = backPress.mock.calls[backPress.mock.calls.length - 1];
+        return (onBack as () => boolean)();
+      };
       await act(async () => {
-        expect((onBack as () => boolean)()).toBe(true);
+        expect(back()).toBe(true);
       });
-      expect(allText()).toContain('Step 2 of 4 | Your vehicle');
+      // The paper before: a licence ops already accepted has nothing to take again.
+      expect(allText()).toContain('Driving licence | Accepted');
+      expect(press('rider-upload-DL')).toBeUndefined();
+      await act(async () => {
+        expect(back()).toBe(true);
+      });
+      expect(allText()).toContain('Your vehicle');
       expect(input('rider-join-PETROL').props.selected).toBe(true);
-      expect(input('rider-join-plate').props.helperText).toBe('Leave empty to keep TS08xx4821.');
-      expect(input('rider-join-model').props.value).toBe('Honda Activa 6G');
+      expect(allText()).toContain('Leave empty to keep TS08xx4821.');
       (riderApi.signUp as jest.Mock).mockResolvedValueOnce(pending);
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(riderApi.signUp).toHaveBeenCalledWith({
-        name: 'Ravi Kumar',
-        language: 'en',
-        vehicleKind: 'PETROL',
-        vehicleRegNumber: '',
-        vehicleModel: 'Honda Activa 6G',
-        adult: true,
-      });
+      // No make and model sent: the one on file stays.
+      expect(riderApi.signUp).toHaveBeenCalledWith({name: 'Ravi Kumar', language: 'en', vehicleKind: 'PETROL', vehicleRegNumber: '', adult: true});
       await flush();
-      expect(allText()).toContain('Step 3 of 4 | Document photos');
+      expect(allText()).toContain('Vehicle RC');
       backPress.mockRestore();
+    });
+
+    it('sends a new name with the vehicle on file, and warns that the payout account goes again', async () => {
+      const withAccount = {...applying, payoutAccountSubmitted: 'ra****@okaxis'};
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(withAccount);
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, withAccount]]);
+      // A step that is done opens its first thing, to correct it.
+      await act(async () => press('rider-apply-stage-you').props.onPress());
+      expect(input('rider-join-name').props.value).toBe('Ravi Kumar');
+      // Applied already: the age was confirmed then.
+      expect(none('rider-join-adult')).toBe(true);
+      // The same name sends nothing: back to the steps, nothing left in this one.
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(riderApi.signUp).not.toHaveBeenCalled();
+      expect(allText()).toContain('2 steps left');
+
+      await act(async () => press('rider-apply-stage-you').props.onPress());
+      await act(async () => input('rider-join-name').props.onChangeText('Ravi Kumar Reddy'));
+      expect(allText()).toContain('Your payout account is in your old name. After you save, send it again in the new name.');
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Your vehicle');
+      (riderApi.signUp as jest.Mock).mockResolvedValueOnce({...pending, name: 'Ravi Kumar Reddy'});
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(riderApi.signUp).toHaveBeenCalledWith({name: 'Ravi Kumar Reddy', language: 'en', vehicleKind: 'PETROL', vehicleRegNumber: '', adult: true});
     });
   });
 
   describe('the payout account', () => {
-    it('comes once every photo is in, and sending it completes the application', async () => {
-      const photosIn = sent('PETROL', {payoutAccountSubmitted: undefined});
-      (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn);
-      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn]]);
-      expect(allText()).toContain('Step 4 of 4 | Payout account');
-      expect(allText()).toContain("Add a UPI ID or bank account in your own name, Ravi Kumar. We can't pay into anyone else's account.");
-      expect(input('rider-payout-holder').props.value).toBe('Ravi Kumar');
-      // Back to the photos, all in, and on again.
-      await act(async () => press('rider-apply-back').props.onPress());
-      expect(allText()).toContain('7 of 7 sent');
-      expect(press('rider-apply-next').props.disabled).toBe(false);
-      await act(async () => press('rider-apply-next').props.onPress());
+    const photosIn = () => sent('PETROL', {payoutAccountSubmitted: undefined});
 
+    it('checks a UPI ID as the server does, shows it back with the name, and sending it completes the application', async () => {
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn());
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn()]]);
+      expect(allText()).toContain('1 step left');
+      await act(async () => press('rider-apply-start').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Getting paid: 1 of 2');
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Choose one');
+
+      await act(async () => press('rider-payout-method-UPI').props.onPress());
       await act(async () => input('rider-payout-upi').props.onChangeText('not a upi'));
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Enter a UPI ID like name@bank');
+      expect(allText()).toContain('Like 9848022145@ybl');
       expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
 
-      (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
-      (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
       await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
       await act(async () => press('rider-apply-next').props.onPress());
+      // Shown back, with the name it must be in, before it goes.
+      expect(allText()).toContain('Is this your account? | ravi@okaxis | RAVI KUMAR');
+      await act(async () => press('rider-payout-no').props.onPress());
+      expect(allText()).not.toContain('Is this your account?');
+      expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
+
+      await act(async () => press('rider-apply-next').props.onPress());
+      (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
+      await act(async () => press('rider-payout-yes').props.onPress());
       expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'UPI', holderName: 'Ravi Kumar', upiId: 'ravi@okaxis'});
       await flush();
-      const text = allText();
-      expect(text).toContain('Your application | Not active yet');
-      expect(text).toContain('Your application | A person at Craves checks each document, usually within a day. No fee, no deposit. The result shows here.');
-      expect(text).toContain('Sent ra****@okaxis. | Checking');
+      expect(allText()).toContain('Application sent | A person at Craves checks each document, usually within a day. The result shows here.');
+    });
+
+    it('checks a bank account typed twice and its IFSC, and says why the server refused it', async () => {
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn());
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn()]]);
+      await act(async () => press('rider-apply-start').props.onPress());
+      await act(async () => press('rider-payout-method-BANK').props.onPress());
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Enter your account number');
+      expect(allText()).toContain('Enter the IFSC code');
+
+      await act(async () => input('rider-payout-account-number').props.onChangeText('12345 678901'));
+      await act(async () => input('rider-payout-account-again').props.onChangeText('12345678900'));
+      await act(async () => input('rider-payout-ifsc').props.onChangeText('hdfc1234'));
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Does not match. Type it again.');
+      expect(allText()).toContain('Like HDFC0001234');
+
+      await act(async () => input('rider-payout-account-again').props.onChangeText('12345678901'));
+      await act(async () => input('rider-payout-ifsc').props.onChangeText('hdfc0001234'));
+      await act(async () => press('rider-apply-next').props.onPress());
+      expect(allText()).toContain('Is this your account? | Account ending 8901 | RAVI KUMAR');
+      (riderApi.submitPayoutAccount as jest.Mock).mockRejectedValueOnce(
+        new AppApiError('PAYOUT_INVALID', 'This account could not be checked. Try another.', 422),
+      );
+      await act(async () => press('rider-payout-yes').props.onPress());
+      expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'BANK', holderName: 'Ravi Kumar', accountNumber: '12345678901', ifsc: 'HDFC0001234'});
+      expect(allText()).not.toContain('Is this your account?');
+      expect(allText()).toContain('This account could not be checked. Try another.');
     });
   });
 
   describe('sent: ops checks it', () => {
-    it('says whose turn it is, asks again when the rider comes back, and has nothing to upload', async () => {
+    it('says it went and when ops answers, asks again when the rider comes back, and has nothing to upload', async () => {
       // The test preset's AppState is a jest mock; spying on it and restoring would drop its implementation.
       const appState = AppState.addEventListener as jest.Mock;
       (riderApi.getMe as jest.Mock).mockResolvedValue(pending);
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
       const client = await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
       const text = allText();
-      expect(text).toContain(
-        // The current step shows its number in its circle.
-        "Application sent | 2 | Ops checks your documents | Usually within a day | You're approved | Then you accept your pay terms, set up your phone and go online.",
-      );
-      expect(text).toContain('1 of 7 approved | Driving licence | Checking');
+      expect(text).toContain('Application sent | A person at Craves checks each document, usually within a day. The result shows here.');
+      // Nothing to upload: the answer comes here by itself. Meanwhile the rate card is one tap away.
       expect(text).toContain('While you wait: read the rate card, so you can go online the moment you are approved. | Read the rate card');
-      expect(text).toContain('Bank proof | Name matches');
-      expect(text).toContain('Your details | Name | Ravi Kumar');
-      // The label keeps its own width and the value wraps in the rest, so a long name never squeezes "Name" to a sliver.
-      const [label, value] = ['Name', 'Ravi Kumar'].map(words =>
-        StyleSheet.flatten(tree.root.findAllByType(Text).find(node => node.props.children === words)?.props.style),
-      );
-      expect(label).toMatchObject({maxWidth: '50%'});
-      expect(label.flex).toBeUndefined();
-      expect(value).toMatchObject({flex: 1, textAlign: 'right'});
+      await act(async () => press('rider-application-rate-card').props.onPress());
+      expect(mockNavigation.navigate).toHaveBeenCalledWith('Terms', {mode: 'view'});
       expect(tree.root.findAll(node => String(node.props.testID).startsWith('rider-upload-'))).toHaveLength(0);
+      expect(text).not.toContain('Your details');
 
       const refetch = jest.spyOn(client, 'invalidateQueries');
-      expect(text).not.toContain('Checked at');
       await act(async () => press('rider-application-check').props.onPress());
       expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.me});
       expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.profile});
-      // A check that finds nothing new still says it looked, and when.
-      expect(allText()).toMatch(/Checked at \d{1,2}:\d\d [ap]m\. Ops is still checking your application\./);
+      // A check that finds nothing new still says it looked.
+      expect(allText()).toContain("Still checking. We'll tell you.");
       // One that couldn't look says why, never that nothing changed.
       (riderApi.getProfile as jest.Mock).mockRejectedValueOnce(new AppApiError('NETWORK_ERROR', 'No internet'));
       await act(async () => press('rider-application-check').props.onPress());
       expect(allText()).toContain('No internet. Check your connection and try again.');
-      expect(allText()).not.toContain('Checked at');
+      expect(allText()).not.toContain('Still checking');
       refetch.mockClear();
       const [, onChange] = appState.mock.calls.find(([event]) => event === 'change')!;
       await act(async () => (onChange as (state: string) => void)('active'));
@@ -604,7 +851,10 @@ describe('Account status and the application', () => {
       (riderDevice.requestNotifications as jest.Mock).mockResolvedValueOnce(true);
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
       await flush();
-      expect(allText()).toContain("Turn on notifications and we'll tell you the moment ops decides, even with the app closed.");
+      // Why, then the button.
+      expect(allText()).toContain(
+        "Turn on notifications and we'll tell you the moment ops decides, even with the app closed. | Turn on notifications",
+      );
       await act(async () => press('rider-application-notify-on').props.onPress());
       expect(riderDevice.requestNotifications).toHaveBeenCalled();
       expect(riderDevice.openAppSettings).not.toHaveBeenCalled();
@@ -629,12 +879,12 @@ describe('Account status and the application', () => {
         return {remove: jest.fn()} as never;
       });
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, sent()]]);
-      expect(press('rider-call-support')).toBeTruthy();
+      expect(press('rider-application-check')).toBeTruthy();
       // async act: the footer's buttons, mounted again, read the reduce-motion setting inside it.
       await act(async () => listeners.keyboardDidShow());
-      expect(press('rider-call-support')).toBeUndefined();
+      expect(press('rider-application-check')).toBeUndefined();
       await act(async () => listeners.keyboardDidHide());
-      expect(press('rider-call-support')).toBeTruthy();
+      expect(press('rider-application-check')).toBeTruthy();
       keyboard.mockRestore();
     });
 
@@ -649,6 +899,8 @@ describe('Account status and the application', () => {
           payoutAccountSubmitted: '90****@axl',
         };
         const client = await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, bicycle]]);
+        // Out of the way until asked for.
+        await act(async () => press('rider-application-change').props.onPress());
         expect(allText()).toContain('Your details | Name | K Gopi | App language | English | Vehicle | Bicycle');
         expect(allText()).not.toContain('Number plate |');
 
@@ -680,15 +932,29 @@ describe('Account status and the application', () => {
         });
         expect(client.getQueryData(riderKeys.me)).toMatchObject({name: 'Kancharla Gopi Nishanth'});
         await flush();
-        const text = allText();
-        expect(text).toContain('Fix 1 thing to go on');
-        expect(text).toContain('Send your payout account again. It must be in your name and match your bank proof.');
-        expect(input('rider-payout-holder').props.value).toBe('Kancharla Gopi Nishanth');
+        expect(allText()).toContain(
+          'Fix 1 thing to go on | Ops checked your application and needs these again. Everything else is fine. | Bank / UPI | Send it again, in your name',
+        );
+        // Sent again in the new name: it is shown back with that name.
+        await act(async () => press('rider-fix-payout').props.onPress());
+        await act(async () => press('rider-payout-method-UPI').props.onPress());
+        await act(async () => input('rider-payout-upi').props.onChangeText('gopi@okaxis'));
+        await act(async () => press('rider-apply-next').props.onPress());
+        expect(allText()).toContain('gopi@okaxis | KANCHARLA GOPI NISHANTH');
       });
 
       it('keeps the plate on file when it is left empty, and Cancel sends nothing', async () => {
         await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, sent()]]);
+        await act(async () => press('rider-application-change').props.onPress());
         expect(allText()).toContain('Vehicle | Honda Activa 6G | Number plate | TS08xx4821');
+        // The label keeps its own width and the value wraps in the rest, so a long name never squeezes "Name" to a sliver.
+        const [label, value] = ['Name', 'K Gopi'].map(words =>
+          StyleSheet.flatten(tree.root.findAllByType(Text).find(node => node.props.children === words)?.props.style),
+        );
+        expect(label).toMatchObject({maxWidth: '50%'});
+        expect(label.flex).toBeUndefined();
+        expect(value).toMatchObject({flex: 1, textAlign: 'right'});
+
         await act(async () => press('rider-details-change').props.onPress());
         expect(input('rider-join-PETROL').props.selected).toBe(true);
         expect(input('rider-join-plate').props.helperText).toBe('Leave empty to keep TS08xx4821.');
@@ -711,6 +977,7 @@ describe('Account status and the application', () => {
 
       it("shows the server's words when ops already checked a document or account in the old name", async () => {
         await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, sent()]]);
+        await act(async () => press('rider-application-change').props.onPress());
         (riderApi.signUp as jest.Mock).mockRejectedValueOnce(
           new AppApiError('NAME_LOCKED', 'Ops has already checked your documents or payout account in this name. Call rider support to change it.', 422),
         );
@@ -723,6 +990,7 @@ describe('Account status and the application', () => {
 
       it("shows the server's words when ops already accepted the RC for this vehicle", async () => {
         await render(<AccountStatusScreen />, [[riderKeys.me, signedUp], [riderKeys.profile, sent()]]);
+        await act(async () => press('rider-application-change').props.onPress());
         (riderApi.signUp as jest.Mock).mockRejectedValueOnce(
           new AppApiError('VEHICLE_LOCKED', 'Ops has already accepted your RC for this vehicle. Call rider support to change it.', 422),
         );
@@ -751,11 +1019,10 @@ describe('Account status and the application', () => {
       (riderApi.getProfile as jest.Mock).mockResolvedValue(fixes);
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, fixes]]);
       const text = allText();
-      expect(text).toContain('Fix 2 things to go on | Ops checked your application and needs these again. Everything else is fine.');
-      expect(text).toContain('Driving licence | Not accepted | The photo is blurry. Take it again in good light. | Send a new photo');
+      expect(text).toContain('Fix 2 things to go on');
+      expect(text).toContain('Driving licence | The photo is blurry. Take it again in good light.');
       expect(text).not.toContain('Vehicle RC');
-      expect(text).toContain('Send your payout account again. It must be in your name and match your bank proof.');
-      expect(input('rider-payout-holder').props.value).toBe('Ravi Kumar');
+      expect(text).toContain('Bank / UPI | Send it again, in your name');
 
       (riderApi.uploadDocument as jest.Mock).mockResolvedValueOnce(undefined);
       addPhoto('DL');
@@ -764,21 +1031,37 @@ describe('Account status and the application', () => {
       expect(allText()).toContain('Sent. Ops checks it again.');
     });
 
+    it('says why a fix could not go, under that paper, and sends one photo at a time', async () => {
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(fixes);
+      (riderApi.uploadDocument as jest.Mock).mockRejectedValueOnce(
+        new AppApiError('DOCUMENT_FILE_INVALID', 'Send a clear JPG, PNG or PDF of the document, under 10 MB.', 422),
+      );
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, fixes]]);
+      addPhoto('DL');
+      // A second tap while the first photo is open does nothing.
+      addPhoto('DL');
+      expect(Alert.alert).toHaveBeenCalledTimes(1);
+      await answer('Take a photo');
+      expect(allText()).toContain('Send a clear JPG, PNG or PDF of the document, under 10 MB.');
+      expect(allText()).not.toContain('Sent. Ops checks it again.');
+    });
+
     it('says the application went again once the last fix is in', async () => {
-      (riderApi.getProfile as jest.Mock).mockResolvedValue({...fixes, documents: requiredDocuments('PETROL').map(type => doc(type, 'VERIFIED'))});
-      await render(<AccountStatusScreen />, [
-        [riderKeys.me, pending],
-        [riderKeys.profile, {...fixes, documents: requiredDocuments('PETROL').map(type => doc(type, 'VERIFIED'))}],
-      ]);
+      const payoutOnly = {...fixes, documents: requiredDocuments('PETROL').map(type => doc(type, 'VERIFIED'))};
+      (riderApi.getProfile as jest.Mock).mockResolvedValue(payoutOnly);
+      await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, payoutOnly]]);
       expect(allText()).toContain('Fix 1 thing to go on');
-      expect(allText()).not.toContain('Ops checked your application and needs these again.');
+      // The main button opens the payout account, which says why it is back.
+      await act(async () => press('rider-fix-first').props.onPress());
+      expect(allText()).toContain('Where we pay you | Must be in your name | Send it again, in your name');
+      await act(async () => press('rider-payout-method-UPI').props.onPress());
+      await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
+      await act(async () => press('rider-apply-next').props.onPress());
       (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
-      await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
-      await act(async () => press('rider-payout-submit').props.onPress());
+      await act(async () => press('rider-payout-yes').props.onPress());
       await flush();
-      expect(allText()).toContain('Application sent');
-      expect(allText()).toContain('Sent again. Ops checks it next, usually within a day.');
+      expect(allText()).toContain('Application sent | Sent again. Ops checks it next, usually within a day.');
 
       // Ops asks for something again: a new round starts without the note that the last fix went.
       (riderApi.getMe as jest.Mock).mockResolvedValue(pending);
@@ -837,8 +1120,13 @@ describe('Terms', () => {
   });
   const firstTime = {...me, termsVersion: '2026-10-v1', acceptedTermsVersion: undefined};
 
-  it('shows the version, the draft badge, the rate card and how pay works, then accepts that version', async () => {
+  it('opens the first terms on "You\'re approved", shows them on Read pay terms, then accepts that version', async () => {
     const client = await render(<TermsScreen {...props('accept')} />, [[riderKeys.terms, terms], [riderKeys.me, firstTime]]);
+    // A first acceptance comes right after approval: say so, and that this is the last step.
+    expect(allText()).toContain("You're approved | One last step before your first order: read how you are paid, then accept.");
+    expect(allText()).toContain('Read pay terms | Accept and start');
+    expect(allText()).not.toContain('Base pay');
+    await act(async () => press('rider-terms-read').props.onPress());
     const text = allText();
     expect(text).toContain('Version 2026-10-v1, in force from 19 Oct');
     expect(text).toContain('Draft pricing, not final');
@@ -847,8 +1135,7 @@ describe('Terms', () => {
     expect(text).toContain("How you're paid");
     expect(text).toContain('Complaints and appeals');
     expect(text).not.toContain('What changed');
-    // A first acceptance comes right after approval: say so, and that this is the last step.
-    expect(text).toContain("You're approved | One last step before your first order: read how you are paid, then accept.");
+    expect(text).toContain('Accept and start');
     (riderApi.acceptTerms as jest.Mock).mockResolvedValueOnce(undefined);
     const refetch = jest.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
     await act(async () => press('rider-terms-accept').props.onPress());
@@ -857,6 +1144,14 @@ describe('Terms', () => {
     // The first terms let the rider in: phone setup opens next, once.
     expect(takeAfterGate()).toBe('PhoneSetup');
     expect(takeAfterGate()).toBeNull();
+  });
+
+  it('accepts the first terms straight from the approved screen too', async () => {
+    (riderApi.acceptTerms as jest.Mock).mockResolvedValueOnce(undefined);
+    await render(<TermsScreen {...props('accept')} />, [[riderKeys.terms, terms], [riderKeys.me, firstTime]]);
+    await act(async () => press('rider-terms-accept').props.onPress());
+    expect(riderApi.acceptTerms).toHaveBeenCalledWith('2026-10-v1');
+    expect(takeAfterGate()).toBe('PhoneSetup');
   });
 
   it('sends a rider who accepted changed terms straight back to work', async () => {
@@ -924,23 +1219,32 @@ describe('Terms', () => {
     expect(press('rider-back')).toBeUndefined();
   });
 
-  it('switches the app language from the chips', async () => {
-    await render(
-      <RiderStringsProvider>
-        <TermsScreen {...props('view')} />
-      </RiderStringsProvider>,
-      [[riderKeys.terms, terms], [riderKeys.me, me]],
-    );
+  it('switches the app language from the chips on terms to accept and on the gates, and leaves it to Profile in the app', async () => {
     // The Pressable inside the chip, which carries what TalkBack reads.
     const chip = (code: string) =>
       tree.root.findAll(node => node.props.testID === `rider-language-${code}` && node.props.accessibilityState)[0];
+    // Read from Profile: Profile → Language switches it, so no chips here.
+    await render(<TermsScreen {...props('view')} />, [[riderKeys.terms, terms], [riderKeys.me, me]]);
+    expect(chip('en')).toBeUndefined();
+    // Read from the account or privacy gate: no tabs, so no Profile; the chips stay.
+    mockStack.routeNames = ['Privacy', 'Sos', 'Terms', 'Rules'];
+    await render(<TermsScreen {...props('view')} />, [[riderKeys.terms, terms], [riderKeys.me, me]]);
+    expect(chip('en').props.accessibilityState).toEqual({checked: true});
+    // Terms to accept always have them.
+    mockStack.routeNames = IN_APP;
+    await render(
+      <RiderStringsProvider>
+        <TermsScreen {...props('accept')} />
+      </RiderStringsProvider>,
+      [[riderKeys.terms, terms], [riderKeys.me, me]],
+    );
     expect(chip('en').props.accessibilityState).toEqual({checked: true});
     expect(allText()).toContain('తెలుగు | हिन्दी | ಕನ್ನಡ');
     await act(async () => chip('te').props.onPress());
     expect(chip('te').props.accessibilityState).toEqual({checked: true});
     expect(chip('en').props.accessibilityState).toEqual({checked: false});
-    // Demo builds show every translation, for the native speaker's review (P2-08).
-    expect(allText()).toContain('నిబంధనలు, రేట్ కార్డ్');
+    // The screen now reads in Telugu.
+    expect(allText()).toContain(te.terms.title);
   });
 
   it('offers a retry when the terms cannot load', async () => {
@@ -948,10 +1252,11 @@ describe('Terms', () => {
     await render(<TermsScreen {...props('accept')} />, [[riderKeys.me, firstTime]]);
     await flush();
     expect(allText()).toContain("Craves isn't answering | The problem is on our side. Try again in a minute. | Try again");
-    expect(press('rider-terms-accept')).toBeUndefined();
+    // Nothing to accept until the terms are here.
+    expect(press('rider-terms-accept').props.disabled).toBe(true);
     await act(async () => press('rider-retry').props.onPress());
     await flush();
-    expect(press('rider-terms-accept')).toBeTruthy();
+    expect(press('rider-terms-accept').props.disabled).toBe(false);
   });
 });
 
@@ -961,9 +1266,13 @@ describe('Privacy notice (P2-09)', () => {
 
   it('opens the text in the language on screen, then accepts that version', async () => {
     const client = await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, status: 'PENDING', privacyNotice}]]);
-    expect(allText()).toContain('Your privacy');
-    expect(allText()).toContain('Selfies: you take one when you sign up and each time you go online, so ops can check');
-    expect(allText()).toContain('Version 2027-05-v1');
+    // What Craves uses and why, in four short rows, and that customers never see the papers; the lawyer's full text is
+    // one tap away. Help calls rider support.
+    expect(allText()).toContain(
+      'Your privacy | What Craves uses, and why | Mobile number | To sign you in and call you | Documents and selfies | A person at Craves checks it is you | Location | Only while you are online | Bank or UPI | To pay you | Your documents and photos stay with Craves. Customers never see them.',
+    );
+    expect(allText()).toContain('Read full notice | I agree');
+    expect(tree.root.findAll(node => node.props.testID === 'rider-help' && typeof node.props.onPress === 'function')).toHaveLength(1);
     await act(async () => press('rider-privacy-read').props.onPress());
     expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/riders/privacy/en');
     (riderApi.acceptPrivacyNotice as jest.Mock).mockResolvedValueOnce(undefined);
@@ -978,8 +1287,36 @@ describe('Privacy notice (P2-09)', () => {
     const client = await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, privacyNotice}]]);
     const refetch = jest.spyOn(client, 'invalidateQueries').mockResolvedValue(undefined);
     await act(async () => press('rider-privacy-accept').props.onPress());
-    expect(Alert.alert).toHaveBeenCalledWith('The notice changed. Read the new one.');
+    // Said on the screen, above the buttons, like every other problem in sign-in.
+    expect(allText()).toContain('The notice changed. Read the new one.');
+    expect(Alert.alert).not.toHaveBeenCalled();
     expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.me});
+  });
+
+  it('lets a rider who used the wrong number go back: Back signs out to the number screen', async () => {
+    await render(<PrivacyNoticeScreen />, [[riderKeys.me, {...me, privacyNotice}]]);
+    expect(allText()).not.toContain('in English for now');
+    await act(async () => press('rider-back').props.onPress());
+    expect(signOut).toHaveBeenCalled();
+  });
+
+  it('tells a Kannada reader the full notice they open and accept is the English one', async () => {
+    const saved = AsyncStorage.getItem as jest.Mock;
+    saved.mockImplementation(async (key: string) => (key === 'rider.language' ? 'kn' : null));
+    try {
+      await render(
+        <RiderStringsProvider>
+          <PrivacyNoticeScreen />
+        </RiderStringsProvider>,
+        [[riderKeys.me, {...me, privacyNotice}]],
+      );
+      await flush();
+      expect(allText()).toContain(kn.privacy.englishOnly);
+      await act(async () => press('rider-privacy-read').props.onPress());
+      expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/riders/privacy/en');
+    } finally {
+      saved.mockImplementation(async () => null);
+    }
   });
 });
 
@@ -992,7 +1329,14 @@ describe('Phone setup', () => {
     locationEnabled: true,
     notificationsEnabled: true,
     fullScreenAllowed: true,
+    // Not on yet: Back to Craves over Maps is the newest setting (app 1.4.4).
+    overlayAllowed: false,
+    overlayPossible: true,
   });
+  /** The answers the rider gave on this phone before (autostart, recents lock, test ring). */
+  const answered = (answers: Record<string, boolean>) =>
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) => (key === 'rider.setup.v1' ? JSON.stringify(answers) : null));
+  afterEach(() => (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null));
 
   it('knows each phone family', () => {
     expect(['Xiaomi', 'redmi', 'POCO'].map(phoneBrand)).toEqual(['xiaomi', 'xiaomi', 'xiaomi']);
@@ -1001,75 +1345,268 @@ describe('Phone setup', () => {
     expect(['samsung', 'motorola', undefined].map(phoneBrand)).toEqual(['samsung', 'other', 'other']);
   });
 
-  it('counts what is done and shows the steps for this phone', async () => {
+  it('lists the seven settings needed to go online and the test ring, and counts them', async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
     await render(<PhoneSetupScreen {...props} />);
     const text = allText();
-    expect(text).toContain('Make sure offers reach you');
-    expect(text).toContain('4 of 6 done');
-    expect(text).toContain('Test ring | Your phone rings and vibrates the way it does for an offer.');
-    expect(text).toContain('You can go online with 2 of 6: location and notifications. Home shows which ones are still off.');
-    expect(text).toContain('On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.');
-    expect(text).toContain('Open recent apps, press and hold the Craves Riders card, then tap the lock.');
-    expect(text).not.toContain('Allow location');
-    await act(async () => tree.root.findByProps({label: "I've locked it"}).props.onPress());
-    expect(allText()).toContain('5 of 6 done');
-  });
-
-  it('advises showing offers over the lock screen, never needs it to go online, and opens its settings', async () => {
-    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
-    await render(<PhoneSetupScreen {...props} />);
-    expect(allText()).toContain(
-      'Show offers over the lock screen | Recommended | Tap the button and allow full screen notifications for Craves Riders.',
+    expect(text).toContain(
+      'Make sure offers reach you | Do this once so offers reach you, even with the screen off. Xiaomi, Oppo, Vivo and Realme phones close apps to save battery unless you allow them. | 4 of 7 done',
     );
-    expect(allText()).toContain('3 of 6 done');
-    expect(press('rider-setup-done')).toBeTruthy();
-    await act(async () => tree.root.findByProps({label: 'Allow over the lock screen'}).props.onPress());
-    expect(riderDevice.openFullScreenSettings).toHaveBeenCalled();
+    expect(text).toContain(
+      'Needed to go online | Location while using the app | Done | Notifications | Done | Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Craves button over Google Maps | Test ring',
+    );
+    expect(text).not.toContain('Recommended');
+    expect(input('setup-autostart').props.accessibilityLabel).toBe('Autostart on: Not done yet');
+    // The rider may leave; Go online waits for every step.
+    expect(text).toContain('Continue | Done for now');
+    await act(async () => press('rider-setup-start').props.onPress());
+    expect(allText()).toContain('Autostart on | Needed to go online');
   });
 
-  it('uses the Samsung steps on a Samsung', async () => {
+  it("opens one setting per screen with this phone's steps, then moves on once it is on", async () => {
+    jest.useFakeTimers();
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
+    await render(<PhoneSetupScreen {...props} />);
+    await act(async () => press('setup-autostart').props.onPress());
+    expect(allText()).toContain('Autostart on | Needed to go online | Security | Permissions | Autostart');
+    expect(allText()).toContain('On your Xiaomi: open Security, then Permissions, then Autostart, and turn on Craves Riders.');
+    expect(input('rider-setup-path').props.accessibilityLabel).toBe('Where to find it: Security, Permissions, Autostart');
+    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 8');
+    expect(press('rider-setup-yes')).toBeUndefined();
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.openAutostartSettings).toHaveBeenCalled();
+    // Asked in the app's own sheet, which waits behind the settings page; never a native alert.
+    expect(allText()).toContain("Did you turn on autostart? | Yes, it's done | Not yet");
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await act(async () => press('rider-setup-yes').props.onPress());
+    expect(press('rider-setup-yes')).toBeUndefined();
+    // A tick and its line for a beat, then the next setting by itself.
+    expect(allText()).toContain('Autostart on | Needed to go online | Autostart on');
+    await act(async () => {
+      await Promise.resolve();
+      jest.advanceTimersByTime(800);
+    });
+    expect(allText()).toContain('Lock Craves Riders in recent apps | Needed to go online');
+    expect(allText()).toContain('Open recent apps, press and hold the Craves Riders card, then tap the lock.');
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rider.setup.v1', JSON.stringify({autostart: true, recents: true}));
+  });
+
+  it("uses the Samsung steps on a Samsung, and the app's own page on other phones", async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('samsung'));
     await render(<PhoneSetupScreen {...props} />);
+    await act(async () => press('setup-autostart').props.onPress());
     expect(allText()).toContain('On your Samsung: open Settings, then Battery, then Background usage limits');
+    expect(input('rider-setup-path').props.accessibilityLabel).toBe('Where to find it: Battery, Background usage limits, Never sleeping apps');
+    await act(async () => press('rider-back').props.onPress());
+    await act(async () => press('setup-recents').props.onPress());
     expect(allText()).toContain('tap the Craves Riders icon above its card, then tap Keep open.');
+
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('motorola'));
+    await render(<PhoneSetupScreen {...props} />);
+    await act(async () => press('setup-autostart').props.onPress());
+    expect(allText()).toContain('Open Settings, then Apps, then Craves Riders. If you see Autostart or Auto launch, turn it on.');
   });
 
-  it('opens the app settings when location was refused for good', async () => {
-    (riderDevice.locationGranted as jest.Mock).mockResolvedValueOnce(false);
-    (riderDevice.requestLocation as jest.Mock).mockResolvedValueOnce(false);
+  it('needs offers over the lock screen to go online, and opens its settings', async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
     await render(<PhoneSetupScreen {...props} />);
-    expect(allText()).toContain('Tap the button and allow location while using the app, with Precise on.');
-    await act(async () => tree.root.findByProps({label: 'Allow location'}).props.onPress());
-    expect(riderDevice.openAppSettings).toHaveBeenCalled();
+    expect(allText()).toContain('3 of 7 done');
+    expect(press('rider-setup-done')).toBeTruthy();
+    await act(async () => press('setup-lock-screen').props.onPress());
+    expect(allText()).toContain(
+      'Show offers over the lock screen | Needed to go online | Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
+    );
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.openFullScreenSettings).toHaveBeenCalled();
+    // Needed to go online, so no "Not now": Back leads to the list.
+    expect(press('rider-setup-later')).toBeUndefined();
+  });
+
+  it('needs location to go online, with no Not now, and opens the app settings when it was refused for good', async () => {
+    (riderDevice.locationGranted as jest.Mock).mockResolvedValue(false);
+    (riderDevice.requestLocation as jest.Mock).mockResolvedValueOnce(false);
+    try {
+      await render(<PhoneSetupScreen {...props} />);
+      await flush();
+      expect(allText()).toContain('1 of 7 done | Needed to go online | Location while using the app | Notifications | Done');
+      // Not ready to go online: no Done for now; Continue opens location first.
+      expect(press('rider-setup-done')).toBeUndefined();
+      await act(async () => press('rider-setup-start').props.onPress());
+      expect(allText()).toContain(
+        'Location while using the app | Needed to go online | Tap the button and allow location while using the app, with Precise on.',
+      );
+      expect(press('rider-setup-later')).toBeUndefined();
+      await act(async () => press('rider-setup-action').props.onPress());
+      expect(riderDevice.openAppSettings).toHaveBeenCalled();
+    } finally {
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
+    }
+  });
+
+  it('moves on by itself once the rider allows location, and only then', async () => {
+    jest.useFakeTimers();
+    // Off when the screen opens; on once the rider allows it.
+    (riderDevice.locationGranted as jest.Mock).mockResolvedValueOnce(false);
+    await render(<PhoneSetupScreen {...props} />);
+    await act(async () => press('rider-setup-start').props.onPress());
+    expect(allText()).toContain('Location while using the app | Needed to go online');
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.requestLocation).toHaveBeenCalled();
+    expect(riderDevice.openAppSettings).not.toHaveBeenCalled();
+    expect(allText()).toContain('Location while using the app | Needed to go online | Location on');
+    await act(async () => {
+      await Promise.resolve();
+      jest.advanceTimersByTime(800);
+    });
+    // Notifications are already on: the next one still off is the lock screen.
+    expect(allText()).toContain('Show offers over the lock screen | Needed to go online');
+
+    // Already on when its screen opens: Next, and no move by itself.
+    await render(<PhoneSetupScreen {...props} />);
+    await act(async () => press('setup-notifications').props.onPress());
+    expect(allText()).toContain('Notifications | Needed to go online | Notifications on | Next');
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(allText()).toContain('Notifications on | Next');
+  });
+
+  it("takes the phone's Back from a setting to the list, and leaves Back to the phone on the list", async () => {
+    const active = new Set<() => boolean | null | undefined>();
+    const backPress = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, listener) => {
+      active.add(listener);
+      return {remove: () => active.delete(listener)} as never;
+    });
+    try {
+      await render(<PhoneSetupScreen {...props} />);
+      expect(active.size).toBe(0);
+      await act(async () => press('setup-battery').props.onPress());
+      expect(active.size).toBe(1);
+      await act(async () => {
+        expect([...active][0]()).toBe(true);
+      });
+      expect(allText()).toContain('Make sure offers reach you');
+      expect(active.size).toBe(0);
+      expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    } finally {
+      backPress.mockRestore();
+    }
   });
 
   it('rings the phone, then marks the test done when the rider says it rang', async () => {
     await render(<PhoneSetupScreen {...props} />);
-    await act(async () => tree.root.findByProps({label: 'Ring my phone'}).props.onPress());
+    await act(async () => press('setup-ring').props.onPress());
+    expect(allText()).toContain('Test ring | Your phone rings and vibrates the way it does for an offer.');
+    await act(async () => press('rider-setup-action').props.onPress());
     expect(riderOnlineService.testRing).toHaveBeenCalled();
-    const [question, , buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect(question).toBe('Did your phone ring and vibrate?');
-    await act(async () => buttons[1].onPress());
-    expect(allText()).toContain('Your phone rang and vibrated');
-    await act(async () => press('rider-ring-again').props.onPress());
+    expect(allText()).toContain("Did your phone ring and vibrate? | Yes, it's done | Not yet");
+    // Not yet: what to check, then ring again.
+    await act(async () => press('rider-setup-not-yet').props.onPress());
+    expect(press('rider-setup-not-yet')).toBeUndefined();
+    expect(allText()).toContain('Test ring | Turn off silent mode, turn the volume up, then ring again. | Ring again');
+    await act(async () => press('rider-setup-action').props.onPress());
     expect(riderOnlineService.testRing).toHaveBeenCalledTimes(2);
+    await act(async () => press('rider-setup-yes').props.onPress());
+    expect(allText()).toContain('Your phone rang and vibrated');
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rider.setup.v1', JSON.stringify({ring: true}));
+    await act(async () => press('rider-ring-again').props.onPress());
+    expect(riderOnlineService.testRing).toHaveBeenCalledTimes(3);
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 
-  it('goes back to where the rider came from, with Done once the phone can get offers', async () => {
-    (riderDevice.locationGranted as jest.Mock).mockResolvedValue(false);
+  it('reads the phone again when the screen comes back from the quick settings panel', async () => {
+    // The test preset's AppState is a jest mock; spying on it and restoring would drop its implementation.
+    const appState = AppState.addEventListener as jest.Mock;
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), fullScreenAllowed: false});
     await render(<PhoneSetupScreen {...props} />);
-    await flush();
-    expect(press('rider-setup-done')).toBeUndefined();
-    await act(async () => press('rider-back').props.onPress());
-    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    expect(allText()).toContain('3 of 7 done');
+    // Switched on in the panel: the app never left the front, so only the focus comes back.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
+    const [, onFocus] = appState.mock.calls.filter(([event]) => event === 'focus').pop()!;
+    await act(async () => (onFocus as () => void)());
+    expect(allText()).toContain('4 of 7 done');
+  });
 
-    (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
+  it('opens on "You\'re ready" right after the first pay terms', async () => {
+    await render(<PhoneSetupScreen {...props} route={{...props.route, params: {first: true}}} />);
+    expect(allText()).toContain("You're ready | Next, set up your phone so order offers reach you, even with the screen off. | Set up phone");
+    await act(async () => press('rider-setup-begin').props.onPress());
+    expect(allText()).toContain('Make sure offers reach you');
+  });
+
+  it('goes back a step from a setting, and finishes back where the rider came from', async () => {
+    (riderDevice.locationGranted as jest.Mock).mockResolvedValue(false);
+    try {
+      await render(<PhoneSetupScreen {...props} />);
+      await flush();
+      await act(async () => press('setup-battery').props.onPress());
+      await act(async () => press('rider-back').props.onPress());
+      expect(allText()).toContain('Make sure offers reach you');
+      expect(mockNavigation.goBack).not.toHaveBeenCalled();
+      await act(async () => press('rider-back').props.onPress());
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+    } finally {
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
+    }
+
+    // Leaving with steps still off: it says so.
     await render(<PhoneSetupScreen {...props} />);
     await flush();
     await act(async () => press('rider-setup-done').props.onPress());
+    expect(allText()).toContain('A few steps left | Finish every step to go online. Come back any time from Profile.');
+    await act(async () => press('rider-setup-finish').props.onPress());
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(2);
     expect(mockNavigation.popTo).not.toHaveBeenCalled();
+  });
+
+  it("needs Back to Craves over Google Maps and opens the phone's Display over other apps", async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('xiaomi'));
+    await render(<PhoneSetupScreen {...props} />);
+    expect(input('setup-overlay').props.accessibilityLabel).toBe('Craves button over Google Maps: Not done yet');
+    await act(async () => press('setup-overlay').props.onPress());
+    expect(allText()).toContain(
+      'Craves button over Google Maps | Needed to go online | Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here. | Allow over other apps',
+    );
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.openOverlaySettings).toHaveBeenCalled();
+    // Turned on: the phone answers when the rider comes back, and the step says so.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), overlayAllowed: true});
+    const [, onActive] = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').pop()!;
+    await act(async () => (onActive as (state: string) => void)('active'));
+    expect(allText()).toContain('The Craves button shows over Maps');
+  });
+
+  it('says the phone is ready once all seven and the test ring are done', async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('vivo'), overlayAllowed: true});
+    answered({autostart: true, recents: true, ring: true});
+    await render(<PhoneSetupScreen {...props} />);
+    await flush();
+    expect(allText()).toContain('7 of 7 done');
+    expect(allText()).not.toContain('Done for now');
+    await act(async () => press('rider-setup-done').props.onPress());
+    expect(allText()).toContain('Your phone is ready | Offers ring even with the screen off. | Done');
+  });
+
+  it("leaves the Craves button over Maps out on an Android Go phone, which can't allow it, so setup still finishes", async () => {
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), overlayPossible: false});
+    await render(<PhoneSetupScreen {...props} />);
+    expect(allText()).toContain('4 of 6 done');
+    expect(allText()).toContain(
+      'Show offers over the lock screen | Done | Battery: no restrictions for Craves Riders | Done | Autostart on | Lock Craves Riders in recent apps | Test ring',
+    );
+    expect(tree.root.findAll(node => node.props.testID === 'setup-overlay')).toHaveLength(0);
+    await act(async () => press('setup-autostart').props.onPress());
+    expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Phone setup: 5 of 7');
+
+    // The rest done: ready, with nothing left that this phone can't do.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('vivo'), overlayPossible: false});
+    answered({autostart: true, recents: true, ring: true});
+    await render(<PhoneSetupScreen {...props} />);
+    await flush();
+    expect(allText()).toContain('6 of 6 done');
+    await act(async () => press('rider-setup-done').props.onPress());
+    expect(allText()).toContain('Your phone is ready');
   });
 });
 
@@ -1093,24 +1630,82 @@ describe('Home', () => {
     [riderKeys.activeTrip, null],
   ];
 
-  it('offline: the server banner and today', async () => {
-    await render(<HomeScreen />, seed(offlineHome));
-    const text = allText();
-    expect(text).toContain('Hi, Ravi');
-    expect(text).toContain('Heavy rain expected after 8 pm.');
-    expect(text).toContain('Today | ₹347 | Trips | 5');
+  const verified = {label: 'Driving licence', status: 'VERIFIED' as const, expiresOn: '2031-05-02'};
+  const setupDone = () =>
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) =>
+      key === 'rider.setup.v1' ? JSON.stringify({autostart: true, recents: true}) : null,
+    );
+  afterEach(() => (AsyncStorage.getItem as jest.Mock).mockImplementation(async () => null));
+
+  it('holds Go online for the one phone setup step still off, and opens that step', async () => {
+    // Location and notifications are on; the rider never said autostart is on.
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
     await act(async () => press('rider-go-online').props.onPress());
+    expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
+    // In the app's own sheet, not a system alert.
+    expect(allText()).toContain('Finish phone setup first | "Autostart on" is not done yet. Finish it to go online. | Fix now | Not now');
+    await act(async () => press('rider-gate-fix').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup', {at: 'autostart'});
+    expect(allText()).not.toContain('Finish phone setup first');
+  });
+
+  it('reads the setup answers again when the rider comes back, so a step just done no longer holds Go online', async () => {
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(allText()).toContain('Finish phone setup first');
+    await act(async () => press('rider-gate-later').props.onPress());
+    // Phone setup saved the answers meanwhile; coming back to the app reads them.
+    setupDone();
+    const [, onActive] = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').pop()!;
+    await act(async () => (onActive as (state: string) => void)('active'));
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(allText()).not.toContain('Finish phone setup first');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
   });
 
-  it("shows today's pay per online hour once there is one, and the riders' middle only when the server sends it", async () => {
+  it('holds Go online for a document that expired or is not verified, by name', async () => {
+    setupDone();
+    const expired = {label: 'Vehicle insurance', status: 'VERIFIED' as const, expiresOn: '2020-01-01'};
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified, expired]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(allText()).toContain('Check your documents | Vehicle insurance has expired. Upload the new one to go online. | Open documents | Not now');
+    await act(async () => press('rider-gate-fix').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Profile'});
+
+    const checking = {label: 'Pollution certificate (PUC)', status: 'PENDING' as const};
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [checking]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(allText()).toContain('Pollution certificate (PUC) is not verified yet. You can go online once it is verified.');
+    expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
+  });
+
+  it('offline: the status, the server banner and today, with Help and SOS on top', async () => {
+    setupDone();
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
+    const text = allText();
+    expect(text).toContain('Hi, Ravi');
+    expect(text).toContain('SOS | Help | Offline');
+    expect(text).toContain('Heavy rain expected after 8 pm.');
+    expect(text).toContain("Today's earnings ₹347 | 5 trips");
+    // The status is said once, in the heading: no chip under the name.
+    expect(press('rider-status-chip')).toBeUndefined();
+    expect(text).toContain('Go online | A quick selfie first. Battery and location are set up.');
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
+    await act(async () => press('rider-help').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('Help');
+  });
+
+  it('shows today with its trips and time online, one tap from Earnings, and the payout one tap from Payouts', async () => {
     await render(<HomeScreen />, seed(onlineHome));
-    expect(allText()).not.toContain('Per online hour');
-    await render(<HomeScreen />, seed({...onlineHome, todayOnlineMinutes: 225, todayPerHourPaise: 9253}));
-    expect(allText()).toContain('Today | ₹347 | Online today: 3 h 45 min | Per online hour | ₹92.53 | Trips | 5');
-    expect(allText()).not.toContain('Fleet middle');
-    await render(<HomeScreen />, seed({...offlineHome, todayOnlineMinutes: 225, todayPerHourPaise: 9253, fleetPerHourPaise: 8500}));
-    expect(allText()).toContain('Per online hour | ₹92.53 | Fleet middle today | ₹85 | Trips | 5');
+    expect(allText()).toContain("Today's earnings ₹347 | 5 trips");
+    expect(allText()).not.toContain('Online today');
+    await render(<HomeScreen />, seed({...onlineHome, todayOnlineMinutes: 225, todayPerHourPaise: 9253, fleetPerHourPaise: 8500}));
+    expect(allText()).toContain("Today's earnings ₹347 | 5 trips · Online today: 3 h 45 min");
+    // Pay per online hour and the riders' middle are on Earnings.
+    expect(allText()).not.toMatch(/Per online hour|Fleet middle/);
+    await act(async () => press('rider-home-today').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Earnings'});
   });
 
   // Booked slots were removed in 1.3.4; until the server's own change it may still send a slot, which Home ignores.
@@ -1131,7 +1726,7 @@ describe('Home', () => {
   it('opens phone setup by itself right after the first pay terms, once', async () => {
     openAfterGate('PhoneSetup');
     await render(<HomeScreen />, seed(offlineHome));
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup');
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup', {first: true});
     expect(mockNavigation.navigate).toHaveBeenCalledTimes(1);
     await render(<HomeScreen />, seed(offlineHome));
     expect(mockNavigation.navigate).toHaveBeenCalledTimes(1);
@@ -1140,52 +1735,41 @@ describe('Home', () => {
   it('online: the shift, today, and Go offline', async () => {
     await render(<HomeScreen />, seed(onlineHome));
     const text = allText();
-    expect(text).toContain('Online · waiting for orders');
-    expect(text).toContain('On shift');
+    expect(text).toContain('Online · waiting for orders | On shift');
     expect(tree.root.findByProps({testID: 'rider-shift-timer'}).props.children).toMatch(/^0:4[23]:\d\d$/);
     expect(text).toContain('Offers ring even with the screen off.');
     // Going offline asks once, so a pocket tap never ends the shift; Stay online keeps it.
     (riderApi.endShift as jest.Mock).mockResolvedValueOnce(undefined);
     await act(async () => press('rider-go-offline').props.onPress());
-    const [title, body, buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect([title, body]).toEqual(['Go offline?', "You won't get offers until you go online again."]);
-    expect(buttons.map((b: {text: string}) => b.text)).toEqual(['Stay online', 'Go offline']);
+    expect(allText()).toContain("Go offline? | You won't get offers until you go online again. | Stay online | Go offline");
+    await act(async () => press('rider-stay-online').props.onPress());
+    expect(press('rider-offline-confirm')).toBeUndefined();
     expect(riderApi.endShift).not.toHaveBeenCalled();
-    await act(async () => buttons[1].onPress());
+    await act(async () => press('rider-go-offline').props.onPress());
+    await act(async () => press('rider-offline-confirm').props.onPress());
     expect(riderOnlineService.stop).toHaveBeenCalled();
     expect(riderApi.endShift).toHaveBeenCalled();
+    expect(press('rider-offline-confirm')).toBeUndefined();
   });
 
-  it('starts no break or heading home during a trip, and the trip is one tap away', async () => {
-    const choosing = {...me, features: {...me.features, riderChoices: true}};
+  it('says which step of the trip the rider is on, and the trip is one tap away', async () => {
     const trip = {tripId: 't1', step: 'AT_KITCHEN'};
-    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, trip]]);
-    expect(press('rider-break-start')).toBeUndefined();
-    expect(press('rider-head-home')).toBeUndefined();
-    // Going offline on a trip says the trip stays theirs; the safe answer is named, like the one with no trip.
+    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, me], [riderKeys.activeTrip, trip]]);
+    // The status says which step; going offline on a trip says the trip stays theirs, the safe answer first.
+    expect(allText()).toContain('Trip · step 2 of 4 | On shift');
     await act(async () => press('rider-go-offline').props.onPress());
-    const [title, body, buttons] = (Alert.alert as jest.Mock).mock.calls[0];
-    expect([title, body]).toEqual(['Go offline during a trip?', 'The trip stays yours. Ops will call you to sort it out.']);
-    expect(buttons.map((b: {text: string}) => b.text)).toEqual(['Stay online', 'Go offline']);
+    expect(allText()).toContain('Go offline during a trip? | The trip stays yours. Ops will call you to sort it out. | Stay online | Go offline');
+    await act(async () => press('rider-stay-online').props.onPress());
     await act(async () => press('rider-resume-trip').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Trip');
-    // Between trips both start again.
-    await render(<HomeScreen />, [[riderKeys.home, {...onlineHome, homeSaved: true}], [riderKeys.me, choosing], [riderKeys.activeTrip, null]]);
-    expect(press('rider-break-start')).toBeDefined();
-    expect(press('rider-head-home')).toBeDefined();
   });
 
-  it('takes a break of the chosen minutes, only when rider choices are on', async () => {
-    await render(<HomeScreen />, seed(onlineHome));
-    expect(press('rider-break-start')).toBeUndefined();
+  it('never offers Take a break on Home (removed in 1.4.4), even with rider choices on', async () => {
     const choosing = {...me, features: {...me.features, riderChoices: true}};
-    (riderApi.pauseShift as jest.Mock).mockResolvedValueOnce({offersPausedUntil: at(23)});
     await render(<HomeScreen />, seed(onlineHome, choosing));
-    await act(async () => press('rider-break-start').props.onPress());
-    expect(allText()).toContain('How long? You stay online, and no offers come. | 10 min | 20 min | 30 min');
-    await act(async () => press('rider-break-20').props.onPress());
-    expect(riderApi.pauseShift).toHaveBeenCalledWith(20);
-    expect(press('rider-break-20')).toBeUndefined();
+    expect(press('rider-break-start')).toBeUndefined();
+    expect(allText()).not.toMatch(/[Tt]ake a break/);
+    expect(riderApi.pauseShift).not.toHaveBeenCalled();
   });
 
   it('shows a running break and comes back from it, even with rider choices off', async () => {
@@ -1194,6 +1778,8 @@ describe('Home', () => {
     await render(<HomeScreen />, seed({...onlineHome, offersPausedUntil: until.toISOString()}));
     expect(tree.root.findByProps({testID: 'rider-on-break'}).props.children).toMatch(/^On a break until \d{1,2}:\d\d [ap]m$/);
     expect(allText()).toContain('No offers until then. Come back any time.');
+    // Going offline for the day never needs asking for offers again first.
+    expect(press('rider-go-offline')).toBeDefined();
     await act(async () => press('rider-break-end').props.onPress());
     expect(riderApi.resumeShift).toHaveBeenCalled();
     // A break that has ended shows nothing, until Home reloads.
@@ -1201,20 +1787,28 @@ describe('Home', () => {
     expect(allText()).not.toContain('On a break');
   });
 
-  it('heads home for an hour only with rider choices on and a home spot saved', async () => {
-    const choosing = {...me, features: {...me.features, riderChoices: true}};
-    await render(<HomeScreen />, seed({...onlineHome, homeSaved: false}, choosing));
-    expect(press('rider-head-home')).toBeUndefined();
-    await render(<HomeScreen />, seed({...onlineHome, homeSaved: true}));
-    expect(press('rider-head-home')).toBeUndefined();
-    (riderApi.headHome as jest.Mock).mockResolvedValueOnce({until: at(23)});
-    await render(<HomeScreen />, seed({...onlineHome, homeSaved: true}, choosing));
-    expect(allText()).toContain('For an hour you hear only of orders that take you nearer home.');
-    await act(async () => press('rider-head-home').props.onPress());
-    expect(riderApi.headHome).toHaveBeenCalled();
+  it('ends a break on screen when its time is up, and asks the server again', async () => {
+    jest.useFakeTimers();
+    await render(<HomeScreen />, seed({...onlineHome, offersPausedUntil: new Date(Date.now() + 2000).toISOString()}));
+    expect(press('rider-break-end')).toBeDefined();
+    (riderApi.getHome as jest.Mock).mockClear();
+    act(() => {
+      jest.advanceTimersByTime(2600);
+    });
+    expect(press('rider-break-end')).toBeUndefined();
+    expect(allText()).toContain('Online · waiting for orders');
+    expect(riderApi.getHome).toHaveBeenCalled();
   });
 
-  it('shows heading home while it is on and stops it, even with rider choices off', async () => {
+  it('never offers Head home on Home online, even with rider choices on and a home spot saved', async () => {
+    const choosing = {...me, features: {...me.features, riderChoices: true}};
+    await render(<HomeScreen />, seed({...onlineHome, homeSaved: true}, choosing));
+    expect(press('rider-head-home')).toBeUndefined();
+    expect(allText()).not.toMatch(/[Hh]ead(ing)? home/);
+    expect(riderApi.headHome).not.toHaveBeenCalled();
+  });
+
+  it('still shows a heading home started before this version, and stops it', async () => {
     const until = new Date(Date.now() + 40 * 60_000);
     (riderApi.stopHeadingHome as jest.Mock).mockResolvedValueOnce(undefined);
     await render(<HomeScreen />, seed({...onlineHome, headingHomeUntil: until.toISOString()}));
@@ -1241,6 +1835,122 @@ describe('Home', () => {
     expect(allText()).toContain("No internet | Check mobile data or Wi-Fi. This loads when you're back online. | Try again");
     expect(press('rider-retry')).toBeTruthy();
     expect(press('rider-go-online').props.disabled).toBe(true);
+  });
+
+  describe('what stops or slows the rider', () => {
+    const phone = (overrides: Partial<DeviceState> = {}): DeviceState => ({
+      manufacturer: 'xiaomi',
+      ignoringBatteryOptimizations: true,
+      powerSaveMode: false,
+      locationEnabled: true,
+      notificationsEnabled: true,
+      fullScreenAllowed: true,
+      overlayAllowed: true,
+      overlayPossible: true,
+      ...overrides,
+    });
+    /** The phone's answers, then the moment the pop-up waits. */
+    const settle = async () => {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => {
+        jest.advanceTimersByTime(450);
+      });
+    };
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
+      (riderDevice.state as jest.Mock).mockResolvedValue(null);
+    });
+
+    it("locks Go online while location isn't allowed, pops up the fix once, and unlocks once it is allowed", async () => {
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(false);
+      await render(<HomeScreen />, seed(offlineHome));
+      expect(allText()).toContain("Offline | You can't go online yet | Location | Location is off. Turn it on to get orders. | Allow location");
+      expect(press('rider-go-online').props).toMatchObject({locked: true, accessibilityHint: 'Fix what is listed first'});
+      expect(allText()).not.toContain('A quick selfie first.');
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      await settle();
+      expect(press('rider-sheet-fix-location')).toBeDefined();
+      await act(async () => press('rider-issues-later').props.onPress());
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      // Once per app run: Home again, location still not allowed, and no pop-up by itself.
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      // The locked Go online opens it, and never the selfie.
+      await act(async () => press('rider-go-online').props.onPress());
+      expect(mockNavigation.navigate).not.toHaveBeenCalled();
+      expect(allText()).toContain("You can't go online yet | Location | Location is off. Turn it on to get orders. | Allow location | Not now");
+      (riderDevice.locationGranted as jest.Mock).mockResolvedValue(true);
+      await act(async () => press('rider-sheet-fix-location').props.onPress());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(riderDevice.requestLocation).toHaveBeenCalled();
+      expect(riderDevice.openAppSettings).not.toHaveBeenCalled();
+      expect(press('rider-sheet-fix-location')).toBeUndefined();
+      expect(allText()).not.toContain("You can't go online yet");
+      expect(press('rider-go-online').props.locked).toBeUndefined();
+    });
+
+    it("says offers can't reach an online rider whose location is switched off, in red, and opens the location settings", async () => {
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({locationEnabled: false}));
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      expect(allText()).toContain("Online · offers can't reach you | On shift");
+      expect(allText()).toContain('Fix this to get offers | Location | Location is off. Turn it on to get orders. | Turn on location');
+      expect(allText()).not.toContain('Offers ring even with the screen off.');
+      expect(allText()).toContain("Offers can't reach you | Location");
+      await act(async () => press('rider-fix-gps').props.onPress());
+      expect(Linking.sendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+    });
+
+    it('takes the pop-up away the moment location is switched on from the quick settings panel', async () => {
+      // Seen on first, so the pop-up from an earlier test is forgotten and pops up again.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({locationEnabled: false}));
+      await render(<HomeScreen />, seed(onlineHome));
+      await settle();
+      expect(press('rider-sheet-fix-gps')).toBeDefined();
+      // Switched on in the panel, over the pop-up: no app state or focus change, only the phone's own event.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      const [onChange] = (riderDevice.onChange as jest.Mock).mock.calls.at(-1)!;
+      await act(async () => (onChange as () => void)());
+      expect(press('rider-sheet-fix-gps')).toBeUndefined();
+      expect(allText()).not.toContain('Location is off');
+    });
+
+    it('asks offline for location to be switched on soon, without locking Go online', async () => {
+      // Seen on, so whatever popped up before is forgotten and pops up again when it comes back.
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone());
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({locationEnabled: false}));
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      expect(allText()).toContain('Offline | Location | Location is off. Turn it on to get orders. | Turn on location');
+      expect(allText()).toContain('Do this soon | Location');
+      expect(press('rider-go-online').props.locked).toBeUndefined();
+      expect(allText()).toContain('Go online | A quick selfie first.');
+      expect(allText()).not.toContain('Battery and location are set up.');
+    });
+
+    it('lists battery saver to fix soon with no pop-up, and opens the battery settings', async () => {
+      (riderDevice.state as jest.Mock).mockResolvedValue(phone({powerSaveMode: true}));
+      await render(<HomeScreen />, seed(offlineHome));
+      await settle();
+      expect(allText()).toContain('Battery | Battery saver is on. Offers may arrive late. | Open battery settings');
+      expect(press('rider-issues-later')).toBeUndefined();
+      // A phone with no battery saver page opens the app's battery settings instead.
+      (Linking.sendIntent as jest.Mock).mockRejectedValueOnce(new Error('No activity'));
+      await act(async () => press('rider-fix-battery').props.onPress());
+      expect(Linking.sendIntent).toHaveBeenCalledWith('android.settings.BATTERY_SAVER_SETTINGS');
+      expect(riderDevice.openBatterySettings).toHaveBeenCalled();
+    });
   });
 });
 
@@ -1426,17 +2136,22 @@ describe('Offer', () => {
     navigation: mockNavigation as never,
   });
 
-  it('puts the locked pay first, in one sentence with its parts, then distances and the route', async () => {
+  it('puts the locked pay first as one amount, then distances and the route', async () => {
     // Fake timers hold the clock, so a slow render cannot take seconds off the 40 s countdown.
     jest.useFakeTimers();
     await render(<OfferScreen {...props()} />);
     const text = allText();
     // A slow first render under load can take a second or two off the 40 s countdown.
-    expect(text).toMatch(/New order · Madhapur \| (40|39|38)s left \| ₹67 \| You get at least this, plus any tip\. Pay is locked before you accept\./);
-    expect(text).toContain('₹40 base + ₹18 drop distance + ₹9 ride to the kitchen | To the kitchen | 2.0 km | Kitchen to customer | 4.0 km · Kondapur | Whole trip | about 28 min | Accept | Not this one');
+    expect(text).toMatch(/New order \| (40|39|38)s left \| You get at least \| ₹67 \| Plus any tip\. Pay is locked before you accept\./);
+    // As drawn: the whole trip, the two legs side by side, then the kitchen and the drop area.
+    expect(text).toContain(
+      'Pay is locked before you accept. | 6.0 km in all | about 28 min | 2.0 km | To the kitchen | 4.0 km | Kitchen to customer | Madhapur | Kondapur | Drop area | Accept | Not this one',
+    );
+    // One amount: the parts the server sends are never listed.
+    expect(text).not.toContain('base');
     expect(text).toContain('Saying no is free. Nothing is counted.');
     const pay = tree.root.findByProps({testID: 'rider-offer-pay'});
-    expect(StyleSheet.flatten(pay.props.style)).toMatchObject({fontSize: 84, fontFamily: 'BarlowCondensed-ExtraBold'});
+    expect(StyleSheet.flatten(pay.props.style)).toMatchObject({fontSize: 48, fontFamily: 'BarlowCondensed-ExtraBold'});
     expect(pay.props.adjustsFontSizeToFit).toBe(true);
   });
 
@@ -1444,11 +2159,11 @@ describe('Offer', () => {
     const withReason = {...props(), route: {...props().route, params: {offer: {...offer, reason: {rule: 'FAIR' as const, place: 1, riders: 3, atOnce: 1, round: 1, bandM: 1500, bandRiders: 2, earnedPerHourPaise: 0, freeMinutes: 40}}, receivedAtMs: Date.now()}}};
     await render(<OfferScreen {...withReason} />);
     expect(allText()).toContain(
-      "Whole trip | about 28 min | Fair turns: free riders near the kitchen who have earned less per online hour today hear first. It's your turn. Only you are being asked right now. | Accept",
+      "Kondapur | Drop area | Fair turns: free riders near the kitchen who have earned less per online hour today hear first. It's your turn. Only you are being asked right now. | Accept",
     );
     await render(<OfferScreen {...props()} />);
     expect(allText()).not.toContain('Fair turns');
-    expect(allText()).toContain('Whole trip | about 28 min | Accept');
+    expect(allText()).toContain('Kondapur | Drop area | Accept');
   });
 
   it('tells a rider heading home how much nearer home the drop leaves them', async () => {
@@ -1460,21 +2175,44 @@ describe('Offer', () => {
   it('shows the food-ready row only when the kitchen has said, and the minutes to the kitchen only when the server sends them', async () => {
     const withTimes = (extra: Partial<Offer>) => ({...props(), route: {...props().route, params: {offer: {...offer, ...extra}, receivedAtMs: Date.now()}}});
     await render(<OfferScreen {...withTimes({})} />);
-    expect(allText()).toContain('To the kitchen | 2.0 km | Kitchen to customer');
+    expect(allText()).toContain('2.0 km | To the kitchen | 4.0 km | Kitchen to customer');
     expect(allText()).not.toContain('Food ready in');
     await render(<OfferScreen {...withTimes({foodReadyInMinutes: 8, pickupMinutes: 5})} />);
-    expect(allText()).toContain('To the kitchen | 2.0 km · 5 min | Kitchen to customer | 4.0 km · Kondapur | Food ready in | about 8 min | Whole trip');
+    expect(allText()).toContain('2.0 km · 5 min | To the kitchen | 4.0 km | Kitchen to customer | Madhapur | Kondapur | Drop area | Food ready in | about 8 min');
   });
 
-  it('declines for free and closes', async () => {
+  it('answers from the order card over another app as its own buttons do, for this offer only', async () => {
+    const heard = () => (riderOnlineService.onOfferAnswer as jest.Mock).mock.calls.slice(-1)[0][0] as (answered: {offerId: string; answer: string}) => void;
+    (riderApi.declineOffer as jest.Mock).mockResolvedValue(undefined);
+    await render(<OfferScreen {...props()} />);
+    await act(async () => heard()({offerId: 'another', answer: 'decline'}));
+    expect(riderApi.declineOffer).not.toHaveBeenCalled();
+    await act(async () => heard()({offerId: 'o1', answer: 'decline'}));
+    expect(riderApi.declineOffer).toHaveBeenCalledWith('o1', 'rider-decline-o1-r1');
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+
+    // Accept on the card: the same accept, and the trip opens.
+    (riderApi.acceptOffer as jest.Mock).mockResolvedValueOnce({tripId: 't1'});
+    await render(<OfferScreen {...props()} />);
+    await act(async () => heard()({offerId: 'o1', answer: 'accept'}));
+    expect(riderApi.acceptOffer).toHaveBeenCalledWith('o1', 'rider-accept-o1-r1');
+    expect(mockNavigation.replace).toHaveBeenCalledWith('Trip');
+  });
+
+  it('declines for free and closes, once', async () => {
+    jest.useFakeTimers();
     (riderApi.declineOffer as jest.Mock).mockResolvedValueOnce(undefined);
     await render(<OfferScreen {...props()} />);
     await act(async () => press('rider-offer-decline').props.onPress());
     expect(riderApi.declineOffer).toHaveBeenCalledWith('o1', 'rider-decline-o1-r1');
-    expect(mockNavigation.goBack).toHaveBeenCalled();
+    // The offer's time running out afterwards never closes a second screen.
+    await act(async () => {
+      jest.advanceTimersByTime(41_000);
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 
-  it("holds the phone's Back while the offer is live, like an incoming call, and lets go once it ends", async () => {
+  it("holds the phone's Back while the offer is live, like an incoming call, and closes quietly when time runs out", async () => {
     jest.useFakeTimers();
     const remove = jest.fn();
     const backPress = jest.spyOn(BackHandler, 'addEventListener').mockImplementation(() => ({remove}));
@@ -1490,9 +2228,12 @@ describe('Offer', () => {
       await act(async () => {
         jest.advanceTimersByTime(41_000);
       });
-      expect(allText()).toContain('Offer expired');
-      expect(remove).toHaveBeenCalledTimes(1);
-      expect(backPress).toHaveBeenCalledTimes(1);
+      // No "Offer expired": the screen just closes, and its buttons go so a late tap can't answer.
+      expect(allText()).not.toContain('Too late by a moment');
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(press('rider-offer-accept')).toBeUndefined();
+      expect(press('rider-offer-decline')).toBeUndefined();
+      expect(riderApi.declineOffer).not.toHaveBeenCalled();
     } finally {
       backPress.mockRestore();
     }
@@ -1515,8 +2256,11 @@ describe('Offer', () => {
     (riderApi.acceptOffer as jest.Mock).mockRejectedValueOnce(new AppApiError('OFFER_EXPIRED', 'expired', 410));
     await render(<OfferScreen {...props()} />);
     await act(async () => press('rider-offer-accept').props.onPress());
-    expect(allText()).toContain('Offer expired');
+    // As drawn: a pop-up says why, with Back to waiting; it still closes by itself.
+    expect(allText()).toContain('Too late by a moment | The offer ended just before your tap reached us. Nothing is counted. | Back to waiting');
     expect(press('rider-offer-accept')).toBeUndefined();
+    await act(async () => press('rider-offer-ended-back').props.onPress());
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 
   it("shows the server's words for a 409 that isn't a lost race", async () => {
@@ -1526,18 +2270,85 @@ describe('Offer', () => {
     await render(<OfferScreen {...props()} />);
     await act(async () => press('rider-offer-accept').props.onPress());
     expect(allText()).toContain('Finish your current trip before you take another order.');
-    expect(allText()).not.toContain('Taken by another rider');
+    expect(allText()).not.toContain('Order taken');
   });
 
   it('shows just the lock when the server sends no breakdown', async () => {
     await render(<OfferScreen {...props()} route={{key: 'Offer', name: 'Offer', params: {offer: {...offer, payLines: []}, receivedAtMs: Date.now()}}} />);
-    expect(allText()).toContain('₹67 | You get at least this, plus any tip. Pay is locked before you accept. | To the kitchen');
+    expect(allText()).toContain('You get at least | ₹67 | Plus any tip. Pay is locked before you accept. | 6.0 km in all');
   });
 
-  it("adds rain mode's top-up to the breakdown, in the server's total", async () => {
+  it("keeps rain mode's top-up inside the one amount, the server's total", async () => {
     const rainy = {...offer, payPaise: 8700, payLines: [...offer.payLines, {component: 'rain', label: 'rain top-up', amountPaise: 2000}]};
     await render(<OfferScreen {...props()} route={{key: 'Offer', name: 'Offer', params: {offer: rainy, receivedAtMs: Date.now()}}} />);
-    expect(allText()).toContain('₹87 | You get at least this, plus any tip. Pay is locked before you accept. | ₹40 base + ₹18 drop distance + ₹9 ride to the kitchen + ₹20 rain top-up | To the kitchen');
+    expect(allText()).toContain('You get at least | ₹87 | Plus any tip. Pay is locked before you accept. | 6.0 km in all');
+    expect(allText()).not.toContain('rain top-up');
+  });
+
+  it('says why when an Accept on its way fails after time ran out, then closes once', async () => {
+    jest.useFakeTimers();
+    let fail: (error: unknown) => void = () => undefined;
+    (riderApi.acceptOffer as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+    await render(<OfferScreen {...props()} />);
+    await act(async () => {
+      press('rider-offer-accept').props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(41_000);
+    });
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    await act(async () => fail(new AppApiError('NETWORK', 'Offline', undefined, undefined, true)));
+    // No retry once the offer is over: the reason shows, then the screen closes.
+    expect(allText()).toContain('No internet. Check your connection and try again.');
+    expect(press('rider-offer-accept')).toBeUndefined();
+    await act(async () => {
+      jest.advanceTimersByTime(2_100);
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("never closes a newer offer on the same screen with the old one's timer", async () => {
+    jest.useFakeTimers();
+    const client = await render(<OfferScreen {...props()} />);
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    const newer = {key: 'Offer', name: 'Offer' as const, params: {offer: {...offer, offerId: 'o2'}, receivedAtMs: Date.now()}};
+    await act(async () =>
+      tree.update(
+        <QueryClientProvider client={client}>
+          <RiderShellContext.Provider value={{riderId: 'r1', signOut}}>
+            <OfferScreen {...props()} route={newer} />
+          </RiderShellContext.Provider>
+        </QueryClientProvider>,
+      ),
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(15_000);
+    });
+    // The first offer's 40 s are over; the newer one still has 25 s.
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(26_000);
+    });
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets an Accept already on its way finish when time runs out', async () => {
+    jest.useFakeTimers();
+    let answer: (trip: unknown) => void = () => undefined;
+    (riderApi.acceptOffer as jest.Mock).mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    await render(<OfferScreen {...props()} />);
+    await act(async () => {
+      press('rider-offer-accept').props.onPress();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(41_000);
+    });
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
+    await act(async () => answer({tripId: 't1'}));
+    expect(mockNavigation.replace).toHaveBeenCalledWith('Trip');
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
   });
 
   it('stops the ring and holds Decline while Accept is on its way; with no answer, the offer stays and both come back', async () => {
@@ -1569,6 +2380,6 @@ describe('Offer', () => {
     jest.useFakeTimers();
     const now = Date.now();
     await render(<OfferScreen {...props(now)} route={{...props(now).route, params: {offer, receivedAtMs: now, deadlineMs: now + 32_000}}} />);
-    expect(allText()).toMatch(/New order · Madhapur \| (32|31|30)s left/);
+    expect(allText()).toMatch(/New order \| (32|31|30)s left/);
   });
 });

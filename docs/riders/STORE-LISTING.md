@@ -49,7 +49,7 @@ Sources: `RELEASE.md`, `NATIVE.md`, `PHONE-TESTS.md`, `GO-LIVE.md` §7–8 and "
 >
 > Earnings and payouts
 > • See what you earned on each trip and each day.
-> • Your whole balance is paid to your bank account or UPI ID every Monday. You can also take one free withdrawal a day.
+> • Your whole balance is paid to your bank account or UPI ID every Monday. You can also take up to 3 free withdrawals a day.
 >
 > Safety and help
 > • SOS: call Craves ops or 112 in one tap, and send your location to Craves ops.
@@ -99,8 +99,8 @@ Collected means sent to Craves servers. "Shared" means sent to a party other tha
 **Mismatches with the web pages (open items):**
 
 1. `/privacy` (`apps/customer-web-next/src/app/privacy/page.tsx`) is written for customers. It doesn't mention rider location, document photos, selfies, the device ID, phone health, MSG91, Firebase Cloud Messaging, Ola Maps (map tiles) or the bank. Its "Firebase for phone authentication" is wrong for riders: MSG91 sends the code, Firebase only holds the session.
-2. **Privacy URL for the listing: `https://craves.in/delivery-partners/privacy/en`** (`apps/customer-web-next/src/app/delivery-partners/privacy/[lang]/page.tsx`; `/delivery-partners/privacy`, `/te` and `/hi` redirect to it). It is written from this table and the code, states a period only where the backend enforces one today (15 minutes, 90 days) and says "for as long as needed for payouts, tax and legal records" for every [TO CONFIRM] above. It is live only after customer-web-next is deployed, and it is **not legal text: the lawyer must review it** before it is given to a store or set as `CRAVES_FLEET_PRIVACY_NOTICE_URL` (`GO-LIVE.md` §8). The app opens it from Profile → Privacy notice (1.4.2).
-3. **Account deletion URL for the listing: `https://craves.in/account-deletion`**, section "Delivery partners (Craves Riders app)". The app opens it from Profile → Delete my account (1.4.2). How it works:
+2. **Privacy URL for the listing: `https://craves.in/delivery-partners/privacy/en`** (`apps/customer-web-next/src/app/delivery-partners/privacy/[lang]/page.tsx`; `/delivery-partners/privacy`, `/te` and `/hi` redirect to it). It is written from this table and the code, states a period only where the backend enforces one today (15 minutes, 90 days) and says "for as long as needed for payouts, tax and legal records" for every [TO CONFIRM] above. It is live only after customer-web-next is deployed, and it is **not legal text: the lawyer must review it** before it is given to a store or set as `CRAVES_FLEET_PRIVACY_NOTICE_URL` (`GO-LIVE.md` §8). The app opens it from Profile → Privacy notice (1.4.2), and from 1.4.4 from Profile → Your data → Privacy notice.
+3. **Account deletion URL for the listing: `https://craves.in/account-deletion`**, section "Delivery partners (Craves Riders app)". The app opens it from Profile → Delete my account (1.4.2), and from 1.4.4 from Profile → Your data → Delete my account. How it works:
    - The rider signs in at `craves.in/account/delete`, chooses "My whole account" and sends the request. It lands in the same admin queue as customer and chef requests (`/admin/account-deletions`) as `PENDING_REVIEW`.
    - Staff settle the rider's payouts and deactivate the rider in the fleet console (`DEACTIVATE`, which needs a safety pause or a notice whose deadline has passed: `BACKEND.md`, "Due process"). Approval is refused with `RIDER_ACCOUNT_ACTIVE` until the RIDER role is gone. 30 days after approval the sign-in and the customer side are erased; the rider can keep the account until then.
    - **Needs auth-service deployed** (this change lets a RIDER ask for the whole account; the build live since 14–17 Nov answers 409 `ACCOUNT_DELETION_SCOPE_NOT_ALLOWED`, and the page then tells the rider to contact support, as the public page also says). A rider who never became active, or was already deactivated, can ask on the live backend today.
@@ -123,10 +123,11 @@ One line per sensitive permission, each checked in the code:
 | `FOREGROUND_SERVICE_LOCATION` | `RiderOnlineService` (`foregroundServiceType="location"`) runs with the "You're online" notification from Go Online to Go offline. |
 | `USE_FULL_SCREEN_INTENT` | A ringing order offer opens over the lock screen (`RiderOffers.kt`), only if the rider allowed it in Phone setup (Android 14+). |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Phone setup's one-tap "Allow" so Android doesn't stop the online service (`RiderDeviceModule.openBatterySettings`). |
+| `SYSTEM_ALERT_WINDOW` | From app 1.4.4: on a trip, while Google Maps or another app is in front, a round Craves button floats over it and a tap brings the rider back to the trip (`RiderBubble.kt`). Only after the rider turns on "Display over other apps" in Phone setup, and never off a trip. |
 | `RECEIVE_BOOT_COMPLETED` | The saved trip-step queue (`RiderOutboxJob`, a persisted job) sends steps after a reboot. It doesn't restart the online service. |
 | `POST_NOTIFICATIONS` | Order offers, the "You're online" notice and trip updates (cancelled, reassigned). |
 | `WAKE_LOCK` | While online the phone holds a partial wake lock for the whole shift, so location uploads continue with the screen off. It is dropped only when the server sends `callbackUploads`, i.e. when `CRAVES_FLEET_CALLBACK_UPLOADS_ENABLED` is on; it is off (default `false` in integration-service `application.yml`) as far as the repo knows. Short wake locks (20 s at most) also cover each upload. |
-| `CAMERA` | The go-online selfie, document photos and a delivery photo, each when the rider taps. |
+| `CAMERA` | The go-online selfie and document photos (and, up to app 1.4.3, a delivery photo), each when the rider taps. |
 | `VIBRATE`, `FOREGROUND_SERVICE`, `ACCESS_NETWORK_STATE`, `INTERNET` | Offer ringing, the online service, waiting for a network, API calls. |
 
 Library permissions kept: `ACCESS_WIFI_STATE` (MapLibre map, used for the offer map), `READ_`/`WRITE_EXTERNAL_STORAGE` up to Android 12 only (expo-image-picker and expo-file-system: choosing a document photo from the gallery), `com.google.android.c2dm.permission.RECEIVE` (Firebase Cloud Messaging), `READ_GSERVICES` (Google reCAPTCHA through Firebase Auth). Removed in the rider manifest from the next build: `NFC`, `READ_BASIC_PHONE_STATE` (Razorpay), `USE_BIOMETRIC`, `USE_FINGERPRINT` (androidx.biometric). Build 71 still has them.

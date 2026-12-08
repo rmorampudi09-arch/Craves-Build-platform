@@ -28,7 +28,11 @@ export interface RiderSession {
   status: RiderSessionStatus;
   /** autoRead: the SMS ends with this app's hash, so the SMS Retriever reads its code with no tap. */
   beginPhone(e164Phone: string): Promise<{autoRead: boolean}>;
-  confirmOtp(code: string): Promise<void>;
+  /**
+   * `beforeEntry` runs once the code is right, before the app turns to the signed-in screens (the code screen's "Code is
+   * right" beat). Its failure never stops the sign-in.
+   */
+  confirmOtp(code: string, beforeEntry?: () => Promise<void>): Promise<void>;
   signOut(): Promise<void>;
   /** After 'error' (the saved session couldn't be checked, e.g. no signal at start): try again without signing out. */
   retry(): void;
@@ -48,6 +52,15 @@ type OfflineMode = 'no' | 'checking' | 'yes' | 'declined';
 async function canStartOffline(): Promise<boolean> {
   const credential = await refreshTokenStore.load().catch(() => null);
   return credential !== null && riderSnapshot.seed(appQueryClient);
+}
+
+/** Runs the screen's beat before entry; whatever it does, sign-in goes on. */
+async function settle(beforeEntry?: () => Promise<void>) {
+  try {
+    await beforeEntry?.();
+  } catch {
+    // The beat is only for the eye.
+  }
 }
 
 const DEMO_SESSION_KEY = 'rider.demoSession';
@@ -76,10 +89,11 @@ function useDemoSession(): RiderSession {
         setPhone(e164Phone);
         return {autoRead: false};
       },
-      async confirmOtp(code: string) {
+      async confirmOtp(code: string, beforeEntry?: () => Promise<void>) {
         if (code !== DEMO_SMS_CODE) {
           throw new Error('WRONG_CODE');
         }
+        await settle(beforeEntry);
         await AsyncStorage.setItem(DEMO_SESSION_KEY, JSON.stringify({phone}));
         setStatus('authenticated');
       },
@@ -116,8 +130,9 @@ function useLiveSession(): RiderSession {
     [],
   );
   const confirmOtp = useCallback(
-    async (code: string) => {
+    async (code: string, beforeEntry?: () => Promise<void>) => {
       const tokens = await authService.confirmMsg91Otp(code, await riderOtpClient());
+      await settle(beforeEntry);
       dispatch(authActions.authenticated(tokens.identity));
     },
     [dispatch],

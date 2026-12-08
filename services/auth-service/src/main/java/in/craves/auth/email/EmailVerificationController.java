@@ -21,7 +21,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmailVerificationController {
     private final EmailVerificationService service;
     private final ObjectMapper mapper;
-    public EmailVerificationController(EmailVerificationService service,ObjectMapper mapper) { this.service=service; this.mapper=mapper; }
+    private final in.craves.auth.password.LoginPasswordService loginPassword;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private in.craves.auth.password.AccountChangeNotices notices;
+    public EmailVerificationController(EmailVerificationService service,ObjectMapper mapper,in.craves.auth.password.LoginPasswordService loginPassword) {
+        this.service=service; this.mapper=mapper; this.loginPassword=loginPassword;
+    }
     @GetMapping public EmailVerificationState state(Authentication authentication) { return service.state(user(authentication)); }
     @PostMapping(value="/challenges",consumes="application/json") @ResponseStatus(HttpStatus.ACCEPTED)
     public EmailVerificationState issue(Authentication authentication,HttpServletRequest request) {
@@ -33,7 +38,15 @@ public class EmailVerificationController {
     public EmailVerificationState verify(Authentication authentication,HttpServletRequest request) {
         CurrentUser user=user(authentication);
         JsonNode body=body(request,Set.of("challengeId","code"));
-        return service.verify(user,uuid(body,"challengeId"),text(body,"code"));
+        EmailVerificationState before=service.state(user);
+        EmailVerificationState state=service.verify(user,uuid(body,"challengeId"),text(body,"code"));
+        // A login with a password signs in by email: it moves to the address just verified.
+        loginPassword.followVerifiedEmail(user.identityId());
+        // The address that was replaced is told too: it is where a person who did not do this still reads mail.
+        if (notices!=null && before!=null && before.emailVerified() && before.email()!=null && !before.email().equalsIgnoreCase(state.email()))
+            notices.tell(user.identityId(),user.roles(),"EMAIL_CHANGED","Email changed on your account",
+                "The email on your Craves account was changed. If this was not you, contact Craves support.",before.email());
+        return state;
     }
     @PostMapping(value="/resend",consumes="application/json") @ResponseStatus(HttpStatus.ACCEPTED)
     public EmailVerificationState resend(Authentication authentication,HttpServletRequest request) {

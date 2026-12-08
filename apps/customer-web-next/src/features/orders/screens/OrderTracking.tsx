@@ -19,6 +19,7 @@ import { loadSession } from "@/features/auth/api/cravesAuth";
 import { trackingPresentation } from "@/features/orders/lib/tracking-presentation";
 import { hasLeftKitchen, homePin, orderJourney } from "@/features/orders/lib/order-journey";
 import { LockedMapNote, OrderMap } from "@/features/orders/components/OrderMap";
+import { useRoadRoute } from "@/features/orders/lib/use-road-route";
 import { sessionFetch } from "@/shared/lib/session-fetch";
 import { shortOrderNumber } from "@/shared/lib/order-number";
 import { CustomerSectionSkeleton } from "@/shared/components/loading/CustomerPageSkeleton";
@@ -57,6 +58,9 @@ function responseMessage(value: unknown, fallback: string): string {
     ? value.message
     : fallback;
 }
+
+/** While the rider is on the way, their position alone is asked for this often. */
+const LIVE_POSITION_MS = 5_000;
 
 export default function TrackingPage({ orderId: id }: { orderId: string }) {
   const navigate = useNavigate();
@@ -180,6 +184,35 @@ export default function TrackingPage({ orderId: id }: { orderId: string }) {
     };
   }, [begin, id, navigate, refresh]);
 
+  const riderOnTheWay =
+    hasLeftKitchen(delivery?.status ?? null) && shouldAutoRefresh(delivery?.status ?? null);
+  useEffect(() => {
+    if (!riderOnTheWay) return;
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== "visible" || refreshingRef.current) return;
+      try {
+        const response = await sessionFetch(
+          `/api/orders/${encodeURIComponent(id)}/delivery-status`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) return;
+        const next = parseDeliveryStatusResponse(await response.json());
+        if (next.orderId.toLowerCase() !== id.toLowerCase()) return;
+        deliveryRef.current = next;
+        setDelivery(next);
+      } catch {
+        // A missed position waits for the next one; the 30-second refresh reports real problems.
+      }
+    }, LIVE_POSITION_MS);
+    return () => window.clearInterval(timer);
+  }, [id, riderOnTheWay]);
+
+  const road = useRoadRoute(
+    id,
+    riderOnTheWay ? (delivery?.courierLocation ?? null) : null,
+    homePin(order) !== null,
+  );
+
   if (!id || !UUID.test(id)) return null;
 
   const currentPresentation = trackingPresentation(order?.status ?? null, delivery?.status ?? null);
@@ -294,6 +327,7 @@ export default function TrackingPage({ orderId: id }: { orderId: string }) {
                 <OrderMap
                   home={homePin(order)}
                   courier={delivery?.courierLocation ?? null}
+                  route={road}
                   blurred={!pickedUp}
                   interactive
                   label={pickedUp ? "Delivery map" : "Map, hidden until your order is picked up"}
@@ -365,7 +399,8 @@ export default function TrackingPage({ orderId: id }: { orderId: string }) {
                       : ""}
                   </p>
                   <p className="mt-2 text-xs leading-5 text-[#6B6B6B]">
-                    This page checks for updates every 30 seconds while it’s open.
+                    This page checks for updates every 30 seconds while it’s open, and for your
+                    rider’s position every 5 seconds once your order is on the way.
                   </p>
                 </section>
               </aside>

@@ -41,7 +41,6 @@ import in.craves.integration.fleet.FleetTestMode;
 import in.craves.integration.fleet.client.RiderPushClient;
 import in.craves.integration.fleet.client.RoadDistanceClient;
 import in.craves.integration.delivery.status.DeliveryStatusUpdateService;
-import in.craves.integration.fleet.FleetStorage;
 import in.craves.integration.fleet.client.DeliveryCodeClient;
 import in.craves.integration.fleet.trip.FleetStatusBridge;
 import in.craves.integration.fleet.trip.FleetTripPay;
@@ -95,7 +94,7 @@ class FleetDispatchJobsDatabaseTest {
         FleetTripPay tripPay = new FleetTripPay(fleet.db, policies, json, events::add);
         FleetStatusBridge bridge = new FleetStatusBridge(fleet.db, new DeliveryOutboxRepository(fleet.db, json), commands,
             mock(DeliveryStatusUpdateService.class), json);
-        FleetTripService trips = new FleetTripService(fleet.db, tripPay, bridge, json, mock(DeliveryCodeClient.class), mock(FleetStorage.class),
+        FleetTripService trips = new FleetTripService(fleet.db, tripPay, bridge, json, mock(DeliveryCodeClient.class),
             fleet.transactions, riderPush);
         jobs = new FleetDispatchJobs(fleet.db, fleet.transactions, dispatcher, tripPay, trips, alerts, router, commands, assignments,
             handoffs, new DeliveryOutboxRepository(fleet.db, json), json);

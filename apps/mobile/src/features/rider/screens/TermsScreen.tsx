@@ -1,14 +1,15 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {Alert, Linking, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Badge} from '../../../shared/components';
 import {font, spacing, themedStyles, typography} from '../theme';
 import {riderApi} from '../api/riderApi';
-import {Banner} from '../components/Banner';
 import {BottomAction} from '../components/BottomAction';
+import {TickMark} from '../components/Picks';
 import {ChoiceChip, ChoiceRow} from '../components/Choices';
 import {RiderHeader} from '../components/RiderHeader';
+import {SignInFrame, SignInTitle, signInStyles} from '../components/SignInFrame';
 import {CardsSkeleton, ProblemCard} from '../components/StateCard';
 import {Card, RateRow, RiderScreen} from '../components/ui';
 import {formatDay} from '../domain/format';
@@ -18,10 +19,16 @@ import {openAfterGate, type RiderNav, type RiderScreenProps} from '../navigation
 import {riderKeys, useRiderMe, useTerms} from '../state/riderQueries';
 import {RIDER_LANGUAGES, useStrings} from '../strings/StringsProvider';
 
-/** Switches the whole app's language; each label is in its own script. 40 dp to see, 48 dp to touch. */
-export function LanguageChips() {
+/**
+ * Switches the whole app's language; each label is in its own script. 40 dp to see, 48 dp to touch. Only where Profile →
+ * Language can't be reached: on terms the rider must accept (`always`), and on Terms and How you get orders read from
+ * the account, terms and privacy gates, whose stack has no tabs.
+ */
+export function LanguageChips({always = false}: {always?: boolean}) {
   const {strings, language, setLanguage} = useStrings();
-  if (RIDER_LANGUAGES.length < 2) {
+  const navigation = useNavigation<RiderNav>();
+  const gated = !navigation.getState().routeNames.includes('Tabs');
+  if (RIDER_LANGUAGES.length < 2 || !(always || gated)) {
     return null;
   }
   return (
@@ -47,28 +54,68 @@ function CardTitle({children}: {children: string}) {
   );
 }
 
-/** The published terms (03-Terms.png). The rider accepts exactly the version on screen. */
+/**
+ * The published terms (03-Terms.png). The rider accepts exactly the version on screen. The first terms ever come right
+ * after approval (prototype v15 "Approved"): "You're approved", then Read pay terms or Accept and start.
+ */
 export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
   const {strings, language} = useStrings();
   const t = strings.terms;
+  const three = strings.account.apply.three;
   const queryClient = useQueryClient();
   const navigation = useNavigation<RiderNav>();
   const terms = useTerms();
   const me = useRiderMe();
   const accepting = route.params.mode === 'accept';
+  const firstTime = accepting && Boolean(me.data) && !me.data?.acceptedTermsVersion;
+  // The first time, the terms open from the approved screen.
+  const [reading, setReading] = useState(false);
   // Read from Profile: the way back is on screen too (accepting, the terms are the only screen there is).
   const header = <RiderHeader title={t.title} back={!accepting} />;
-  // First terms ever: the rider was just approved, so say so and what this last step is.
-  const welcome =
-    accepting && me.data && !me.data.acceptedTermsVersion ? (
-      <Banner tone="success" title={t.welcomeTitle} text={t.welcome} testID="rider-terms-welcome" />
-    ) : null;
+
+  async function accept() {
+    if (!terms.data) {
+      return;
+    }
+    try {
+      // The server refuses if the terms changed meanwhile.
+      await riderApi.acceptTerms(terms.data.version);
+      // The first terms let the rider in: phone setup opens next, not Home (changed terms just go back to work).
+      if (!me.data?.acceptedTermsVersion) {
+        openAfterGate('PhoneSetup');
+      }
+      await queryClient.invalidateQueries({queryKey: riderKeys.me});
+    } catch (error) {
+      Alert.alert(riderMessage(error, strings, language));
+      await queryClient.invalidateQueries({queryKey: riderKeys.terms});
+    }
+  }
+
+  if (firstTime && !reading) {
+    return (
+      <SignInFrame
+        supportPhone={me.data?.supportPhone}
+        footer={
+          <>
+            <BottomAction label={three.readTerms} variant="outline" onPress={() => setReading(true)} testID="rider-terms-read" />
+            <BottomAction label={three.acceptStart} onPress={accept} disabled={!terms.data} testID="rider-terms-accept" />
+          </>
+        }
+        testID="rider-terms-approved">
+        <View style={styles.hero}>
+          <TickMark testID="rider-approved-mark" />
+          <SignInTitle style={styles.center}>{strings.account.apply.stepApproved}</SignInTitle>
+          <Text style={[signInStyles.sub, styles.center]}>{t.welcome}</Text>
+        </View>
+        {terms.isError ? <ProblemCard error={terms.error} onRetry={() => terms.refetch()} testID="rider-terms-problem" /> : null}
+      </SignInFrame>
+    );
+  }
 
   if (!terms.data) {
     return (
-      <RiderScreen header={header} testID="rider-terms">
-        {welcome}
-        <LanguageChips />
+      <RiderScreen plain header={header} testID="rider-terms">
+        <LanguageChips always={accepting} />
         {terms.isError ? (
           <ProblemCard error={terms.error} onRetry={() => terms.refetch()} testID="rider-terms-problem" />
         ) : (
@@ -85,21 +132,6 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
   // Someone who accepted an older version sees what changed; a first acceptance reads the whole card.
   const changed = accepting && Boolean(me.data?.acceptedTermsVersion) && summaryOfChanges.length > 0;
 
-  async function accept() {
-    try {
-      // The server refuses if the terms changed meanwhile.
-      await riderApi.acceptTerms(version);
-      // The first terms let the rider in: phone setup opens next, not Home (changed terms just go back to work).
-      if (!me.data?.acceptedTermsVersion) {
-        openAfterGate('PhoneSetup');
-      }
-      await queryClient.invalidateQueries({queryKey: riderKeys.me});
-    } catch (error) {
-      Alert.alert(riderMessage(error, strings, language));
-      await queryClient.invalidateQueries({queryKey: riderKeys.terms});
-    }
-  }
-
   const readFull = fullTextUrl ? (
     <BottomAction
       label={t.fullText}
@@ -111,20 +143,20 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
 
   return (
     <RiderScreen
+      plain
       header={header}
       testID="rider-terms"
       footer={
         accepting ? (
           <>
-            <BottomAction label={t.accept} onPress={accept} testID="rider-terms-accept" />
+            <BottomAction label={firstTime ? three.acceptStart : t.accept} onPress={accept} testID="rider-terms-accept" />
             {readFull}
           </>
         ) : (
           readFull
         )
       }>
-      {welcome}
-      <LanguageChips />
+      <LanguageChips always={accepting} />
       <View style={styles.meta}>
         <Text style={styles.small}>{t.version(version, formatDay(effectiveFrom))}</Text>
         <Text style={styles.body}>{t.changesAhead}</Text>
@@ -199,6 +231,8 @@ export function TermsScreen({route}: RiderScreenProps<'Terms'>) {
 }
 
 const styles = themedStyles(c => ({
+  hero: {alignItems: 'center', gap: spacing.sm, paddingTop: 30},
+  center: {textAlign: 'center'},
   meta: {gap: spacing.xs, alignItems: 'flex-start'},
   badge: {minHeight: 24, paddingHorizontal: 10, paddingVertical: 2},
   cardTitle: {fontSize: typography.heading, fontFamily: font.bold, color: c.textPrimary},

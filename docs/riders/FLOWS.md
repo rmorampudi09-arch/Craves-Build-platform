@@ -20,7 +20,7 @@ and what happens next; so does ops.
 | 5 | Rider | App, on its own | The decision arrives as a push (a notice if the app is closed; the app also checks every 15 seconds and on returning): pay rates, then the terms with "You're approved" | Phone setup opens by itself, then Home |
 | 6 | Rider | App: Home → "Before you go online" | Phone setup, then Go online with a selfie | Offers ring |
 | 7 | Rider | App: offer, then the trip | Accept, kitchen, pickup, drop, code | Pay credited |
-| 8 | Rider, ops | App: Earnings, Payouts. Console: Rider payouts | Pay is withdrawable 24 hours after a trip; paid every Monday, or withdrawn once a day | |
+| 8 | Rider, ops | App: Earnings, Payouts. Console: Rider payouts | Pay is withdrawable 24 hours after a trip; paid every Monday, or withdrawn up to 3 times a day (from ₹50) | |
 
 ```mermaid
 flowchart LR
@@ -182,12 +182,12 @@ changes, shifts and recent offers; and a warning if test mode is on and they are
 
 | Rider does | Screen | API | Data | Ops sees | Fails with |
 |---|---|---|---|---|---|
-| Sets up the phone | Phone setup: six checks for their phone brand | None (Android settings) | On the phone | Shift health on the rider page | Location and notifications block going online |
+| Sets up the phone | Phone setup: seven checks (six on Android Go from Android 10) and a test ring, with steps for their phone brand | None (Android settings) | On the phone | Shift health on the rider page | Location and notifications block going online |
 | Goes online | Go online: front-camera selfie | `POST /devices`, then `POST /shift/start` | `rider_shift` with its credential; the selfie | Selfie review (`/admin/riders/selfies`) | 403 `RIDER_NOT_ACTIVE`, `APP_UPDATE_REQUIRED`, `DOCUMENTS_EXPIRED`; 409 `DEVICE_NOT_BOUND` (ops approves the new phone), `SHIFT_OPEN`; 422 `SELFIE_INVALID` |
 | Gets an offer | Offer: locked pay, distances, why it came, the countdown | `POST /locations` answers offers | `trip_offer` | Recent offers, Fleet trips | Expired, taken |
 | Accepts | | `POST /offers/{id}/accept` | `trip` `ASSIGNED` | Fleet trips | 409 `OFFER_TAKEN`, `ORDER_CANCELLED`; 410 `OFFER_EXPIRED` |
 | Rides the trip | Trip: to kitchen, at kitchen, picked up, at drop | `POST /trips/{id}/{action}` | `trip`, `trip_event`; the customer and chef see each status | Fleet trips | 409 `STEP_CONFLICT`, `TRIP_NOT_ACTIVE`; steps queue offline |
-| Delivers | The customer's 4-digit code, or a photo after two calls and the wait | `delivered` | Pay lines on the trip | Delivery codes to check | 422 `OTP_INVALID` (tries left), 423 `OTP_LOCKED` → photo |
+| Delivers | The customer's 4-digit code; nobody answers after two calls and the wait: Ask Craves (app 1.4.4) | `delivered`, `ask-craves` | Pay lines on the trip; the door check (`Trip.opsCheckSince`) | Deliveries to check: ops calls the customer, then decides | 422 `OTP_INVALID` (tries left), 423 `OTP_LOCKED` → Craves decides |
 | (The order is cancelled) | "The customer's order was cancelled. You're paid for the trip so far." within 5 s, also with the app closed | `TRIP_ENDED` push; `/locations` | `order_cancelled`; `trip` `CANCELLED`; a Borzo or Pidge courier is cancelled (`courier_cancel`) | Fleet trips; `FLEET_COURIER_CANCEL_FAILED` when Borzo or Pidge won't cancel theirs | An accept: 409 `ORDER_CANCELLED` |
 
 Test mode: dispatch offers trips only to pilot riders and kitchens. Approval adds the rider; kitchens are added in Rider
@@ -200,7 +200,7 @@ pilot setup.
 | A trip ends with pay | Earnings: the trip with its pay lines | Can hold it (one hold a trip, up to 7 days) or adjust a line with a reason | `rider_earning` and a balanced journal |
 | 24 hours later | It counts towards the withdrawable balance | | |
 | Monday | Payouts: "paid Monday by 3 pm", then the UTR | Rider payouts: make the WEEKLY file, a second admin approves, upload once, mark sent, enter UTRs | `rider_payout_batch`, `rider_payout_instruction` |
-| Any day | Withdraw: once a day, free, up to the balance | The next morning's DAILY_WITHDRAWAL file | |
+| Any day | Withdraw: up to 3 times a day, free, any amount from ₹50 up to what can be withdrawn; it stays in the wallet until the bank pays | The next morning's DAILY_WITHDRAWAL file | |
 | A payout fails or bounces | FAILED with the bank's reason; the money stays in the balance | Marks it failed or reversed; sets a new account with the rider | The account pauses until then |
 
 The money flow is in `BACKEND.md` "Money".

@@ -186,6 +186,8 @@ export function createMockRiderApi(options: MockOptions = {}) {
       phoneMasked: '+91 ••••• •4321',
       status: 'ACTIVE',
       termsVersion: '2026-10-v1',
+      // Accepted already: the demo's state lives in memory, so every launch would otherwise ask for the terms and phone setup again.
+      acceptedTermsVersion: '2026-10-v1',
       language: 'en',
       minAppVersion: '1.0.0',
       supportPhone: DEMO_PHONE,
@@ -388,20 +390,15 @@ export function createMockRiderApi(options: MockOptions = {}) {
     return ended;
   }
 
-  function credit(trip: Trip, held: boolean) {
+  /** holdReason: the pay waits for ops' check (as FleetTripPay holds it), else it is credited. */
+  function credit(trip: Trip, holdReason?: string) {
     state.earnings.unshift({
       tripId: trip.tripId,
       completedAt: iso(now()),
       kitchenArea: trip.kitchen.area,
       customerLocality: trip.customer.area,
-      status: held ? 'HELD' : 'CREDITED',
-      ...(held
-        ? {
-            holdReason:
-              'Delivered with a photo. Ops checks the photo before this pay is released.',
-            releaseOn: iso(now() + 2 * DAY),
-          }
-        : {}),
+      status: holdReason ? 'HELD' : 'CREDITED',
+      ...(holdReason ? { holdReason, releaseOn: iso(now() + 2 * DAY) } : {}),
       amountPaise: trip.payPaise,
       lines: payLines(trip),
       pickupDistanceM: 0,
@@ -451,8 +448,7 @@ export function createMockRiderApi(options: MockOptions = {}) {
       state.activeTrip = { ...trip, version: trip.version + 1 };
       return state.activeTrip;
     }
-    if (action === 'delivered') {
-      const deliver = body as DeliverBody;
+    const atDoor = () => {
       if (trip.step !== 'AT_DROP') {
         throw apiError(
           'STEP_CONFLICT',
@@ -460,45 +456,57 @@ export function createMockRiderApi(options: MockOptions = {}) {
           409,
         );
       }
-      if (deliver.method === 'OTP') {
-        const locked = () =>
-          apiError(
-            'OTP_LOCKED',
-            'Too many wrong OTPs. Use the photo option; ops will check it.',
-            423,
-          );
-        if (state.otpTries >= MAX_OTP_TRIES) {
+    };
+    if (action === 'delivered') {
+      const deliver = body as DeliverBody;
+      atDoor();
+      if (deliver.method === 'PHOTO') {
+        // Like the server: a photo from an app before 1.4.4 delivers nothing; it asks Craves.
+        doorCheck();
+        throw opsChecking();
+      }
+      const locked = () => {
+        doorCheck();
+        return apiError(
+          'OTP_LOCKED',
+          'Too many wrong codes. Wait near the door: Craves is calling the customer.',
+          423,
+        );
+      };
+      if (state.otpTries >= MAX_OTP_TRIES) {
+        throw locked();
+      }
+      if (deliver.otp !== DEMO_OTP) {
+        state.otpTries += 1;
+        const attemptsLeft = MAX_OTP_TRIES - state.otpTries;
+        // The fifth wrong code locks at once, so the rider never sees "0 tries left".
+        if (attemptsLeft === 0) {
           throw locked();
         }
-        if (deliver.otp !== DEMO_OTP) {
-          state.otpTries += 1;
-          const attemptsLeft = MAX_OTP_TRIES - state.otpTries;
-          // The fifth wrong code locks at once, so the rider never sees "0 tries left".
-          if (attemptsLeft === 0) {
-            throw locked();
-          }
-          throw new AppApiError(
-            'OTP_INVALID',
-            "That OTP didn't match. Ask the customer to read it again.",
-            422,
-            undefined,
-            false,
-            false,
-            [],
-            undefined,
-            attemptsLeft,
-          );
+        // Like the server: a wrong code typed offline asks Craves too, as the rider was told they could go.
+        if (deliver.capturedOffline) {
+          doorCheck();
         }
-      } else if (deliver.callsMade < 2 && state.otpTries < MAX_OTP_TRIES) {
-        // Like the server: after the OTP lock the photo needs no calls.
-        throw apiError(
-          'CALLS_REQUIRED',
-          'Call the customer twice before leaving the order.',
+        throw new AppApiError(
+          'OTP_INVALID',
+          "That OTP didn't match. Ask the customer to read it again.",
           422,
+          undefined,
+          false,
+          false,
+          [],
+          undefined,
+          attemptsLeft,
         );
       }
-      credit(trip, deliver.method === 'PHOTO');
+      // The right code delivers, even while Craves decides.
+      credit(trip);
       return endTrip('DELIVERED', { payLines: payLines(trip) });
+    }
+    if (action === 'ask-craves') {
+      atDoor();
+      doorCheck();
+      return state.activeTrip as Trip;
     }
     if (action === 'failed') {
       const fail = body as FailBody;
@@ -509,13 +517,35 @@ export function createMockRiderApi(options: MockOptions = {}) {
           409,
         );
       }
-      credit(trip, true);
+      // Like the server: only UNSAFE ends a trip; any other reason asks Craves at the door.
+      if (fail.reason !== 'UNSAFE') {
+        atDoor();
+        doorCheck();
+        throw opsChecking();
+      }
+      credit(trip, 'Ops checks failed deliveries before this pay is released.');
       return endTrip('FAILED', {
         cancelReason: fail.reason,
         payLines: payLines(trip),
       });
     }
     throw apiError('UNKNOWN_ACTION', 'Unknown trip action.', 400);
+  }
+
+  /** Craves decides this delivery at the door (FleetTripService.doorCheck), once per trip. */
+  function doorCheck() {
+    const trip = state.activeTrip;
+    if (trip && !trip.opsCheckSince) {
+      state.activeTrip = { ...trip, opsCheckSince: iso(now()) };
+    }
+  }
+
+  function opsChecking() {
+    return apiError(
+      'OPS_CHECKING',
+      "Craves is calling the customer now. Wait near the door: we'll call you.",
+      409,
+    );
   }
 
   const api: RiderApi = {
@@ -570,14 +600,15 @@ export function createMockRiderApi(options: MockOptions = {}) {
               {
                 type: 'PUC',
                 label: 'Pollution (PUC)',
-                status: 'EXPIRED',
-                expiresOn: iso(now() - 3 * DAY).slice(0, 10),
+                status: 'VERIFIED',
+                expiresOn: iso(now() + 200 * DAY).slice(0, 10),
               },
               { type: 'PAN', label: 'PAN', status: 'VERIFIED' },
             ] as RiderProfile['documents']
           ).map(doc =>
             doc.type && state.uploaded.has(doc.type)
-              ? { ...doc, status: 'PENDING' as const, expiresOn: undefined }
+              ? // No ops in a demo: a new photo counts as checked at once, or the demo rider could never go online again.
+                { ...doc, status: 'VERIFIED' as const, expiresOn: iso(now() + 365 * DAY).slice(0, 10) }
               : doc,
           ),
           payoutAccountMasked: state.me.status === 'PENDING' ? state.payoutConfirmed ?? undefined : 'UPI ••••@okhdfc',
@@ -687,10 +718,6 @@ export function createMockRiderApi(options: MockOptions = {}) {
           todayEarningsPaise: today.reduce((sum, e) => sum + e.amountPaise, 0),
           todayTrips: today.length,
           activeTripId: state.activeTrip?.tripId,
-          banner: {
-            tone: 'warning' as const,
-            text: 'Heavy rain expected after 8 pm. Stop whenever you need to. It never affects your offers.',
-          },
           offersPausedUntil: state.online && state.pausedUntil > now() ? iso(state.pausedUntil) : undefined,
           // Demo: the hours since the demo day started stand in for time online.
           todayOnlineMinutes: 225,
@@ -836,6 +863,8 @@ export function createMockRiderApi(options: MockOptions = {}) {
             ? `${input.upiId.slice(0, 2)}****${input.upiId.slice(input.upiId.indexOf('@'))}`.toLowerCase()
             : `xxxxxx${input.accountNumber.slice(-4)}`;
       }),
+    // The demo app reads nothing: it has no server.
+    readDocument: () => respond(() => ({})),
     uploadDocument: type =>
       respond(() => {
         state.uploaded.add(type);
@@ -956,17 +985,28 @@ export function createMockRiderApi(options: MockOptions = {}) {
       respond(() => {
         const monday = new Date(now());
         monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || 7));
+        const released = state.earnings
+          .filter(
+            e =>
+              e.status === 'CREDITED' &&
+              Date.parse(e.completedAt) < now() - DAY,
+          )
+          .slice(0, 12)
+          .reduce((sum, e) => sum + e.amountPaise, 0);
+        // As the server does: a withdrawal stays in the wallet until it is paid, and can't be asked for twice.
+        const asked = state.payouts.filter(p => p.payoutId.startsWith('withdrawal-'));
+        const onTheWayPaise = asked
+          .filter(p => p.status !== 'PAID' && p.status !== 'FAILED')
+          .reduce((sum, p) => sum + p.amountPaise, 0);
         return {
           nextPayoutOn: monday.toISOString().slice(0, 10),
-          withdrawablePaise: state.earnings
-            .filter(
-              e =>
-                e.status === 'CREDITED' &&
-                Date.parse(e.completedAt) < now() - DAY,
-            )
-            .slice(0, 12)
-            .reduce((sum, e) => sum + e.amountPaise, 0),
+          withdrawablePaise: Math.max(0, released - onTheWayPaise),
           payouts: state.payouts,
+          walletPaise: released,
+          onTheWayPaise,
+          withdrawalsLeftToday: Math.max(0, 3 - asked.length),
+          withdrawalsPerDay: 3,
+          minWithdrawalPaise: 5000,
         };
       }),
     requestWithdrawal: amountPaise =>
@@ -1091,6 +1131,21 @@ export function createMockRiderApi(options: MockOptions = {}) {
           payLines: [{ label: 'Pickup-leg pay', amountPaise: 2000 }],
         });
       }
+    },
+    /**
+     * Ops' answer after calling the customer, while Craves decides at the door (FleetTripService.checkedByOps): delivered
+     * with full pay, or not handed over with the same pay held for ops' check.
+     */
+    opsDecides(delivered: boolean) {
+      const trip = state.activeTrip;
+      if (!trip?.opsCheckSince) {
+        return;
+      }
+      credit(trip, delivered ? undefined : "The order wasn't handed over. Ops checks with you before this pay is released.");
+      endTrip(delivered ? 'DELIVERED' : 'FAILED', {
+        payLines: payLines(trip),
+        ...(delivered ? {} : { cancelReason: "The order wasn't handed over. Craves ops decided after calling the customer." }),
+      });
     },
     stopShift() {
       state.stopReason = 'Ops ended your shift.';

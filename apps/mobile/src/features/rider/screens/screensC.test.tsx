@@ -1,16 +1,17 @@
 // Screens 15–21: Earnings, Trip pay, Payouts, SOS, Notice, Profile and Help, in every state.
 import React from 'react';
-import {AccessibilityInfo, Alert, Animated, Linking, Share, Text} from 'react-native';
+import {AccessibilityInfo, Alert, Animated, Linking, Share, StyleSheet, Text} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import {AppApiError} from '../../../core/http/apiError';
 import type {EarningsPage, HomeSummary, PayoutsPage, RiderMe, RiderNotice, RiderProfile, TripEarning} from '../api/contract';
 import {riderApi} from '../api/riderApi';
 import {istDay} from '../domain/format';
-import {riderDevice} from '../native/riderDevice';
 import {RiderShellContext} from '../navigation';
 import {riderKeys} from '../state/riderQueries';
+import {colors, setRiderTheme} from '../theme';
 import {RiderStringsProvider} from '../strings/StringsProvider';
 import {en} from '../strings/en';
 import {hi} from '../strings/hi';
@@ -21,11 +22,15 @@ import {HelpScreen} from './HelpScreen';
 import {PayoutsScreen} from './PayoutsScreen';
 import {NoticeScreen} from './NoticeScreen';
 import {RulesScreen} from './RulesScreen';
+import {ChooseLanguageScreen, InsuranceScreen, ScreenThemeScreen, YourDataScreen} from './ProfilePages';
 import {ProfileScreen} from './ProfileScreen';
 import {SosScreen} from './SosScreen';
 import {payLabel, TripDetailScreen} from './TripDetailScreen';
 
-const mockNavigation = {navigate: jest.fn(), goBack: jest.fn()};
+// The stack the screen sits in: the app's has the tabs (Profile → Language); an account, terms or privacy gate's has none.
+const IN_APP = ['Tabs', 'Terms', 'Rules'];
+const mockStack = {routeNames: IN_APP};
+const mockNavigation = {navigate: jest.fn(), goBack: jest.fn(), getState: () => mockStack};
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@react-navigation/native', () => ({
@@ -158,28 +163,35 @@ const press = (testID: string) =>
     await tree.root.findAll(node => node.props.testID === testID && typeof node.props.onPress === 'function')[0].props.onPress();
   });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockStack.routeNames = IN_APP;
+});
 afterEach(() => act(() => tree?.unmount()));
 
 describe('Earnings (15)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it("shows today's total, trip count and rows, and opens a trip", async () => {
-    await render(<EarningsScreen />, [[riderKeys.earnings('today'), page([credited, held])]]);
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited, held])],
+      [riderKeys.payouts, {withdrawablePaise: 132000, nextPayoutOn: '2026-10-26T00:00:00Z', payouts: []}],
+    ]);
     const text = allText();
-    expect(text).toMatch(/Today, (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+ \w{3}/);
-    expect(text).toContain('₹414');
-    expect(text).toContain('Today | This week | Payouts');
-    expect(text).toContain('₹414 | 2 trips');
+    // As drawn: two periods, the total as the title, then the trips and time online.
+    expect(text).toContain('Today | This week | ₹414 today | 2 trips');
     // The trip on hold, as drawn: what the server says, by when a person decides, and the way to add the rider's side.
     expect(text).toContain(
       "On hold: Ameerpet to Kukatpally | ₹58 | You left this order with a photo after the customer didn't answer. A person reviews it by Mon 26 Oct. Nothing else is affected. | Add your side",
     );
-    expect(text).toContain('7:52 pm · Madhapur to Kondapur | 4.0 km | ₹67');
-    expect(text).not.toContain('Credited'); // a credited trip needs no badge
-    expect(text).toContain('1:24 pm · Ameerpet to Kukatpally | 4.0 km · tap to see why | ₹58 | On hold');
-    expect(text).toContain('Free withdrawal any day from the Payouts tab.');
+    // Each row: the route, then when and how far, the amount and its status.
+    expect(text).toContain('Madhapur to Kondapur | 7:52 pm · 4.0 km | ₹67 | Credited');
+    expect(text).toContain('Ameerpet to Kukatpally | 1:24 pm · 4.0 km · tap to see why | ₹58 | On hold');
+    expect(text).toContain('Free withdrawal any day from Payouts.');
     await press('earning-t4');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('TripDetail', {tripId: 't4'});
-    await press('rider-range-payouts');
+    // Payouts is the row under the total.
+    await press('rider-earnings-payout');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Payouts');
     await press('rider-earnings-add-side');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Notice');
@@ -192,8 +204,52 @@ describe('Earnings (15)', () => {
     ]);
     await press('rider-range-week');
     expect(tree.root.findByProps({testID: 'rider-range-week'}).props.accessibilityState).toEqual({selected: true});
-    expect(allText()).toContain('This week (Mon–Sun)');
-    expect(allText()).toContain('Wed 21 Oct, 1:24 pm · Ameerpet to Kukatpally | 4.0 km · tap to see why');
+    expect(allText()).toContain('₹58 this week | 1 trip');
+    expect(allText()).toContain('Ameerpet to Kukatpally | Wed 21 Oct, 1:24 pm · 4.0 km · tap to see why');
+  });
+
+  it("draws the week's pay by day in India time when the trips add up to the total", async () => {
+    // Friday 23 Oct, noon in India, and a trip at 1:24 pm India time on Wednesday, whatever the machine's zone.
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-23T06:30:00Z'));
+    const wednesday: TripEarning = {...held, completedAt: '2026-10-21T07:54:00Z'};
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([wednesday]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 5800, trips: [wednesday]}]}],
+    ]);
+    await press('rider-range-week');
+    // TalkBack hears the days so far, today by name.
+    expect(tree.root.findByProps({testID: 'rider-earnings-bars'}).props.accessibilityLabel).toBe('Pay by day: Mon ₹0, Tue ₹0, Wed ₹58, Thu ₹0, Today ₹0');
+  });
+
+  it('draws no bars until every page of the week is here', async () => {
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([held]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 5800, trips: [held], nextCursor: '20'}]}],
+    ]);
+    await press('rider-range-week');
+    expect(allText()).toContain('₹58 this week');
+    expect(has('rider-earnings-bars')).toBe(false);
+  });
+
+  it('draws no bars when a day is below zero', async () => {
+    const adjusted: TripEarning = {...credited, tripId: 't7', completedAt: at(19, 12, 0), status: 'ADJUSTED', amountPaise: -1000};
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([held]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 4800, trips: [held, adjusted]}]}],
+    ]);
+    await press('rider-range-week');
+    expect(allText()).toContain('₹48 this week | 2 trips');
+    expect(has('rider-earnings-bars')).toBe(false);
+  });
+
+  it("draws no bars when the week's trips don't add up to its total", async () => {
+    await render(<EarningsScreen />, [
+      [riderKeys.earnings('today'), page([credited])],
+      [riderKeys.earnings('week'), {...page([held]), pages: [{rangeLabel: 'This week (Mon–Sun)', totalPaise: 9900, trips: [held]}]}],
+    ]);
+    await press('rider-range-week');
+    expect(allText()).toContain('₹99 this week');
+    expect(has('rider-earnings-bars')).toBe(false);
   });
 
   it('pages through 200 trips without counting a partial list', async () => {
@@ -259,13 +315,26 @@ describe('Trip pay (16)', () => {
   const route = (tripId: string) => ({key: 'TripDetail', name: 'TripDetail' as const, params: {tripId}});
   const screen = (tripId: string) => <TripDetailScreen route={route(tripId)} navigation={mockNavigation as never} />;
 
+  it('lists only what was taken off, in the server’s words, above the server’s total', async () => {
+    const taxed: TripEarning = {
+      ...credited,
+      amountPaise: 6600,
+      lines: [...credited.lines, {label: 'Waiting at the kitchen', amountPaise: 600}, {label: 'TDS, section 194-O', amountPaise: -100}],
+    };
+    await render(screen('t1'), [[riderKeys.tripEarning('t1'), taxed]]);
+    const text = allText();
+    expect(text).toContain('TDS, section 194-O | -₹1 | Total | ₹66');
+    expect(text).not.toMatch(/Base pay|Waiting/);
+  });
+
   it('explains a hold with its decision date and the 7-day limit', async () => {
     await render(screen('t4'), [[riderKeys.tripEarning('t4'), held]]);
     const text = allText();
     expect(text).toContain('Ameerpet to Kukatpally | Completed Wed 21 Oct, 1:24 pm | ₹58 | On hold');
     expect(text).toContain("Why it's on hold");
     expect(text).toContain('Decision by Mon 26 Oct. A hold never lasts more than 7 days.');
-    expect(text).toContain('Drop distance, 2.0 km more at ₹9 | ₹18 | Total | ₹58');
+    // One amount: the server's parts (base, distance) are never listed.
+    expect(text).not.toMatch(/Base pay|Drop distance/);
     expect(text).toContain('To the kitchen | 0.8 km | Kitchen to customer | 4.0 km by road');
     expect(text).toContain('Rate card 2026-10-v1, locked when you accepted');
     expect(text).toContain('Support replies within 24 hours. Missing pay is fixed within 72 hours.');
@@ -288,18 +357,17 @@ describe('Trip pay (16)', () => {
     expect(allText()).toContain('Sent. Support replies within 24 hours.');
   });
 
-  // Offer lines carry a component; trip-pay lines only the server's English label (FleetPay.FINAL_LABELS).
+  // Trip lines carry a component; trip-pay lines from Earnings only the server's English label (FleetPay.FINAL_LABELS).
   it('names each pay line in the rider’s language when the app knows it, otherwise in the server’s words', () => {
     expect(payLabel({component: 'base', label: 'Base pay', amountPaise: 4000}, te.pay.final, 'te')).toBe(te.pay.final.base);
     expect(payLabel({label: en.pay.final.waiting, amountPaise: 300}, te.pay.final, 'te')).toBe(te.pay.final.waiting);
     expect(payLabel({label: 'TDS, section 194-O', amountPaise: -100}, te.pay.final, 'te')).toBe('TDS, section 194-O');
     expect(payLabel({component: 'base', label: 'Base pay, first 2 km', amountPaise: 4000}, en.pay.final, 'en')).toBe('Base pay, first 2 km');
-    // Rain mode's top-up (FleetPay "rain"): on the offer and on the finished trip, in every language.
+    // Rain mode's top-up (FleetPay "rain"), as a cancelled trip lists it, in every language.
     for (const [language, strings] of [['te', te], ['hi', hi], ['kn', kn]] as const) {
-      expect(payLabel({component: 'rain', label: 'rain top-up', amountPaise: 2000}, strings.pay.offer, language)).toBe(strings.pay.offer.rain);
       expect(payLabel({component: 'rain', label: 'Rain top-up', amountPaise: 2000}, strings.pay.final, language)).toBe(strings.pay.final.rain);
     }
-    expect([en.pay.offer.rain, en.pay.final.rain]).toEqual(['rain top-up', 'Rain top-up']);
+    expect(en.pay.final.rain).toBe('Rain top-up');
   });
 
   it('keeps the report open when sending fails', async () => {
@@ -348,9 +416,10 @@ describe('Payouts (17)', () => {
   it('shows the withdraw card, the next weekly payout and the paid list', async () => {
     await render(<PayoutsScreen />, seed());
     const text = allText();
-    expect(text).toContain('Ready to pay out | ₹822');
+    // As drawn: the amount and what it is as the title; Withdraw waits at the bottom.
+    expect(text).toContain("Wallet balance | ₹822 | Pay from trips more than 24 hours ago.");
     expect(text).toContain("Pay from trips more than 24 hours ago. Today's ₹414 can be withdrawn from tomorrow.");
-    expect(text).toContain('Withdraw ₹822 | Free, once a day. Reaches you by 1 pm tomorrow.');
+    expect(text).toContain('Withdraw ₹822 | Free. Reaches you by 1 pm tomorrow.');
     expect(text).toContain('Next weekly payout: Mon 26 Oct, by 3 pm');
     expect(text).toContain('Your whole balance goes to UPI ••••@okhdfc. No minimum amount.');
     expect(text).toContain('Past payouts | Week of 12 to 18 Oct | ₹3,240 | Paid | Mon 19 Oct, 11:20 am | Bank ref (UTR) 629318472051');
@@ -366,8 +435,39 @@ describe('Payouts (17)', () => {
     const day = istDay();
     // Kept by the server only once accepted: a retry after a lost answer is the same request (FleetPayouts.withdraw).
     expect(riderApi.requestWithdrawal).toHaveBeenCalledWith(82200, `rider-withdraw-${day}-82200-r1`);
-    expect(allText()).toContain('Withdrawal requested. It reaches you by 1 pm tomorrow.');
+    expect(allText()).toContain('Withdrawal requested. It stays in your wallet until the bank pays, by 1 pm tomorrow.');
     expect(has('rider-withdraw')).toBe(false);
+  });
+
+  it('withdraws the amount the rider types, and only one from the minimum to what can be withdrawn', async () => {
+    confirmAlerts();
+    const wallet = {walletPaise: 82200, onTheWayPaise: 0, withdrawalsLeftToday: 3, withdrawalsPerDay: 3, minWithdrawalPaise: 5000};
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 82200, payouts: [], ...wallet}));
+    const field = () => tree.root.findAll(node => node.props.testID === 'rider-withdraw-amount' && typeof node.props.onChangeText === 'function')[0];
+    const button = () => tree.root.findAll(node => node.props.testID === 'rider-withdraw' && typeof node.props.onPress === 'function')[0];
+    // Everything, until the rider types.
+    expect(field().props.value).toBe('822');
+    expect(allText()).toContain('Amount to withdraw | From ₹50 to ₹822');
+    for (const bad of ['49', '822.01', '0', '', 'abc', '12.345']) {
+      await act(async () => field().props.onChangeText(bad));
+      expect(allText()).toContain('Enter an amount from ₹50 to ₹822.');
+      expect(button().props.disabled).toBe(true);
+    }
+    await act(async () => field().props.onChangeText('300.50'));
+    expect(allText()).toContain('Withdraw ₹300.50');
+    (riderApi.requestWithdrawal as jest.Mock).mockResolvedValueOnce(undefined);
+    await press('rider-withdraw');
+    await settle();
+    expect(riderApi.requestWithdrawal).toHaveBeenLastCalledWith(30050, `rider-withdraw-${istDay()}-3-30050-r1`);
+  });
+
+  it('shows where the money goes and lets the rider send another UPI ID or bank account for checking', async () => {
+    await render(<PayoutsScreen />, seed());
+    expect(allText()).toContain('Where we pay you | Payouts go to UPI ••••@okhdfc. | Accepted | Change account');
+    await press('rider-payout-change');
+    // UPI or bank, the rider's choice; it is paid only after ops has checked it.
+    expect(allText()).toContain('UPI | Bank account | UPI ID');
+    expect(has('rider-payout-submit')).toBe(true);
   });
 
   it("shows the server's reason when a withdrawal fails", async () => {
@@ -397,6 +497,29 @@ describe('Payouts (17)', () => {
     await press('rider-report-send');
     expect(riderApi.reportIssue).toHaveBeenCalledWith({payoutId: 'p1', category: 'PAYOUT_NOT_RECEIVED'});
     expect(allText()).toContain('Sent. Support replies within 24 hours.');
+  });
+
+  it('keeps money on its way in the wallet and says how many withdrawals are left', async () => {
+    confirmAlerts();
+    const day = istDay();
+    const asked = {payoutId: 'w1', periodLabel: 'Withdrawal', amountPaise: 50000, status: 'SCHEDULED' as const};
+    const wallet = {walletPaise: 82200, onTheWayPaise: 50000, withdrawalsLeftToday: 2, withdrawalsPerDay: 3, minWithdrawalPaise: 5000};
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 32200, payouts: [asked], ...wallet}));
+    expect(allText()).toContain('Wallet balance | ₹822 | ₹500 on the way to your bank |');
+    expect(allText()).toContain('Withdraw ₹322 | 2 of 3 withdrawals left today. Free. Reaches you by 1 pm tomorrow.');
+    (riderApi.requestWithdrawal as jest.Mock).mockResolvedValueOnce(undefined);
+    await press('rider-withdraw');
+    await settle();
+    // The second withdrawal of the day has its own key, even for an amount asked for before.
+    expect(riderApi.requestWithdrawal).toHaveBeenCalledWith(32200, `rider-withdraw-${day}-2-32200-r1`);
+    act(() => tree.unmount());
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 32200, payouts: [asked], ...wallet, withdrawalsLeftToday: 0}));
+    expect(allText()).toContain('You have used all 3 withdrawals today. Try again tomorrow.');
+    expect(has('rider-withdraw')).toBe(false);
+    act(() => tree.unmount());
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 4900, payouts: [], ...wallet, walletPaise: 4900, onTheWayPaise: 0}));
+    expect(allText()).toContain('You can withdraw from ₹50.');
+    expect(has('rider-withdraw')).toBe(false);
   });
 
   it('lists a withdrawal on the way apart from paid ones', async () => {
@@ -599,6 +722,14 @@ describe('How you get orders (R-06)', () => {
     await render(<RulesScreen />, [[riderKeys.terms, {...terms, offerRules: undefined}]]);
     expect(allText()).toContain('The order rules have not been published yet.');
   });
+
+  it('keeps the language chips only where Profile is out of reach: read from the account, terms or privacy gate', async () => {
+    await render(<RulesScreen />, [[riderKeys.terms, terms]]);
+    expect(has('rider-language-en')).toBe(false);
+    mockStack.routeNames = ['AccountStatus', 'Sos', 'Terms', 'Rules'];
+    await render(<RulesScreen />, [[riderKeys.terms, terms]]);
+    expect(allText()).toContain('How you get orders | SOS | English | తెలుగు | हिन्दी | ಕನ್ನಡ | Each order goes to one rider at a time.');
+  });
 });
 
 describe('Profile (20)', () => {
@@ -624,96 +755,132 @@ describe('Profile (20)', () => {
     [riderKeys.profile, full],
   ];
   beforeEach(() => jest.spyOn(Linking, 'openURL').mockResolvedValue(true));
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    // The theme is the app's, not one screen's: a test that switched it must not leave the next one in Night.
+    act(() => setRiderTheme('day'));
+  });
 
-  it('shows the rider, vehicle, documents, payout account, insurance, language and links', async () => {
+  it('shows the rider, documents and payout account, then one list of rows that opens each page', async () => {
     await render(screen(), seed);
     const text = allText();
-    expect(text).toContain('RK | Ravi Kumar | +91 ••••• •4321');
-    expect(text).toContain('Vehicle | Honda Activa 6G | TS 09 •• ••12');
+    // As drawn: the name, then the vehicle and its plate, on one card with the number.
+    expect(text).toContain('RK | Ravi Kumar | Honda Activa 6G · TS 09 •• ••12 | +91 ••••• •4321 | Earnings | Language | English | Documents');
     expect(text).toContain('Driving licence | Expires 2 May 2031 | Verified');
     expect(text).toMatch(/Vehicle insurance \| Expires \d+ \w{3} \| Expires soon \| Renew it and upload the new one before \d+ \w{3} to keep going online\. \| Upload new policy/);
     expect(text).toContain('Pollution certificate (PUC) | Uploaded, ops checks it by hand | Checking');
     expect(text).toContain('Vehicle RC | Not accepted | The photo is blurred. Take it in daylight. | Upload a new photo');
     expect(text).toContain('PAN card | Verified');
-    expect(text).toContain('UPI ••••@okhdfc | To change it, visit the Craves office with your ID.');
-    expect(text).toContain('Accident insurance | Group accident cover, 24×7 | No open claims. | Call for a claim');
+    expect(text).toContain('UPI ••••@okhdfc | Change it from Wallet. Ops checks the new account is in your name before anything is paid into it.');
+    // As agreed in round 9: one list, what is set now under its name; language, screen, cover and data on pages of their own.
+    expect(text).toContain(
+      'Screen | Day | Phone setup | Terms and rate card | How you get orders | Accident insurance | Group accident cover, 24×7 | Your data | Privacy notice · Delete my account | Help | Sign out',
+    );
     expect(has('rider-upload-DL')).toBe(false);
-    await press('rider-claim-call');
-    expect(Linking.openURL).toHaveBeenCalledWith('tel:+912222222222');
+    const pages: [string, string][] = [
+      ['language', 'ChooseLanguage'],
+      ['screen', 'ScreenTheme'],
+      ['setup', 'PhoneSetup'],
+      ['rules', 'Rules'],
+      ['insurance', 'Insurance'],
+      ['data', 'YourData'],
+      ['help', 'Help'],
+    ];
+    for (const [id, route] of pages) {
+      await press(`rider-open-${id}`);
+      expect(mockNavigation.navigate).toHaveBeenLastCalledWith(route);
+    }
+    await press('rider-open-terms');
+    expect(mockNavigation.navigate).toHaveBeenLastCalledWith('Terms', {mode: 'view'});
+  });
+
+  it('shows no distance choices, home spot, chips or cards for the pages, even when the server still sends them', async () => {
+    const choosing = {...me, features: {...me.features, riderChoices: true}};
+    await render(screen(), [
+      [riderKeys.me, choosing],
+      [riderKeys.profile, {...full, preferences: {maxPickupM: 2000, maxDropM: null}, homeSavedAt: '2026-10-20T07:00:00Z'}],
+    ]);
+    const text = allText();
+    expect(text).not.toMatch(/Orders you hear of|at most|[Hh]ome spot|Night|Call for a claim/);
+    // The privacy notice and account deletion are under Your data, named on its row.
+    expect(has('rider-open-privacy')).toBe(false);
+    expect(has('rider-open-delete-account')).toBe(false);
+    expect(has('rider-pickup-limit-any')).toBe(false);
+    expect(has('rider-home-spot-delete')).toBe(false);
+    expect(has('rider-share-data')).toBe(false);
+    // No cover, no row for it.
+    await render(screen(), [[riderKeys.me, me], [riderKeys.profile, {...full, insurance: undefined}]]);
+    expect(has('rider-open-insurance')).toBe(false);
+    expect(has('rider-open-data')).toBe(true);
+  });
+
+  it('switches the app language on its own page, at once', async () => {
+    await render(
+      <RiderStringsProvider>
+        <ChooseLanguageScreen />
+      </RiderStringsProvider>,
+      seed,
+    );
+    // Back, the page's name and SOS on top, as on Help and Payouts.
+    expect(allText()).toContain('Language | SOS | English | తెలుగు | हिन्दी | ಕನ್ನಡ');
+    expect(a11y('rider-language-en')).toEqual({checked: true});
     await press('rider-language-te');
     expect(a11y('rider-language-te')).toEqual({checked: true});
     expect(a11y('rider-language-en')).toEqual({checked: false});
-    await press('rider-open-setup');
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('PhoneSetup');
+    // The page itself now reads in Telugu.
+    expect(allText()).toContain(te.profile.language);
+    await press('rider-language-en');
+    await press('rider-back');
+    expect(mockNavigation.goBack).toHaveBeenCalled();
   });
 
-  it('opens the privacy notice and the account deletion page in the browser', async () => {
-    await render(screen(), seed);
-    expect(allText()).toContain('Privacy notice');
-    expect(allText()).toContain('Delete my account');
-    await press('rider-open-privacy');
-    expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/delivery-partners/privacy/en');
-    await press('rider-open-delete-account');
-    expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/account-deletion');
+  it('switches Day and Night on its own page', async () => {
+    await render(
+      <RiderStringsProvider>
+        <ScreenThemeScreen />
+      </RiderStringsProvider>,
+      seed,
+    );
+    expect(allText()).toContain('Screen | SOS | Day | Night | Night is darker, for riding after sunset. Change it any time.');
+    expect(a11y('rider-theme-day')).toEqual({checked: true});
+    await press('rider-theme-night');
+    expect(a11y('rider-theme-night')).toEqual({checked: true});
+    // The choice stays on the phone.
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('craves.rider.theme', 'night');
+    await press('rider-theme-day');
+    expect(a11y('rider-theme-day')).toEqual({checked: true});
   });
 
-  it('lets the rider choose the farthest pickup and drop, saved on tap, only when the server offers it', async () => {
-    await render(screen(), seed);
-    expect(allText()).not.toContain('Orders you hear of');
-    (riderApi.setPreferences as jest.Mock).mockResolvedValueOnce({maxPickupM: 2000, maxDropM: null});
-    await render(screen(), [[riderKeys.me, me], [riderKeys.profile, {...full, preferences: {maxPickupM: null, maxDropM: null}}]]);
-    expect(allText()).toContain('Orders you hear of | Only hear of orders within these distances.');
-    expect(allText()).toContain('Ride to the kitchen, at most | Any | 1 km | 2 km | 3 km | 5 km');
-    expect(allText()).toContain('Kitchen to customer, at most | Any | 3 km | 5 km | 8 km | 12 km');
-    expect(a11y('rider-pickup-limit-any')).toEqual({checked: true});
-    await press('rider-pickup-limit-2000');
-    expect(riderApi.setPreferences).toHaveBeenCalledWith({maxPickupM: 2000, maxDropM: null});
-    await settle();
-    expect(a11y('rider-pickup-limit-2000')).toEqual({checked: true});
-  });
-
-  it('saves the home spot rounded on the phone to about a kilometre, only while the server offers rider choices', async () => {
-    const choosing = {...me, features: {...me.features, riderChoices: true}};
-    await render(screen(), seed);
-    expect(has('rider-home-spot-save')).toBe(false);
-    (riderApi.saveHomeSpot as jest.Mock).mockResolvedValueOnce({savedAt: '2026-10-28T07:00:00Z'});
-    await render(screen(), [[riderKeys.me, choosing], [riderKeys.profile, full]]);
-    expect(allText()).toContain('Home spot for heading home | At home? Save this spot. Craves keeps only an area about 1 km across, never your address.');
-    await press('rider-home-spot-save');
-    expect(riderDevice.currentPosition).toHaveBeenCalled();
-    expect(riderApi.saveHomeSpot).toHaveBeenCalledWith(17.46, 78.39);
-  });
-
-  it('says when the phone cannot tell where it is, and sends nothing', async () => {
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    (riderDevice.currentPosition as jest.Mock).mockResolvedValueOnce(null);
-    await render(screen(), [[riderKeys.me, {...me, features: {...me.features, riderChoices: true}}], [riderKeys.profile, full]]);
-    await press('rider-home-spot-save');
-    expect(alert).toHaveBeenCalledWith("We couldn't find where you are. Turn on location and try again.");
-    expect(riderApi.saveHomeSpot).not.toHaveBeenCalled();
-  });
-
-  it('always lets the rider delete a saved home spot, even with rider choices off', async () => {
-    (riderApi.forgetHomeSpot as jest.Mock).mockResolvedValueOnce(undefined);
-    await render(screen(), [[riderKeys.me, me], [riderKeys.profile, {...full, homeSavedAt: '2026-10-20T07:00:00Z'}]]);
-    expect(allText()).toContain('Saved on 20 Oct. Craves keeps only an area about 1 km across, never your address, and staff never see it.');
-    await press('rider-home-spot-delete');
-    expect(riderApi.forgetHomeSpot).toHaveBeenCalled();
+  it('shows the accident cover with any claim, and calls for a claim', async () => {
+    await render(<InsuranceScreen />, seed);
+    expect(allText()).toContain('Accident insurance | SOS | Group accident cover, 24×7 | No open claims. | Call for a claim');
+    await press('rider-claim-call');
+    expect(Linking.openURL).toHaveBeenCalledWith('tel:+912222222222');
+    await render(<InsuranceScreen />, [[riderKeys.me, me]]);
+    expect(has('rider-insurance-loading')).toBe(true);
   });
 
   it('shares a copy of the rider data from the phone, or sends a big one through rider support', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({action: 'sharedAction'});
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     (riderApi.getMyData as jest.Mock).mockResolvedValueOnce({about: {generatedAt: '2026-10-28T04:41:02Z'}, profile: {name: 'Ravi Kumar'}});
-    await render(screen(), seed);
-    expect(allText()).toContain('Your data | Get a copy of everything Craves keeps about you');
+    await render(<YourDataScreen />, seed);
+    expect(allText()).toContain('Your data | SOS | Get a copy of everything Craves keeps about you');
     await press('rider-share-data');
     expect(share).toHaveBeenCalledWith({title: 'Your data', message: expect.stringContaining('"name": "Ravi Kumar"')});
     (riderApi.getMyData as jest.Mock).mockResolvedValueOnce({trips: 'x'.repeat(400_001)});
     await press('rider-share-data');
     expect(alert).toHaveBeenCalledWith('Your copy is too big to share from the phone. Call rider support and they will send it to you.');
     expect(share).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the privacy notice and the account deletion page in the browser, from Your data', async () => {
+    await render(<YourDataScreen />, seed);
+    expect(allText()).toContain('Privacy notice | Delete my account');
+    await press('rider-open-privacy');
+    expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/delivery-partners/privacy/en');
+    await press('rider-open-delete-account');
+    expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/account-deletion');
   });
 
   it('uploads a new photo of a document from the back camera and refreshes', async () => {
@@ -768,29 +935,29 @@ describe('Help (21)', () => {
     const text = allText();
     expect(text).toContain('A person answers | No bot, no ticket number you have to chase. | Call Craves ops');
     expect(text).toContain('Open while riders are online. Telugu, Hindi and English.');
-    expect(text).toContain('Not happy with an answer? | Write to the grievance officer. They must reply within 30 days');
-    await press('rider-help-grievance');
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('Terms', {mode: 'view'});
-    expect(text).toContain("Open the riders' WhatsApp group");
+    // Round 9: no WhatsApp group and no grievance card here; the grievance officer is on Terms and rate card.
+    expect(text).not.toMatch(/WhatsApp|grievance/i);
+    expect(has('rider-help-whatsapp')).toBe(false);
+    expect(has('rider-help-grievance')).toBe(false);
     expect(text).toContain('Do I lose anything if I decline an offer? | No. Declining, or letting an offer run out, is free');
     expect(text).not.toContain('Every Monday by 3 pm');
     expect(text).toContain('21 Oct, Madhapur to Kondapur | ₹67 | 21 Oct, Gachibowli to Kondapur | ₹79 | 21 Oct, Ameerpet to Kukatpally | ₹58');
     expect(has('rider-help-trip-t5')).toBe(false);
     await press('rider-help-call');
     expect(Linking.openURL).toHaveBeenCalledWith('tel:+910000000000');
-    await press('rider-help-whatsapp');
-    expect(Linking.openURL).toHaveBeenCalledWith('https://chat.whatsapp.com/demo');
     await press('rider-help-trip-t4');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('TripDetail', {tripId: 't4'});
   });
 
   it('opens one answer at a time and says which is expanded', async () => {
     await render(<HelpScreen />, [[riderKeys.me, me], [riderKeys.earnings('week'), week([])]]);
-    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([true, false, false, false, false]);
-    await act(async () => questions()[3].props.onPress());
-    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([false, false, false, true, false]);
+    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([true, false, false, false]);
+    // No waiting-pay question: waiting is never shown apart from the trip's pay.
+    expect(allText()).not.toContain('waiting pay');
+    await act(async () => questions()[2].props.onPress());
+    expect(questions().map(node => node.props.accessibilityState.expanded)).toEqual([false, false, true, false]);
     expect(allText()).toContain('Every Monday by 3 pm');
-    await act(async () => questions()[3].props.onPress());
+    await act(async () => questions()[2].props.onPress());
     expect(questions().every(node => !node.props.accessibilityState.expanded)).toBe(true);
     expect(allText()).toContain('No recent trips');
   });
@@ -816,9 +983,8 @@ describe('Help (21)', () => {
     expect(timing).not.toHaveBeenCalled();
   });
 
-  it('hides WhatsApp without a group link, and handles loading and errors for recent trips', async () => {
-    await render(<HelpScreen />, [[riderKeys.me, {...me, supportWhatsappUrl: undefined}]]);
-    expect(has('rider-help-whatsapp')).toBe(false);
+  it('handles loading and errors for recent trips', async () => {
+    await render(<HelpScreen />, [[riderKeys.me, me]]);
     expect(has('rider-help-loading')).toBe(true);
     act(() => tree.unmount());
     (riderApi.getEarnings as jest.Mock).mockRejectedValueOnce(offline());
@@ -826,5 +992,23 @@ describe('Help (21)', () => {
     await settle();
     expect(allText()).toContain("No internet | Check mobile data or Wi-Fi. This loads when you're back online.");
     expect(has('rider-retry')).toBe(true);
+  });
+});
+
+describe('The plain white screen (redesign v15, app 1.4.4)', () => {
+  it('draws Help, How you get orders, Notice and Trip pay white, as Home and Profile are', async () => {
+    const ground = (testID: string) =>
+      StyleSheet.flatten(tree.root.findAll(node => node.props.testID === testID && node.props.style)[0].props.style).backgroundColor;
+    await render(<HelpScreen />, [[riderKeys.me, me]]);
+    expect(ground('rider-help')).toBe(colors.surface);
+    const terms = {version: 'v1', effectiveFrom: '2026-10-20T00:00:00Z', summaryOfChanges: [], rateCardLines: [], grievanceLines: []};
+    await render(<RulesScreen />, [[riderKeys.terms, terms]]);
+    expect(ground('rider-rules')).toBe(colors.surface);
+    await render(<NoticeScreen />, [[riderKeys.me, me]]);
+    expect(ground('rider-notice')).toBe(colors.surface);
+    const route = {key: 'TripDetail', name: 'TripDetail' as const, params: {tripId: 't1'}};
+    await render(<TripDetailScreen route={route} navigation={mockNavigation as never} />, [[riderKeys.tripEarning('t1'), credited]]);
+    expect(ground('rider-trip-detail')).toBe(colors.surface);
+    expect(colors.surface).not.toBe(colors.ground);
   });
 });

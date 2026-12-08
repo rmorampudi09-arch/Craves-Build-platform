@@ -23,6 +23,14 @@ spring:
     table: flyway_schema_history
 
 craves:
+  # Reading document and menu photos (in.craves.integration.ocr): a vision model on Craves' own Azure OpenAI resource.
+  # Off until CRAVES_OCR_ENABLED; the key is a secret reference on the app, never a value in this file.
+  ocr:
+    enabled: ${CRAVES_OCR_ENABLED:false}
+    endpoint: ${CRAVES_OCR_ENDPOINT:}
+    deployment: ${CRAVES_OCR_DEPLOYMENT:vision}
+    api-key: ${CRAVES_OCR_API_KEY:}
+    daily-limit-per-person: ${CRAVES_OCR_DAILY_LIMIT_PER_PERSON:40}
   # Rider fleet (in.craves.integration.fleet, docs/riders/BACKEND.md). The flags only switch code paths on; with
   # CRAVES_FLEET_ENABLED off no fleet bean or job exists. Dispatch mode and pay live in fleet_schema tables.
   fleet:

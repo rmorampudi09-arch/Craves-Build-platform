@@ -26,7 +26,7 @@ describe("public account deletion explainer", () => {
 
   it("tells a delivery partner how to ask, what is deleted and what stays, and links their privacy notice", () => {
     const { container } = render(createElement(AccountDeletionPage));
-    expect(container.textContent).toContain("In the Craves Riders app: delivery partners go to Profile → Delete my account");
+    expect(container.textContent).toContain("In the Craves Riders app: delivery partners go to Profile → Your data → Delete my account (before app 1.4.4: Profile → Delete my account)");
     expect(container.textContent).toContain("choose My whole account and send the request");
     expect(container.textContent).toContain("Craves reviews the request, settles any pending payout and closes your delivery-partner account before deleting. Your account is deleted 30 days after approval.");
     expect(container.textContent).toContain("stay in Craves's delivery-partner records for as long as needed for payouts, tax and legal records.");

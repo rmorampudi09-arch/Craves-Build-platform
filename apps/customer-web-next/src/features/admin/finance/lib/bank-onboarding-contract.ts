@@ -1,14 +1,24 @@
 import { z } from "zod";
 
 export const bankConsentVersion = "craves-bank-validation-20260914-v1";
+// A bank account number, or a UPI ID (name@bank) typed in the same two fields with no IFSC.
+const payoutAccountPattern = /^([0-9]{6,24}|[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32})$/;
+export const isUpiId = (value: string) => value.includes("@");
 export const bankSubmissionSchema = z.object({
   requestKey: z.string().uuid(), expectedCurrentId: z.string().uuid().nullable(),
   accountHolderName: z.string().trim().min(2).max(120),
-  accountNumber: z.string().regex(/^[0-9]{6,24}$/),
-  accountNumberConfirmation: z.string().regex(/^[0-9]{6,24}$/),
-  ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/),
+  accountNumber: z.string().regex(payoutAccountPattern),
+  accountNumberConfirmation: z.string().regex(payoutAccountPattern),
+  ifsc: z.string().trim().toUpperCase().regex(/^([A-Z]{4}0[A-Z0-9]{6})?$/),
   consent: z.literal(true), consentVersion: z.literal(bankConsentVersion),
-}).strict().refine(value => value.accountNumber === value.accountNumberConfirmation, {message: "Bank account numbers must match"});
+}).strict().refine(value => value.accountNumber === value.accountNumberConfirmation, {message: "Bank account numbers must match"})
+  // A UPI ID has no IFSC; a bank account number must have one (the server applies the same rule).
+  .refine(value => isUpiId(value.accountNumber) === (value.ifsc === ""), {message: "A bank account needs an IFSC; a UPI ID has none"});
+// What the chef's bank answered for the details typed, shown to the chef before saving. Nothing is saved by asking.
+export const bankNameSchema = z.object({
+  status: z.enum(["FOUND", "INVALID", "LIMIT", "UNAVAILABLE"]), nameAtBank: z.string().max(200).nullable().optional(),
+});
+export type BankName = z.infer<typeof bankNameSchema>;
 export const bankStatusSchema = z.object({
   id: z.string().uuid().nullable(),
   state: z.enum(["NOT_SUBMITTED", "QUEUED", "SUBMITTING", "VALIDATING", "UNKNOWN", "WAITING_APPROVAL", "VERIFIED", "VALIDATION_FAILED", "NAME_MISMATCH", "APPLICANT_ACTION_REQUIRED", "SUPERSEDED"]),

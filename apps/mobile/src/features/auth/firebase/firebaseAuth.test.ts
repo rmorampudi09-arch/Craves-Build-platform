@@ -1,35 +1,50 @@
+import {getAuth, getIdToken, reauthenticateWithCredential, updatePassword} from '@react-native-firebase/auth';
 import {authApi} from '../api/authApi';
 import {sessionManager} from '../api/sessionManager';
 import {firebaseAuth} from './firebaseAuth';
 
-const user = {email: 'asha@example.com'};
-const mockUpdatePassword = jest.fn();
-
 jest.mock('@react-native-firebase/auth', () => ({
-  EmailAuthProvider: {credential: (email: string, password: string) => ({email, password})},
-  getAuth: () => ({currentUser: user}),
-  getIdToken: jest.fn(async () => 'fresh-id-token'),
-  reauthenticateWithCredential: jest.fn(async () => undefined),
-  updatePassword: (...args: unknown[]) => mockUpdatePassword(...args),
+  EmailAuthProvider: {credential: jest.fn((email: string, password: string) => ({email, password}))},
+  getAuth: jest.fn(),
+  getIdToken: jest.fn(),
+  reauthenticateWithCredential: jest.fn(),
+  updatePassword: jest.fn(),
 }));
 jest.mock('../api/authApi', () => ({authApi: {exchangeFirebaseToken: jest.fn()}}));
 jest.mock('../api/sessionManager', () => ({sessionManager: {acceptTokenPair: jest.fn()}}));
 
-describe('firebaseAuth.changePassword', () => {
-  beforeEach(() => jest.clearAllMocks());
+const user = {email: 'asha@example.com'};
+const exchange = authApi.exchangeFirebaseToken as jest.Mock;
+const accept = sessionManager.acceptTokenPair as jest.Mock;
 
-  it('exchanges the fresh ID token for a new Craves session', async () => {
-    const tokens = {accessToken: 'a', refreshToken: 'r'};
-    (authApi.exchangeFirebaseToken as jest.Mock).mockResolvedValue(tokens);
-    await firebaseAuth.changePassword('old-password', 'new-password');
-    expect(mockUpdatePassword).toHaveBeenCalledWith(user, 'new-password');
-    expect(authApi.exchangeFirebaseToken).toHaveBeenCalledWith('fresh-id-token');
-    expect(sessionManager.acceptTokenPair).toHaveBeenCalledWith(tokens);
+describe('changing a password', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getAuth as jest.Mock).mockReturnValue({currentUser: user});
+    (reauthenticateWithCredential as jest.Mock).mockResolvedValue(undefined);
+    (updatePassword as jest.Mock).mockResolvedValue(undefined);
+    (getIdToken as jest.Mock).mockResolvedValue('fresh-id-token');
   });
 
-  it('still succeeds when the exchange fails, keeping the current session', async () => {
-    (authApi.exchangeFirebaseToken as jest.Mock).mockRejectedValue(new Error('offline'));
+  it('takes a new Craves session, because the change ends the ones from before it', async () => {
+    const tokens = {accessToken: 'a', refreshToken: 'r'};
+    exchange.mockResolvedValue(tokens);
+    await firebaseAuth.changePassword('old-password', 'new-password');
+    expect(updatePassword).toHaveBeenCalledWith(user, 'new-password');
+    expect(exchange).toHaveBeenCalledWith('fresh-id-token');
+    expect(accept).toHaveBeenCalledWith(tokens);
+  });
+
+  it('still succeeds when the new session cannot be taken', async () => {
+    exchange.mockRejectedValue(new Error('offline'));
     await expect(firebaseAuth.changePassword('old-password', 'new-password')).resolves.toBeUndefined();
-    expect(sessionManager.acceptTokenPair).not.toHaveBeenCalled();
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  it('fails, and takes no session, when the current password is wrong', async () => {
+    (reauthenticateWithCredential as jest.Mock).mockRejectedValue(new Error('auth/wrong-password'));
+    await expect(firebaseAuth.changePassword('wrong', 'new-password')).rejects.toThrow();
+    expect(updatePassword).not.toHaveBeenCalled();
+    expect(exchange).not.toHaveBeenCalled();
   });
 });

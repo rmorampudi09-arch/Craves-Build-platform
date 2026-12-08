@@ -51,6 +51,24 @@ describe("automatic bank onboarding contracts", () => {
     upstream.mockResolvedValue(Response.json({detail:payload.accountNumber},{status:409}));
     const response=await bankOnboardingProxy(request(),"chef");expect(response.status).toBe(409);expect(JSON.stringify(await response.json())).not.toContain(payload.accountNumber);
   });
+  it("accepts a UPI ID typed twice with no IFSC, and nothing in between", () => {
+    const upi = {...payload, accountNumber: "chef.name@okhdfcbank", accountNumberConfirmation: "chef.name@okhdfcbank", ifsc: ""};
+    expect(bankSubmissionSchema.parse(upi).ifsc).toBe("");
+    expect(bankSubmissionSchema.safeParse({...upi, ifsc: "HDFC0000053"}).success).toBe(false);
+    expect(bankSubmissionSchema.safeParse({...payload, ifsc: ""}).success).toBe(false);
+    expect(bankSubmissionSchema.safeParse({...upi, accountNumberConfirmation: "other@okhdfcbank"}).success).toBe(false);
+    expect(bankSubmissionSchema.safeParse({...upi, accountNumber: "no at sign", accountNumberConfirmation: "no at sign"}).success).toBe(false);
+  });
+  it("asks the bank's name with the same checked body and passes only the name back", async () => {
+    upstream.mockResolvedValue(Response.json({status: "FOUND", nameAtBank: "TEST CHEF", reference: "private"}));
+    const response = await bankOnboardingProxy(request(), "name");
+    expect(response.status).toBe(200); expect(await response.json()).toEqual({status: "FOUND", nameAtBank: "TEST CHEF"});
+    expect(upstream.mock.calls[0][1]).toBe("/chef-onboarding/bank/name");
+    expect((await bankOnboardingProxy(request({}, "https://craves.in", "GET"), "name")).status).toBe(405);
+    expect((await bankOnboardingProxy(request(payload, "https://attacker.invalid"), "name")).status).toBe(403);
+    upstream.mockResolvedValue(Response.json({status: "PAID"}));
+    expect((await bankOnboardingProxy(request(), "name")).status).toBe(502);
+  });
   it("rejects unsupported methods", async () => {
     expect((await bankOnboardingProxy(new NextRequest("https://craves.in/api/chef-onboarding/bank",{method:"DELETE"}),"chef")).status).toBe(405);
   });

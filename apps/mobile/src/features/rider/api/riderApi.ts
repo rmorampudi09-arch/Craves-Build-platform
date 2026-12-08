@@ -72,6 +72,11 @@ export interface RiderApi {
   registerDevice(device: DeviceRegistration): Promise<void>;
   /** A new photo of one document (multipart "photo"); ops reviews it by hand. */
   uploadDocument(type: string, photoUri: string): Promise<void>;
+  /**
+   * What could be read from a photo of a rider's document (vehicleNumber, accountNumber, ifsc, name, …), for the rider to
+   * check. Nothing is saved. Empty when nothing was read. 429 OCR_DAILY_LIMIT, 503 OCR_UNAVAILABLE.
+   */
+  readDocument(photoUri: string): Promise<Record<string, string>>;
   postLocations(fixes: RiderFix[]): Promise<LocationBatchResponse>;
   acceptOffer(offerId: string, key: string): Promise<Trip>;
   declineOffer(offerId: string, key: string): Promise<void>;

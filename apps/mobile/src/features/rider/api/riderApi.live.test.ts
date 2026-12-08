@@ -475,6 +475,17 @@ describe('live rider API: every path in rider-v1.yaml', () => {
     });
   });
 
+  it('asks the server to read a document photo and keeps only short text fields', async () => {
+    reply = () => ({ status: 200, data: { kind: 'RIDER_DOCUMENT', fields: { vehicleNumber: 'TS09EA1234', odd: 7, long: 'x'.repeat(201) }, items: [] } });
+    await expect(liveRiderApi.readDocument('file:///rc.jpg')).resolves.toEqual({ vehicleNumber: 'TS09EA1234' });
+    const call = calls[calls.length - 1];
+    expect(call.url).toBe('/api/v1/ocr/read');
+    expect(parts(call)).toEqual([
+      ['kind', 'RIDER_DOCUMENT'],
+      ['photo', { uri: 'file:///rc.jpg', name: 'document.jpg', type: 'image/jpeg' }],
+    ]);
+  });
+
   it('uploads a document photo as multipart with the upload timeout', async () => {
     await liveRiderApi.uploadDocument('PUC', 'file:///puc.jpg');
     expect(calls[0].url).toBe('/api/v1/rider/documents');

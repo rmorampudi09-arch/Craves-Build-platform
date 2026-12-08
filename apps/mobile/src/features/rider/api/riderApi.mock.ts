@@ -863,6 +863,8 @@ export function createMockRiderApi(options: MockOptions = {}) {
             ? `${input.upiId.slice(0, 2)}****${input.upiId.slice(input.upiId.indexOf('@'))}`.toLowerCase()
             : `xxxxxx${input.accountNumber.slice(-4)}`;
       }),
+    // The demo app reads nothing: it has no server.
+    readDocument: () => respond(() => ({})),
     uploadDocument: type =>
       respond(() => {
         state.uploaded.add(type);

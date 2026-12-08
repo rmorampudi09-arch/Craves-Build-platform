@@ -203,6 +203,19 @@ const calls: RiderApi = {
     form.append('photo', png ? imagePart(photoUri, 'document.png', 'image/png') : imagePart(photoUri, 'document.jpg'));
     await apiClient.post(`${BASE}/documents`, form, multipart);
   },
+  async readDocument(photoUri) {
+    const form = new FormData();
+    form.append('kind', 'RIDER_DOCUMENT');
+    const png = /\.png$/i.test(photoUri);
+    form.append('photo', png ? imagePart(photoUri, 'document.png', 'image/png') : imagePart(photoUri, 'document.jpg'));
+    const fields: unknown = (await apiClient.post('/api/v1/ocr/read', form, multipart)).data?.fields;
+    // Only short text values are kept: the screen shows them in form fields.
+    return Object.fromEntries(
+      Object.entries(fields && typeof fields === 'object' ? fields : {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length <= 200,
+      ),
+    );
+  },
   // Live builds upload fixes from the native service, which holds the shift credential; JS calls this only in mock mode.
   async postLocations(fixes) {
     return (await apiClient.post(`${BASE}/locations`, { fixes })).data;

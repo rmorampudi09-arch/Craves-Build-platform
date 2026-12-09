@@ -57,13 +57,11 @@ def parse_time(value):
 
 
 def merged_service_change(event):
-    """Latest time of the pushed commits that changed the service (a release must follow it), else None.
-    shortcut: uses commit timestamps, which equal the merge time for squash merges (this repo's rule); a merge or rebase keeps older dates."""
-    commits = (event or {}).get('commits') or [c for c in [(event or {}).get('head_commit')] if c]
-    times = [parse_time(c.get('timestamp')) for c in commits
-             if any(p.startswith('services/advanced-features-service/') for p in c.get('added', []) + c.get('modified', []) + c.get('removed', []))]
-    times = [t for t in times if t]
-    return max(times) if times else None
+    """Time of the pushed head commit (a release must follow it), else None.
+    The workflow's paths filter already limits pushes to service or contract changes, and Actions push events
+    carry no per-commit file lists, so every push waits.
+    shortcut: uses the commit timestamp, which equals the merge time for squash merges (this repo's rule); a merge or rebase keeps older dates."""
+    return parse_time(((event or {}).get('head_commit') or {}).get('timestamp'))
 
 
 def released_after(merged_at, reads=5):
@@ -95,6 +93,7 @@ def main():
     if os.environ.get('GITHUB_EVENT_NAME') == 'push' and os.environ.get('GITHUB_EVENT_PATH'):
         event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     merged_at = merged_service_change(event)
+    print(f'event {os.environ.get("GITHUB_EVENT_NAME")}: head commit {((event or {}).get("head_commit") or {}).get("id")}, waiting for a build after {merged_at}')
     deadline = time.time() + args.wait * 60
     while True:
         status, text = call('GET', '/api/v1/advanced/features')

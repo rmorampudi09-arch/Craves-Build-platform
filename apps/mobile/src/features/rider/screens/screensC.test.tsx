@@ -419,7 +419,7 @@ describe('Payouts (17)', () => {
     // As drawn: the amount and what it is as the title; Withdraw waits at the bottom.
     expect(text).toContain("Wallet balance | ₹822 | Pay from your finished trips.");
     expect(text).toContain("Pay from your finished trips. ₹414 more is not ready to withdraw yet.");
-    expect(text).toContain('Withdraw ₹822 | Free. Reaches you by 1 pm tomorrow.');
+    expect(text).toContain('Withdraw ₹822 | Free. Usually reaches your bank in a few minutes.');
     expect(text).toContain('Next weekly payout: Mon 26 Oct, by 3 pm');
     expect(text).toContain('Your whole balance goes to UPI ••••@okhdfc. No minimum amount.');
     expect(text).toContain('Past payouts | Week of 12 to 18 Oct | ₹3,240 | Paid | Mon 19 Oct, 11:20 am | Bank ref (UTR) 629318472051');
@@ -435,7 +435,7 @@ describe('Payouts (17)', () => {
     const day = istDay();
     // Kept by the server only once accepted: a retry after a lost answer is the same request (FleetPayouts.withdraw).
     expect(riderApi.requestWithdrawal).toHaveBeenCalledWith(82200, `rider-withdraw-${day}-82200-r1`);
-    expect(allText()).toContain('Withdrawal requested. It stays in your wallet until the bank pays, by 1 pm tomorrow.');
+    expect(allText()).toContain('Withdrawal requested. It usually reaches your bank in a few minutes, and stays in your wallet until the bank pays.');
     expect(has('rider-withdraw')).toBe(false);
   });
 
@@ -506,7 +506,7 @@ describe('Payouts (17)', () => {
     const wallet = {walletPaise: 82200, onTheWayPaise: 50000, withdrawalsLeftToday: 2, withdrawalsPerDay: 3, minWithdrawalPaise: 5000};
     await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 32200, payouts: [asked], ...wallet}));
     expect(allText()).toContain('Wallet balance | ₹822 | ₹500 on the way to your bank |');
-    expect(allText()).toContain('Withdraw ₹322 | 2 of 3 withdrawals left today. Free. Reaches you by 1 pm tomorrow.');
+    expect(allText()).toContain('Withdraw ₹322 | 2 of 3 withdrawals left today. Free. Usually reaches your bank in a few minutes.');
     (riderApi.requestWithdrawal as jest.Mock).mockResolvedValueOnce(undefined);
     await press('rider-withdraw');
     await settle();

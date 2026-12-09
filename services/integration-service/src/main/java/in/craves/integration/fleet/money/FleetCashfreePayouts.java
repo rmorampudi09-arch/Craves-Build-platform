@@ -56,8 +56,13 @@ public class FleetCashfreePayouts {
 
     boolean run(ZonedDateTime now) {
         LocalDate today = now.toLocalDate();
+        if (payouts.withdrawNow()) {
+            makeForWaitingWithdrawals(today);
+        }
         if (now.getHour() >= 9) {
-            make("DAILY_WITHDRAWAL", today);
+            if (!payouts.withdrawNow()) {
+                make("DAILY_WITHDRAWAL", today);
+            }
             if (today.getDayOfWeek() == DayOfWeek.MONDAY) {
                 make("WEEKLY", today);
             }
@@ -109,6 +114,24 @@ public class FleetCashfreePayouts {
             } catch (RuntimeException exception) {
                 LOGGER.warn("Cashfree rider payout {} not rechecked: {}", id, exception.getClass().getSimpleName());
             }
+        }
+    }
+
+    /**
+     * Withdraw-now: at any hour, one file for the withdrawals waiting at this look. Its key is the oldest of them, so a
+     * repeat by this or another replica answers as the first did and the next look's file gets a key of its own.
+     */
+    private void makeForWaitingWithdrawals(LocalDate today) {
+        UUID oldest = jdbc.queryForList("SELECT i.id FROM fleet_schema.rider_payout_instruction i WHERE i.kind = 'DAILY_WITHDRAWAL' "
+            + "AND i.batch_id IS NULL AND i.state = 'PENDING' AND i.payout_date <= ? ORDER BY i.created_at, i.id LIMIT 1", UUID.class, today)
+            .stream().findFirst().orElse(null);
+        if (oldest == null) {
+            return;
+        }
+        try {
+            transaction.execute(status -> payouts.createBatch(MAKER, key("DAILY_WITHDRAWAL", oldest), new BatchInput("DAILY_WITHDRAWAL", today)));
+        } catch (FleetApiException nothing) {
+            // NOTHING_TO_PAY: the waiting rider has no account to pay just now.
         }
     }
 

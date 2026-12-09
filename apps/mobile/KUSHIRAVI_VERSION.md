@@ -19,6 +19,12 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.51 - chef hears new orders with the app in the background; address form goes to the field to fix, 9 Dec 2026
+
+- Chef mode on Android: while signed in as a chef the app keeps checking for orders behind another app or with the phone locked (a "Listening for new orders" notice stays up), and a new order rings as a notification for up to a minute. It asks for notifications and, once, to run in the background. It does not reach an app the phone has closed.
+- Saving an address with a required field missing or refused puts the cursor in the first such field, which scrolls to it.
+- Not tried on a phone.
+
 ### Version 1.36.50 - documents from a photo in the chef application, refunds line in Earnings, Telugu, 8 Dec 2026
 
 - Chef application, About you: "Read name and date of birth from an ID photo" (Aadhaar or PAN). A date that makes the chef under 18, or that cannot be read, is left for the chef to choose.

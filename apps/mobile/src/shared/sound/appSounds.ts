@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React from 'react';
+import {AppState} from 'react-native';
 import type {AudioPlayer} from 'expo-audio';
+import {chefOrderWatch} from './chefOrderWatch';
 
 export type AppSound =
   | 'addToCart'
@@ -125,9 +127,10 @@ function chefOrdersSeen(
   const waiting = orders.filter(order => order.status === 'CHEF_ACCEPTANCE_PENDING');
   const heard = chefOrdersHeard.get(identityId);
   chefOrdersHeard.set(identityId, new Set([...(heard ?? []), ...waiting.map(order => order.id)]));
-  return heard && waiting.some(order => !heard.has(order.id))
-    ? play('chefNewOrder')
-    : Promise.resolve();
+  if (!heard || !waiting.some(order => !heard.has(order.id))) return Promise.resolve();
+  // Behind another app or with the phone locked, the app's own sound may not play: Android rings instead.
+  if (AppState.currentState !== 'active') chefOrderWatch.newOrder();
+  return play('chefNewOrder');
 }
 
 async function setEnabled(on: boolean): Promise<void> {

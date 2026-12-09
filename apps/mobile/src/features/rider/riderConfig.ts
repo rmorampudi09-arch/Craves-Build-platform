@@ -12,7 +12,7 @@ export const isDemo = riderApiMode === 'mock';
  * Keep in step with the rider flavor's versionName in android/app/build.gradle (rider-apk.yml checks); compared with
  * RiderMe.minAppVersion, and sent as appVersion with the phone's FCM token.
  */
-export const RIDER_APP_VERSION = '1.4.8';
+export const RIDER_APP_VERSION = '1.4.9';
 
 /** The public pages a store listing names; Profile opens them in the browser. */
 export const RIDER_PRIVACY_URL = 'https://craves.in/delivery-partners/privacy/en';

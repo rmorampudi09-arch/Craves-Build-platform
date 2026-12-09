@@ -744,8 +744,8 @@ export const en = {
     amountBad: (min: string, max: string) => `Enter an amount from ${min} to ${max}.`,
     withdrawNote: (today?: string) =>
       today
-        ? `Pay from trips more than 24 hours ago. Today's ${today} can be withdrawn from tomorrow.`
-        : 'Pay from trips more than 24 hours ago.',
+        ? `Pay from your finished trips. ${today} more is not ready to withdraw yet.`
+        : 'Pay from your finished trips.',
     withdraw: (amount: string) => `Withdraw ${amount}`,
     withdrawFree: 'Free. Reaches you by 1 pm tomorrow.',
     withdrawConfirm: 'Free. It reaches you by 1 pm tomorrow. It stays in your wallet until the bank pays.',
@@ -822,7 +822,7 @@ export const en = {
       },
       {
         q: 'When am I paid?',
-        a: 'Every Monday by 3 pm, for the week before. You can also withdraw up to 3 times a day, free, 24 hours after a trip.',
+        a: 'Every Monday by 3 pm, for the week before. You can also withdraw up to 3 times a day, free, after a trip.',
       },
       {
         q: 'Who gets an order first?',

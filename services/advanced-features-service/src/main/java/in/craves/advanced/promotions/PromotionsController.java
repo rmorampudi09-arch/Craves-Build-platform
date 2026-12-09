@@ -49,14 +49,21 @@ public class PromotionsController {
 
     @PostMapping("/quote")
     public ResponseEntity<PromotionQuote> quotePromotion(@Valid @RequestBody PromotionCartRequest request) {
-        return ok(service.quote(CurrentUser.id(), request));
+        return ok(service.quote(CurrentUser.id(), CurrentUser.bearerToken(), request));
+    }
+
+    /** M28c: every offer this person could see for this cart, with what each saves, what unlocks it, or why it is locked. */
+    @PostMapping("/cart-offers")
+    public ResponseEntity<PromotionsDtos.CartOffers> promotionCartOffers(@Valid @RequestBody PromotionCartRequest request) {
+        return ok(service.cartOffers(CurrentUser.id(), CurrentUser.bearerToken(), request));
     }
 
     @PostMapping("/redemptions")
     public ResponseEntity<PromotionRedemption> reservePromotion(@Valid @RequestBody PromotionCartRequest request,
                                                                 @RequestHeader(value = "Idempotency-Key", required = false) String key) {
         UUID person = CurrentUser.id();
-        var outcome = idempotency.run("promotions.reserve", person, key, request, PromotionRedemption.class, () -> service.reserve(person, request));
+        String token = CurrentUser.bearerToken();
+        var outcome = idempotency.run("promotions.reserve", person, key, request, PromotionRedemption.class, () -> service.reserve(person, token, request));
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .header("Idempotent-Replayed", String.valueOf(outcome.replayed())).body(outcome.body());
     }

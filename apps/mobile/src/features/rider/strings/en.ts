@@ -747,9 +747,9 @@ export const en = {
         ? `Pay from your finished trips. ${today} more is not ready to withdraw yet.`
         : 'Pay from your finished trips.',
     withdraw: (amount: string) => `Withdraw ${amount}`,
-    withdrawFree: 'Free. Reaches you by 1 pm tomorrow.',
-    withdrawConfirm: 'Free. It reaches you by 1 pm tomorrow. It stays in your wallet until the bank pays.',
-    withdrawDone: 'Withdrawal requested. It stays in your wallet until the bank pays, by 1 pm tomorrow.',
+    withdrawFree: 'Free. Usually reaches your bank in a few minutes.',
+    withdrawConfirm: 'Free. It usually reaches your bank in a few minutes. It stays in your wallet until the bank pays.',
+    withdrawDone: 'Withdrawal requested. It usually reaches your bank in a few minutes, and stays in your wallet until the bank pays.',
     nothingYet: 'Nothing to withdraw yet. Your trip pay shows here after each delivery.',
     withdrawOff: "Daily withdrawals aren't on yet. Your balance goes out with the weekly payout.",
     next: (day: string) => `Next weekly payout: ${day}, by 3 pm`,

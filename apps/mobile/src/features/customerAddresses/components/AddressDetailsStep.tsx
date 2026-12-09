@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {
   borderWidth,
   colors,
@@ -28,6 +28,11 @@ const LABELS: Array<{value: CustomerAddressLabel; label: string}> = [
   {value: 'OTHER', label: 'Other'},
 ];
 
+// Top to bottom, as the form shows them: a refused save goes to the first one with an error.
+export const ADDRESS_FIELD_ORDER: CustomerAddressTextField[] = [
+  'addressLine1', 'addressLine2', 'landmark', 'areaName', 'postalCode', 'city', 'districtName', 'state',
+  'recipientName', 'contactPhoneNumber',
+];
 const AREA_FIELDS: CustomerAddressTextField[] = [
   'areaName',
   'postalCode',
@@ -72,6 +77,17 @@ export function AddressDetailsStep({
     field => !draft[field].trim() || Boolean(fieldErrors[field]),
   );
   const areaExpanded = areaOpen || areaForced;
+  const inputs = useRef<Partial<Record<CustomerAddressTextField, TextInput | null>>>({});
+  const saveTried = useRef(false);
+  // After Save is refused, the cursor goes to the first field that needs fixing, which scrolls it into view.
+  // Only after Save: errors also change while typing, and the cursor must not jump then.
+  useEffect(() => {
+    if (!saveTried.current) return;
+    const first = ADDRESS_FIELD_ORDER.find(name => fieldErrors[name]);
+    if (!first) return;
+    saveTried.current = false;
+    inputs.current[first]?.focus();
+  }, [fieldErrors]);
   const hasPin = draft.latitude !== null && draft.longitude !== null;
   const summaryTitle = draft.areaName.trim() || draft.city.trim() || 'Delivery pin';
   const summaryLine = [draft.addressLine2, draft.areaName, draft.city, draft.postalCode]
@@ -91,6 +107,9 @@ export function AddressDetailsStep({
       label={label}
       maxLength={maxLength}
       onChangeText={value => onChangeText(name, value)}
+      ref={input => {
+        inputs.current[name] = input;
+      }}
       value={draft[name]}
       {...extra}
     />
@@ -268,7 +287,10 @@ export function AddressDetailsStep({
         <Button
           label={mode === 'add' ? 'Save address' : 'Save changes'}
           loading={saving}
-          onPress={onSave}
+          onPress={() => {
+            saveTried.current = true;
+            onSave();
+          }}
         />
       </View>
     </View>

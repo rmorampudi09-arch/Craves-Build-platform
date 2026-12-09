@@ -29,6 +29,11 @@ import org.springframework.web.client.RestClient;
 @Component
 public class CashfreePayeeVerifier {
     private static final Logger LOG=LoggerFactory.getLogger(CashfreePayeeVerifier.class);
+    /** Cashfree refused the underscored wording (400 purpose_value_invalid); its own example is plain words, 20 to 100 characters. */
+    static final String PURPOSE=purpose(System.getenv("CRAVES_CASHFREE_CONSENT_PURPOSE"));
+    static String purpose(String setting) {
+        return setting!=null && setting.strip().length()>=20 && setting.strip().length()<=100 ? setting.strip() : "Payout account verification for Craves";
+    }
     /** UNKNOWN: no answer yet (keys missing, Cashfree or the bank did not answer, another replica is asking). */
     public enum Outcome {MATCH,MISMATCH,INVALID,UNKNOWN}
     public record Verdict(Outcome outcome,String reference) {}
@@ -159,7 +164,7 @@ public class CashfreePayeeVerifier {
     private JsonNode send(String id,BankOnboardingModels.Details payee,boolean upi,String name) {
         return upi
             ?client.post().uri("/upi/penny-drop").headers(this::keys).body(Map.of("verification_id",id,"vpa",payee.accountNumber(),"name",name,
-                "user_consent",Map.of("obtained",true,"type","EXPLICIT","timestamp",Instant.now().truncatedTo(ChronoUnit.SECONDS).toString(),"purpose","Payout_account_verification_for_Craves")))
+                "user_consent",Map.of("obtained",true,"type","EXPLICIT","timestamp",Instant.now().truncatedTo(ChronoUnit.SECONDS).toString(),"purpose",PURPOSE)))
                 .retrieve().body(JsonNode.class)
             :client.post().uri("/bank-account/sync").headers(this::keys).body(Map.of("bank_account",payee.accountNumber(),"ifsc",payee.ifsc(),"name",name))
                 .retrieve().body(JsonNode.class);

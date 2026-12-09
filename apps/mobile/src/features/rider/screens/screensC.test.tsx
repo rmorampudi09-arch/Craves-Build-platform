@@ -417,8 +417,8 @@ describe('Payouts (17)', () => {
     await render(<PayoutsScreen />, seed());
     const text = allText();
     // As drawn: the amount and what it is as the title; Withdraw waits at the bottom.
-    expect(text).toContain("Wallet balance | ₹822 | Pay from trips more than 24 hours ago.");
-    expect(text).toContain("Pay from trips more than 24 hours ago. Today's ₹414 can be withdrawn from tomorrow.");
+    expect(text).toContain("Wallet balance | ₹822 | Pay from your finished trips.");
+    expect(text).toContain("Pay from your finished trips. ₹414 more is not ready to withdraw yet.");
     expect(text).toContain('Withdraw ₹822 | Free. Reaches you by 1 pm tomorrow.');
     expect(text).toContain('Next weekly payout: Mon 26 Oct, by 3 pm');
     expect(text).toContain('Your whole balance goes to UPI ••••@okhdfc. No minimum amount.');

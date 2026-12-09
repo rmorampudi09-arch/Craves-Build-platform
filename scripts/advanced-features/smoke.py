@@ -9,6 +9,8 @@ Nothing is created or changed. With --wait N it waits up to N minutes for a rele
 If the gateway does not know /api/v1/advanced at all, the one-time setup has not run yet: it says so and exits 0.
 """
 import argparse
+import datetime
+import os
 import json
 import pathlib
 import sys
@@ -37,6 +39,44 @@ def call(method, path, body=None):
         return 0, str(error)
 
 
+def build_time():
+    """X-Craves-Build-Time of the running release (None before releases that send it)."""
+    try:
+        request = urllib.request.Request(API + '/api/v1/advanced/features', headers={'User-Agent': 'craves-advanced-smoke/1'})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return parse_time(response.headers.get('X-Craves-Build-Time'))
+    except Exception:
+        return None
+
+
+def parse_time(value):
+    try:
+        return datetime.datetime.fromisoformat(value.replace('Z', '+00:00')) if value else None
+    except ValueError:
+        return None
+
+
+def merged_service_change(event):
+    """Latest time of the pushed commits that changed the service (a release must follow it), else None.
+    shortcut: uses commit timestamps, which equal the merge time for squash merges (this repo's rule); a merge or rebase keeps older dates."""
+    commits = (event or {}).get('commits') or [c for c in [(event or {}).get('head_commit')] if c]
+    times = [parse_time(c.get('timestamp')) for c in commits
+             if any(p.startswith('services/advanced-features-service/') for p in c.get('added', []) + c.get('modified', []) + c.get('removed', []))]
+    times = [t for t in times if t]
+    return max(times) if times else None
+
+
+def released_after(merged_at, reads=5):
+    """True when several reads in a row all reach a build newer than the merge (one lucky read could be the 10 % canary)."""
+    for i in range(reads):
+        built = build_time()
+        if built is None or built < merged_at:
+            return False
+        if i < reads - 1:
+            time.sleep(2)
+    return True
+
+
 def envelope(text):
     try:
         return json.loads(text).get('code')
@@ -51,6 +91,10 @@ def main():
     contracts = sorted((ROOT / 'contracts/openapi/advanced').glob('*-v1.yaml'))
     modules = [c.name[:-len('-v1.yaml')] for c in contracts if c.name != 'advanced-v1.yaml']
 
+    event = None
+    if os.environ.get('GITHUB_EVENT_NAME') == 'push' and os.environ.get('GITHUB_EVENT_PATH'):
+        event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+    merged_at = merged_service_change(event)
     deadline = time.time() + args.wait * 60
     while True:
         status, text = call('GET', '/api/v1/advanced/features')
@@ -61,14 +105,18 @@ def main():
         if status == 200:
             listed = {f['id']: f for f in json.loads(text)}
         missing = [m for m in modules if not listed.get(m, {}).get('available')]
-        if not missing or time.time() > deadline:
+        built = build_time() if merged_at else None
+        stale = merged_at is not None and not released_after(merged_at)
+        if (not missing and not stale) or time.time() > deadline:
             break
-        print(f'waiting for release: features status {status}, not yet available: {missing}')
+        print(f'waiting for release: features status {status}, not yet available: {missing}, running build {built}, merge {merged_at}')
         time.sleep(60)
 
     failures, passed = [], 0
     if missing:
         failures.append(f'features endpoint: not available {missing} (status {status})')
+    if stale:
+        failures.append(f'release not seen: running build {built} is older than the merge at {merged_at}')
     for contract in contracts:
         spec = yaml.safe_load(contract.read_text())
         for path, operations in spec.get('paths', {}).items():

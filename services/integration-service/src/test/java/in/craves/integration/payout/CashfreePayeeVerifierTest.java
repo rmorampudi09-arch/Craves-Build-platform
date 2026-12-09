@@ -64,7 +64,12 @@ class CashfreePayeeVerifierTest {
     @Test void noAnswerIsNeverAVerdict() {
         server.expect(requestTo(BASE+"/bank-account/sync")).andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON)
             .body("{\"type\":\"validation_error\",\"code\":\"invalid_request\",\"message\":\"service not enabled for this account.\"}"));
-        assertThrows(RuntimeException.class,()->verifier.verdict("a_1",bank));
+        var refused=assertThrows(RuntimeException.class,()->verifier.verdict("a_1",bank));
+        assertEquals("400 invalid_request \"service not enabled for this account.\"",CashfreePayeeVerifier.said(refused));
+        var echo=new org.springframework.web.client.HttpClientErrorException(HttpStatus.BAD_REQUEST,"Bad Request",
+            "{\"code\":\"vpa_value_invalid\",\"message\":\"vpa sita@okaxis for 123456789012 should be valid.\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8),java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("400 vpa_value_invalid \"vpa *** for *** should be valid.\"",CashfreePayeeVerifier.said(echo));
+        assertEquals("IllegalStateException",CashfreePayeeVerifier.said(new IllegalStateException("x")));
         answers("/bank-account/sync","{}");
         assertThrows(IllegalStateException.class,()->verifier.verdict("a_2",bank));
     }

@@ -30,3 +30,16 @@ export function mapTilesReferer(base: string = mapTilesBaseUrl()): string {
 export function mapTilesRequestMatch(base: string = mapTilesBaseUrl()): string {
   return `^${base.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}/`;
 }
+
+/**
+ * Craves' own Hyderabad map (OpenStreetMap data, one file on craves.in; the same style as the website's tracking page).
+ * Opening it bills no Ola map load.
+ */
+export const OWN_MAP_STYLE_URL = 'https://craves.in/media/maps/style.json';
+/** What the own map covers: west, south, east, north. */
+export const OWN_MAP_BOUNDS: [number, number, number, number] = [78.1, 17.1, 78.85, 17.75];
+
+export function insideOwnMap(point: {latitude: number; longitude: number}): boolean {
+  const [west, south, east, north] = OWN_MAP_BOUNDS;
+  return point.longitude >= west && point.longitude <= east && point.latitude >= south && point.latitude <= north;
+}

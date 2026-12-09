@@ -12,7 +12,7 @@ import {
   StatusChip,
 } from '../../chefShell/components/ui';
 import {useChefSubScreenBack, useHardwareBack} from '../../chefPayout/state/useChefSubScreenBack';
-import type {ChefBankState, ChefBankStatus} from '../api/chefBankOnboardingApi';
+import {savedUpiId, type ChefBankState, type ChefBankStatus} from '../api/chefBankOnboardingApi';
 import {BankAccountFields, BankAccountSubmit} from '../components/BankAccountForm';
 import {useBankAccountForm} from '../state/useBankAccountForm';
 import {useChefApplicantName} from '../state/useChefApplicantName';
@@ -40,7 +40,8 @@ function Row({label, value}: {label: string; value: string}) {
 }
 
 function AccountCard({bank}: {bank: ChefBankStatus}) {
-  const place = [bank.branchName ? `${bank.branchName} branch` : null, bank.ifsc].filter(Boolean).join(' · ');
+  const upiId = savedUpiId(bank);
+  const place = upiId ? '' : [bank.branchName ? `${bank.branchName} branch` : null, bank.ifsc].filter(Boolean).join(' · ');
   return (
     <ChefCard style={[styles.card, styles.verified]}>
       <View style={styles.row}>
@@ -56,7 +57,7 @@ function AccountCard({bank}: {bank: ChefBankStatus}) {
         </Text>
       ) : null}
       <View style={styles.rule} />
-      <Row label="Account number" value={`•••• •••• ${bank.lastFour ?? ''}`} />
+      {upiId ? <Row label="UPI ID" value={upiId} /> : <Row label="Account number" value={`•••• •••• ${bank.lastFour ?? ''}`} />}
       {bank.accountHolderName ? <Row label="Account holder" value={bank.accountHolderName} /> : null}
     </ChefCard>
   );

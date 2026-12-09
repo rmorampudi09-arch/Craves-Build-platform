@@ -27,6 +27,7 @@ import {
 import {useFssaiAsk} from '../../chefOnboarding/components/ChefFssaiSheet';
 import type {ChefMenuItem} from '../api/chefMenuApi';
 import {DishRow} from '../components/DishRow';
+import {MenuPhotoReader} from '../components/MenuPhotoReader';
 import {
   chefMenuCategoryLabel,
   deriveChefMenuSummary,
@@ -127,6 +128,8 @@ export function ChefMenuScreen() {
     />
   );
 
+  const photoReader = <MenuPhotoReader onUse={prefill => navigation.navigate('ChefAddMenuItem', {prefill})} />;
+
   let body: React.ReactNode;
   if (status === 'pending' && items.length === 0) {
     body = (
@@ -149,11 +152,13 @@ export function ChefMenuScreen() {
         message="Add your first dish with a photo and price so customers near you can order."
         title="No dishes yet">
         <ChefActionButton label="Add a dish" onPress={() => navigation.navigate('ChefAddMenuItem')} />
+        {photoReader}
       </EmptyState>
     );
   } else {
     body = (
       <>
+        {photoReader}
         <InputField
           accessibilityLabel="Search dishes"
           icon="search"

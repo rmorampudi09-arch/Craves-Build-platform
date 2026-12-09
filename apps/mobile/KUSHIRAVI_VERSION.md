@@ -19,6 +19,67 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.51 - chef hears new orders with the app in the background; address form goes to the field to fix, 9 Dec 2026
+
+- Chef mode on Android: while signed in as a chef the app keeps checking for orders behind another app or with the phone locked (a "Listening for new orders" notice stays up), and a new order rings as a notification for up to a minute. It asks for notifications and, once, to run in the background. It does not reach an app the phone has closed.
+- Saving an address with a required field missing or refused puts the cursor in the first such field, which scrolls to it.
+- Not tried on a phone.
+
+### Version 1.36.50 - documents from a photo in the chef application, refunds line in Earnings, Telugu, 8 Dec 2026
+
+- Chef application, About you: "Read name and date of birth from an ID photo" (Aadhaar or PAN). A date that makes the chef under 18, or that cannot be read, is left for the chef to choose.
+- Chef application and the go-live FSSAI sheet: "Read the number from a photo of your FSSAI certificate" fills the 14-digit number.
+- Earnings: a chef with a refund an admin decided was theirs to bear sees one note: the total taken, how many orders, and what the next payout will still take. Reads `GET /api/v1/chef/finance/refund-deductions`; a chef with none, or a failed read, sees nothing. The balance already has the deduction taken off.
+- The photo buttons (menu, bank, ID, FSSAI) and their messages are in Telugu on a phone whose language is Telugu, English otherwise. The rest of the app is still English only.
+- Not tried on a phone. No real photo has been read yet.
+
+### Version 1.36.49 - read a menu or bank document from a photo, 8 Dec 2026
+
+- Chef Menu, Dishes: "Read dishes from a menu photo". The chef picks a photo of a printed or handwritten menu (Telugu, English or another language); the dishes read are listed, and "Use" opens the normal add-dish form with the name, price and description filled. Nothing is created from the reading alone.
+- Chef bank account form: "Read from a passbook or cheque photo" fills the account number and IFSC when they look valid. The chef still types the account number a second time.
+- Both send the photo to `POST /api/v1/ocr/read` (integration service, Azure OpenAI vision). Until that server change is live the buttons answer "could not be read" and the forms work as before.
+- Words are English only, like the rest of these screens.
+- Not tried on a phone. No real photo has been read yet.
+
+### Version 1.36.48 - forms go to the field that needs fixing, 8 Dec 2026
+
+- Chef application (personal, kitchen, documents, review steps): when Continue is refused, the page scrolls to the first field with an error instead of leaving the chef to look for it. It does so on every refused attempt, not while typing.
+- Customer profile and the older chef registration form: the first field with an error is focused, which also scrolls it into view and opens the keyboard. `InputField` now passes a `ref` to its text box for this.
+- Not covered: the bank step's own form. Not checked on a phone: built by CI only.
+
+### Version 1.36.47 - road line on Craves' own map, 8 Dec 2026
+
+- Track order, on the own map: the line from the rider to the house follows the roads. The app asks the website's step `GET https://craves.in/api/orders/{id}/road-route` (Craves' own route engine, scooter route) with its access token, every 30 seconds while the rider is shown, and draws the part still ahead of the rider.
+- No road (engine down, rider more than 300 m off it, before the website change is live): the dotted straight line, as before.
+- Needs the website change that lets that step take the app's bearer token (branch `road-route-app`). Until it is live the step answers 401 and the line stays dotted.
+- The small map on the order page keeps the dotted line, as on the website.
+- Not tried on a phone.
+
+### Version 1.36.46 - smoother rider tracking, sign-in changes, 8 Dec 2026
+
+- Track order: while the rider's position is known the screen refreshes every 5 seconds (30 before), as the website does, and the rider pin glides to each new position (it jumps when the phone has reduced motion on).
+- Change password: the app takes a new session straight after, because the server now ends the sessions from before a password change (#766). If that fails the password is still changed and the person logs in again.
+- Set a password shows the server's new answers: the password is too easy to guess, or log in again first (a first password needs a log-in from the last 15 minutes).
+- Email verification says when the email is already used by another Craves account (one email, one account) and when a new log-in is needed before a verified email is replaced.
+- Not checked on a phone: built by CI only.
+
+### Version 1.36.45 - Craves' own map on order tracking, 8 Dec 2026
+
+- The order map (order detail and Track order) opens Craves' own Hyderabad map, the same style file as the website (`https://craves.in/media/maps/style.json`, one PMTiles file read by MapLibre Native). No Ola map load is billed for it.
+- The Ola map is still used when the own map does not load, or when the home or rider pin is outside what the own map covers (Hyderabad).
+- On the own map the line from the rider to the house is the dotted straight line: the server's road path comes from Ola and is drawn on the Ola map only. The website gets its road line from Craves' route engine through a website-only step; the app has no such step yet.
+- The address picker stays on the Ola map, as on the website.
+- Not checked on a phone: needs one look at an order's tracking screen.
+
+### Version 1.36.44 - chef UPI ID and the name at the bank, 8 Dec 2026
+
+- Chef > Bank account: a "Bank account | UPI ID" choice. A UPI ID (name@bank) is typed twice and has no IFSC; it is sent in the account number fields with an empty IFSC, as on the website.
+- "Verify and save" first asks the bank whose account it is and shows "Name at the bank: …"; the next press ("Save") saves. If the bank cannot find the account nothing is saved. If the name cannot be had right now, saving goes ahead (the server checks the name before any payout).
+- A saved UPI ID shows as "UPI ID" on the account card, the Earnings row and the withdraw sheet.
+- The consent line says "payment partner" instead of Razorpay.
+- Needs `/api/v1/chef-onboarding/bank/name` on api.craves.in. Until the public gateway has that route, the name step is skipped and saving works as before.
+- Not in this version: the bank step inside the chef application (`ChefOnboardingBank`) still takes a bank account only.
+
 ### Version 1.36.43 - choose an account when one email is on two numbers, 7 Dec 2026
 
 - Owner's design (canvas "Craves set a password", boards 6 to 8, approved 7 Dec 2026).

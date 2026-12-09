@@ -35,6 +35,7 @@ import {OrderMap} from '../components/OrderMap';
 import {decodePolyline} from '../presentation/orderRoute';
 import {getCustomerOrderJourney, hasLeftKitchen} from '../presentation/customerOrderJourney';
 import {
+  CUSTOMER_DELIVERY_LIVE_POLL_INTERVAL_MS,
   CUSTOMER_DELIVERY_POLL_INTERVAL_MS,
   formatCustomerDeliveryTimestamp,
   getCustomerDeliveryStatusPresentation,
@@ -100,6 +101,7 @@ export function CustomerOrderTrackingScreen() {
   );
 
   const deliveryStatus = projection?.status;
+  const riderOnMap = Boolean(projection?.courierLocation);
   useEffect(() => {
     if (deliveryStatus) void appSounds.orderStatusSeen(`delivery:${route.params.orderId}`, deliveryStatus);
   }, [deliveryStatus, route.params.orderId]);
@@ -117,9 +119,10 @@ export function CustomerOrderTrackingScreen() {
 
     const intervalId = setInterval(() => {
       refetchTracking().then(() => undefined);
-    }, CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
+    }, riderOnMap ? CUSTOMER_DELIVERY_LIVE_POLL_INTERVAL_MS : CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
     return () => clearInterval(intervalId);
   }, [
+    riderOnMap,
     appState,
     pollingBlockedByError,
     terminal,
@@ -239,6 +242,7 @@ export function CustomerOrderTrackingScreen() {
         bottomInset={24}
         courier={projection.courierLocation}
         routePath={routePath}
+        orderId={route.params.orderId}
         home={home}
         interactive
         style={{height: Math.round(windowHeight * 0.46)}}>

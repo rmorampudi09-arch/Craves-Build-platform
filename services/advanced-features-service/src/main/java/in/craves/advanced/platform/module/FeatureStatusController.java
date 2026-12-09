@@ -3,6 +3,8 @@ package in.craves.advanced.platform.module;
 import in.craves.advanced.platform.security.CurrentUser;
 import in.craves.advanced.platform.security.Roles;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,19 +17,24 @@ public class FeatureStatusController {
     public record FeatureFlag(String id, boolean enabled, boolean available) { }
 
     private final ModuleRuntime runtime;
+    private final String buildTime;
 
-    public FeatureStatusController(ModuleRuntime runtime) {
+    public FeatureStatusController(ModuleRuntime runtime, ObjectProvider<BuildProperties> build) {
         this.runtime = runtime;
+        BuildProperties info = build.getIfAvailable();
+        this.buildTime = info == null || info.getTime() == null ? null : info.getTime().toString();
     }
 
-    /** Public: lets the apps show or hide each feature. No internals. */
+    /** Public: lets the apps show or hide each feature. No internals. X-Craves-Build-Time lets the live smoke wait for a new release. */
     @GetMapping("/features")
     public ResponseEntity<List<FeatureFlag>> features() {
         List<FeatureFlag> flags = runtime.statuses().values().stream().filter(status -> !status.id().equals("platform"))
                 .map(status -> new FeatureFlag(status.id(), status.enabled(), status.state() != ModuleRuntime.State.FAILED
                         && status.state() != ModuleRuntime.State.DISABLED))
                 .toList();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(flags);
+        var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        if (buildTime != null) response.header("X-Craves-Build-Time", buildTime);
+        return response.body(flags);
     }
 
     /** Staff: per-module schema, state and last migration error. */

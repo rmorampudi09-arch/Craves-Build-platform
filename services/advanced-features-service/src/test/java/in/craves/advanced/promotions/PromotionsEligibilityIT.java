@@ -269,6 +269,9 @@ class PromotionsEligibilityIT extends IntegrationTestBase {
         // Next India-time day: the daily limit starts again.
         Instant tomorrow = PromotionRules.startOfIndiaDay(CLOCK.instant()).plus(Duration.ofDays(1)).plusSeconds(60);
         CLOCK.advance(Duration.between(CLOCK.instant(), tomorrow));
+        // Late in the India day this jump passes 24 h, when test tokens expire: mint fresh ones.
+        alice = bearer(aliceId, "CUSTOMER");
+        admin = bearer(UUID.randomUUID(), "PAYMENTS_ADMIN");
         reserve(alice, cart("ONCEADAY", null)).andExpect(status().isCreated());
 
         mvc.perform(post(BASE + "/admin/promotions").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)

@@ -25,6 +25,7 @@ class PlatformIT extends IntegrationTestBase {
         mvc.perform(get("/api/v1/advanced/food-lists").header("Authorization", bearer(UUID.randomUUID(), "CUSTOMER"))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/advanced/features"))
                 .andExpect(status().isOk())
+                .andExpect(header().exists("X-Craves-Build-Time"))
                 .andExpect(jsonPath("$[?(@.id=='food-lists')].available", hasItem(true)))
                 .andExpect(jsonPath("$[?(@.id=='broken-feature')].available", hasItem(false)));
     }

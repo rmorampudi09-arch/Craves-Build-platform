@@ -1,3 +1,4 @@
+# Keep Maven 3: Maven 4 derives maven.build.timestamp from outputTimestamp, freezing /features' X-Craves-Build-Time (live smoke would fail).
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 COPY pom.xml ./

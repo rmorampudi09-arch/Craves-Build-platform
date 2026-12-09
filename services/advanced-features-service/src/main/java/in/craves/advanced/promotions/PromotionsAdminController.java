@@ -81,11 +81,12 @@ public class PromotionsAdminController {
         return PromotionsController.ok(service.changePeople(staff, promotionId, change));
     }
 
+    /** Editors only: unused single-use codes can be redeemed by whoever reads them. */
     @GetMapping("/promotions/{promotionId}/codes")
     public ResponseEntity<PromotionUniqueCodePage> promotionUniqueCodes(@PathVariable UUID promotionId,
                                                                         @RequestParam(value = "cursor", required = false) String cursor,
                                                                         @RequestParam(value = "limit", required = false) Integer limit) {
-        CurrentUser.requireAnyRole(READERS);
+        CurrentUser.requireAnyRole(EDITORS);
         return PromotionsController.ok(service.uniqueCodes(promotionId, cursor, Cursor.limit(limit, 100, 1000)));
     }
 

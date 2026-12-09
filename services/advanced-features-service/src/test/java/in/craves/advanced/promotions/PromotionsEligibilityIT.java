@@ -29,9 +29,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** M28a: first-order offers, personal lists, single-use code batches and pincode targeting. */
+@TestPropertySource(properties = { // same as PromotionsInternalIT, so the Spring context is shared
+        "craves.internal.service-secret=" + PromotionsInternalIT.SECRET,
+        "CRAVES_ADV_TASTE_MEMORY_ENABLED=false",
+        "CRAVES_ADV_PARTNER_OFFERS_ENABLED=false"})
 class PromotionsEligibilityIT extends IntegrationTestBase {
     static final String BASE = "/api/v1/advanced/promotions";
     @Autowired
@@ -224,7 +229,14 @@ class PromotionsEligibilityIT extends IntegrationTestBase {
         quote(alice, cart("HYD50", null)).andExpect(jsonPath("$.code").value("PROMO_PINCODE_NEEDED"));
         quote(alice, cart("HYD50", "560001")).andExpect(jsonPath("$.code").value("PROMO_NOT_IN_YOUR_AREA"));
         quote(alice, cart("HYD50", "5000")).andExpect(status().isBadRequest());
-        reserve(alice, cart("HYD50", "500081")).andExpect(status().isCreated()).andExpect(jsonPath("$.discountPaise").value(5000));
+        String held = json.readTree(reserve(alice, cart("HYD50", "500081")).andExpect(status().isCreated()).andExpect(jsonPath("$.discountPaise").value(5000))
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        // Checkout that does not compare the order's own pincode is refused; one that does gets the areas and the pincode given at reserve.
+        String terms = PromotionsPaymentIT.INTERNAL + held + "/checkout-terms";
+        mvc.perform(get(terms).param("personId", aliceId.toString()).header("X-Craves-Internal-Secret", PromotionsInternalIT.SECRET))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_PINCODE_CHECK_NEEDED"));
+        mvc.perform(get(terms).param("personId", aliceId.toString()).param("checksPincode", "true").header("X-Craves-Internal-Secret", PromotionsInternalIT.SECRET))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pincodePrefixes[0]").value("500")).andExpect(jsonPath("$.deliveryPincode").value("500081"));
         assertThat(jdbc.queryForObject("SELECT delivery_pincode FROM adv_promotions.redemption", String.class)).isEqualTo("500081");
         service.erase(aliceId);
         assertThat(jdbc.queryForList("SELECT delivery_pincode FROM adv_promotions.redemption", String.class)).containsOnlyNulls();

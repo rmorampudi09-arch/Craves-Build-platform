@@ -197,6 +197,12 @@ class PromotionsRepository {
                 + jdbc.update("DELETE FROM adv_promotions.promotion_person WHERE person_id = ?", person);
     }
 
+    /** M28a: the delivery pincode the customer gave at reserve, or null. */
+    String redemptionPincode(UUID redemptionId) {
+        return jdbc.queryForList("SELECT delivery_pincode FROM adv_promotions.redemption WHERE id = ?", String.class, redemptionId).stream()
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+    }
+
     /** M28e: the payment the customer gave at reserve, or null. */
     PromotionsDtos.PromotionPaymentChoice redemptionPayment(UUID redemptionId) {
         return jdbc.query("SELECT payment_method, payment_upi_app, payment_card_network, payment_card_bin FROM adv_promotions.redemption WHERE id = ?",

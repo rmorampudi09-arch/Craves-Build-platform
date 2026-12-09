@@ -296,7 +296,7 @@ public class PromotionsService implements PersonalDataContributor {
 
     /** M24a: the funding and per-person limit of a person's redemption, read by order-service at checkout. */
     @Transactional(readOnly = true)
-    public PromotionsInternalController.InternalRedemptionTerms checkoutTerms(UUID person, UUID redemptionId, boolean checksPayment) {
+    public PromotionsInternalController.InternalRedemptionTerms checkoutTerms(UUID person, UUID redemptionId, boolean checksPayment, boolean checksPincode) {
         notErased(person);
         PromotionRedemption redemption = own(person, redemptionId, false);
         Promotion promotion = repository.promotion(redemption.promotionId(), false).orElseThrow();
@@ -306,9 +306,15 @@ public class PromotionsService implements PersonalDataContributor {
         if (payment.limits() && !checksPayment) {
             throw ApiProblem.conflict("PROMO_PAYMENT_CHECK_NEEDED", "This offer is limited to some payments; checkout must check the payment");
         }
+        // M28a: likewise an area offer is refused to a caller that does not compare the order's own delivery pincode with the one given at reserve.
+        List<String> prefixes = promotion.terms().eligibility().pincodePrefixes();
+        if (!prefixes.isEmpty() && !checksPincode) {
+            throw ApiProblem.conflict("PROMO_PINCODE_CHECK_NEEDED", "This offer is limited to some areas; checkout must check the delivery pincode");
+        }
         return new PromotionsInternalController.InternalRedemptionTerms(redemption.id(), redemption.promotionId(), redemption.discountPaise(),
                 redemption.status(), promotion.terms().fundedBy(), promotion.terms().perPersonLimit(), payment.limits() ? payment : null,
-                payment.limits() ? repository.redemptionPayment(redemption.id()) : null);
+                payment.limits() ? repository.redemptionPayment(redemption.id()) : null, prefixes.isEmpty() ? null : prefixes,
+                prefixes.isEmpty() ? null : repository.redemptionPincode(redemption.id()));
     }
 
     /**

@@ -6,9 +6,14 @@ import in.craves.advanced.platform.security.Roles;
 import in.craves.advanced.promotions.PromotionsDtos.AdminPromotion;
 import in.craves.advanced.promotions.PromotionsDtos.NewPromotion;
 import in.craves.advanced.promotions.PromotionsDtos.PromotionChange;
+import in.craves.advanced.promotions.PromotionsDtos.PromotionCodeBatch;
+import in.craves.advanced.promotions.PromotionsDtos.PromotionCodeBatchRequest;
+import in.craves.advanced.promotions.PromotionsDtos.PromotionPeopleChange;
+import in.craves.advanced.promotions.PromotionsDtos.PromotionPeoplePage;
 import in.craves.advanced.promotions.PromotionsDtos.PromotionRedemption;
 import in.craves.advanced.promotions.PromotionsDtos.PromotionRedemptionPage;
 import in.craves.advanced.promotions.PromotionsDtos.PromotionRedemptionVoid;
+import in.craves.advanced.promotions.PromotionsDtos.PromotionUniqueCodePage;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -60,6 +65,37 @@ public class PromotionsAdminController {
                                                                         @RequestParam(value = "limit", required = false) Integer limit) {
         CurrentUser.requireAnyRole(READERS);
         return PromotionsController.ok(service.redemptions(promotionId, cursor, Cursor.limit(limit, 50, 200)));
+    }
+
+    @GetMapping("/promotions/{promotionId}/people")
+    public ResponseEntity<PromotionPeoplePage> promotionPeople(@PathVariable UUID promotionId,
+                                                               @RequestParam(value = "cursor", required = false) String cursor,
+                                                               @RequestParam(value = "limit", required = false) Integer limit) {
+        CurrentUser.requireAnyRole(READERS);
+        return PromotionsController.ok(service.people(promotionId, cursor, Cursor.limit(limit, 50, 200)));
+    }
+
+    @PostMapping("/promotions/{promotionId}/people")
+    public ResponseEntity<PromotionPeoplePage> changePromotionPeople(@PathVariable UUID promotionId, @Valid @RequestBody PromotionPeopleChange change) {
+        UUID staff = CurrentUser.requireAnyRole(EDITORS);
+        return PromotionsController.ok(service.changePeople(staff, promotionId, change));
+    }
+
+    /** Editors only: unused single-use codes can be redeemed by whoever reads them. */
+    @GetMapping("/promotions/{promotionId}/codes")
+    public ResponseEntity<PromotionUniqueCodePage> promotionUniqueCodes(@PathVariable UUID promotionId,
+                                                                        @RequestParam(value = "cursor", required = false) String cursor,
+                                                                        @RequestParam(value = "limit", required = false) Integer limit) {
+        CurrentUser.requireAnyRole(EDITORS);
+        return PromotionsController.ok(service.uniqueCodes(promotionId, cursor, Cursor.limit(limit, 100, 1000)));
+    }
+
+    /** Not idempotent on purpose: each call makes a new batch (staff export it); a retried call makes a second batch. */
+    @PostMapping("/promotions/{promotionId}/codes")
+    public ResponseEntity<PromotionCodeBatch> generatePromotionCodes(@PathVariable UUID promotionId, @Valid @RequestBody PromotionCodeBatchRequest request) {
+        UUID staff = CurrentUser.requireAnyRole(EDITORS);
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(service.generateCodes(staff, promotionId, request.count(), request.prefix()));
     }
 
     @PostMapping("/redemptions/{redemptionId}/void")

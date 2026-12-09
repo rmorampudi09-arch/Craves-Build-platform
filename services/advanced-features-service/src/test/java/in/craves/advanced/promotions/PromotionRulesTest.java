@@ -18,12 +18,12 @@ class PromotionRulesTest {
 
     static NewPromotion percent(int off, Long cap, long minOrder) {
         return new NewPromotion("Diwali", "Diwali offer", null, "diwali", DiscountKind.PERCENT, off, null, cap, minOrder, List.of(),
-                FundedBy.CRAVES, 1, 1_000_000L, null, START, END, true);
+                FundedBy.CRAVES, 1, 1_000_000L, null, START, END, true, null);
     }
 
     static NewPromotion flat(long paise, long minOrder) {
         return new NewPromotion("Flat", "Flat off", null, null, DiscountKind.FLAT, null, paise, null, minOrder, List.of(),
-                FundedBy.CRAVES, 2, 500_000L, 3, START, END, true);
+                FundedBy.CRAVES, 2, 500_000L, 3, START, END, true, null);
     }
 
     @Test
@@ -58,10 +58,10 @@ class PromotionRulesTest {
     void definitionsMustFitTogether() {
         assertThat(PromotionRules.invalid(percent(10, 5_000L, 0))).isEmpty();
         NewPromotion mixed = new NewPromotion("x", "x", null, null, DiscountKind.FLAT, 10, 5_000L, 2_000L, 0L, List.of(), FundedBy.KITCHEN, 1,
-                1_000L, null, END, START, false);
+                1_000L, null, END, START, false, null);
         assertThat(PromotionRules.invalid(mixed)).containsExactly("FLAT_NEEDS_FLAT_PAISE_ONLY", "ENDS_BEFORE_START", "KITCHEN_FUNDING_NEEDS_KITCHENS");
         NewPromotion noPercent = new NewPromotion("x", "x", null, null, DiscountKind.PERCENT, null, null, null, 0L, List.of(UUID.randomUUID()),
-                FundedBy.KITCHEN, 1, 1_000L, null, START, END, false);
+                FundedBy.KITCHEN, 1, 1_000L, null, START, END, false, null);
         assertThat(PromotionRules.invalid(noPercent)).containsExactly("PERCENT_NEEDS_PERCENT_OFF_ONLY");
     }
 
@@ -69,7 +69,7 @@ class PromotionRulesTest {
     void normalisingCapitalisesTheCodeAndDropsDuplicateKitchens() {
         UUID kitchen = UUID.randomUUID();
         NewPromotion raw = new NewPromotion(" Name ", " Title ", "  ", " diwali50 ", DiscountKind.PERCENT, 50, null, 10_000L, 0L,
-                List.of(kitchen, kitchen), FundedBy.KITCHEN, 1, 1_000L, null, START.plusNanos(1_500), END, true);
+                List.of(kitchen, kitchen), FundedBy.KITCHEN, 1, 1_000L, null, START.plusNanos(1_500), END, true, null);
         NewPromotion stored = PromotionRules.normalise(raw);
         assertThat(stored.code()).isEqualTo("DIWALI50");
         assertThat(stored.description()).isNull();
@@ -82,10 +82,10 @@ class PromotionRulesTest {
     void liveTermsAreFrozenButEverythingElseCanChange() {
         NewPromotion before = PromotionRules.normalise(percent(10, 5_000L, 0));
         NewPromotion cosmetic = new NewPromotion("Renamed", "New title", "New text", "DIWALI", DiscountKind.PERCENT, 10, null, 5_000L, 0L, List.of(),
-                FundedBy.CRAVES, 1, 9_000_000L, 40, START, END.plusSeconds(3600), false);
+                FundedBy.CRAVES, 1, 9_000_000L, 40, START, END.plusSeconds(3600), false, null);
         assertThat(PromotionRules.frozenChanges(before, cosmetic)).isEmpty();
         NewPromotion richer = new NewPromotion("Diwali", "Diwali offer", null, "OTHER", DiscountKind.PERCENT, 20, null, null, 100L,
-                List.of(UUID.randomUUID()), FundedBy.CRAVES, 2, 1_000_000L, null, START.plusSeconds(1), END, true);
+                List.of(UUID.randomUUID()), FundedBy.CRAVES, 2, 1_000_000L, null, START.plusSeconds(1), END, true, null);
         assertThat(PromotionRules.frozenChanges(before, richer))
                 .containsExactly("code", "percentOff", "maxDiscountPaise", "minOrderPaise", "kitchenIds", "perPersonLimit", "startsAt");
     }

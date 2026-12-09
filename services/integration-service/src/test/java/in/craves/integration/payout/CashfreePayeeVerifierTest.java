@@ -37,10 +37,17 @@ class CashfreePayeeVerifierTest {
         answers("/bank-account/sync","{\"reference_id\":9004,\"account_status\":\"INVALID\",\"account_status_code\":\"INVALID_ACCOUNT_FAIL\"}");
         assertEquals(Outcome.INVALID,verifier.verdict("a_4",bank).outcome());
     }
+    @Test void theConsentWordingIsPlainWordsUnlessASettingOfTheRightLengthReplacesIt() {
+        assertEquals("Payout account verification for Craves",CashfreePayeeVerifier.purpose(null));
+        assertEquals("Payout account verification for Craves",CashfreePayeeVerifier.purpose("too short"));
+        assertEquals("Payout account verification for Craves",CashfreePayeeVerifier.purpose("x".repeat(101)));
+        assertEquals("Verifying a payout account for Craves",CashfreePayeeVerifier.purpose(" Verifying a payout account for Craves "));
+    }
     @Test void aUpiIdIsAskedByPennyDropWithConsent() {
         server.expect(requestTo(BASE+"/upi/penny-drop")).andExpect(method(HttpMethod.POST))
             .andExpect(jsonPath("$.verification_id").value("a_1")).andExpect(jsonPath("$.vpa").value("sita@okaxis")).andExpect(jsonPath("$.name").value("Sita Devi"))
             .andExpect(jsonPath("$.user_consent.obtained").value(true)).andExpect(jsonPath("$.user_consent.type").value("EXPLICIT"))
+            .andExpect(jsonPath("$.user_consent.purpose").value("Payout account verification for Craves"))
             .andRespond(withSuccess("{\"reference_id\":9001,\"status\":\"VALID\",\"name_at_bank\":\"SITA DEVI\",\"name_match_score\":\"95\",\"name_match_result\":\"MATCH\"}",MediaType.APPLICATION_JSON));
         assertEquals(Outcome.MATCH,verifier.verdict("a_1",upi).outcome());server.verify();
         answers("/upi/penny-drop","{\"reference_id\":9002,\"status\":\"ACCOUNT_BLOCKED\"}");

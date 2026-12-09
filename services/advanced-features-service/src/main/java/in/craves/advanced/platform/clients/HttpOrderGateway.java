@@ -36,10 +36,19 @@ public class HttpOrderGateway implements OrderGateway {
 
     @Override
     public OrderPage chefOrderPage(String chefBearerToken, String cursor) {
+        return pageOf("/api/v1/chef/orders/page", chefBearerToken, cursor, "Sign in with a chef account");
+    }
+
+    @Override
+    public OrderPage customerOrderPage(String customerBearerToken, String cursor) {
+        return pageOf("/api/v1/orders/page", customerBearerToken, cursor, "Sign in with a customer account");
+    }
+
+    private OrderPage pageOf(String path, String bearerToken, String cursor, String wrongAccount) {
         String query = "?limit=100" + (cursor == null ? "" : "&cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8));
-        GatewayHttp.Reply reply = http.send("GET", "/api/v1/chef/orders/page" + query, chefBearerToken, null);
+        GatewayHttp.Reply reply = http.send("GET", path + query, bearerToken, null);
         if (reply.status() == 401) throw new ApiProblem(401, "AUTHENTICATION_REQUIRED", "Sign in again to continue");
-        if (reply.status() == 403) throw ApiProblem.forbidden("ACCESS_DENIED", "Sign in with a chef account");
+        if (reply.status() == 403) throw ApiProblem.forbidden("ACCESS_DENIED", wrongAccount);
         if (reply.status() != 200 || reply.body() == null) throw http.unavailable();
         try {
             return page(reply.body());

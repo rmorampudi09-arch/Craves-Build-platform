@@ -24,6 +24,7 @@ public class DocumentWorker implements SmartLifecycle {
     private final MeterRegistry metrics;
     private volatile boolean running;
     private ScheduledExecutorService executor;
+    static final int MAX_RENDERS_PER_TICK=10;
     public DocumentWorker(DocumentSettings settings,DocumentRepository documents,DocumentJobRepository jobs,
         DocumentEmailRepository emails,DocumentPdfRenderer renderer,DocumentStorage storage,
         DocumentEmailGateway gateway,ObjectMapper mapper,MeterRegistry metrics) {
@@ -34,14 +35,20 @@ public class DocumentWorker implements SmartLifecycle {
         if(running || !settings.enabled || !settings.workerEnabled) return;
         executor=Executors.newSingleThreadScheduledExecutor(r->{ Thread t=new Thread(r,"craves-pdf-worker"); t.setDaemon(true); return t; });
         running=true;
-        executor.scheduleWithFixedDelay(this::safeTick,0,5,TimeUnit.SECONDS);
+        // Every second: someone is waiting on the receipt screen, and an idle look is one small statement.
+        executor.scheduleWithFixedDelay(this::safeTick,0,1,TimeUnit.SECONDS);
     }
     private void safeTick() {
         try { tick(); } catch(RuntimeException ex) { metrics.counter("craves.documents.worker.errors").increment(); }
     }
     public void tick() {
         if(!settings.enabled || !settings.workerEnabled) return;
-        jobs.claim().ifPresent(this::render);
+        // Whatever is waiting is rendered now, not one a look; bounded so email and shutdown still get their turn.
+        for(int done=0; done<MAX_RENDERS_PER_TICK; done++) {
+            var claim=jobs.claim();
+            if(claim.isEmpty()) break;
+            render(claim.get());
+        }
         if(settings.emailEnabled) emails.claim().ifPresent(this::email);
     }
     void render(RenderClaim claim) {

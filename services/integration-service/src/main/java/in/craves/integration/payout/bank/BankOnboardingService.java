@@ -72,7 +72,7 @@ public class BankOnboardingService {
             var verdict=names.kept(result.id());
             String state=verdict==null?"VALIDATING":switch(verdict) {case MATCH -> "VERIFIED";case MISMATCH -> "NAME_MISMATCH";case INVALID -> "VALIDATION_FAILED";default -> "VALIDATING";};
             String message=switch(state) {
-                case "VERIFIED" -> "Verified with your bank. Your payouts go to this account.";
+                case "VERIFIED" -> names.required()?"Verified with your bank. Your payouts go to this account.":"Saved. Your payouts go to this account.";
                 case "NAME_MISMATCH" -> "The name at the bank does not match your name. Save your own account.";
                 case "VALIDATION_FAILED" -> "The bank could not find this account. Check the details and save them again.";
                 default -> "We're checking this account with your bank. It usually takes under a minute.";
@@ -170,7 +170,7 @@ public class BankOnboardingService {
      * before this check existed). True when one was verified and more may wait. No answer from Cashfree: wait ten minutes.
      */
     public boolean verifyOneWithCashfree() {
-        if(!cashfreePaysChefs || names==null || !cipher.ready() || Instant.now().isBefore(cashfreeRetryAfter)) return false;
+        if(!cashfreePaysChefs || names==null || !names.required() || !cipher.ready() || Instant.now().isBefore(cashfreeRetryAfter)) return false;
         var rows=jdbc.queryForList("SELECT r.id,r.chef_identity_id,r.encrypted_details FROM payment_schema.finance_bank_request r JOIN payment_schema.finance_bank_head h ON h.request_id=r.id "
             +"WHERE r.state IN ('QUEUED','VALIDATING','UNKNOWN','WAITING_APPROVAL') AND NOT EXISTS(SELECT 1 FROM payment_schema.cashfree_payee_verification v WHERE v.account_id=r.id AND v.outcome<>'UNKNOWN') "
             +"ORDER BY r.created_at,r.id LIMIT 1");

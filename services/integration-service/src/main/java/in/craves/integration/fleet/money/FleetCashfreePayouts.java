@@ -73,6 +73,16 @@ public class FleetCashfreePayouts {
         for (UUID batch : mine("APPROVED")) {
             quietly("send", batch, () -> payouts.markSent(MAKER, key("sent", batch), batch));
         }
+        // A rider who replaced the account a waiting withdrawal was filed with is paid to the new one. Only while the old
+        // account was never confirmed, so nothing can have been sent to it.
+        jdbc.update("""
+            UPDATE fleet_schema.rider_payout_instruction i SET payout_account_id = a.id
+            FROM fleet_schema.rider_payout_account a, fleet_schema.rider_payout_batch b, fleet_schema.rider_payout_account old
+            WHERE b.id = i.batch_id AND b.created_by = ? AND b.status = 'SENT' AND i.state = 'PENDING'
+              AND old.id = i.payout_account_id AND old.state = 'REPLACED'
+              AND a.rider_id = i.rider_id AND a.state = 'ACTIVE' AND a.payouts_paused_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM payment_schema.cashfree_payee_verification v WHERE v.account_id = old.id AND v.outcome = 'MATCH')""",
+            MAKER.id());
         for (Map<String, Object> row : jdbc.queryForList("SELECT i.id, i.batch_id, i.rider_id, i.amount_paise, b.sent_at, a.id AS account_id, "
             + "a.encrypted_details FROM fleet_schema.rider_payout_instruction i JOIN fleet_schema.rider_payout_batch b ON b.id = i.batch_id "
             + "JOIN fleet_schema.rider_payout_account a ON a.id = i.payout_account_id WHERE b.created_by = ? AND b.status = 'SENT' "

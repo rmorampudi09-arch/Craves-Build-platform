@@ -468,6 +468,23 @@ describe('Payouts (17)', () => {
     // UPI or bank, the rider's choice; it is paid only after ops has checked it.
     expect(allText()).toContain('UPI | Bank account | UPI ID');
     expect(has('rider-payout-submit')).toBe(true);
+
+    // Nothing checks the account before money is sent to it, so it is typed twice and the two must agree.
+    const type = (testID: string, value: string) =>
+      act(async () => tree.root.findAll(node => node.props.testID === testID && node.props.onChangeText)[0].props.onChangeText(value));
+    await type('rider-payout-upi', 'ravi@okaxis');
+    await type('rider-payout-again', 'ravi@okaxls');
+    await press('rider-payout-submit');
+    expect(allText()).toContain('The two do not match. Type it again.');
+    expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
+    (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
+    await type('rider-payout-again', ' Ravi@okaxis ');
+    // Not awaited to the end: after sending, the form waits for the profile to reload, which this suite never answers.
+    await act(async () => {
+      tree.root.findAll(node => node.props.testID === 'rider-payout-submit' && node.props.onPress)[0].props.onPress();
+    });
+    await settle();
+    expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith(expect.objectContaining({method: 'UPI', upiId: 'ravi@okaxis'}));
   });
 
   it("shows the server's reason when a withdrawal fails", async () => {
@@ -771,7 +788,7 @@ describe('Profile (20)', () => {
     expect(text).toContain('Pollution certificate (PUC) | Uploaded, ops checks it by hand | Checking');
     expect(text).toContain('Vehicle RC | Not accepted | The photo is blurred. Take it in daylight. | Upload a new photo');
     expect(text).toContain('PAN card | Verified');
-    expect(text).toContain('UPI ••••@okhdfc | Change it from Wallet. Ops checks the new account is in your name before anything is paid into it.');
+    expect(text).toContain('UPI ••••@okhdfc | Change it from Wallet. Type it carefully: we pay to exactly what you enter.');
     // As agreed in round 9: one list, what is set now under its name; language, screen, cover and data on pages of their own.
     expect(text).toContain(
       'Screen | Day | Phone setup | Terms and rate card | How you get orders | Accident insurance | Group accident cover, 24×7 | Your data | Privacy notice · Delete my account | Help | Sign out',

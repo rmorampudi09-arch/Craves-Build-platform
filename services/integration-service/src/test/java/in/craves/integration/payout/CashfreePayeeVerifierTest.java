@@ -43,6 +43,14 @@ class CashfreePayeeVerifierTest {
         assertEquals("Payout account verification for Craves",CashfreePayeeVerifier.purpose("x".repeat(101)));
         assertEquals("Verifying a payout account for Craves",CashfreePayeeVerifier.purpose(" Verifying a payout account for Craves "));
     }
+    @Test void withTheCheckSwitchedOffEveryAccountPassesAndCashfreeIsNeverAsked() {
+        var off=new CashfreePayeeVerifier(null,null,RestClient.builder().baseUrl(BASE).build(),"TEST_ONLY_ID","NONSECRET_TEST_VALUE",false);
+        assertFalse(off.required());
+        assertEquals(Outcome.MATCH,off.check(UUID.randomUUID(),upi).outcome());
+        assertEquals(Outcome.MATCH,off.kept(UUID.randomUUID()));
+        assertEquals("UNAVAILABLE",off.show(bank).status());
+        server.verify();
+    }
     @Test void aUpiIdIsAskedByPennyDropWithConsent() {
         server.expect(requestTo(BASE+"/upi/penny-drop")).andExpect(method(HttpMethod.POST))
             .andExpect(jsonPath("$.verification_id").value("a_1")).andExpect(jsonPath("$.vpa").value("sita@okaxis")).andExpect(jsonPath("$.name").value("Sita Devi"))

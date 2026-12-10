@@ -380,8 +380,25 @@ export function usePayoutForm(kycName: string) {
 
 export type PayoutForm = ReturnType<typeof usePayoutForm>;
 
+/** True when the account was typed the same twice; spaces and letter case don't count. */
+export function sameAccount(first: string, again: string): boolean {
+  const clean = (value: string) => value.replace(/\s/g, '').toLowerCase();
+  return clean(first).length > 0 && clean(first) === clean(again);
+}
+
 /** The payout account fields; the caller puts the button that sends them where its flow needs it. */
-export function PayoutFields({form, kycName}: {form: PayoutForm; kycName: string}) {
+export function PayoutFields({
+  form,
+  kycName,
+  again,
+  onAgain,
+}: {
+  form: PayoutForm;
+  kycName: string;
+  /** The UPI ID or account number typed a second time: nothing else checks it before money is sent there. */
+  again: string;
+  onAgain: (value: string) => void;
+}) {
   const p = useStrings().strings.account.payout;
   return (
     <>
@@ -394,18 +411,30 @@ export function PayoutFields({form, kycName}: {form: PayoutForm; kycName: string
         testID="rider-payout-method"
       />
       {form.method === 'UPI' ? (
-        <RiderField
-          label={p.upiId}
-          placeholder="name@okaxis"
-          value={form.upiId}
-          onChangeText={form.setUpiId}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          maxLength={100}
-          helperText={p.upiHint}
-          testID="rider-payout-upi"
-        />
+        <>
+          <RiderField
+            label={p.upiId}
+            placeholder="name@okaxis"
+            value={form.upiId}
+            onChangeText={form.setUpiId}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            maxLength={100}
+            helperText={p.upiHint}
+            testID="rider-payout-upi"
+          />
+          <RiderField
+            label={p.upiAgain}
+            value={again}
+            onChangeText={onAgain}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            maxLength={100}
+            testID="rider-payout-again"
+          />
+        </>
       ) : (
         <>
           <ReadFromPhoto
@@ -428,6 +457,14 @@ export function PayoutFields({form, kycName}: {form: PayoutForm; kycName: string
             keyboardType="number-pad"
             maxLength={22}
             testID="rider-payout-account-number"
+          />
+          <RiderField
+            label={p.accountAgain}
+            value={again}
+            onChangeText={onAgain}
+            keyboardType="number-pad"
+            maxLength={22}
+            testID="rider-payout-again"
           />
           <RiderField
             label={p.ifsc}
@@ -465,6 +502,7 @@ export function PayoutAccountCard({profile, kycName, onSent}: {profile: RiderPro
   const form = usePayoutForm(kycName);
   const hasAccount = Boolean(profile.payoutAccountSubmitted || profile.payoutAccountMasked);
   const [changing, setChanging] = useState(false);
+  const [again, setAgain] = useState('');
   // No account yet (or the one sent was set aside): the form is the only thing to show.
   const editing = changing || !hasAccount;
 
@@ -493,14 +531,19 @@ export function PayoutAccountCard({profile, kycName, onSent}: {profile: RiderPro
       ) : null}
       {editing ? (
         <>
-          <PayoutFields form={form} kycName={kycName} />
+          <PayoutFields form={form} kycName={kycName} again={again} onAgain={setAgain} />
           <BottomAction
             label={p.submit}
             variant="outline"
             size="compact"
             onPress={async () => {
+              if (!sameAccount(form.method === 'UPI' ? form.upiId : form.accountNumber, again)) {
+                form.setError(p.againWrong);
+                return;
+              }
               if (await form.submit(onSent)) {
                 setChanging(false);
+                setAgain('');
               }
             }}
             testID="rider-payout-submit"

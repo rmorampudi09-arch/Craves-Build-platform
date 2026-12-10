@@ -63,6 +63,7 @@ public class CashfreePayeeVerifier {
     public boolean required() {return required;}
     /** The verdict already kept for a saved account, without asking Cashfree. Null: not checked yet. */
     public Outcome kept(UUID account) {
+        if(!required) return Outcome.MATCH;
         var kept=jdbc.query("SELECT outcome FROM payment_schema.cashfree_payee_verification WHERE account_id=?",(rs,n)->Outcome.valueOf(rs.getString(1)),account);
         return kept.isEmpty()?null:kept.getFirst();
     }
@@ -84,6 +85,8 @@ public class CashfreePayeeVerifier {
     }
     /** account: the saved payout details' own id (a chef's bank request, a rider's payout account). */
     public Verdict check(UUID account,BankOnboardingModels.Details payee) {
+        // Owner, 11 Dec 2026: no bank check; the payee types the account twice and is paid to it as typed.
+        if(!required) return new Verdict(Outcome.MATCH,"unchecked");
         var kept=jdbc.query("SELECT outcome,reference FROM payment_schema.cashfree_payee_verification WHERE account_id=?",(rs,n)->new Verdict(Outcome.valueOf(rs.getString(1)),rs.getString(2)),account);
         if(!kept.isEmpty() && kept.getFirst().outcome()!=Outcome.UNKNOWN) return kept.getFirst();
         // The payee was shown the bank's name for exactly these details and kept them: that is their own confirmation.
@@ -115,7 +118,7 @@ public class CashfreePayeeVerifier {
      * may ask about five accounts a day: every ask costs money and names an account holder.
      */
     public Shown show(BankOnboardingModels.Details payee) {
-        if(clientId.isBlank() || clientSecret.isBlank() || !cipher.ready()) return new Shown("UNAVAILABLE",null);
+        if(!required || clientId.isBlank() || clientSecret.isBlank() || !cipher.ready()) return new Shown("UNAVAILABLE",null);
         UUID owner=payee.chefId();String fingerprint=fingerprint(payee);
         var kept=jdbc.query("SELECT valid,name_at_bank FROM payment_schema.cashfree_payee_name_shown WHERE owner_id=? AND account_fingerprint=? AND shown_at>now()-interval '24 hours'",
             (rs,n)->new Shown(rs.getBoolean(1)?"FOUND":"INVALID",rs.getString(2)),owner,fingerprint);

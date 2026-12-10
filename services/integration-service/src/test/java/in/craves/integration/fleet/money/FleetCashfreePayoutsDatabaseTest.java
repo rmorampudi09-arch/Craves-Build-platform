@@ -183,6 +183,24 @@ class FleetCashfreePayoutsDatabaseTest {
     }
 
     @Test
+    void aWaitingWithdrawalFollowsTheRiderToTheAccountTheyChangedTo() {
+        when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.UNKNOWN, null));
+        assertThat(automatic.run(ten)).isTrue(); // filed and sent, waiting for the first account to be confirmed
+        verify(cashfree, never()).submit(any());
+
+        new FleetAdminService(fleet.db, json, mock(FleetStorage.class), mock(FleetRoleClient.class), cipher).setPayoutAccount(person,
+            UUID.randomUUID(), ravi, new PayoutAccountInput("BANK", null, "987654321098", "ICIC0005678", "Ravi Kumar", true));
+        when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.MATCH, "9003"));
+        assertThat(automatic.run(ten)).isTrue();
+        ArgumentCaptor<Transfer> sent = ArgumentCaptor.forClass(Transfer.class);
+        verify(cashfree).submit(sent.capture());
+        assertThat(sent.getValue().account()).isEqualTo("987654321098");
+        assertThat(sent.getValue().ifsc()).isEqualTo("ICIC0005678");
+        assertThat(fleet.db.queryForObject("SELECT a.state FROM fleet_schema.rider_payout_instruction i JOIN fleet_schema.rider_payout_account a "
+            + "ON a.id = i.payout_account_id", String.class)).isEqualTo("ACTIVE");
+    }
+
+    @Test
     void aFileAnAdminMadeIsNeverSentAutomatically() {
         new TransactionTemplate(fleet.transactions).execute(status -> payouts.createBatch(person, UUID.randomUUID(),
             new BatchInput("DAILY_WITHDRAWAL", ten.toLocalDate())));

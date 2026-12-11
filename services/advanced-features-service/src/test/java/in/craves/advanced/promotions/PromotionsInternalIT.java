@@ -48,6 +48,8 @@ class PromotionsInternalIT extends IntegrationTestBase {
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM adv_promotions.redemption");
+        jdbc.update("DELETE FROM adv_promotions.promotion_person");
+        jdbc.update("DELETE FROM adv_promotions.unique_code");
         jdbc.update("DELETE FROM adv_promotions.promotion");
         biryani = CATALOG.add(UUID.randomUUID(), "Chicken dum biryani", 32000);
         admin = bearer(UUID.randomUUID(), "PAYMENTS_ADMIN");
@@ -58,7 +60,7 @@ class PromotionsInternalIT extends IntegrationTestBase {
     void live(long flatPaise, long budget, Integer maxRedemptions) throws Exception {
         Instant now = CLOCK.instant();
         var terms = new NewPromotion("Internal TREAT", "Offer TREAT", "Terms apply", "TREAT", DiscountKind.FLAT, null, flatPaise, null, 0L,
-                List.of(), FundedBy.CRAVES, 5, budget, maxRedemptions, now.minus(Duration.ofHours(1)), now.plus(Duration.ofDays(7)), true);
+                List.of(), FundedBy.CRAVES, 5, budget, maxRedemptions, now.minus(Duration.ofHours(1)), now.plus(Duration.ofDays(7)), true, null);
         JsonNode created = json.readTree(mvc.perform(post(BASE + "/admin/promotions").header("Authorization", admin)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(terms))).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString());

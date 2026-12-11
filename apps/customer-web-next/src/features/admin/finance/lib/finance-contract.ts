@@ -64,6 +64,10 @@ export const chefBalanceSchema = z.object({
   manualRequestUsedToday: z.boolean(), nextManualRequestAt: z.string().datetime(), recentPayouts: z.array(payoutSchema), executionEnabled: z.boolean(), payoutMode: z.enum(["RAZORPAYX", "CRAVES_MANUAL"]).default("RAZORPAYX"),
 });
 export type ChefBalance = z.infer<typeof chefBalanceSchema>;
+/** Refunds an admin decided were the chef's to bear. `taken`: a payout already paid less because of it. */
+export const chefRefundDeductionsSchema = z.object({total: moneySchema, owed: moneySchema,
+  items: z.array(z.object({chefOrderId: z.string().uuid(), amount: moneySchema, decidedAt: z.string().datetime({offset: true}), taken: z.boolean()})).max(50)});
+export type ChefRefundDeductions = z.infer<typeof chefRefundDeductionsSchema>;
 export const subscriptionPreviewSchema = z.object({total: moneySchema, simulation: z.literal(true), notice: z.string(),
   taxIncludedInTotal: z.literal(true), breakdownRequiredBeforePayment: z.literal(true), occurrences: z.array(z.unknown())});
 
@@ -72,7 +76,7 @@ export function financeRoute(scope: "admin" | "chef", method: string, segments: 
   const path = segments.join("/");
   const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
   const allowed = scope === "chef"
-    ? (method === "GET" && path === "balance") || (method === "POST" && path === "withdrawals")
+    ? (method === "GET" && (path === "balance" || path === "refund-deductions")) || (method === "POST" && path === "withdrawals")
     : (method === "GET" && ["settings", "payouts"].includes(path)) || (method === "POST" &&
       (["policies", "subscription-preview", "delivery-preview"].includes(path) || new RegExp(`^policies/${uuid}/activate$`).test(path) || new RegExp(`^chefs/${uuid}/(hold|beneficiary)$`).test(path)));
   return allowed ? `/${scope}/finance/${path}` : null;

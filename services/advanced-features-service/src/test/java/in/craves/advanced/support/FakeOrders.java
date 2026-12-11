@@ -77,6 +77,17 @@ public final class FakeOrders implements OrderGateway {
         return new OrderPage(mine.subList(from, to), to < mine.size() ? String.valueOf(to) : null);
     }
 
+    @Override
+    public OrderPage customerOrderPage(String customerBearerToken, String cursor) {
+        check();
+        UUID caller = subject(customerBearerToken);
+        List<Order> mine = orders.values().stream().filter(order -> order.customerId().equals(caller))
+                .sorted(java.util.Comparator.comparing(Order::createdAt).thenComparing(Order::id).reversed()).toList();
+        int from = cursor == null ? 0 : Integer.parseInt(cursor);
+        int to = Math.min(mine.size(), from + pageSize);
+        return new OrderPage(mine.subList(from, to), to < mine.size() ? String.valueOf(to) : null);
+    }
+
     private void check() {
         if (down) throw ApiProblem.unavailable("ORDERS_UNAVAILABLE", "down");
     }

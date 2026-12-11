@@ -101,6 +101,21 @@ public class FleetPayouts {
     private final long withdrawalMinPaise;
 
     /** With the usual limits: three withdrawals a day, ₹50 or more each. */
+    /**
+     * CRAVES_FLEET_WITHDRAW_NOW (off unless set): a withdrawal is due today instead of tomorrow, and a day may have a
+     * DAILY_WITHDRAWAL file for each look that found withdrawals waiting (FleetCashfreePayouts makes them at any hour).
+     */
+    private boolean withdrawNow;
+
+    @Autowired
+    public void withdrawNow(@Value("${CRAVES_FLEET_WITHDRAW_NOW:false}") boolean on) {
+        this.withdrawNow = on;
+    }
+
+    boolean withdrawNow() {
+        return withdrawNow;
+    }
+
     public FleetPayouts(JdbcTemplate jdbc, LedgerPostingService ledger, FleetAdminService admin, FleetEarnings earnings, BankDataCipher cipher,
                         FleetProperties properties, long recoveryCapPaise, boolean ledgerOn) {
         this(jdbc, ledger, admin, earnings, cipher, properties, recoveryCapPaise, ledgerOn, 3, 5_000);
@@ -208,7 +223,7 @@ public class FleetPayouts {
         }
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO fleet_schema.rider_payout_instruction (id, rider_id, kind, payout_date, amount_paise, payout_account_id) "
-            + "VALUES (?, ?, 'DAILY_WITHDRAWAL', ?, ?, ?)", id, riderId, today.plusDays(1), amountPaise, account.get("id"));
+            + "VALUES (?, ?, 'DAILY_WITHDRAWAL', ?, ?, ?)", id, riderId, withdrawNow ? today : today.plusDays(1), amountPaise, account.get("id"));
         jdbc.update("INSERT INTO fleet_schema.rider_withdrawal_day (rider_id, request_date, amount_paise, instruction_id, idem_key) "
             + "VALUES (?, ?, ?, ?, ?)", riderId, today, amountPaise, id, key);
     }
@@ -259,6 +274,13 @@ public class FleetPayouts {
         }
         return admin.once(by, key, "PAYOUT_BATCH_CREATED", input.kind() + "\n" + input.payoutDate(), () -> {
             UUID id = UUID.randomUUID();
+            // One file a kind and date. The database keeps that for WEEKLY (V209); a daily file is checked here, and with
+            // withdraw-now a date has as many daily files as there were looks with withdrawals waiting.
+            boolean daily = "DAILY_WITHDRAWAL".equals(input.kind());
+            if (daily && !withdrawNow && Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.rider_payout_batch "
+                + "WHERE kind = 'DAILY_WITHDRAWAL' AND payout_date = ?)", Boolean.class, input.payoutDate()))) {
+                throw FleetApiException.conflict("BATCH_EXISTS", "A " + input.kind() + " payout file for " + input.payoutDate() + " exists already.");
+            }
             try {
                 jdbc.update("INSERT INTO fleet_schema.rider_payout_batch (id, kind, payout_date, created_by, created_by_name) VALUES (?, ?, ?, ?, ?)",
                     id, input.kind(), input.payoutDate(), by.id(), by.name());

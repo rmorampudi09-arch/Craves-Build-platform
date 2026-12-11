@@ -55,6 +55,18 @@ public class ChefRefundResponsibilityService {
     static void giveBack(JdbcTemplate jdbc,UUID instruction) {
         jdbc.update("UPDATE payment_schema.finance_refund_responsibility SET instruction_id=NULL WHERE instruction_id=?",instruction);
     }
+    public record ChefDeduction(UUID chefOrderId,String amount,Instant decidedAt,boolean taken) {}
+    public record ChefDeductions(String total,String owed,List<ChefDeduction> items) {}
+    /** What a chef sees of the refunds decided as theirs to bear: the order, the amount, the day, and whether a payout took it. Not the admin's reason. */
+    public ChefDeductions mine(CravesPrincipal actor) {
+        if(actor==null || actor.identityId()==null || !actor.hasRole("CHEF")) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Chef role is required");
+        UUID chef=actor.identityId();
+        var items=jdbc.query("SELECT chef_order_id,amount,decided_at,instruction_id IS NOT NULL AS taken FROM payment_schema.finance_refund_responsibility "
+            +"WHERE chef_identity_id=? AND responsibility='CHEF' ORDER BY decided_at DESC,refund_id LIMIT 50",
+            (rs,n)->new ChefDeduction(rs.getObject("chef_order_id",UUID.class),LedgerMoney.text(rs.getBigDecimal("amount")),rs.getTimestamp("decided_at").toInstant(),rs.getBoolean("taken")),chef);
+        BigDecimal total=jdbc.queryForObject("SELECT coalesce(sum(amount),0) FROM payment_schema.finance_refund_responsibility WHERE chef_identity_id=? AND responsibility='CHEF'",BigDecimal.class,chef);
+        return new ChefDeductions(LedgerMoney.text(total),LedgerMoney.text(owed(jdbc,chef)),items);
+    }
     @Transactional
     public Row decide(CravesPrincipal actor,UUID refundId,Decision request) {
         FinancePolicyService.operator(actor);

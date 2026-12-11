@@ -41,9 +41,13 @@ public class BankOnboardingService {
         this.jdbc=jdbc; this.cipher=cipher; this.applicants=applicants; this.provider=provider;
         this.branches=branches;this.tx=new TransactionTemplate(manager); this.workerDeployed=workerDeployed;
     }
+    private static final Set<String> SAVED_NOT_VALIDATED=Set.of("QUEUED","SUBMITTING","VALIDATING","UNKNOWN","WAITING_APPROVAL");
+    private boolean cashfreePaysChefs;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void cashfreePaysChefs(@Value("${craves.cashfree.payouts.chefs-enabled:false}") boolean on) {this.cashfreePaysChefs=on;}
     private in.craves.integration.payout.CashfreePayeeVerifier names;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
-    void payeeNames(in.craves.integration.payout.CashfreePayeeVerifier names) {this.names=names;}
+    public void payeeNames(in.craves.integration.payout.CashfreePayeeVerifier names) {this.names=names;}
     /** The bank's name for the details a chef is about to save, so they can see it is their own account before saving. */
     public in.craves.integration.payout.CashfreePayeeVerifier.Shown bankName(CravesPrincipal actor,Submission request) {
         requireIdentity(actor);
@@ -62,6 +66,20 @@ public class BankOnboardingService {
         var applicant=applicants.fetch(actor.identityId());
         boolean matches=applicant.applicationId().equals(details.applicationId()) && normalizeName(applicant.name()).equals(normalizeName(details.name())) && Set.of("PENDING","APPROVED").contains(applicant.status());
         Status result=availability(saved);
+        // Cashfree pays chefs, so Cashfree (Secure ID) is what verifies the account, not the RazorpayX step: the chef reads
+        // the verdict Cashfree gave for this saved account. Until there is one it is still being checked.
+        if(matches && cashfreePaysChefs && names!=null && SAVED_NOT_VALIDATED.contains(result.state())) {
+            var verdict=names.kept(result.id());
+            String state=verdict==null?"VALIDATING":switch(verdict) {case MATCH -> "VERIFIED";case MISMATCH -> "NAME_MISMATCH";case INVALID -> "VALIDATION_FAILED";default -> "VALIDATING";};
+            String message=switch(state) {
+                case "VERIFIED" -> names.required()?"Verified with your bank. Your payouts go to this account.":"Saved. Your payouts go to this account.";
+                case "NAME_MISMATCH" -> "The name at the bank does not match your name. Save your own account.";
+                case "VALIDATION_FAILED" -> "The bank could not find this account. Check the details and save them again.";
+                default -> "We're checking this account with your bank. It usually takes under a minute.";
+            };
+            return new Status(result.id(),state,result.lastFour(),result.ifsc(),"VERIFIED".equals(state),applicant.approved(),result.automaticActivation(),
+                message,result.updatedAt(),details.name(),result.bankName(),result.branchName());
+        }
         return new Status(result.id(),matches?result.state():"APPLICANT_ACTION_REQUIRED",result.lastFour(),result.ifsc(),matches && result.bankValidated(),applicant.approved(),result.automaticActivation(),
             matches?result.message():"Your applicant details changed. Confirm bank enrollment using your current name.",result.updatedAt(),details.name(),result.bankName(),result.branchName());
     }
@@ -73,7 +91,9 @@ public class BankOnboardingService {
         // A UPI ID has no branch: the read model shows "UPI" and the masked ID where the bank and branch go.
         String account=details.accountNumber();int at=account.indexOf('@');
         var branch=details.ifsc()==null?new IfscLookupClient.Branch(null,"UPI",account.substring(0,Math.min(2,at))+"****"+account.substring(at)):branches.lookup(details.ifsc());
-        tx.execute(s->save(actor.identityId(),request,details,branch));
+        Status saved=tx.execute(s->save(actor.identityId(),request,details,branch));
+        // The chef was shown the bank's name for exactly these details: keep that as Cashfree's verdict now, without a second paid ask.
+        if(cashfreePaysChefs && names!=null && saved!=null && saved.id()!=null) names.confirmShown(saved.id(),details);
         return status(actor);
     }
     private Status save(UUID chef,Submission request,Details details,IfscLookupClient.Branch branch) {
@@ -144,6 +164,22 @@ public class BankOnboardingService {
         });return controls(actor);
     }
     /** One bounded unit of work. All network calls are outside local database transactions. */
+    private volatile Instant cashfreeRetryAfter=Instant.EPOCH;
+    /**
+     * Verifies one saved account with Cashfree when it has no verdict yet (the name was not shown at saving, or the chef saved
+     * before this check existed). True when one was verified and more may wait. No answer from Cashfree: wait ten minutes.
+     */
+    public boolean verifyOneWithCashfree() {
+        if(!cashfreePaysChefs || names==null || !names.required() || !cipher.ready() || Instant.now().isBefore(cashfreeRetryAfter)) return false;
+        var rows=jdbc.queryForList("SELECT r.id,r.chef_identity_id,r.encrypted_details FROM payment_schema.finance_bank_request r JOIN payment_schema.finance_bank_head h ON h.request_id=r.id "
+            +"WHERE r.state IN ('QUEUED','VALIDATING','UNKNOWN','WAITING_APPROVAL') AND NOT EXISTS(SELECT 1 FROM payment_schema.cashfree_payee_verification v WHERE v.account_id=r.id AND v.outcome<>'UNKNOWN') "
+            +"ORDER BY r.created_at,r.id LIMIT 1");
+        if(rows.isEmpty()) return false;
+        UUID id=(UUID)rows.getFirst().get("id"),chef=(UUID)rows.getFirst().get("chef_identity_id");
+        var verdict=names.check(id,cipher.decrypt(id,chef,rows.getFirst().get("encrypted_details").toString()));
+        if(verdict.outcome()==in.craves.integration.payout.CashfreePayeeVerifier.Outcome.UNKNOWN) {cashfreeRetryAfter=Instant.now().plusSeconds(600);return false;}
+        return true;
+    }
     public boolean processOne() {
         if(!provider.ready() || !cipher.ready()) return false;
         Work work=tx.execute(s->claim());if(work==null) return false;

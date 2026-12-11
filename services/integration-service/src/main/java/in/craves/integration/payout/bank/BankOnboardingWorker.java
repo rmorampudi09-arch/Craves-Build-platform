@@ -20,5 +20,10 @@ public class BankOnboardingWorker {
             try {if(!service.processOne())break;}
             catch(RuntimeException error) {LOG.warn("Bank onboarding pass deferred; inspect masked automation status");break;}
         }
+        // Cashfree verification of saved accounts: a few a tick, each one a paid ask at most once.
+        for(int n=0;n<5;n++) {
+            try {if(!service.verifyOneWithCashfree())break;}
+            catch(RuntimeException error) {LOG.warn("Cashfree account verification deferred");break;}
+        }
     }
 }

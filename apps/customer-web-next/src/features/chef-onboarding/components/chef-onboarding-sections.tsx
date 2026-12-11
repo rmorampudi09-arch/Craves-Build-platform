@@ -28,6 +28,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { EmailVerificationPanel } from "@/features/sign-in/components/EmailVerificationPanel";
+import { ReadDocumentPhoto } from "@/shared/ui/forms/read-document-photo";
 import { AddressMapPicker } from "@/features/addresses/components/AddressMapPicker";
 import { searchLocations, type LocationSearchResult } from "@/features/addresses/api/searchLocation";
 import { reverseGeocodeCurrentLocation } from "@/features/addresses/api/reverseGeocode";
@@ -102,6 +103,7 @@ const TEXT = messages({
     setupPhoto: "Cooking setup photo", setupPhotoHelper: "Show your stove and the cooking equipment you use.",
     photoFormats: "JPG, PNG, HEIC or WebP · up to 10 MB each",
     // FSSAI and its guide
+    readId: "Read name and date of birth from an ID photo", readFssai: "Read the number from a photo of your FSSAI certificate",
     fssaiHelper: "The 14-digit number on your FSSAI registration or licence.", fssaiLabel: "FSSAI registration number",
     noFssai: "Don’t have FSSAI?", fssaiPlaceholder: "14-digit number", verifiedByCraves: "Verified by Craves",
     guideUnavailable: "The video guide is unavailable right now.", guideUnreadable: "The video guide could not be loaded.",
@@ -168,6 +170,7 @@ const TEXT = messages({
     overallPhoto: "వంటగది మొత్తం ఫోటో", overallPhotoHelper: "మీరు వంట చేసే వంటగది మొత్తం కనిపించేలా ఫోటో తీయండి.",
     setupPhoto: "స్టవ్, వంట సామాను ఫోటో", setupPhotoHelper: "మీ స్టవ్, మీరు వాడే వంట సామాను కనిపించేలా ఫోటో తీయండి.",
     photoFormats: "JPG, PNG, HEIC లేదా WebP · ఒక్కోటి 10 MB వరకు",
+    readId: "ID ఫోటో నుండి పేరు, పుట్టిన తేదీ చదవండి", readFssai: "మీ FSSAI సర్టిఫికెట్ ఫోటో నుండి నంబర్ చదవండి",
     fssaiHelper: "మీ FSSAI రిజిస్ట్రేషన్ లేదా లైసెన్స్ మీద ఉన్న 14 అంకెల నంబర్.", fssaiLabel: "FSSAI రిజిస్ట్రేషన్ నంబర్",
     noFssai: "FSSAI లేదా?", fssaiPlaceholder: "14 అంకెల నంబర్", verifiedByCraves: "Craves ధృవీకరించింది",
     guideUnavailable: "వీడియో గైడ్ ఇప్పుడు అందుబాటులో లేదు.", guideUnreadable: "వీడియో గైడ్ లోడ్ కాలేదు.",
@@ -232,6 +235,7 @@ const TEXT = messages({
     overallPhoto: "ಅಡುಗೆಮನೆಯ ಪೂರ್ತಿ ಫೋಟೋ", overallPhotoHelper: "ನೀವು ಅಡುಗೆ ಮಾಡುವ ಅಡುಗೆಮನೆ ಪೂರ್ತಿ ಕಾಣುವಂತೆ ಫೋಟೋ ತೆಗೆಯಿರಿ.",
     setupPhoto: "ಸ್ಟವ್, ಅಡುಗೆ ಸಾಮಾನುಗಳ ಫೋಟೋ", setupPhotoHelper: "ನಿಮ್ಮ ಸ್ಟವ್ ಮತ್ತು ನೀವು ಬಳಸುವ ಅಡುಗೆ ಸಾಮಾನುಗಳು ಕಾಣುವಂತೆ ಫೋಟೋ ತೆಗೆಯಿರಿ.",
     photoFormats: "JPG, PNG, HEIC ಅಥವಾ WebP · ಪ್ರತಿಯೊಂದೂ 10 MB ವರೆಗೆ",
+    readId: "ID ಫೋಟೋದಿಂದ ಹೆಸರು, ಹುಟ್ಟಿದ ದಿನಾಂಕ ಓದಿ", readFssai: "ನಿಮ್ಮ FSSAI ಪ್ರಮಾಣಪತ್ರದ ಫೋಟೋದಿಂದ ಸಂಖ್ಯೆ ಓದಿ",
     fssaiHelper: "ನಿಮ್ಮ FSSAI ನೋಂದಣಿ ಅಥವಾ ಲೈಸೆನ್ಸ್ ಮೇಲಿರುವ 14 ಅಂಕಿಯ ಸಂಖ್ಯೆ.", fssaiLabel: "FSSAI ನೋಂದಣಿ ಸಂಖ್ಯೆ",
     noFssai: "FSSAI ಇಲ್ಲವೇ?", fssaiPlaceholder: "14 ಅಂಕಿಯ ಸಂಖ್ಯೆ", verifiedByCraves: "Craves ಪರಿಶೀಲಿಸಿದೆ",
     guideUnavailable: "ವೀಡಿಯೊ ಮಾರ್ಗದರ್ಶಿ ಈಗ ಲಭ್ಯವಿಲ್ಲ.", guideUnreadable: "ವೀಡಿಯೊ ಮಾರ್ಗದರ್ಶಿ ಲೋಡ್ ಆಗಲಿಲ್ಲ.",
@@ -433,6 +437,15 @@ export function ChefBasicDetails({ flow }: Props) {
   const phoneError = fieldError(flow, "phoneNumber");
   const emailError = fieldError(flow, "email");
   const nameHelper = text.nameHelper;
+  const typeName = (value: string) => {
+    setName(value);
+    const split = value.trim().lastIndexOf(" ");
+    flow.updateDetails((previous) => ({
+      ...previous,
+      firstName: split > -1 ? value.trim().slice(0, split) : value.trim(),
+      lastName: split > -1 ? value.trim().slice(split + 1) : "",
+    }));
+  };
   return (
     <div className="cob-stack">
       <Card icon={<UserRound size={20} aria-hidden="true" />} title={text.aboutYou}>
@@ -448,19 +461,23 @@ export function ChefBasicDetails({ flow }: Props) {
               disabled={flow.busy}
               aria-invalid={Boolean(nameError) || undefined}
               aria-describedby={describedBy("chef-fullName", nameError, nameHelper)}
-              onChange={(event) => {
-                const value = event.target.value;
-                setName(value);
-                const split = value.trim().lastIndexOf(" ");
-                flow.updateDetails((previous) => ({
-                  ...previous,
-                  firstName: split > -1 ? value.trim().slice(0, split) : value.trim(),
-                  lastName: split > -1 ? value.trim().slice(split + 1) : "",
-                }));
-              }}
+              onChange={(event) => typeName(event.target.value)}
             />
           </FieldShell>
           <DateOfBirthField flow={flow} />
+          <ReadDocumentPhoto
+            label={text.readId}
+            className="cob-link"
+            disabled={flow.busy}
+            onRead={(fields) => {
+              // From an Aadhaar or PAN photo. An under-18 or unreadable date is left for the chef to choose.
+              const readName = (fields.name ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+              const born = /^\d{4}-\d{2}-\d{2}$/.test(fields.dateOfBirth ?? "") && fields.dateOfBirth >= "1900-01-01" && fields.dateOfBirth <= adultCutoff() ? fields.dateOfBirth : "";
+              if (readName.length >= 2) typeName(readName);
+              if (born) flow.field("dateOfBirth", born);
+              return readName.length >= 2 || Boolean(born);
+            }}
+          />
         </div>
       </Card>
       <Card
@@ -994,6 +1011,17 @@ export function ChefFssaiDetails({ flow }: { flow: FssaiFlow }) {
             </span>
           </div>
         </FieldShell>
+        <ReadDocumentPhoto
+          label={text.readFssai}
+          className="cob-link"
+          disabled={flow.busy}
+          onRead={(fields) => {
+            const number = (fields.fssaiNumber ?? "").replace(/\D/g, "");
+            if (number.length !== 14) return false;
+            flow.field("fssaiNumber", number);
+            return true;
+          }}
+        />
       </Card>
     </div>
   );

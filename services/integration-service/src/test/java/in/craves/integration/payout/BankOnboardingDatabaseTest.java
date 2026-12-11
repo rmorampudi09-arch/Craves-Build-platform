@@ -63,6 +63,20 @@ class BankOnboardingDatabaseTest {
         assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","two@okaxis",null,true,CONSENT_VERSION)));
         assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","one@okaxis","HDFC0000053",true,CONSENT_VERSION)));
         assertEquals(2,f.count("finance_bank_request"));
+        // Kept here for the same reason. With Cashfree paying chefs, the chef reads Cashfree's verdict for the saved account.
+        assertEquals("QUEUED",banks.status(f.chef).state());
+        var names=mock(CashfreePayeeVerifier.class);when(names.required()).thenReturn(true);banks.payeeNames(names);banks.cashfreePaysChefs(true);
+        assertEquals("VALIDATING",banks.status(f.chef).state());
+        when(names.check(eq(upi.id()),any())).thenReturn(new CashfreePayeeVerifier.Verdict(CashfreePayeeVerifier.Outcome.MATCH,"ref"));
+        assertTrue(banks.verifyOneWithCashfree());verify(names,times(1)).check(eq(upi.id()),any());
+        when(names.kept(upi.id())).thenReturn(CashfreePayeeVerifier.Outcome.MATCH);
+        var read=banks.status(f.chef);assertEquals("VERIFIED",read.state());assertTrue(read.bankValidated());
+        when(names.kept(upi.id())).thenReturn(CashfreePayeeVerifier.Outcome.MISMATCH);assertEquals("NAME_MISMATCH",banks.status(f.chef).state());
+        when(names.kept(upi.id())).thenReturn(CashfreePayeeVerifier.Outcome.INVALID);assertEquals("VALIDATION_FAILED",banks.status(f.chef).state());
+        assertEquals("QUEUED",f.jdbc.queryForObject("SELECT state FROM payment_schema.finance_bank_request WHERE id=?",String.class,upi.id()));
+        // The owner switched the bank check off: nothing more is asked of Cashfree.
+        when(names.required()).thenReturn(false);assertFalse(banks.verifyOneWithCashfree());verify(names,times(1)).check(eq(upi.id()),any());
+        banks.cashfreePaysChefs(false);
     }
     @Test void identicalClientRetryAndNewAliasDoNotCreateAnotherBankValidation() {
         var request=request(UUID.randomUUID(),null,"001234567890");var first=banks.submit(f.chef,request);

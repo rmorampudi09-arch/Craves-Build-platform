@@ -183,6 +183,24 @@ class FleetCashfreePayoutsDatabaseTest {
     }
 
     @Test
+    void aWaitingWithdrawalFollowsTheRiderToTheAccountTheyChangedTo() {
+        when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.UNKNOWN, null));
+        assertThat(automatic.run(ten)).isTrue(); // filed and sent, waiting for the first account to be confirmed
+        verify(cashfree, never()).submit(any());
+
+        new FleetAdminService(fleet.db, json, mock(FleetStorage.class), mock(FleetRoleClient.class), cipher).setPayoutAccount(person,
+            UUID.randomUUID(), ravi, new PayoutAccountInput("BANK", null, "987654321098", "ICIC0005678", "Ravi Kumar", true));
+        when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.MATCH, "9003"));
+        assertThat(automatic.run(ten)).isTrue();
+        ArgumentCaptor<Transfer> sent = ArgumentCaptor.forClass(Transfer.class);
+        verify(cashfree).submit(sent.capture());
+        assertThat(sent.getValue().account()).isEqualTo("987654321098");
+        assertThat(sent.getValue().ifsc()).isEqualTo("ICIC0005678");
+        assertThat(fleet.db.queryForObject("SELECT a.state FROM fleet_schema.rider_payout_instruction i JOIN fleet_schema.rider_payout_account a "
+            + "ON a.id = i.payout_account_id", String.class)).isEqualTo("ACTIVE");
+    }
+
+    @Test
     void aFileAnAdminMadeIsNeverSentAutomatically() {
         new TransactionTemplate(fleet.transactions).execute(status -> payouts.createBatch(person, UUID.randomUUID(),
             new BatchInput("DAILY_WITHDRAWAL", ten.toLocalDate())));
@@ -190,5 +208,25 @@ class FleetCashfreePayoutsDatabaseTest {
         assertThat(fleet.db.queryForObject("SELECT status FROM fleet_schema.rider_payout_batch", String.class)).isEqualTo("CREATED");
         verify(cashfree, never()).fetch(anyString(), anyString());
         verify(cashfree, never()).submit(any());
+    }
+
+    @Test
+    void withWithdrawNowAWithdrawalIsFiledAndSentAtAnyHourAndADayHasAFileForEachLook() {
+        payouts.withdrawNow(true);
+        String files = "SELECT count(*) FROM fleet_schema.rider_payout_batch WHERE kind = 'DAILY_WITHDRAWAL' AND status = 'SENT'";
+
+        assertThat(automatic.run(ten.withHour(8))).isTrue(); // before nine: no waiting for the morning file
+        assertThat(fleet.db.queryForObject(files, Long.class)).isEqualTo(1L);
+        verify(cashfree).submit(any());
+
+        automatic.run(ten.withHour(8));
+        assertThat(fleet.db.queryForObject(files, Long.class)).as("nothing new is waiting").isEqualTo(1L);
+
+        // A second withdrawal the same day gets a file of its own at the next look.
+        fleet.db.update("INSERT INTO fleet_schema.rider_payout_instruction (id, rider_id, kind, payout_date, amount_paise, payout_account_id) "
+            + "SELECT ?, rider_id, kind, payout_date, 1000, payout_account_id FROM fleet_schema.rider_payout_instruction", UUID.randomUUID());
+        automatic.run(ten.withHour(8));
+        assertThat(fleet.db.queryForObject(files, Long.class)).isEqualTo(2L);
+        assertThat(fleet.db.queryForObject("SELECT count(*) FROM fleet_schema.rider_payout_instruction WHERE batch_id IS NULL", Long.class)).isZero();
     }
 }

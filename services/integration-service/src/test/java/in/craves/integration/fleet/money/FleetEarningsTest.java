@@ -40,4 +40,17 @@ class FleetEarningsTest {
         assertThat(FleetEarnings.tdsDue(100_500, 1_040, 6_000, 100, 100_000)).as("never negative").isZero();
         assertThat(FleetEarnings.tdsDue(5_999, 0, 5_999, 100, 0)).as("paise round down").isEqualTo(59);
     }
+
+    @Test
+    void thePayWaitIsADayUnlessSetAndStaysBetweenNoneAndADay() {
+        assertThat(FleetEarnings.waitHours(null)).isEqualTo(24);
+        assertThat(FleetEarnings.waitHours(" ")).isEqualTo(24);
+        assertThat(FleetEarnings.waitHours("soon")).isEqualTo(24);
+        assertThat(FleetEarnings.waitHours("0")).as("withdraw straight after the delivery").isZero();
+        assertThat(FleetEarnings.waitHours(" 6 ")).isEqualTo(6);
+        assertThat(FleetEarnings.waitHours("-3")).isZero();
+        assertThat(FleetEarnings.waitHours("72")).isEqualTo(24);
+        // Unset here, so the balance line is where it was: withdrawable_at itself.
+        assertThat(FleetEarnings.RELEASED).contains("e.withdrawable_at <= now() + make_interval(hours => 0)");
+    }
 }

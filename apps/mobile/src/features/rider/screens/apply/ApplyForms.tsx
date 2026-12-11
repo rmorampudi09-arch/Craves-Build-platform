@@ -14,7 +14,7 @@ import {knownKind} from '../../domain/application';
 import {riderMessage} from '../../domain/problem';
 import {riderKeys} from '../../state/riderQueries';
 import {serverLanguage, useStrings} from '../../strings/StringsProvider';
-import {cleanName, IFSC, nameWords, UPI, usePayoutForm, vehicleFields} from '../SignUpForms';
+import {cleanName, IFSC, nameWords, readBank, readName, ReadFromPhoto, readPlate, UPI, usePayoutForm, vehicleFields} from '../SignUpForms';
 
 /** The name and the age box, held until the vehicle step sends the whole sign-up. */
 export interface AboutDraft {
@@ -84,6 +84,18 @@ export function NameStep({
         error={nameError}
         attempt={attempt}
         testID="rider-join-name"
+      />
+      <ReadFromPhoto
+        testID="rider-join-read-name"
+        onRead={fields => {
+          // The name as printed on the licence, Aadhaar or PAN; the rider still checks it.
+          const read = readName(fields);
+          if (read) {
+            setName(read);
+            setNameError(undefined);
+          }
+          return Boolean(read);
+        }}
       />
       {renamed ? <Banner tone="warning" text={strings.account.details.resendPayout} testID="rider-join-resend-payout" /> : null}
       {me.status === 'PENDING' ? null : (
@@ -183,6 +195,17 @@ export function VehicleStep({
         />
       </Animated.View>
       {kindError ? <ErrorLine key={attempt} text={t.chooseOne} testID="rider-apply-kind-error" /> : null}
+      <ReadFromPhoto
+        testID="rider-join-read-rc"
+        onRead={fields => {
+          const plate = readPlate(fields);
+          if (plate) {
+            onChoice({...choice, plate});
+            setPlateError(undefined);
+          }
+          return Boolean(plate);
+        }}
+      />
       <Field label={strings.account.details.plate}>
         <SignInField
           label={strings.account.details.plate}
@@ -325,6 +348,20 @@ export function PayoutStep({
       ) : null}
       {chosen && form.method === 'BANK' ? (
         <Rise still={still} key="BANK">
+          <ReadFromPhoto
+            testID="rider-payout-read-bank"
+            onRead={fields => {
+              // The account number is still typed a second time below.
+              const bank = readBank(fields);
+              if (bank?.account) {
+                form.setAccountNumber(bank.account);
+              }
+              if (bank?.ifsc) {
+                form.setIfsc(bank.ifsc);
+              }
+              return Boolean(bank);
+            }}
+          />
           <Field label={p.accountNumber}>
             <SignInField
               label={p.accountNumber}

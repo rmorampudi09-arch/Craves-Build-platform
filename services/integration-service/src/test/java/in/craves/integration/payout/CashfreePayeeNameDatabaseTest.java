@@ -42,6 +42,11 @@ class CashfreePayeeNameDatabaseTest {
         // The same account under someone else's name was never shown to them.
         server.reset();server.expect(requestTo(BASE+"/upi/penny-drop")).andRespond(withSuccess("{\"reference_id\":9002,\"status\":\"VALID\",\"name_at_bank\":\"SITA D\",\"name_match_score\":\"40\"}",MediaType.APPLICATION_JSON));
         assertEquals(Outcome.MISMATCH,verifier.check(UUID.randomUUID(),new Details(UUID.randomUUID(),null,"Ravi Kumar",null,null,"sita@okaxis",null)).outcome());
+        // A saved account with an automatic MISMATCH: once its owner has seen the name and saved it again, it is theirs.
+        UUID old=UUID.randomUUID();
+        f.jdbc.update("INSERT INTO payment_schema.cashfree_payee_verification(account_id,outcome) VALUES (?,'MISMATCH')",old);
+        assertTrue(verifier.confirmShown(old,upi("sita@okaxis")));assertEquals(Outcome.MATCH,verifier.kept(old));
+        assertFalse(verifier.confirmShown(UUID.randomUUID(),upi("never@okaxis")));assertNull(verifier.kept(UUID.randomUUID()));
     }
     @Test void aDeadAccountAnOutageAndTheDailyLimitNeverConfirmAnything() {
         server.expect(requestTo(BASE+"/upi/penny-drop")).andRespond(withSuccess("{\"reference_id\":9001,\"status\":\"INVALID\"}",MediaType.APPLICATION_JSON));
@@ -54,5 +59,9 @@ class CashfreePayeeNameDatabaseTest {
         assertEquals("LIMIT",verifier.show(upi("sita9@okaxis")).status());server.verify();
         var off=new CashfreePayeeVerifier(f.jdbc,null,RestClient.create(),"","",true);
         assertEquals("UNAVAILABLE",off.show(upi("sita@okaxis")).status());
+        // Details Cashfree refuses as not an account (400 with a field code) are an answer, not an outage.
+        server.reset();server.expect(requestTo(BASE+"/upi/penny-drop")).andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON)
+            .body("{\"type\":\"validation_error\",\"code\":\"vpa_value_invalid\",\"message\":\"vpa should be valid.\"}"));
+        assertEquals("INVALID",verifier.show(new Details(UUID.randomUUID(),null,"Sita Devi",null,null,"bad@nowhere",null)).status());
     }
 }

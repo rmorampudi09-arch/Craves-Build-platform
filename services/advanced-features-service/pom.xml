@@ -37,6 +37,8 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <!-- build-info with the real build time (not outputTimestamp): /features sends it as X-Craves-Build-Time -->
+        <executions><execution><goals><goal>build-info</goal></goals><configuration><time>${maven.build.timestamp}</time></configuration></execution></executions>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

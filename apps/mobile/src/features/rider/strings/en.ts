@@ -175,7 +175,10 @@ export const en = {
       ifsc: 'IFSC',
       holder: 'Account holder name',
       holderHint: 'As your bank shows it.',
-      submit: 'Send for checking',
+      submit: 'Save account',
+      upiAgain: 'UPI ID again',
+      accountAgain: 'Account number again',
+      againWrong: 'The two do not match. Type it again.',
       change: 'Change account',
       incomplete: 'Enter a UPI ID like name@bank, or the account number and IFSC.',
     },
@@ -744,12 +747,13 @@ export const en = {
     amountBad: (min: string, max: string) => `Enter an amount from ${min} to ${max}.`,
     withdrawNote: (today?: string) =>
       today
-        ? `Pay from trips more than 24 hours ago. Today's ${today} can be withdrawn from tomorrow.`
-        : 'Pay from trips more than 24 hours ago.',
+        ? `Pay from your finished trips. ${today} more is not ready to withdraw yet.`
+        : 'Pay from your finished trips.',
     withdraw: (amount: string) => `Withdraw ${amount}`,
-    withdrawFree: 'Free. Reaches you by 1 pm tomorrow.',
-    withdrawConfirm: 'Free. It reaches you by 1 pm tomorrow. It stays in your wallet until the bank pays.',
-    withdrawDone: 'Withdrawal requested. It stays in your wallet until the bank pays, by 1 pm tomorrow.',
+    withdrawFree: 'Free. Usually reaches your bank in a few minutes.',
+    withdrawConfirm: 'Free. It usually reaches your bank in a few minutes. It stays in your wallet until the bank pays.',
+    withdrawDone: 'Withdrawal requested. It usually reaches your bank in a few minutes, and stays in your wallet until the bank pays.',
+    nothingYet: 'Nothing to withdraw yet. Your trip pay shows here after each delivery.',
     withdrawOff: "Daily withdrawals aren't on yet. Your balance goes out with the weekly payout.",
     next: (day: string) => `Next weekly payout: ${day}, by 3 pm`,
     nextBody: (account?: string) =>
@@ -761,7 +765,7 @@ export const en = {
     utr: (utr: string) => `Bank ref (UTR) ${utr}`,
     status: {SCHEDULED: 'Scheduled', PROCESSING: 'Processing', PAID: 'Paid', FAILED: 'Failed'},
     noFees: 'Craves never takes fees, deposits or penalties from your pay.',
-    failedNote: 'A payout that fails (wrong account, bank down) is retried the next working day and shown here with the bank\'s reason. You can change the account here; ops checks it first.',
+    failedNote: 'A payout that fails (wrong account, bank down) is retried the next working day and shown here with the bank\'s reason. You can change the account here. Type it carefully: we pay to exactly what you enter.',
   },
   profile: {
     // Day or Night (theme.ts); the rider's choice stays on the phone.
@@ -789,7 +793,7 @@ export const en = {
     cameraDenied: 'Allow the camera to take a photo of the document.',
     openSettings: 'Open settings',
     payoutAccount: 'Payout account',
-    payoutChange: 'Change it from Wallet. Ops checks the new account is in your name before anything is paid into it.',
+    payoutChange: 'Change it from Wallet. Type it carefully: we pay to exactly what you enter.',
     insurance: 'Accident insurance',
     claimCall: 'Call for a claim',
     language: 'Language',
@@ -821,7 +825,7 @@ export const en = {
       },
       {
         q: 'When am I paid?',
-        a: 'Every Monday by 3 pm, for the week before. You can also withdraw up to 3 times a day, free, 24 hours after a trip.',
+        a: 'Every Monday by 3 pm, for the week before. You can also withdraw up to 3 times a day, free, after a trip.',
       },
       {
         q: 'Who gets an order first?',

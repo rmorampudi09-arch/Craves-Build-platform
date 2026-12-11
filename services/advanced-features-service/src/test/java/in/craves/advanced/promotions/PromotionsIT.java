@@ -57,6 +57,8 @@ class PromotionsIT extends IntegrationTestBase {
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM adv_promotions.redemption");
+        jdbc.update("DELETE FROM adv_promotions.promotion_person");
+        jdbc.update("DELETE FROM adv_promotions.unique_code");
         jdbc.update("DELETE FROM adv_promotions.promotion");
         kitchen = UUID.randomUUID();
         otherKitchen = UUID.randomUUID();
@@ -74,7 +76,7 @@ class PromotionsIT extends IntegrationTestBase {
                        int perPerson, long budget, Integer maxRedemptions, boolean listed) {
         Instant now = CLOCK.instant();
         return new NewPromotion("Internal " + code, "Offer " + code, "Terms apply", code, kind, percentOff, flatPaise, cap, minOrder, kitchens,
-                FundedBy.CRAVES, perPerson, budget, maxRedemptions, now.minus(Duration.ofHours(1)), now.plus(Duration.ofDays(7)), listed);
+                FundedBy.CRAVES, perPerson, budget, maxRedemptions, now.minus(Duration.ofHours(1)), now.plus(Duration.ofDays(7)), listed, null);
     }
 
     NewPromotion flat(String code, long paise, long minOrder, int perPerson, long budget, Integer maxRedemptions) {

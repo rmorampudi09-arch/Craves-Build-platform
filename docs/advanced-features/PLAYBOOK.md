@@ -81,3 +81,60 @@ Scheduled runs run in the cloud without the owner's computer, so Chrome is not r
 ## 5. Finish every run
 
 Update the ledger (statuses, infrastructure values, a run-log line), release the lease (`LEASE: free`), and send the owner a 3–5 line summary.
+
+## 6. Notes from 3 Nov 2026 (owner-requested session)
+
+- Shallow history can hide the merge base: after `git fetch --depth 5 origin bundle/<name>`, `git merge-base HEAD origin/main` failed and `make-bundle.sh` silently diffed against `origin/main`, which would have put the old version of another team's order-service files (#602) into the bundle and reverted them. `make-bundle.sh` now stops with "No merge base…"; run `git fetch --depth 50 origin main` and bundle again. Always read `tar -tzf` of a bundle before uploading and stop on any file you did not change.
+- Claude in Chrome deviceId 392ba285… ("Browser 2") was already selected and its `file_upload` worked without the owner; the whole upload → import → PR flow ran from Chrome.
+- Claude's auto-mode check refused: searching the owner's computer folders ("Cowork Folder Access"), editing the scheduled task's prompt ("Cowork Scheduled Task Write") and merging a green PR ("Merge Without Review"). Leave the merge to the owner and tell him with PushNotification when the checks are green; keep the plan in the ledger's Next steps, which the scheduled runs read first.
+- Several modules can share one PR: upload the next bundle to the same branch ("Commit directly"), then cancel the Exact-SHA runs of older heads so the head's run gets the runners. Each new head restarts the ~26-minute check.
+- An order-service read under `/api/v1/orders/<one segment>` (`/page`, `/repeat-candidates`, `/kitchen-load`) reaches order-service through the customer order API's existing `/{orderId}` operation (Bearer required), so it needs no gateway change.
+
+## 7. Notes from 5 Nov 2026 (owner-requested session, "do everything on your own")
+
+- Edit the ledger and this playbook without retyping them: take the `content` of the run's `project_read` from the session transcript (`/root/.claude/projects/-home-claude/<session id>.jsonl`, as for patches), change it with a short Python script (exact-match replacements, assert each anchor occurs once), and `project_write` it with `local_path`.
+- The auto-mode check refuses Claude's merge ("Merge Without Review") and production writes such as a reviewed APIM script ("Production Deploy") even after a general "do everything". It allowed both once the owner answered a specific question in the session (AskUserQuestion: "Merge all three for me", "Publish dead-letter gateway ops"). Ask once, name the PRs or the exact step, and give the owner a choice; the feature switches he did not pick stayed with him. Never re-ask in scheduled runs.
+- Before merging a PR that never had an independent review, run one (a subagent with the diff, read-only). On 5 Nov this found a real race in #614 (a `SELECT … FOR UPDATE OF k` that LEFT JOINs another table: after waiting for the lock, PostgreSQL re-checks only the locked row, so the joined table's values are from before the wait; lock in its own statement, then read). Fix review findings on the PR branch before merging.
+- Clicks by `find` ref can land beside the target when the page's CSS width differs from the screenshot frame (618 CSS px vs 752 frame px on 5 Nov). Take a screenshot and click by its coordinates for "Commit changes" and "Confirm squash and merge"; then check `git ls-remote` that the branch or main moved.
+- A new APIM operation can answer 404 for a few seconds after it is written. The gateway scripts' probes should retry for about a minute before failing; on 5 Nov a re-probe 30 s later got the expected 401.
+- The upload form's extended description is `textarea[name="description"]` (plain textarea: set it with the native setter and an `input` event) — put the Co-Authored-By/Claude-Session lines there; when squash-merging, replace the merge form's description with the commit list plus one attribution block (GitHub otherwise repeats every commit's trailers).
+- Cancel a stale workflow run from the page: fetch `/<repo>/actions/runs/<id>`, take the form whose action ends in `/cancel`, and POST its hidden fields (same origin). New heads usually cancel older runs through concurrency groups anyway.
+
+## 8. Notes from 6 Nov 2026 (scheduled run, M24a slice 2)
+
+- A stacked PR: open `…/upload/<first PR's branch>/.bundles`, choose "Create a new branch": the form posts `quick_pull=<first PR's branch>`, so the new branch starts from it and its bundle needs only the new slice's files (patch the changed files from `/raw/<first branch head sha>/<path>`). The PR against `main` shows both slices until the first one merges; then "Update branch".
+- Keep what the page built across navigations: one stray click on the upload page (a triple-click that landed on a link while the Browser pane was hidden) navigated away and lost `window.__built`, and every file had to be sent again. Store the finished .tgz in `localStorage` (base64) right after packing, and attach it from there.
+- While the Browser pane is hidden, screenshots and typing can time out and clicks by screenshot coordinate can land on the wrong element (a title typed into the PR body). Focus fields with a script (`el.focus(); el.select()`), check `document.activeElement` before typing, read the values back from `FormData`, and submit with `form.requestSubmit(button)`.
+- order-service: every `@Scheduled` job must name a declared pool (`ScheduledJobsUseNamedPoolsTest`); add a pool in `WorkerSchedulingConfiguration` for a new worker that makes HTTP calls rather than sharing the outbox pool. Run the full order-service suite with `LEDGER_TEST_JDBC_URL` before shipping: the targeted tests alone missed this.
+
+## 9. Notes from 6 Nov 2026 (scheduled run, M24a slice 3a)
+
+- Generate the in-page upload scripts instead of writing them by hand: for each changed file take the `git diff -U2 <base> HEAD` hunks as `[old, new]` pairs (check each `old` occurs once in the base file and that applying them gives the tested file), new files as whole strings, split into calls under ~11 KB, plus a packer script; run all of them under node first with `fetch` stubbed to `git show <base>:<path>` and compare the unpacked tar with the tree (`cmp`). Then paste the same scripts into the page; the packer checks every SHA-256 again.
+- integration-service: `PaymentService` takes optional hooks by setter (`setReferralFunding`, `setPromotionFunding`); a hook that must keep honouring frozen money after a switch goes off should be an always-present bean with an `enabled` flag, not `@ConditionalOnProperty` (the 3a review caught a switched-off Finance charging the gross).
+- `/home/claude/pgdata` may not be writable in a new sandbox: put the PostgreSQL data directory elsewhere (e.g. `/var/lib/pgx`, owned by the `claude` user). The full integration-service suite takes about 25 minutes (1382 tests on 6 Nov); start it in the background and prepare the upload meanwhile.
+
+## 10. Notes from 6 Nov 2026 (scheduled run, M24a slice 3c + M24c slice A)
+
+- To stack a new slice on the top of a PR chain in a shallow clone, never `git rebase` (shallow history replays unrelated main commits and conflicts): `git fetch --depth 5 origin <top branch>`, `git checkout -B <name> <top head>`, then `git cherry-pick -n <your wip commit>`.
+- New files go into the in-page builder as whole strings (`{new: "...", sha}`), changed files as `[old, new]` pairs; keep each pair's `old` short (an anchor that occurs once, e.g. the next section heading) so the page call stays small. The packer checks every SHA-256 again.
+- In this sandbox `sleep` in Bash may return early; wait with `python3 -c "import time; time.sleep(N)"` (and a matching tool timeout) when waiting for CI.
+- Stack slices on the top of the open chain when they touch the same lines (SecurityConfig's internal rules, modules.md): basing M24c on #620 would have conflicted with #621.
+
+## 11. Notes from 6 Nov 2026 (scheduled run, M24c slice D)
+
+- When the PR is opened before a second bundle lands on its branch, the import commit (by the bundle-import bot) triggers `pull_request synchronize` runs that wait in "Action required": the PR page shows "Approve workflows to run"; one click starts them. Opening the PR after the last bundle avoids it.
+- `OrderDocumentSourceDbTest` (CI `DOCUMENT_TEST_JDBC_URL=…/pdf_module_test`) builds its own minimal `order_schema`: any new table the document source reads must be added to its fixture. Run order-service with both `LEDGER_TEST_JDBC_URL` and `DOCUMENT_TEST_JDBC_URL` (and `*_DB_USER=postgres`) before shipping.
+- Keep in-page `[old, new]` pairs short by hand-picking anchors that occur once; `git diff -U2` hunks in long markdown paragraphs produce 10 KB pairs. The packer's SHA-256 check still guards the result.
+
+## 12. Notes from 6 Nov 2026 (scheduled run, M24d slice 2)
+
+- Smaller page calls: send new and small files as one gzip+base64 JSON blob (`{path: content}`; ~20 KB base64 for 13 files, two calls of 10 KB), decompressed in the page with `DecompressionStream('gzip')`, and only big existing files (modules.md, ApiDtos) as `[old, new]` pairs fetched from `/raw/<base sha>/<path>`. Generate every call with a script, run them under node first with `fetch` stubbed by `git show`, and keep the order of the gz chunks (the last short chunk was once sent before the others; resetting `gz` fixed it). The packer's SHA-256 check is the gate.
+- A new advanced-service class whose test needs a switch value is easiest as a unit test that builds the controller directly (`new CorporateMealsController(null, null, true)`), so the shared IT Spring context is not split.
+- A flaky required job (6 Nov, #633: "Clean web install … every test" red in Vitest on an untouched web app that passed locally): "Re-run all jobs" appears only once the run has finished, so cancel it first (run page, `Cancel workflow` by `requestSubmit`), reload, then submit the `rerequest_check_suite` form that has neither `only_failed_check_runs` nor `check_run_id` (= Re-run all jobs).
+- `nohup mvn … &` started from a new shell does not inherit `export`ed test variables of an earlier call: export them in the same command, or the DB tests are silently skipped (275 skipped instead of 48).
+
+## 13. Notes from 6 Nov 2026 (scheduled run, M24d slice 3b-2)
+
+- Readable page calls are easier to transcribe exactly than base64: changed files as `[old, new]` pairs generated by `difflib` hunks (widen the context until `old` occurs once; assert the pairs rebuild the tested file), new files as JSON strings split at ~9 KB, modules.md as one pair (strip the trailing newline from the new paragraph, or the SHA-256 check fails). Run every call under node with `fetch` stubbed by `git show <base>:<path>` and `cmp` the unpacked tar first.
+- A write made inside another service's transaction (here the refund's SUCCESS) must sit in a savepoint (`TransactionTemplate` with `PROPAGATION_NESTED`; integration-service runs the plain JDBC transaction manager, which allows it): catching the Java exception is not enough, PostgreSQL has already aborted the transaction. Test it with `ADD CONSTRAINT … CHECK (false) NOT VALID` on the new table.
+- The upload page's branch field has no `name` (`input[aria-label="New branch name"]`); the hidden `target_branch` follows it.

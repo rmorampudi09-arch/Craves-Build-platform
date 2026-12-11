@@ -74,6 +74,20 @@ public class FleetEarnings {
     private static final Logger LOGGER = LoggerFactory.getLogger(FleetEarnings.class);
     static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     static final Duration PENDING = Duration.ofHours(24);
+    /**
+     * CRAVES_FLEET_PAY_WAIT_HOURS, 0 to 24 (24 unless set): how long pay waits after the delivery before the rider may
+     * withdraw it; 0 lets them withdraw straight away. Rows keep withdrawable_at = delivery + 24 h and RELEASED moves the
+     * line, so pay already earned follows the setting too. Holds and open support issues still keep a trip's pay back.
+     */
+    static final int WAIT_HOURS = waitHours(System.getenv("CRAVES_FLEET_PAY_WAIT_HOURS"));
+
+    static int waitHours(String setting) {
+        try {
+            return setting == null || setting.isBlank() ? 24 : Math.max(0, Math.min(24, Integer.parseInt(setting.trim())));
+        } catch (NumberFormatException notANumber) {
+            return 24;
+        }
+    }
     static final int MAX_HOLD_DAYS = 7;
     static final int PAGE = 20;
     /** A correction is at most ₹10,000 either way: a bigger one is a mistake to look into, not a typo to post. */
@@ -87,11 +101,11 @@ public class FleetEarnings {
      * open support issue raised on the trip before its pay became withdrawable, for 7 days from the issue.
      */
     static final String RELEASED = """
-        e.withdrawable_at <= now()
+        e.withdrawable_at <= now() + make_interval(hours => %d)
         AND NOT EXISTS (SELECT 1 FROM fleet_schema.rider_pay_hold h WHERE h.trip_id = e.trip_id AND h.state = 'ACTIVE')
         AND NOT EXISTS (SELECT 1 FROM fleet_schema.support_issue s JOIN fleet_schema.trip st ON st.id = s.trip_id
                          WHERE s.trip_id = e.trip_id AND s.state <> 'FIXED' AND s.created_at < st.pay_finalized_at + interval '24 hours'
-                           AND s.created_at > now() - interval '7 days')""";
+                           AND s.created_at > now() - interval '7 days')""".formatted(PENDING.toHours() - WAIT_HOURS);
     /** A rider's pay (net of TDS) and trips in a window: trips by when their pay was finalized, top-ups by slot end. */
     public static final String RANGE_TOTAL_SQL = """
         SELECT COALESCE(SUM(e.net_paise), 0) AS paise, COUNT(DISTINCT e.trip_id) AS trips

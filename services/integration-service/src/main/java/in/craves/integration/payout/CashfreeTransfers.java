@@ -53,6 +53,9 @@ public class CashfreeTransfers {
             client.submit(new CashfreePayoutClient.Transfer(id,to.name(),to.accountNumber(),to.ifsc(),amount));return WAIT;
         }
         String evidence="cashfree/"+receipt.cfTransferId()+"/"+receipt.status()+"/"+receipt.statusCode();
+        // Cashfree's own status and code for a transfer it did not pay, so a refusal can be read in the log (no payee details).
+        if(receipt.outcome()!=CashfreePayoutClient.Outcome.PAID && receipt.outcome()!=CashfreePayoutClient.Outcome.WAIT)
+            LOG.warn("Cashfree did not pay transfer {}: {}",id,evidence);
         return switch(receipt.outcome()) {
             case PAID -> new Result(Step.PAID,receipt.utr(),evidence);
             // Money that left with a UTR and was never confirmed or returned in three days (Cashfree's own limit for a

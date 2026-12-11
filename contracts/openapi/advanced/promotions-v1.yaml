@@ -33,6 +33,38 @@ components:
           format: int64
           type: integer
       type: object
+    CartOffer:
+      properties:
+        addMorePaise:
+          format: int64
+          type: integer
+        discountPaise:
+          format: int64
+          type: integer
+        lockedReason:
+          type: string
+        offer:
+          $ref: "#/components/schemas/PromotionOffer"
+        state:
+          enum:
+          - APPLICABLE
+          - ADD_MORE
+          - LOCKED
+          type: string
+      type: object
+    CartOffers:
+      properties:
+        bestPromotionId:
+          format: uuid
+          type: string
+        offers:
+          items:
+            $ref: "#/components/schemas/CartOffer"
+          type: array
+        subtotalPaise:
+          format: int64
+          type: integer
+      type: object
     NewPromotion:
       properties:
         code:
@@ -46,7 +78,13 @@ components:
           enum:
           - PERCENT
           - FLAT
+          - BUY_X_GET_Y
+          - FREE_DELIVERY
           type: string
+        dishes:
+          $ref: "#/components/schemas/PromotionDishes"
+        eligibility:
+          $ref: "#/components/schemas/PromotionEligibility"
         endsAt:
           format: date-time
           type: string
@@ -84,6 +122,8 @@ components:
           maxLength: 80
           minLength: 0
           type: string
+        payment:
+          $ref: "#/components/schemas/PromotionPayment"
         perPersonLimit:
           format: int32
           maximum: 100
@@ -136,12 +176,22 @@ components:
         code:
           pattern: "[A-Za-z0-9]{4,20}"
           type: string
+        deliveryFeePaise:
+          format: int64
+          maximum: 10000000
+          minimum: 0
+          type: integer
+        deliveryPincode:
+          pattern: "[1-9][0-9]{5}"
+          type: string
         items:
           items:
             $ref: "#/components/schemas/PromotionCartItem"
           maxItems: 50
           minItems: 0
           type: array
+        payment:
+          $ref: "#/components/schemas/PromotionPaymentChoice"
       required:
       - items
       type: object
@@ -164,16 +214,126 @@ components:
       - promotion
       - status
       type: object
+    PromotionCodeBatch:
+      properties:
+        codes:
+          items:
+            type: string
+          type: array
+      type: object
+    PromotionCodeBatchRequest:
+      properties:
+        count:
+          format: int32
+          maximum: 1000
+          minimum: 1
+          type: integer
+        prefix:
+          pattern: "[A-Za-z0-9]{0,8}"
+          type: string
+      required:
+      - count
+      type: object
+    PromotionDishes:
+      properties:
+        buyQuantity:
+          format: int32
+          maximum: 20
+          minimum: 1
+          type: integer
+        freeQuantity:
+          format: int32
+          maximum: 20
+          minimum: 1
+          type: integer
+        menuItemIds:
+          items:
+            format: uuid
+            type: string
+          maxItems: 50
+          minItems: 0
+          type: array
+      type: object
+    PromotionEligibility:
+      properties:
+        audience:
+          enum:
+          - EVERYONE
+          - NEW_CUSTOMERS
+          - LISTED_PEOPLE
+          type: string
+        daysOfWeek:
+          items:
+            enum:
+            - MONDAY
+            - TUESDAY
+            - WEDNESDAY
+            - THURSDAY
+            - FRIDAY
+            - SATURDAY
+            - SUNDAY
+            type: string
+          maxItems: 7
+          minItems: 0
+          type: array
+        fromTimeIst:
+          pattern: "([01][0-9]|2[0-3]):[0-5][0-9]"
+          type: string
+        perPersonDailyLimit:
+          format: int32
+          maximum: 100
+          minimum: 1
+          type: integer
+        pincodePrefixes:
+          items:
+            pattern: "[1-9][0-9]{2,5}"
+            type: string
+          maxItems: 200
+          minItems: 0
+          type: array
+        singleUseCodes:
+          type: boolean
+        untilTimeIst:
+          pattern: "([01][0-9]|2[0-3]):[0-5][0-9]"
+          type: string
+      type: object
     PromotionOffer:
       properties:
+        buyQuantity:
+          format: int32
+          type: integer
+        cardNetworks:
+          items:
+            enum:
+            - VISA
+            - MASTERCARD
+            - RUPAY
+            - AMEX
+            - DINERS
+            type: string
+          type: array
         code:
           type: string
+        daysOfWeek:
+          items:
+            enum:
+            - MONDAY
+            - TUESDAY
+            - WEDNESDAY
+            - THURSDAY
+            - FRIDAY
+            - SATURDAY
+            - SUNDAY
+            type: string
+          type: array
         description:
           type: string
         discountKind:
           enum:
           - PERCENT
           - FLAT
+          - BUY_X_GET_Y
+          - FREE_DELIVERY
           type: string
         endsAt:
           format: date-time
@@ -181,6 +341,11 @@ components:
         flatPaise:
           format: int64
           type: integer
+        freeQuantity:
+          format: int32
+          type: integer
+        fromTimeIst:
+          type: string
         id:
           format: uuid
           type: string
@@ -192,13 +357,140 @@ components:
         maxDiscountPaise:
           format: int64
           type: integer
+        menuItemIds:
+          items:
+            format: uuid
+            type: string
+          type: array
         minOrderPaise:
           format: int64
           type: integer
+        newCustomersOnly:
+          type: boolean
+        paymentMethods:
+          items:
+            enum:
+            - UPI
+            - CARD
+            - NETBANKING
+            - WALLET
+            type: string
+          type: array
         percentOff:
           format: int32
           type: integer
+        pincodePrefixes:
+          items:
+            type: string
+          type: array
         title:
+          type: string
+        untilTimeIst:
+          type: string
+        upiApps:
+          items:
+            type: string
+          type: array
+      type: object
+    PromotionPayment:
+      properties:
+        cardBinPrefixes:
+          items:
+            pattern: "[0-9]{4,8}"
+            type: string
+          maxItems: 200
+          minItems: 0
+          type: array
+        cardNetworks:
+          items:
+            enum:
+            - VISA
+            - MASTERCARD
+            - RUPAY
+            - AMEX
+            - DINERS
+            type: string
+          maxItems: 5
+          minItems: 0
+          type: array
+        methods:
+          items:
+            enum:
+            - UPI
+            - CARD
+            - NETBANKING
+            - WALLET
+            type: string
+          maxItems: 4
+          minItems: 0
+          type: array
+        upiApps:
+          items:
+            pattern: "[A-Za-z0-9_]{2,30}"
+            type: string
+          maxItems: 20
+          minItems: 0
+          type: array
+      type: object
+    PromotionPaymentChoice:
+      properties:
+        cardBin:
+          pattern: "[0-9]{6,8}"
+          type: string
+        cardNetwork:
+          enum:
+          - VISA
+          - MASTERCARD
+          - RUPAY
+          - AMEX
+          - DINERS
+          type: string
+        method:
+          enum:
+          - UPI
+          - CARD
+          - NETBANKING
+          - WALLET
+          type: string
+        upiApp:
+          pattern: "[A-Za-z0-9_]{2,30}"
+          type: string
+      required:
+      - method
+      type: object
+    PromotionPeopleChange:
+      properties:
+        add:
+          items:
+            format: uuid
+            type: string
+          maxItems: 500
+          minItems: 0
+          type: array
+        remove:
+          items:
+            format: uuid
+            type: string
+          maxItems: 500
+          minItems: 0
+          type: array
+      type: object
+    PromotionPeoplePage:
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PromotionPerson"
+          type: array
+        nextCursor:
+          type: string
+      type: object
+    PromotionPerson:
+      properties:
+        addedAt:
+          format: date-time
+          type: string
+        personId:
+          format: uuid
           type: string
       type: object
     PromotionQuote:
@@ -251,6 +543,8 @@ components:
         subtotalPaise:
           format: int64
           type: integer
+        uniqueCode:
+          type: string
       type: object
     PromotionRedemptionConfirm:
       properties:
@@ -277,6 +571,30 @@ components:
           type: string
       required:
       - reason
+      type: object
+    PromotionUniqueCode:
+      properties:
+        code:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        reserved:
+          type: boolean
+        used:
+          type: boolean
+      type: object
+    PromotionUniqueCodePage:
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PromotionUniqueCode"
+          type: array
+        nextCursor:
+          type: string
       type: object
   securitySchemes:
     bearer:
@@ -350,6 +668,118 @@ paths:
       tags:
       - promotions-admin-controller
       x-craves-auth: staff
+  /api/v1/advanced/promotions/admin/promotions/{promotionId}/codes:
+    get:
+      operationId: promotionUniqueCodes
+      parameters:
+      - in: path
+        name: promotionId
+        required: true
+        schema:
+          format: uuid
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: limit
+        required: false
+        schema:
+          format: int32
+          type: integer
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PromotionUniqueCodePage"
+          description: OK
+      tags:
+      - promotions-admin-controller
+      x-craves-auth: staff
+    post:
+      operationId: generatePromotionCodes
+      parameters:
+      - in: path
+        name: promotionId
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PromotionCodeBatchRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PromotionCodeBatch"
+          description: OK
+      tags:
+      - promotions-admin-controller
+      x-craves-auth: staff
+  /api/v1/advanced/promotions/admin/promotions/{promotionId}/people:
+    get:
+      operationId: promotionPeople
+      parameters:
+      - in: path
+        name: promotionId
+        required: true
+        schema:
+          format: uuid
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: limit
+        required: false
+        schema:
+          format: int32
+          type: integer
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PromotionPeoplePage"
+          description: OK
+      tags:
+      - promotions-admin-controller
+      x-craves-auth: staff
+    post:
+      operationId: changePromotionPeople
+      parameters:
+      - in: path
+        name: promotionId
+        required: true
+        schema:
+          format: uuid
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PromotionPeopleChange"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PromotionPeoplePage"
+          description: OK
+      tags:
+      - promotions-admin-controller
+      x-craves-auth: staff
   /api/v1/advanced/promotions/admin/promotions/{promotionId}/redemptions:
     get:
       operationId: promotionRedemptions
@@ -407,6 +837,25 @@ paths:
       tags:
       - promotions-admin-controller
       x-craves-auth: staff
+  /api/v1/advanced/promotions/cart-offers:
+    post:
+      operationId: promotionCartOffers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PromotionCartRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CartOffers"
+          description: OK
+      tags:
+      - promotions-controller
+      x-craves-auth: user
   /api/v1/advanced/promotions/offers:
     get:
       operationId: promotionOffers

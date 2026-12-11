@@ -29,4 +29,7 @@ public interface OrderGateway {
 
     /** Order service's chef history ({@code GET /api/v1/chef/orders/page}, at most 100 a page); cursor null for the first page. */
     OrderPage chefOrderPage(String chefBearerToken, String cursor);
+
+    /** The signed-in customer's own history ({@code GET /api/v1/orders/page}, at most 100 a page), newest first; cursor null for the first page. */
+    OrderPage customerOrderPage(String customerBearerToken, String cursor);
 }

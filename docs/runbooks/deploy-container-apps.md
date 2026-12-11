@@ -1,6 +1,6 @@
 # Deploy one app to production (Azure Container Apps, manual)
 
-Since 28 Nov 2026 production is 16 Container Apps in resource group `rg-craves-prod` (registry `cravesacrcae6fb`), one replica each, single-revision mode. No pipeline deploys to it: every deploy is this checklist, by hand, one app at a time. It replaces `deploy-vm.md`.
+Since 28 Nov 2026 production is Container Apps in resource group `rg-craves-prod` (17 apps on 11 Dec 2026, listed in `production-environment.md`) (registry `cravesacrcae6fb`), one replica each, single-revision mode. No pipeline deploys to it: every deploy is this checklist, by hand, one app at a time. It replaces `deploy-vm.md`.
 
 Rules that still apply (`AGENTS.md`, `live-runtime-safety.md`): deploy only a commit on GitHub `main`; never edit a lock file or an applied Flyway migration to get a deploy through; nothing that costs money without the owner's yes.
 

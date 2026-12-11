@@ -23,7 +23,7 @@ Owner rule (Raviteja, Oct 2026): no change, rebuild from `main`, pipeline or man
 
 To retire code on purpose, delete its line from the lock file in the same PR, with the reason in the PR description.
 
-**Since 17 Nov 2026** production no longer runs on Azure Container Apps: every service runs as a Docker container on one VM (`docs/runbooks/production-environment.md`). The lock still stops a build that lacks live code before Flyway starts, but the Container Apps behaviour described above (a revision that never becomes ready while traffic stays on the running one) no longer applies. Deploys to the VM are manual, with no canary or automatic rollback, so whoever deploys must check that the new container started and, if it did not, put the previous image back by hand.
+**Since 28 Nov 2026** production runs on Azure Container Apps in `rg-craves-prod`, one replica each, in single-revision mode (`docs/runbooks/production-environment.md`). The lock still stops a build that lacks live code before Flyway starts, and a new revision that never becomes ready leaves the old one serving. Deploys are manual (`docs/runbooks/deploy-container-apps.md`), with no canary or automatic rollback: a revision that starts and then misbehaves must be rolled back by hand.
 
 ## Auth: live overlays restored to `main` (13 Oct 2026)
 

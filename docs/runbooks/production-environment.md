@@ -2,13 +2,63 @@
 
 This is the one place that says which Azure subscription, resources and pipelines are production. If anything else in the repo disagrees, this page wins and the other file is wrong. `scripts/release/tests/test_no_retired_azure_names.py` fails CI if a retired name below comes back.
 
-**Since 17 Nov 2026:** production no longer runs on Azure Container Apps, Azure Database for PostgreSQL flexible servers or API Management. On the night of 16–17 Nov 2026 (IST) every app and the database moved to Docker containers on one VM, `vm-craves-compact` (section "Production VM" below). The old container apps, flexible servers and network were deleted on 17 Nov between 03:52 and 04:37 IST. **Deploys are manual: a merge to `main` does not reach production until someone deploys it by hand.** Anything in this repo that tells you to run `az containerapp …`, move revision traffic, change a `pg-craves-*` server or configure APIM describes the old setup.
+**Since 28 Nov 2026:** production runs on Azure Container Apps in subscription `cae6fb0e-2208-4485-abb7-df794a122536`, resource group `rg-craves-prod` (section "Current" below). The apps were created there on 27 Nov 2026 from 20:06 UTC. It replaced the single VM `vm-craves-compact` in subscription 34eefd95, which ran production from 17 to 27 Nov 2026 (section "Previous: subscription 34eefd95" below). **Deploys are manual: a merge to `main` does not reach production until someone deploys it by hand** with `docs/runbooks/deploy-container-apps.md`.
 
-Checked against live Azure on 26 and 27 Oct 2026 (read only). The VM layout is from the owner, 19 Nov 2026.
+Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Container Apps and their images, registry, public addresses, DNS records), run by the owner, plus DNS and HTTPS checks from outside. Anything marked "not checked" was not in that inventory: confirm it before relying on it.
 
-Production moved to a new subscription on 29 Oct 2026 (cut-over about 23:45 UTC). The section "Current" below is the new estate; the section after it describes the old subscription, which is now an idle, read-only fallback.
+## Current (since 28 Nov 2026)
 
-## Current (since 29 Oct 2026)
+| What | Name |
+|---|---|
+| Azure subscription | `cae6fb0e-2208-4485-abb7-df794a122536` ("Azure subscription 1") |
+| Tenant | `42d7f72a-51f9-48fd-8537-5353cf00b632` |
+| Resource group | `rg-craves-prod`, Central India; Azure OpenAI `aoai-craves-prod` is in South India. Container Apps also manages `ME_cae-craves-vnet_rg-craves-prod_centralindia`, which holds the environment's load balancer `capp-svc-lb` and its public address `capp-svc-lb-ip` (98.70.218.216) |
+| Compute | Container Apps environment `cae-craves-vnet`, in virtual network `vnet-craves-prod`; 17 apps, listed below. No virtual machines |
+| Public entry | The `gateway` app (Caddy: responses carry `server: Caddy` or `via: 1.1 Caddy`) holds the custom domains `craves.in`, `www`, `api`, `admin` and `voice.craves.in`, with managed certificates in the environment. No Front Door in this subscription, and DNS points straight at the environment, so `X-Azure-FDID` never arrives |
+| API Management | `apim-craves-cae6fb` exists. Responses from `api.craves.in` show Caddy and no APIM headers; whether Caddy sends any route to APIM is not checked |
+| Container registry | `cravesacrcae6fb` (`cravesacrcae6fb.azurecr.io`); images are `craves/<repository>:<12-character commit>` |
+| PostgreSQL | `pg-craves-prod` (server type and databases not checked) |
+| Backups | Not checked. The VM's nightly dump job (section "Backups and recovery" under "Previous") ended with the VM; find out how `pg-craves-prod` is backed up and test a restore before relying on it |
+| Key Vault | `kv-craves-cae6fb` |
+| Managed identity | `id-craves-apps` (which apps use it: not checked) |
+| Service Bus | `sb-craves-cae6fb` |
+| Redis | none in the subscription |
+| Storage accounts | `stcravesmediacae6fb`, `stcravesdocscae6fb`, `stcravesmigcae6fb` (contents not checked) |
+| Logs | Log Analytics `law-craves-prod` (what the apps send to it: not checked) |
+| Outbound address | NAT gateway `nat-craves-prod`, public address `pip-craves-nat` 20.219.4.48 (which subnets use it: not checked) |
+| Network security group | `nsg-rehearsal` (what it is attached to: not checked) |
+| DNS | Zone `craves.in` in `rg-craves-prod`. The apex and `vm` are A records to 98.70.218.216; `www`, `api`, `admin` and `voice` are CNAMEs to `vm.craves.in`. `*.svc` is an A record to 20.235.67.50, which is not an address in this subscription (not checked). Mail records point at Microsoft 365 |
+| Releases | **Manual**, one app at a time: `docs/runbooks/deploy-container-apps.md`. That runbook (30 Nov 2026) says no pipeline deploys here; Azure DevOps was not checked on 11 Dec. The Azure DevOps org `ravitejamm6` and its `release-<feature>` pipelines deployed to subscription 34eefd95 until 17 Nov 2026 |
+| Subscription 34eefd95 | Not production since 28 Nov 2026. Do not deploy to it. What is left in it, and whether it still costs money, is not checked: the account that ran the inventory cannot see it |
+
+What runs (11 Dec 2026). Every image tagged with a commit is on `main`.
+
+| App | Image in `cravesacrcae6fb` | Commit |
+|---|---|---|
+| `gateway` | `gateway:v12` | not a commit tag; holds the custom domains |
+| `gw` | `gateway:v12` | same image as `gateway`; its role is not checked |
+| `web` | `craves/customer-web-next:be56c6b0b443` | 8 Dec 2026 |
+| `admin` | `craves/admin-web:df5a6bdfd75c` | 30 Nov 2026 (#700) |
+| `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
+| `catalog` | `craves/catalog-service:26a0c84ea0d8` | 30 Nov 2026 |
+| `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026 |
+| `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 |
+| `order` | `craves/order-service:33fd23f6ec00` | 1 Dec 2026 |
+| `subscription` | `craves/subscription-service:33fd23f6ec00` | 1 Dec 2026 |
+| `integration` | `craves/integration-service:bb2a49bef69e` | 10 Dec 2026 (#796) |
+| `notification` | `craves/notification-service:a6771096f453` | 9 Dec 2026 |
+| `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
+| `advanced` | `craves/advanced-features-service:2ddf9597b42d` | 12 Nov 2026 |
+| `delivery-intel` | `craves/delivery-intelligence-admin:d6e77ecfe4fe` | 30 Oct 2026 |
+| `valhalla` | `ghcr.io/valhalla/valhalla-scripted:latest` (not from this registry) | not built from this repo; added 7 Dec 2026 |
+
+## Previous: subscription 34eefd95 (29 Oct – 27 Nov 2026)
+
+> **Out of date since 28 Nov 2026.** Nothing in this section describes production now. It is kept as a record of the VM period. Anything here that tells you to change the VM, `/opt/craves/compose.json`, Caddy on the VM or the VM's backup job describes the old setup.
+
+On the night of 16–17 Nov 2026 (IST) every app and the database moved from Container Apps to Docker containers on one VM, `vm-craves-compact`. The old container apps, flexible servers and network were deleted on 17 Nov between 03:52 and 04:37 IST. The tables below were checked against live Azure on 26 and 27 Oct 2026 (read only); the VM layout is from the owner, 19 Nov 2026. Production had moved to subscription 34eefd95 on 29 Oct 2026 (cut-over about 23:45 UTC).
+
+### Subscription 34eefd95
 
 | What | Name |
 |---|---|
@@ -24,7 +74,7 @@ Production moved to a new subscription on 29 Oct 2026 (cut-over about 23:45 UTC)
 | Releases | **Manual since 17 Nov 2026.** Nothing deploys a merge to the VM: no deploy agent, CI runner, auto-updater or scheduled job runs on it, and nothing in this repo runs commands on it. The services are defined in one file on the VM, `/opt/craves/compose.json`, edited by hand (last on 18 Nov 2026). A flag set on the VM takes effect only once the service runs a build that has the code. Until 17 Nov the Azure DevOps org `ravitejamm6`, project `Craves-New-Original`, mirrored `main` and its `release-<feature>` pipelines rolled out to Container Apps; they no longer deploy anything. |
 | What runs (19 Nov 2026) | Older merges that are on `main`, not current `main`: integration and order `66157cf` (#658, 14 Nov), user-chef `c3421f9` (#663, 14 Nov), web and admin `8c9951a` (16 Nov). The voice and web images carry PR-number tags (`pr699-…`, `…-pr700`) not yet traced to a commit. Nothing merged from 17 Nov 2026 onward (#677 on) is live |
 
-## Production VM (since 17 Nov 2026)
+### The VM (17–27 Nov 2026)
 
 | What | Value |
 |---|---|
@@ -57,7 +107,7 @@ Each service and its database (all in `craves-postgres-1`):
 
 Extensions: `craves_business_db` has pgcrypto 1.3 and PostGIS 3.5.2; `craves_integration_db` has PostGIS 3.5.2 in schema `public` (added 19 Nov 2026, fix-program D-2); the others have only plpgsql. The database is not an Azure flexible server, so server parameters such as `azure.extensions` do not apply.
 
-## Pre-launch gaps (19 Nov 2026)
+### Pre-launch gaps (19 Nov 2026)
 
 - One VM runs every app and the database: if it stops, everything stops.
 - Deploys are manual, with no pipeline, canary or rollback.
@@ -66,7 +116,7 @@ Extensions: `craves_business_db` has pgcrypto 1.3 and PostGIS 3.5.2; `craves_int
 - The courier webhook body size and rate limits (`infra/apim/courier-webhooks`) and the new admin and rider routes (ring receipt, courier billing) are not in Caddy's config.
 - No database restore has been tested.
 
-## Backups and recovery
+### Backups and recovery
 
 - A cron job on the VM runs at 03:00 IST every day. It runs `pg_dump` of each database, keeps the dumps on the VM for 7 days and uploads each one to blob storage `stcravesdocs34eefd`, path `db-backups/<weekday>/`, also kept for 7 days. It first ran on 17 Nov 2026 at 03:25 IST.
 - Gaps, as of 19 Nov 2026:
@@ -75,7 +125,7 @@ Extensions: `craves_business_db` has pgcrypto 1.3 and PostGIS 3.5.2; `craves_int
   - No restore has been tested (procedure below).
   - The VM is a single point of failure.
 
-### Restore test
+#### Restore test
 
 Restore into a scratch database, **never into the live one**. It uses the production VM's CPU and disk, so run it off-peak. Repeat for each database. Below, `<db>` is the live database (for example `craves_integration_db`) and `<name>` is its name without `craves_` and `_db` (for example `integration`). The admin role is `postgres`.
 
@@ -113,7 +163,7 @@ Restore into a scratch database, **never into the live one**. It uses the produc
 6. Drop the scratch database: `docker exec craves-postgres-1 psql -U postgres -c "DROP DATABASE restore_test_<name>"`.
 7. Record the date and the result here.
 
-## Later, costs money (owner decision 19 Nov 2026: not now)
+### Later, costs money (owner decision 19 Nov 2026: not now)
 
 Nothing below is turned on. Each closes a gap named in "Pre-launch gaps" or "Backups and recovery" above, and each except the last adds to the Azure bill, so each needs the owner's go-ahead.
 
@@ -127,16 +177,16 @@ Nothing below is turned on. Each closes a gap named in "Pre-launch gaps" or "Bac
 
 ## Before 17 Nov 2026: rules on Container Apps
 
-These held while the apps ran on Container Apps. What still applies on the VM is noted in each.
+These held on Container Apps in subscription 34eefd95. Production is on Container Apps again since 28 Nov 2026, in another subscription with other names (section "Current"); what applies now is noted in each.
 
-- **Each app runs as its own user-assigned identity** (`id-craves-<feature>-prod`) and must name it in `AZURE_CLIENT_ID`. The services' Azure SDK (`DefaultAzureCredential`) needs that setting to reach Service Bus; without it, the call fails with "Unable to load the proper Managed Identity" and no event leaves the service. Order, integration and subscription ran without it from the move until 1 Nov 2026, so no order event reached Service Bus in that time. Which identity the containers on the VM use to reach Service Bus is to be confirmed by the owner.
-- **Guest support chat trusts the web server only once told to.** On user-chef, set `CRAVES_SUPPORT_GUEST_FORWARDER_HEADER` and `CRAVES_SUPPORT_GUEST_FORWARDER_IPS` (the web app's address as user-chef sees it, same value as auth's `CRAVES_CENTRAL_OTP_FORWARDING_IPS`). On Container Apps these were `X-Azure-SocketIP` and the web app's outbound address. On the VM the setting goes on user-chef's service in `/opt/craves/compose.json`; the right header and address behind Caddy are to be confirmed by the owner. Until then any caller that reaches the API directly can name its own `X-Craves-Visitor` and take the whole shared guest chat budget. The header without the list stops the service from starting; remove the header first.
-- **Traffic was pinned to a named revision** (multiple-revision mode). A setting changed with `az containerapp update` made a new revision that got no traffic until it was moved to it (`docs/riders/GO-LIVE.md` §8). The VM has no revisions.
-- **Rolling one app back** (handbook 108, added 10 Nov 2026): `bash scripts/release/rollback-revision.sh ca-craves-<feature>-prod [revision]` moved traffic between Container Apps revisions. It has nothing to act on since 17 Nov 2026. On the VM there is no rollback tool: a rollback is a manual change on the VM, like a deploy. The old org's narrow `azure-pipelines-*-rollback.yml` pipelines still target the old resource group: do not run them.
+- **Each app runs as its own user-assigned identity** (`id-craves-<feature>-prod`) and must name it in `AZURE_CLIENT_ID`. The services' Azure SDK (`DefaultAzureCredential`) needs that setting to reach Service Bus; without it, the call fails with "Unable to load the proper Managed Identity" and no event leaves the service. Order, integration and subscription ran without it from the move until 1 Nov 2026, so no order event reached Service Bus in that time. Since 28 Nov 2026 the subscription has one user-assigned identity, `id-craves-apps`; whether each app names it in `AZURE_CLIENT_ID` is not checked.
+- **Guest support chat trusts the web server only once told to.** On user-chef, set `CRAVES_SUPPORT_GUEST_FORWARDER_HEADER` and `CRAVES_SUPPORT_GUEST_FORWARDER_IPS` (the web app's address as user-chef sees it, same value as auth's `CRAVES_CENTRAL_OTP_FORWARDING_IPS`). On Container Apps these were `X-Azure-SocketIP` and the web app's outbound address. Since 28 Nov 2026 the setting goes on the `user-chef` container app in `rg-craves-prod`; the right header and address behind the `gateway` app (Caddy) are not checked. Until then any caller that reaches the API directly can name its own `X-Craves-Visitor` and take the whole shared guest chat budget. The header without the list stops the service from starting; remove the header first.
+- **Traffic was pinned to a named revision** (multiple-revision mode). A setting changed with `az containerapp update` made a new revision that got no traffic until it was moved to it (`docs/riders/GO-LIVE.md` §8). Since 28 Nov 2026 the apps run in single-revision mode: a new revision replaces the old one (`docs/runbooks/deploy-container-apps.md`).
+- **Rolling one app back** (handbook 108, added 10 Nov 2026): `bash scripts/release/rollback-revision.sh ca-craves-<feature>-prod [revision]` moved traffic between Container Apps revisions. It targets the old app names and has nothing to act on since 17 Nov 2026. Since 28 Nov 2026 a rollback puts the previous image back by hand (`docs/runbooks/deploy-container-apps.md`, step 6). The old org's narrow `azure-pipelines-*-rollback.yml` pipelines still target the old resource group: do not run them.
 
 ### Web and admin: answer only our Front Door (`X-Azure-FDID`)
 
-> Written for Container Apps, before 17 Nov 2026. On the VM, web and admin run as containers behind Caddy, and the revision and probe steps below no longer apply. Whether Front Door still sits in front of craves.in, www and admin.craves.in, and so whether `X-Azure-FDID` arrives, is to be confirmed by the owner. Do not set `enforce` until that is confirmed.
+> Written for Front Door `afd-craves-prod` in subscription 34eefd95, before 17 Nov 2026. Since 28 Nov 2026 no Front Door sits in front of craves.in, www or admin.craves.in (section "Current"), so `X-Azure-FDID` never arrives. Leave `CRAVES_FRONT_DOOR_CHECK` off: `enforce` would answer every request with 403.
 
 `ca-craves-web-prod` (craves.in, www) and `ca-craves-admin-prod` (admin.craves.in) run the same app, `apps/customer-web-next`, and accept Azure Front Door's shared address ranges. Any other company's Front Door profile could send traffic to them and skip our WAF. Our profile, `afd-craves-prod`, stamps every request with `X-Azure-FDID: 59117d14-1c4f-402e-a98b-0fa1009de276`, and Front Door overwrites any value a client sends, so the app can trust the header. The id is not a secret.
 
@@ -182,7 +232,7 @@ To undo, make a revision with `CRAVES_FRONT_DOOR_CHECK=report` (or `off`) and mo
 
 ### Catalog: straight from Front Door
 
-> Written for Container Apps, before 17 Nov 2026. `craves-catalog-direct-origin` pointed at catalog's container app, which was deleted on 17 Nov. `api.craves.in` now points at the VM, so Front Door's catalog route is no longer in the path. Do not run `scripts/frontdoor/configure-catalog-direct-route.sh`.
+> Written for Container Apps in subscription 34eefd95, before 17 Nov 2026. `craves-catalog-direct-origin` pointed at catalog's container app, which was deleted on 17 Nov. Since 28 Nov 2026 `api.craves.in` points at the `gateway` app in `rg-craves-prod`, with no Front Door in the path. Do not run `scripts/frontdoor/configure-catalog-direct-route.sh`, and leave catalog's `CRAVES_FRONT_DOOR_CHECK` off.
 
 Public catalog reads skip APIM. On 15 Nov 2026, with Front Door and APIM gateway logs turned on, APIM's two gateway machines each froze for 0.2–1 s at random (one about every 7 s, the other about every 30 s) at about 10 % of one unit's capacity, holding every request on that machine. APIM's own timer showed at most 3 ms for those requests, TCP connections to APIM never waited (1,754 opened, slowest 18 ms), and requests that skip APIM never stalled (Front Door p99: 15 ms for the web app, about 750 ms for anything through APIM). The freezes are inside the managed gateway, so catalog's busiest paths go around it.
 

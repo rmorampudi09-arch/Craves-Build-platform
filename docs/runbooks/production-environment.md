@@ -18,6 +18,7 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | API Management | `apim-craves-cae6fb` exists. Responses from `api.craves.in` show Caddy and no APIM headers; whether Caddy sends any route to APIM is not checked |
 | Container registry | `cravesacrcae6fb` (`cravesacrcae6fb.azurecr.io`); images are `craves/<repository>:<12-character commit>` |
 | PostgreSQL | `pg-craves-prod` (server type and databases not checked) |
+| Backups | Not checked. The VM's nightly dump job (section "Backups and recovery" under "Previous") ended with the VM; find out how `pg-craves-prod` is backed up and test a restore before relying on it |
 | Key Vault | `kv-craves-cae6fb` |
 | Managed identity | `id-craves-apps` (which apps use it: not checked) |
 | Service Bus | `sb-craves-cae6fb` |

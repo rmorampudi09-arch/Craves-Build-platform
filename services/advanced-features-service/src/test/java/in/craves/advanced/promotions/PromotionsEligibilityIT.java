@@ -195,7 +195,7 @@ class PromotionsEligibilityIT extends IntegrationTestBase {
                 .andReturn().getResponse().getContentAsString()).get("id").asText();
         reserve(bob, cart(code, null)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_CODE_USED"));
         mvc.perform(post(BASE + "/redemptions/" + held + "/confirm").header("Authorization", alice).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"orderId\":\"" + UUID.randomUUID() + "\"}")).andExpect(status().isOk());
+                .content("{\"orderId\":\"" + ORDERS.place(aliceId, UUID.randomUUID(), "PAID").id() + "\"}")).andExpect(status().isOk());
         CLOCK.advance(Duration.ofMinutes(15));
         reserve(bob, cart(code, null)).andExpect(jsonPath("$.code").value("PROMO_CODE_USED"));
         reserve(bob, cart(codes.get(1).asText(), null)).andExpect(status().isCreated());
@@ -260,7 +260,7 @@ class PromotionsEligibilityIT extends IntegrationTestBase {
         String first = json.readTree(reserve(alice, cart("ONCEADAY", null)).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString()).get("id").asText();
         mvc.perform(post(BASE + "/redemptions/" + first + "/confirm").header("Authorization", alice).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"orderId\":\"" + UUID.randomUUID() + "\"}")).andExpect(status().isOk());
+                .content("{\"orderId\":\"" + ORDERS.place(aliceId, UUID.randomUUID(), "PAID").id() + "\"}")).andExpect(status().isOk());
         reserve(alice, cart("ONCEADAY", null)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_DAILY_LIMIT"));
         reserve(bob, cart("ONCEADAY", null)).andExpect(status().isCreated());
 

@@ -54,15 +54,18 @@ class BankOnboardingDatabaseTest {
         assertFalse(encrypted.contains("001234567890"));assertFalse(encrypted.contains("chef@example.invalid"));
         assertEquals("001234567890",cipher.decrypt(status.id(),f.chef.identityId(),encrypted).accountNumber());
         assertFalse(status.toString().contains("001234567890"));verify(provider,never()).create(any(),any());
-        // Kept in this test: CI pins the number of tests in this class. A UPI ID replaces the account, typed twice, with no IFSC.
-        var upi=banks.submit(f.chef,new Submission(UUID.randomUUID(),status.id(),"Test Chef","Test.Chef@okaxis","Test.Chef@okaxis",null,true,CONSENT_VERSION));
-        assertEquals("QUEUED",upi.state());assertNull(upi.lastFour());assertNull(upi.ifsc());assertEquals("UPI",upi.bankName());assertEquals("te****@okaxis",upi.branchName());
-        var saved=cipher.decrypt(upi.id(),f.chef.identityId(),f.jdbc.queryForObject("SELECT encrypted_details FROM payment_schema.finance_bank_request WHERE id=?",String.class,upi.id()));
-        assertEquals("test.chef@okaxis",saved.accountNumber());assertNull(saved.ifsc());
-        due();assertFalse(banks.processOne());verify(provider,never()).create(any(),any());verify(branches,times(1)).lookup(anyString());
-        assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","two@okaxis",null,true,CONSENT_VERSION)));
-        assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),upi.id(),"Test Chef","one@okaxis","one@okaxis","HDFC0000053",true,CONSENT_VERSION)));
-        assertEquals(2,f.count("finance_bank_request"));
+        // Kept in this test: CI pins the number of tests in this class. Cashfree does not pay to UPI: a UPI ID is refused.
+        assertEquals(UPI_NOT_AVAILABLE,assertThrows(IllegalArgumentException.class,()->banks.submit(f.chef,new Submission(UUID.randomUUID(),status.id(),"Test Chef","Test.Chef@okaxis","Test.Chef@okaxis",null,true,CONSENT_VERSION))).getMessage());
+        assertEquals(1,f.count("finance_bank_request"));
+        // One saved while UPI was offered reads as failed with that reason, and the chef saves a bank account over it.
+        UUID old=UUID.randomUUID();var upiDetails=new Details(f.chef.identityId(),application,"Test Chef","chef@example.invalid","9000000001","test.chef@okaxis",null);
+        f.jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state,bank_name,branch_name) VALUES (?,?,?,?,NULL,NULL,?,'QUEUED','UPI','te****@okaxis')",
+            old,f.chef.identityId(),cipher.encrypt(old,f.chef.identityId(),upiDetails),cipher.fingerprint(upiDetails),CONSENT_VERSION);
+        f.jdbc.update("UPDATE payment_schema.finance_bank_request SET state='SUPERSEDED' WHERE id=?",status.id());
+        f.jdbc.update("UPDATE payment_schema.finance_bank_head SET request_id=? WHERE chef_identity_id=?",old,f.chef.identityId());
+        var asked=banks.status(f.chef);assertEquals("VALIDATION_FAILED",asked.state());assertEquals(UPI_NOT_AVAILABLE,asked.message());assertFalse(asked.bankValidated());
+        var upi=banks.submit(f.chef,request(UUID.randomUUID(),old,"009876543210"));
+        assertEquals("QUEUED",upi.state());assertEquals("3210",upi.lastFour());assertEquals(3,f.count("finance_bank_request"));
         // Kept here for the same reason. With Cashfree paying chefs, the chef reads Cashfree's verdict for the saved account.
         assertEquals("QUEUED",banks.status(f.chef).state());
         var names=mock(CashfreePayeeVerifier.class);when(names.required()).thenReturn(true);banks.payeeNames(names);banks.cashfreePaysChefs(true);

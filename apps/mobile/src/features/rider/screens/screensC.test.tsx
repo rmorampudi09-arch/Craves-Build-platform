@@ -107,7 +107,7 @@ const home: HomeSummary = {online: false, todayEarningsPaise: 41400, todayTrips:
 const profile: RiderProfile = {
   vehicle: {label: 'Honda Activa 6G', regNumberMasked: 'TS 09 •• ••12'},
   documents: [],
-  payoutAccountMasked: 'UPI ••••@okhdfc',
+  payoutAccountMasked: 'xxxxxx4821',
 };
 const payouts: PayoutsPage = {
   nextPayoutOn: '2026-10-26',
@@ -421,7 +421,7 @@ describe('Payouts (17)', () => {
     expect(text).toContain("Pay from your finished trips. ₹414 more is not ready to withdraw yet.");
     expect(text).toContain('Withdraw ₹822 | Free. Usually reaches your bank in a few minutes.');
     expect(text).toContain('Next weekly payout: Mon 26 Oct, by 3 pm');
-    expect(text).toContain('Your whole balance goes to UPI ••••@okhdfc. No minimum amount.');
+    expect(text).toContain('Your whole balance goes to xxxxxx4821. No minimum amount.');
     expect(text).toContain('Past payouts | Week of 12 to 18 Oct | ₹3,240 | Paid | Mon 19 Oct, 11:20 am | Bank ref (UTR) 629318472051');
     expect(text).toContain('Craves never takes fees, deposits or penalties from your pay.');
   });
@@ -461,30 +461,31 @@ describe('Payouts (17)', () => {
     expect(riderApi.requestWithdrawal).toHaveBeenLastCalledWith(30050, `rider-withdraw-${istDay()}-3-30050-r1`);
   });
 
-  it('shows where the money goes and lets the rider send another UPI ID or bank account for checking', async () => {
+  it('shows where the money goes and lets the rider save another bank account, typed twice', async () => {
     await render(<PayoutsScreen />, seed());
-    expect(allText()).toContain('Where we pay you | Payouts go to UPI ••••@okhdfc. | Accepted | Change account');
+    expect(allText()).toContain('Where we pay you | Payouts go to xxxxxx4821. | Accepted | Change account');
     await press('rider-payout-change');
-    // UPI or bank, the rider's choice; it is paid only after ops has checked it.
-    expect(allText()).toContain('UPI | Bank account | UPI ID');
+    // A bank account only: Cashfree does not pay to UPI.
+    expect(allText()).not.toContain('UPI ID');
     expect(has('rider-payout-submit')).toBe(true);
 
     // Nothing checks the account before money is sent to it, so it is typed twice and the two must agree.
     const type = (testID: string, value: string) =>
       act(async () => tree.root.findAll(node => node.props.testID === testID && node.props.onChangeText)[0].props.onChangeText(value));
-    await type('rider-payout-upi', 'ravi@okaxis');
-    await type('rider-payout-again', 'ravi@okaxls');
+    await type('rider-payout-account-number', '123456789012');
+    await type('rider-payout-ifsc', 'hdfc0001234');
+    await type('rider-payout-again', '123456789013');
     await press('rider-payout-submit');
     expect(allText()).toContain('The two do not match. Type it again.');
     expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
     (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
-    await type('rider-payout-again', ' Ravi@okaxis ');
+    await type('rider-payout-again', ' 1234 5678 9012 ');
     // Not awaited to the end: after sending, the form waits for the profile to reload, which this suite never answers.
     await act(async () => {
       tree.root.findAll(node => node.props.testID === 'rider-payout-submit' && node.props.onPress)[0].props.onPress();
     });
     await settle();
-    expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith(expect.objectContaining({method: 'UPI', upiId: 'ravi@okaxis'}));
+    expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith(expect.objectContaining({method: 'BANK', accountNumber: '123456789012', ifsc: 'HDFC0001234'}));
   });
 
   it("shows the server's reason when a withdrawal fails", async () => {
@@ -788,7 +789,7 @@ describe('Profile (20)', () => {
     expect(text).toContain('Pollution certificate (PUC) | Uploaded, ops checks it by hand | Checking');
     expect(text).toContain('Vehicle RC | Not accepted | The photo is blurred. Take it in daylight. | Upload a new photo');
     expect(text).toContain('PAN card | Verified');
-    expect(text).toContain('UPI ••••@okhdfc | Change it from Wallet. Type it carefully: we pay to exactly what you enter.');
+    expect(text).toContain('xxxxxx4821 | Change it from Wallet. Type it carefully: we pay to exactly what you enter.');
     // As agreed in round 9: one list, what is set now under its name; language, screen, cover and data on pages of their own.
     expect(text).toContain(
       'Screen | Day | Phone setup | Terms and rate card | How you get orders | Accident insurance | Group accident cover, 24×7 | Your data | Privacy notice · Delete my account | Help | Sign out',

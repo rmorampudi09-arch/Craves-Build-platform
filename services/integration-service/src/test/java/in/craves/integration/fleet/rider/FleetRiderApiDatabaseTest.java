@@ -383,25 +383,28 @@ class FleetRiderApiDatabaseTest {
         UUID ravi = UUID.randomUUID();
         when(verifier.verify("ravi")).thenReturn(new CravesPrincipal(ravi, phone(), Set.of("CUSTOMER")));
         apply("ravi", "{\"name\":\"Ravi Kumar\",\"language\":\"en\",\"vehicleKind\":\"BICYCLE\",\"adult\":true}").andExpect(status().isOk());
-        payoutAccount("ravi", "{\"method\":\"UPI\",\"holderName\":\"Sita Devi\",\"upiId\":\"sita@okaxis\"}")
+        // Cashfree's wallet does not pay to UPI: only a bank account is taken.
+        payoutAccount("ravi", "{\"method\":\"UPI\",\"holderName\":\"Ravi Kumar\",\"upiId\":\"ravi@okaxis\"}")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("UPI_NOT_AVAILABLE"));
+        String earlier = accountNumber();
+        payoutAccount("ravi", bank("Sita Devi", earlier))
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("HOLDER_NAME_MISMATCH"));
-        payoutAccount("ravi", "{\"method\":\"UPI\",\"holderName\":\"Ravi Kumar\",\"upiId\":\"not a upi\"}").andExpect(status().isBadRequest());
-        String upi = "ravi" + ThreadLocalRandom.current().nextInt(1_000_000) + "@okaxis";
-        payoutAccount("ravi", "{\"method\":\"UPI\",\"holderName\":\"Ravi Kumar\",\"upiId\":\"" + upi.toUpperCase() + "\"}")
-            .andExpect(status().isNoContent());
+        payoutAccount("ravi", bank("Ravi Kumar", "12")).andExpect(status().isBadRequest());
+        payoutAccount("ravi", bank("Ravi Kumar", earlier)).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/rider/profile").header("Authorization", "Bearer ravi")).andExpect(status().isOk())
-            .andExpect(jsonPath("$.payoutAccountSubmitted").value("ra****@okaxis")).andExpect(jsonPath("$.payoutAccountMasked").doesNotExist());
+            .andExpect(jsonPath("$.payoutAccountSubmitted").value("xxxxxx" + earlier.substring(8)))
+            .andExpect(jsonPath("$.payoutAccountMasked").doesNotExist());
 
         // A second one replaces the first; still nothing is paid until ops confirms.
-        String number = String.valueOf(ThreadLocalRandom.current().nextLong(100_000_000_000L, 999_999_999_999L));
+        String number = accountNumber();
         payoutAccount("ravi", "{\"method\":\"BANK\",\"holderName\":\"Mr Ravi Kumar\",\"accountNumber\":\"" + number.substring(0, 6) + " "
             + number.substring(6) + "\",\"ifsc\":\"sbin0001234\"}").andExpect(status().isNoContent());
         String accounts = "FROM fleet_schema.rider_payout_account a JOIN fleet_schema.rider r ON r.id = a.rider_id WHERE r.identity_id = ?";
         assertThat(db.queryForList("SELECT a.state || ':' || a.method || ':' || a.verified_in_person || ':' || a.masked_account " + accounts
             + " ORDER BY a.set_at", String.class, ravi))
-            .containsExactly("REPLACED:UPI:false:ra****@okaxis", "SUBMITTED:BANK:false:xxxxxx" + number.substring(number.length() - 4));
+            .containsExactly("REPLACED:BANK:false:xxxxxx" + earlier.substring(8), "SUBMITTED:BANK:false:xxxxxx" + number.substring(8));
         assertThat(db.queryForObject("SELECT string_agg(a.encrypted_details || a.masked_account, '') " + accounts, String.class, ravi))
-            .doesNotContain(number).doesNotContain(upi);
+            .doesNotContain(number).doesNotContain(earlier);
 
         // The same account typed by another rider, even at another branch, is refused.
         when(verifier.verify("sita")).thenReturn(new CravesPrincipal(UUID.randomUUID(), phone(), Set.of("CUSTOMER")));
@@ -410,7 +413,7 @@ class FleetRiderApiDatabaseTest {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYOUT_ACCOUNT_NOT_UNIQUE"));
 
         when(verifier.verify("stranger")).thenReturn(new CravesPrincipal(UUID.randomUUID(), phone(), Set.of("CUSTOMER")));
-        payoutAccount("stranger", "{\"method\":\"UPI\",\"holderName\":\"Ravi Kumar\",\"upiId\":\"x1@okaxis\"}")
+        payoutAccount("stranger", bank("Ravi Kumar", accountNumber()))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_A_RIDER"));
     }
 
@@ -419,18 +422,15 @@ class FleetRiderApiDatabaseTest {
         UUID mani = UUID.randomUUID();
         when(verifier.verify("mani")).thenReturn(new CravesPrincipal(mani, phone(), Set.of("CUSTOMER")));
         apply("mani", "{\"name\":\"Mani Rao\",\"language\":\"en\",\"vehicleKind\":\"BICYCLE\",\"adult\":true}").andExpect(status().isOk());
-        String first = "mani" + ThreadLocalRandom.current().nextInt(1_000_000) + "@okaxis";
-        payoutAccount("mani", "{\"method\":\"UPI\",\"holderName\":\"Mani Rao\",\"upiId\":\"" + first + "\"}").andExpect(status().isNoContent());
+        payoutAccount("mani", bank("Mani Rao", accountNumber())).andExpect(status().isNoContent());
         String states = "SELECT string_agg(a.state, ',' ORDER BY a.set_at) FROM fleet_schema.rider_payout_account a "
             + "JOIN fleet_schema.rider r ON r.id = a.rider_id WHERE r.identity_id = ?";
         assertThat(db.queryForObject(states, String.class, mani)).isEqualTo("SUBMITTED");
 
         db.update("UPDATE fleet_schema.rider SET status = 'ACTIVE' WHERE identity_id = ?", mani);
-        String second = "mani" + ThreadLocalRandom.current().nextInt(1_000_000) + "@ybl";
-        payoutAccount("mani", "{\"method\":\"UPI\",\"holderName\":\"Mani Rao\",\"upiId\":\"" + second + "\"}").andExpect(status().isNoContent());
+        payoutAccount("mani", bank("Mani Rao", accountNumber())).andExpect(status().isNoContent());
         assertThat(db.queryForObject(states, String.class, mani)).isEqualTo("REPLACED,ACTIVE");
-        String third = "mani" + ThreadLocalRandom.current().nextInt(1_000_000) + "@ibl";
-        payoutAccount("mani", "{\"method\":\"UPI\",\"holderName\":\"Mani Rao\",\"upiId\":\"" + third + "\"}").andExpect(status().isNoContent());
+        payoutAccount("mani", bank("Mani Rao", accountNumber())).andExpect(status().isNoContent());
         assertThat(db.queryForObject(states, String.class, mani)).isEqualTo("REPLACED,REPLACED,ACTIVE");
     }
 
@@ -439,8 +439,7 @@ class FleetRiderApiDatabaseTest {
         UUID gopi = UUID.randomUUID();
         when(verifier.verify("gopi")).thenReturn(new CravesPrincipal(gopi, phone(), Set.of("CUSTOMER")));
         apply("gopi", "{\"name\":\"K Gopi\",\"language\":\"en\",\"vehicleKind\":\"BICYCLE\",\"adult\":true}").andExpect(status().isOk());
-        String upi = "gopi" + ThreadLocalRandom.current().nextInt(1_000_000) + "@axl";
-        payoutAccount("gopi", "{\"method\":\"UPI\",\"holderName\":\"K Gopi\",\"upiId\":\"" + upi + "\"}").andExpect(status().isNoContent());
+        payoutAccount("gopi", bank("K Gopi", accountNumber())).andExpect(status().isNoContent());
 
         // A scooter needs a plate. The new name sets aside the account sent in the old one: ops could never confirm it.
         String scooter = "{\"name\":\"Kancharla Gopi\",\"language\":\"te\",\"vehicleKind\":\"ELECTRIC\",%s\"adult\":true}";
@@ -526,6 +525,15 @@ class FleetRiderApiDatabaseTest {
     org.springframework.test.web.servlet.ResultActions apply(String token, String body) throws Exception {
         return mvc.perform(post("/api/v1/rider/apply").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
             .content(body));
+    }
+
+    /** Twelve digits no other test rider has. */
+    static String accountNumber() {
+        return String.valueOf(ThreadLocalRandom.current().nextLong(100_000_000_000L, 999_999_999_999L));
+    }
+
+    static String bank(String holder, String number) {
+        return "{\"method\":\"BANK\",\"holderName\":\"" + holder + "\",\"accountNumber\":\"" + number + "\",\"ifsc\":\"SBIN0001234\"}";
     }
 
     org.springframework.test.web.servlet.ResultActions payoutAccount(String token, String body) throws Exception {

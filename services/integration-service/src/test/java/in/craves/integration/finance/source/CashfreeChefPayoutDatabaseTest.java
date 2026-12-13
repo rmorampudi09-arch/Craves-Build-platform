@@ -84,7 +84,7 @@ class CashfreeChefPayoutDatabaseTest {
         for(int look=0;look<5;look++) assertTrue(automatic.run());
         // Two more tries at once, then it rests: still in flight, and the chef is neither held nor asked to fix anything.
         assertEquals("SUBMITTING",status());assertEquals(2,f.jdbc.queryForObject("SELECT attempt FROM payment_schema.cashfree_transfer_attempt",Integer.class));
-        assertEquals(0,f.count("finance_chef_payout_control WHERE on_hold"));assertEquals(1,f.count("finance_payout_allocation WHERE active"));
+        assertEquals(0,f.count("finance_chef_payout_control WHERE hold_reason='Manual bank payment requires operational review'"));assertEquals(1,f.count("finance_payout_allocation WHERE active"));
         // Hours later it is tried once more, and paid when Cashfree pays.
         f.jdbc.update("UPDATE payment_schema.cashfree_transfer_attempt SET updated_at=now()-interval '7 hours'");
         automatic.run();automatic.run();

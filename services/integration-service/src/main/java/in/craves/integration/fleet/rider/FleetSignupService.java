@@ -177,7 +177,7 @@ public class FleetSignupService {
         jdbc.queryForObject("SELECT id FROM fleet_schema.rider WHERE id = ? FOR UPDATE", UUID.class, rider.id());
         if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM fleet_schema.rider_payout_account "
             + "WHERE fingerprint = ? AND rider_id <> ? AND state IN ('ACTIVE', 'SUBMITTED'))", Boolean.class, fingerprint, rider.id()))) {
-            throw FleetApiException.conflict("PAYOUT_ACCOUNT_NOT_UNIQUE", "This UPI ID or bank account belongs to another rider.");
+            throw FleetApiException.conflict("PAYOUT_ACCOUNT_NOT_UNIQUE", "This bank account belongs to another rider.");
         }
         UUID id = UUID.randomUUID();
         // The same encrypted record ops writes: the rider is the owner, a UPI ID goes where the account number goes.
@@ -194,23 +194,24 @@ public class FleetSignupService {
             jdbc.update("UPDATE fleet_schema.rider_payout_account SET state = 'ACTIVE', set_at = now() WHERE id = ?", id);
         }
     }
-    /** The payout details a rider typed, checked: a UPI ID or a bank account with IFSC, in their KYC name. */
+    /** The payout details a rider typed, checked: a bank account with IFSC, in their KYC name. A UPI ID is refused. */
     private static BankOnboardingModels.Details payee(FleetRiderService.Rider rider, PayoutAccountInput input) {
         String holder = input == null || input.holderName() == null ? "" : input.holderName().trim();
         if (holder.length() < 2 || holder.length() > 120) {
             throw FleetApiException.invalid("Enter the account holder's name.");
         }
-        boolean upi = "UPI".equals(input.method());
-        String upiId = input.upiId() == null ? null : input.upiId().trim();
+        if ("UPI".equals(input.method())) {
+            throw FleetApiException.unprocessable("UPI_NOT_AVAILABLE", BankOnboardingModels.UPI_NOT_AVAILABLE);
+        }
         String accountNumber = input.accountNumber() == null ? null : input.accountNumber().replaceAll("\\s", "");
-        String ifsc = upi || input.ifsc() == null ? null : input.ifsc().trim().toUpperCase(Locale.ROOT);
-        if (!FleetRules.validPayoutAccount(input.method(), upiId, accountNumber, ifsc)) {
-            throw FleetApiException.invalid("UPI needs a UPI ID like name@bank; a bank account needs its number and IFSC.");
+        String ifsc = input.ifsc() == null ? null : input.ifsc().trim().toUpperCase(Locale.ROOT);
+        if (!FleetRules.validPayoutAccount(input.method(), input.upiId(), accountNumber, ifsc)) {
+            throw FleetApiException.invalid("Enter your bank account number and its IFSC.");
         }
         if (!FleetRules.sameName(holder, rider.name())) {
             throw FleetApiException.unprocessable("HOLDER_NAME_MISMATCH", "The account must be in your name, as on your documents.");
         }
-        return new BankOnboardingModels.Details(rider.id(), null, holder, null, null, upi ? upiId.toLowerCase(Locale.ROOT) : accountNumber, ifsc);
+        return new BankOnboardingModels.Details(rider.id(), null, holder, null, null, accountNumber, ifsc);
     }
 
     private in.craves.integration.payout.CashfreePayeeVerifier names;

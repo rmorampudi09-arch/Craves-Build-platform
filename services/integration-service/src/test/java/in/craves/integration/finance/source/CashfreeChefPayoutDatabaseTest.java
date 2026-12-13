@@ -73,10 +73,24 @@ class CashfreeChefPayoutDatabaseTest {
         assertEquals(0,f.count("finance_payout_allocation WHERE active"));
         assertTrue(f.jdbc.queryForObject("SELECT on_hold FROM payment_schema.finance_chef_payout_control WHERE chef_identity_id=?",Boolean.class,f.chef));
     }
-    @Test void aSavedUpiIdIsPaidAsUpi() {
+    @Test void aSavedUpiIdIsNeverPaid() {
+        // Cashfree's wallet does not pay to UPI: the withdrawal waits until the chef saves a bank account.
         saved("test.chef@okaxis",null);withdraw();assertTrue(automatic.run());
-        var sent=ArgumentCaptor.forClass(Transfer.class);verify(cashfree).submit(sent.capture());
-        assertEquals("test.chef@okaxis",sent.getValue().account());assertNull(sent.getValue().ifsc());assertEquals("SUBMITTING",status());
+        assertEquals("RESERVED",status());verify(cashfree,never()).fetch(anyString(),anyString());verify(cashfree,never()).submit(any());
+    }
+    @Test void aRefusalThatIsNotTheChefsFaultIsTriedAgainAndNeverFailsTheWithdrawal() {
+        savedBankAccount();withdraw();automatic.run();
+        when(cashfree.fetch(anyString(),anyString())).thenReturn(new Receipt("777","REJECTED","ACCOUNT_CONFIGURATION_ISSUE",null));
+        for(int look=0;look<5;look++) assertTrue(automatic.run());
+        // Two more tries at once, then it rests: still in flight, and the chef is neither held nor asked to fix anything.
+        assertEquals("SUBMITTING",status());assertEquals(2,f.jdbc.queryForObject("SELECT attempt FROM payment_schema.cashfree_transfer_attempt",Integer.class));
+        assertEquals(0,f.count("finance_chef_payout_control WHERE hold_reason='Manual bank payment requires operational review'"));assertEquals(1,f.count("finance_payout_allocation WHERE active"));
+        // Hours later it is tried once more, and paid when Cashfree pays.
+        f.jdbc.update("UPDATE payment_schema.cashfree_transfer_attempt SET updated_at=now()-interval '7 hours'");
+        automatic.run();automatic.run();
+        assertEquals(3,f.jdbc.queryForObject("SELECT attempt FROM payment_schema.cashfree_transfer_attempt",Integer.class));assertEquals("SUBMITTING",status());
+        when(cashfree.fetch(anyString(),anyString())).thenReturn(new Receipt("778","SUCCESS","COMPLETED","123456789012"));
+        automatic.run();assertEquals("PAID",status());
     }
     @Test void nothingIsSentUntilTheBankConfirmsTheAccountIsTheChefs() {
         savedBankAccount();withdraw();

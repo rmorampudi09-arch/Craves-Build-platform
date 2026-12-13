@@ -258,7 +258,10 @@ describe("rider detail", () => {
   it("sets the payout account in person and shows a name mismatch from the server", async () => {
     render(createElement(RiderDetailView, { riderId: RIDER }));
     await screen.findByText("Payout account");
-    type("UPI ID", "ravi@okaxis");
+    // A bank account only: there is no UPI to choose.
+    expect(screen.queryByLabelText("UPI ID")).toBeNull();
+    type("Account number", "123456789012");
+    type("IFSC", "hdfc0001234");
     type("Account holder name", "R KUMAR");
     fireEvent.click(button("Save payout account"));
     expect(screen.getByRole("alert").textContent).toBe("Tick that you saw the rider and their ID in person.");
@@ -267,7 +270,7 @@ describe("rider detail", () => {
     fireEvent.click(screen.getByLabelText(/I saw the rider/));
     fireEvent.click(button("Save payout account"));
     expect((await screen.findByRole("alert")).textContent).toBe("The holder name must match the KYC name RAVI KUMAR.");
-    expect(posts()[0]).toMatchObject({ method: "PUT", path: `riders/${RIDER}/payout-account`, body: { method: "UPI", upiId: "ravi@okaxis", holderName: "R KUMAR", verifiedInPerson: true } });
+    expect(posts()[0]).toMatchObject({ method: "PUT", path: `riders/${RIDER}/payout-account`, body: { method: "BANK", accountNumber: "123456789012", ifsc: "HDFC0001234", holderName: "R KUMAR", verifiedInPerson: true } });
   });
 
   it("confirms the account the rider sent from the app", async () => {

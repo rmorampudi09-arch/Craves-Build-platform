@@ -43,7 +43,7 @@ describe('mock rider server', () => {
     for (const type of ['DL', 'RC', 'INSURANCE', 'PAN', 'BANK', 'SELFIE']) {
       await mock.api.uploadDocument(type, `file:///${type}.jpg`);
     }
-    await mock.api.submitPayoutAccount({ method: 'UPI', holderName: 'Ravi Kumar', upiId: 'ravi@okaxis' });
+    await mock.api.submitPayoutAccount({ method: 'BANK', holderName: 'Ravi Kumar', accountNumber: '123456789012', ifsc: 'HDFC0001234' });
 
     mock.controls.askForFixes();
     profile = await mock.api.getProfile();
@@ -54,7 +54,7 @@ describe('mock rider server', () => {
 
     // A new photo and the account again put it back with ops; the make and model stays when none is sent.
     await mock.api.uploadDocument('DL', 'file:///dl-2.jpg');
-    await mock.api.submitPayoutAccount({ method: 'UPI', holderName: 'Ravi Kumar', upiId: 'ravi@okaxis' });
+    await mock.api.submitPayoutAccount({ method: 'BANK', holderName: 'Ravi Kumar', accountNumber: '123456789012', ifsc: 'HDFC0001234' });
     await mock.api.signUp({ name: 'Ravi Kumar', language: 'en', vehicleKind: 'ELECTRIC', vehicleRegNumber: '', adult: true });
     profile = await mock.api.getProfile();
     expect(profile.documents.find(doc => doc.type === 'DL')?.status).toBe('PENDING');
@@ -73,8 +73,8 @@ describe('mock rider server', () => {
       mock.api.signUp({ name: 'K Gopi', language: 'en', vehicleKind: 'PETROL', adult: true }),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     await mock.api.signUp({ name: 'K Gopi', language: 'en', vehicleKind: 'ELECTRIC', vehicleRegNumber: 'TS09EA1234', adult: true });
-    await mock.api.submitPayoutAccount({ method: 'UPI', holderName: 'K Gopi', upiId: 'gopi@axl' });
-    expect((await mock.api.getProfile()).payoutAccountSubmitted).toBe('go****@axl');
+    await mock.api.submitPayoutAccount({ method: 'BANK', holderName: 'K Gopi', accountNumber: '123456784821', ifsc: 'HDFC0001234' });
+    expect((await mock.api.getProfile()).payoutAccountSubmitted).toBe('xxxxxx4821');
 
     const me = await mock.api.signUp({
       name: 'Kancharla Gopi',
@@ -97,11 +97,11 @@ describe('mock rider server', () => {
     const mock = setup();
     mock.controls.setStatus('PENDING');
     await mock.api.signUp({ name: 'K Gopi', language: 'en', vehicleKind: 'PETROL', vehicleRegNumber: 'TS08AB4821', adult: true });
-    await mock.api.submitPayoutAccount({ method: 'UPI', holderName: 'K Gopi', upiId: 'gopi@axl' });
+    await mock.api.submitPayoutAccount({ method: 'BANK', holderName: 'K Gopi', accountNumber: '123456784821', ifsc: 'HDFC0001234' });
     await mock.api.uploadDocument('RC', 'file:///rc.jpg');
     mock.controls.acceptSignUp();
     const profile = await mock.api.getProfile();
-    expect(profile.payoutAccountMasked).toBe('go****@axl');
+    expect(profile.payoutAccountMasked).toBe('xxxxxx4821');
     expect(profile.documents.find(doc => doc.type === 'RC')?.status).toBe('VERIFIED');
 
     const details = { name: 'K Gopi', language: 'en' as const, vehicleKind: 'PETROL' as const, vehicleRegNumber: '', adult: true };

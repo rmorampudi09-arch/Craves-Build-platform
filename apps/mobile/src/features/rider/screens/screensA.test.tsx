@@ -544,7 +544,7 @@ describe('Account status and the application', () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, returned]]);
       expect(none('rider-apply-mini-payout-back')).toBe(false);
       await act(async () => press('rider-apply-stage-pay').props.onPress());
-      expect(allText()).toContain('Where we pay you | Must be in your name | Send it again, in your name');
+      expect(allText()).toContain('Where we pay you | Must be in your name | Add a bank account in your name');
     });
 
     it('takes a paper from the camera or the gallery, says it is saved, then moves on', async () => {
@@ -709,26 +709,22 @@ describe('Account status and the application', () => {
   describe('the payout account', () => {
     const photosIn = () => sent('PETROL', {payoutAccountSubmitted: undefined});
 
-    it('checks a UPI ID as the server does, shows it back with the name, and sending it completes the application', async () => {
+    it('shows the bank account back with the name, and sending it completes the application', async () => {
       (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn());
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn()]]);
       expect(allText()).toContain('1 step left');
       await act(async () => press('rider-apply-start').props.onPress());
       expect(allText()).toContain('Where we pay you | Must be in your name');
       expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Getting paid: 1 of 2');
-      await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Choose one');
+      // A bank account only: there is no UPI to choose.
+      expect(tree.root.findAll(node => String(node.props.testID).startsWith('rider-payout-method'))).toHaveLength(0);
 
-      await act(async () => press('rider-payout-method-UPI').props.onPress());
-      await act(async () => input('rider-payout-upi').props.onChangeText('not a upi'));
-      await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('Like 9848022145@ybl');
-      expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
-
-      await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
+      await act(async () => input('rider-payout-account-number').props.onChangeText('123456789012'));
+      await act(async () => input('rider-payout-account-again').props.onChangeText('123456789012'));
+      await act(async () => input('rider-payout-ifsc').props.onChangeText('HDFC0001234'));
       await act(async () => press('rider-apply-next').props.onPress());
       // Shown back, with the name it must be in, before it goes.
-      expect(allText()).toContain('Is this your account? | ravi@okaxis | RAVI KUMAR');
+      expect(allText()).toContain('Is this your account? | Account ending 9012 | RAVI KUMAR');
       await act(async () => press('rider-payout-no').props.onPress());
       expect(allText()).not.toContain('Is this your account?');
       expect(riderApi.submitPayoutAccount).not.toHaveBeenCalled();
@@ -737,7 +733,7 @@ describe('Account status and the application', () => {
       (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
       await act(async () => press('rider-payout-yes').props.onPress());
-      expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'UPI', holderName: 'Ravi Kumar', upiId: 'ravi@okaxis'});
+      expect(riderApi.submitPayoutAccount).toHaveBeenCalledWith({method: 'BANK', holderName: 'Ravi Kumar', accountNumber: '123456789012', ifsc: 'HDFC0001234'});
       await flush();
       expect(allText()).toContain('Application sent | A person at Craves checks each document, usually within a day. The result shows here.');
     });
@@ -746,7 +742,6 @@ describe('Account status and the application', () => {
       (riderApi.getProfile as jest.Mock).mockResolvedValue(photosIn());
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, photosIn()]]);
       await act(async () => press('rider-apply-start').props.onPress());
-      await act(async () => press('rider-payout-method-BANK').props.onPress());
       await act(async () => press('rider-apply-next').props.onPress());
       expect(allText()).toContain('Enter your account number');
       expect(allText()).toContain('Enter the IFSC code');
@@ -933,14 +928,15 @@ describe('Account status and the application', () => {
         expect(client.getQueryData(riderKeys.me)).toMatchObject({name: 'Kancharla Gopi Nishanth'});
         await flush();
         expect(allText()).toContain(
-          'Fix 1 thing to go on | Ops checked your application and needs these again. Everything else is fine. | Bank / UPI | Send it again, in your name',
+          'Fix 1 thing to go on | Ops checked your application and needs these again. Everything else is fine. | Bank account | Add a bank account in your name',
         );
         // Sent again in the new name: it is shown back with that name.
         await act(async () => press('rider-fix-payout').props.onPress());
-        await act(async () => press('rider-payout-method-UPI').props.onPress());
-        await act(async () => input('rider-payout-upi').props.onChangeText('gopi@okaxis'));
+        await act(async () => input('rider-payout-account-number').props.onChangeText('123456789012'));
+        await act(async () => input('rider-payout-account-again').props.onChangeText('123456789012'));
+        await act(async () => input('rider-payout-ifsc').props.onChangeText('HDFC0001234'));
         await act(async () => press('rider-apply-next').props.onPress());
-        expect(allText()).toContain('gopi@okaxis | KANCHARLA GOPI NISHANTH');
+        expect(allText()).toContain('Account ending 9012 | KANCHARLA GOPI NISHANTH');
       });
 
       it('keeps the plate on file when it is left empty, and Cancel sends nothing', async () => {
@@ -1022,7 +1018,7 @@ describe('Account status and the application', () => {
       expect(text).toContain('Fix 2 things to go on');
       expect(text).toContain('Driving licence | The photo is blurry. Take it again in good light.');
       expect(text).not.toContain('Vehicle RC');
-      expect(text).toContain('Bank / UPI | Send it again, in your name');
+      expect(text).toContain('Bank account | Add a bank account in your name');
 
       (riderApi.uploadDocument as jest.Mock).mockResolvedValueOnce(undefined);
       addPhoto('DL');
@@ -1053,9 +1049,10 @@ describe('Account status and the application', () => {
       expect(allText()).toContain('Fix 1 thing to go on');
       // The main button opens the payout account, which says why it is back.
       await act(async () => press('rider-fix-first').props.onPress());
-      expect(allText()).toContain('Where we pay you | Must be in your name | Send it again, in your name');
-      await act(async () => press('rider-payout-method-UPI').props.onPress());
-      await act(async () => input('rider-payout-upi').props.onChangeText('ravi@okaxis'));
+      expect(allText()).toContain('Where we pay you | Must be in your name | Add a bank account in your name');
+      await act(async () => input('rider-payout-account-number').props.onChangeText('123456789012'));
+      await act(async () => input('rider-payout-account-again').props.onChangeText('123456789012'));
+      await act(async () => input('rider-payout-ifsc').props.onChangeText('HDFC0001234'));
       await act(async () => press('rider-apply-next').props.onPress());
       (riderApi.submitPayoutAccount as jest.Mock).mockResolvedValueOnce(undefined);
       (riderApi.getProfile as jest.Mock).mockResolvedValue(sent());
@@ -1269,7 +1266,7 @@ describe('Privacy notice (P2-09)', () => {
     // What Craves uses and why, in four short rows, and that customers never see the papers; the lawyer's full text is
     // one tap away. Help calls rider support.
     expect(allText()).toContain(
-      'Your privacy | What Craves uses, and why | Mobile number | To sign you in and call you | Documents and selfies | A person at Craves checks it is you | Location | Only while you are online | Bank or UPI | To pay you | Your documents and photos stay with Craves. Customers never see them.',
+      'Your privacy | What Craves uses, and why | Mobile number | To sign you in and call you | Documents and selfies | A person at Craves checks it is you | Location | Only while you are online | Bank account | To pay you | Your documents and photos stay with Craves. Customers never see them.',
     );
     expect(allText()).toContain('Read full notice | I agree');
     expect(tree.root.findAll(node => node.props.testID === 'rider-help' && typeof node.props.onPress === 'function')).toHaveLength(1);

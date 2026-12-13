@@ -167,6 +167,26 @@ class FleetCashfreePayoutsDatabaseTest {
     }
 
     @Test
+    void aRefusalThatIsNotTheRidersFaultKeepsThePayoutWaitingAndNeverPausesTheAccount() {
+        automatic.run(ten);
+        when(cashfree.fetch(anyString(), eq("50.00"))).thenReturn(new Receipt("777", "REJECTED", "ACCOUNT_CONFIGURATION_ISSUE", null));
+        for (int look = 0; look < 5; look++) {
+            assertThat(automatic.run(ten)).isTrue();
+        }
+        // Two more tries at once, then it rests: the rider is not told to fix an account that is fine.
+        String tries = "SELECT attempt FROM payment_schema.cashfree_transfer_attempt";
+        assertThat(state()).isEqualTo("PENDING");
+        assertThat(fleet.db.queryForObject(tries, Integer.class)).isEqualTo(2);
+        assertThat(fleet.db.queryForObject("SELECT payouts_paused_at IS NULL FROM fleet_schema.rider_payout_account", Boolean.class)).isTrue();
+
+        fleet.db.update("UPDATE payment_schema.cashfree_transfer_attempt SET updated_at = now() - interval '7 hours'");
+        automatic.run(ten);
+        automatic.run(ten);
+        assertThat(fleet.db.queryForObject(tries, Integer.class)).as("once more after resting").isEqualTo(3);
+        assertThat(state()).isEqualTo("PENDING");
+    }
+
+    @Test
     void nothingIsSentUntilTheBankConfirmsTheAccountIsTheRiders() {
         when(verifier.check(any(), any())).thenReturn(new Verdict(Outcome.UNKNOWN, null));
         assertThat(automatic.run(ten)).isTrue();

@@ -8,7 +8,7 @@ import {riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
 import {BottomAction} from '../components/BottomAction';
 import {chooseDocumentPhoto} from '../components/DocumentPhoto';
-import {ChoiceChip, ChoiceRow, Segmented} from '../components/Choices';
+import {ChoiceChip, ChoiceRow} from '../components/Choices';
 import {StatusBadge} from '../components/StatusBadge';
 import {Card} from '../components/ui';
 import {knownKind, VEHICLE_KINDS, vehicleModel} from '../domain/application';
@@ -18,7 +18,6 @@ import {RIDER_LANGUAGES, serverLanguage, useStrings} from '../strings/StringsPro
 
 /** The same checks the server makes (FleetRules), so most mistakes never leave the phone. */
 const PLATE = /^([A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2})$/;
-export const UPI = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/;
 export const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 /** The words of a name in any order or case: "Gopi K" is still "K Gopi" (the server's FleetRules.sameName). */
@@ -340,26 +339,25 @@ export function DetailsCard({me, profile}: {me: RiderMe; profile: RiderProfile})
 }
 
 /**
- * A UPI ID or bank account typed in, checked like the server checks it, and sent; submit() says whether it went, and calls
+ * A bank account typed in, checked like the server checks it, and sent; submit() says whether it went, and calls
  * `onSent` before the profile reloads, so a screen the reload replaces can still say it went.
  */
 export function usePayoutForm(kycName: string) {
   const {strings, language} = useStrings();
   const queryClient = useQueryClient();
-  const [method, setMethod] = useState<PayoutAccountInput['method']>('UPI');
-  const [upiId, setUpiId] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [ifsc, setIfsc] = useState('');
   const [holder, setHolder] = useState(kycName);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(onSent?: () => void): Promise<boolean> {
-    const input: PayoutAccountInput =
-      method === 'UPI'
-        ? {method, holderName: holder.trim(), upiId: upiId.trim()}
-        : {method, holderName: holder.trim(), accountNumber: accountNumber.replace(/\s/g, ''), ifsc: ifsc.trim().toUpperCase()};
-    const valid = input.method === 'UPI' ? UPI.test(input.upiId) : /^[0-9]{9,18}$/.test(input.accountNumber) && IFSC.test(input.ifsc);
-    if (!valid || input.holderName.length < 2) {
+    const input: PayoutAccountInput = {
+      method: 'BANK',
+      holderName: holder.trim(),
+      accountNumber: accountNumber.replace(/\s/g, ''),
+      ifsc: ifsc.trim().toUpperCase(),
+    };
+    if (!/^[0-9]{9,18}$/.test(input.accountNumber) || !IFSC.test(input.ifsc) || input.holderName.length < 2) {
       setError(strings.account.payout.incomplete);
       return false;
     }
@@ -375,7 +373,7 @@ export function usePayoutForm(kycName: string) {
     return true;
   }
 
-  return {method, setMethod, upiId, setUpiId, accountNumber, setAccountNumber, ifsc, setIfsc, holder, setHolder, error, setError, submit};
+  return {accountNumber, setAccountNumber, ifsc, setIfsc, holder, setHolder, error, setError, submit};
 }
 
 export type PayoutForm = ReturnType<typeof usePayoutForm>;
@@ -395,7 +393,7 @@ export function PayoutFields({
 }: {
   form: PayoutForm;
   kycName: string;
-  /** The UPI ID or account number typed a second time: nothing else checks it before money is sent there. */
+  /** The account number typed a second time: nothing else checks it before money is sent there. */
   again: string;
   onAgain: (value: string) => void;
 }) {
@@ -403,40 +401,6 @@ export function PayoutFields({
   return (
     <>
       <Text style={styles.secondary}>{p.body(kycName)}</Text>
-      <Segmented
-        value={form.method}
-        options={(['UPI', 'BANK'] as const).map(value => ({value, label: p.methods[value]}))}
-        onChange={form.setMethod}
-        label={p.title}
-        testID="rider-payout-method"
-      />
-      {form.method === 'UPI' ? (
-        <>
-          <RiderField
-            label={p.upiId}
-            placeholder="name@okaxis"
-            value={form.upiId}
-            onChangeText={form.setUpiId}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            maxLength={100}
-            helperText={p.upiHint}
-            testID="rider-payout-upi"
-          />
-          <RiderField
-            label={p.upiAgain}
-            value={again}
-            onChangeText={onAgain}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            maxLength={100}
-            testID="rider-payout-again"
-          />
-        </>
-      ) : (
-        <>
           <ReadFromPhoto
             testID="rider-payout-read-bank"
             onRead={fields => {
@@ -476,8 +440,6 @@ export function PayoutFields({
             maxLength={11}
             testID="rider-payout-ifsc"
           />
-        </>
-      )}
       <RiderField
         label={p.holder}
         value={form.holder}
@@ -492,7 +454,7 @@ export function PayoutFields({
 }
 
 /**
- * The rider's own UPI ID or bank account, in their KYC name. It waits for ops to check it against the bank proof before
+ * The rider's own bank account, in their KYC name. It waits for ops to check it against the bank proof before
  * anything is paid. Remount it (key) when the name changes, so the holder name follows.
  */
 export function PayoutAccountCard({profile, kycName, onSent}: {profile: RiderProfile; kycName: string; onSent?: () => void}) {
@@ -537,7 +499,7 @@ export function PayoutAccountCard({profile, kycName, onSent}: {profile: RiderPro
             variant="outline"
             size="compact"
             onPress={async () => {
-              if (!sameAccount(form.method === 'UPI' ? form.upiId : form.accountNumber, again)) {
+              if (!sameAccount(form.accountNumber, again)) {
                 form.setError(p.againWrong);
                 return;
               }

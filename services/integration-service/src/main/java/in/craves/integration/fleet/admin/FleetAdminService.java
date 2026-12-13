@@ -459,8 +459,11 @@ public class FleetAdminService {
             throw FleetApiException.invalid("Enter the account holder's name.");
         }
         boolean upi = "UPI".equals(input.method());
+        if (upi) {
+            throw FleetApiException.unprocessable("UPI_NOT_AVAILABLE", BankOnboardingModels.UPI_NOT_AVAILABLE);
+        }
         if (!FleetRules.validPayoutAccount(input.method(), input.upiId(), input.accountNumber(), input.ifsc())) {
-            throw FleetApiException.invalid("UPI needs a UPI ID like name@bank; a bank account needs its number and IFSC.");
+            throw FleetApiException.invalid("A bank account needs its number and IFSC.");
         }
         if (!cipher.ready()) {
             throw new FleetApiException(503, "PAYOUT_ACCOUNT_STORAGE_UNAVAILABLE", "Encrypted storage for payout accounts is not ready.");

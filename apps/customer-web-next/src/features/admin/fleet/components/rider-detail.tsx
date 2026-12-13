@@ -238,15 +238,14 @@ function DeviceRow({ riderId, device, onDone }: { riderId: string; device: Devic
 }
 
 function PayoutAccountForm({ riderId, kycName, current, submitted, onDone }: { riderId: string; kycName: string; current: RiderDetail["payoutAccount"]; submitted: RiderDetail["submittedPayoutAccount"]; onDone: () => Promise<void> }) {
-  const empty = { method: "UPI" as "UPI" | "BANK", upiId: "", accountNumber: "", ifsc: "", holderName: "", verifiedInPerson: false };
+  // A bank account only: Cashfree's Payouts wallet does not pay to a UPI ID, and the server refuses one.
+  const empty = { accountNumber: "", ifsc: "", holderName: "", verifiedInPerson: false };
   const [form, setForm] = useState(empty);
   const action = useFleetAction();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const parsed = payoutAccountInputSchema.safeParse(form.method === "UPI"
-      ? { method: "UPI", upiId: form.upiId.trim(), holderName: form.holderName, verifiedInPerson: form.verifiedInPerson }
-      : { method: "BANK", accountNumber: form.accountNumber.trim(), ifsc: form.ifsc.trim().toUpperCase(), holderName: form.holderName, verifiedInPerson: form.verifiedInPerson });
+    const parsed = payoutAccountInputSchema.safeParse({ method: "BANK", accountNumber: form.accountNumber.trim(), ifsc: form.ifsc.trim().toUpperCase(), holderName: form.holderName, verifiedInPerson: form.verifiedInPerson });
     if (!parsed.success) return action.refuse(parsed.error.issues[0]?.message ?? "Check the details.");
     if (await action.run("PUT", `riders/${riderId}/payout-account`, payoutAccountSchema, parsed.data, "Payout account saved.")) {
       setForm(empty);
@@ -267,15 +266,10 @@ function PayoutAccountForm({ riderId, kycName, current, submitted, onDone }: { r
       <button type="button" className="cr-button cr-primary" disabled={action.busy} onClick={() => void confirm()}>Confirm this account</button>
     </div>}
     <p className="cr-muted">Or set it yourself with the rider in front of you at the office, after you have seen their ID. The holder name must match the KYC name: <strong>{kycName}</strong>.</p>
-    <fieldset className="flex gap-4 text-sm"><legend className={labelClass}>Paid by</legend>
-      {(["UPI", "BANK"] as const).map(method => <label key={method} className="flex items-center gap-2"><input type="radio" name="payout-method" checked={form.method === method} onChange={() => setForm({ ...form, method })} />{method === "UPI" ? "UPI" : "Bank account"}</label>)}
-    </fieldset>
-    {form.method === "UPI"
-      ? <label className={labelClass}>UPI ID<input className={fieldClass} value={form.upiId} maxLength={100} autoComplete="off" onChange={event => setForm({ ...form, upiId: event.target.value })} /></label>
-      : <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2">
         <label className={labelClass}>Account number<input className={fieldClass} value={form.accountNumber} inputMode="numeric" maxLength={18} autoComplete="off" onChange={event => setForm({ ...form, accountNumber: event.target.value })} /></label>
         <label className={labelClass}>IFSC<input className={fieldClass} value={form.ifsc} maxLength={11} autoComplete="off" onChange={event => setForm({ ...form, ifsc: event.target.value })} /></label>
-      </div>}
+    </div>
     <label className={labelClass}>Account holder name<input className={fieldClass} value={form.holderName} maxLength={120} onChange={event => setForm({ ...form, holderName: event.target.value })} /></label>
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={form.verifiedInPerson} onChange={event => setForm({ ...form, verifiedInPerson: event.target.checked })} />I saw the rider and their ID in person at the Craves office.</label>
     <button type="submit" className="cr-button cr-primary" disabled={action.busy}>Save payout account</button>

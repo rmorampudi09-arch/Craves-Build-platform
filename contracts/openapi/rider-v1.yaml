@@ -45,8 +45,8 @@ paths:
       summary: The UPI ID or bank account to be paid into, in the rider's KYC name; ops confirms it before anything is paid
       description: |
         Also for a PENDING rider. It shows as payoutAccountSubmitted on /profile and replaces one sent earlier; an account
-        ops already confirmed keeps being paid until ops confirms the new one. UPI takes upiId; BANK takes accountNumber
-        (9 to 18 digits) and ifsc. 400 VALIDATION_FAILED; 409 PAYOUT_ACCOUNT_NOT_UNIQUE (another rider's account); 422
+        ops already confirmed keeps being paid until ops confirms the new one. BANK takes accountNumber (9 to 18 digits)
+        and ifsc. UPI is refused: 422 UPI_NOT_AVAILABLE (Cashfree does not pay to UPI). 400 VALIDATION_FAILED; 409 PAYOUT_ACCOUNT_NOT_UNIQUE (another rider's account); 422
         HOLDER_NAME_MISMATCH (holderName is not the KYC name); 503 PAYOUT_ACCOUNT_STORAGE_UNAVAILABLE.
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/PayoutAccountInput'}}}}
       responses: {'204': {description: Sent for checking}, '409': {$ref: '#/components/responses/Error'}, '422': {$ref: '#/components/responses/Error'}, '503': {$ref: '#/components/responses/Error'}}

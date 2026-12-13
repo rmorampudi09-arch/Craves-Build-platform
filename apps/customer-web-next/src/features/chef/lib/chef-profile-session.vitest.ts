@@ -223,9 +223,9 @@ describe("chef finance owner boundaries", () => {
   });
 });
 
-describe("chef bank page: UPI ID and the bank's name before saving", () => {
-  it("shows the bank's name on the first tap and saves the UPI ID on the second", async () => {
-    const saved = { id: "33333333-3333-4333-8333-333333333333", state: "QUEUED", lastFour: null, ifsc: null, bankValidated: false, applicationApproved: true, automaticActivation: true, message: "Saved", updatedAt: "2026-12-07T10:00:00Z", bankName: "UPI", branchName: "ch****@okbank" };
+describe("chef bank page: a bank account only, and the bank's name before saving", () => {
+  it("shows the bank's name on the first tap and saves the bank account on the second", async () => {
+    const saved = { id: "33333333-3333-4333-8333-333333333333", state: "QUEUED", lastFour: "6789", ifsc: "HDFC0000053", bankValidated: false, applicationApproved: true, automaticActivation: true, message: "Saved", updatedAt: "2026-12-07T10:00:00Z", bankName: "HDFC Bank", branchName: "Fixture" };
     const posts: { url: string; body: Record<string, unknown> }[] = [];
     fetcher.mockImplementation(async (input, init) => {
       if (init?.method !== "POST") return normal(input);
@@ -233,19 +233,29 @@ describe("chef bank page: UPI ID and the bank's name before saving", () => {
       return String(input).endsWith("/name") ? Response.json({ status: "FOUND", nameAtBank: "CHEF A FIXTURE" }) : Response.json(saved);
     });
     render(createElement(ChefBankOnboardingPanel));
-    fireEvent.click(await screen.findByRole("button", { name: "UPI ID" }));
-    expect(screen.queryByLabelText(/^IFSC/)).toBeNull();
-    fireEvent.change(screen.getByLabelText(/^UPI ID/), { target: { value: "chefa@okbank" } });
-    fireEvent.change(screen.getByLabelText(/^Confirm UPI ID/), { target: { value: "chefa@okbank" } });
+    fireEvent.change(await screen.findByLabelText(/^Account number/), { target: { value: "123456789" } });
+    // No UPI to choose: Cashfree does not pay to one.
+    expect(screen.queryByRole("button", { name: "UPI ID" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Confirm account number/), { target: { value: "123456789" } });
+    fireEvent.change(screen.getByLabelText(/^IFSC/), { target: { value: "HDFC0000053" } });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Save bank details" }));
     expect(await screen.findByText("Name at the bank: CHEF A FIXTURE")).toBeTruthy();
     expect(posts.map(post => post.url)).toEqual(["/api/chef-onboarding/bank/name"]);
     fireEvent.click(screen.getByRole("button", { name: "This is my account. Save" }));
-    expect(await screen.findByText("UPI ID ch****@okbank")).toBeTruthy();
+    expect(await screen.findByText("Account ending 6789")).toBeTruthy();
     expect(posts.map(post => post.url)).toEqual(["/api/chef-onboarding/bank/name", "/api/chef-onboarding/bank"]);
-    expect(posts[1]!.body).toMatchObject({ accountNumber: "chefa@okbank", accountNumberConfirmation: "chefa@okbank", ifsc: "" });
+    expect(posts[1]!.body).toMatchObject({ accountNumber: "123456789", accountNumberConfirmation: "123456789", ifsc: "HDFC0000053" });
     expect(posts[1]!.body.requestKey).toBe(posts[0]!.body.requestKey);
+  });
+  it("asks a chef whose saved payout is a UPI ID for a bank account, with the form already open", async () => {
+    const upi = { id: "44444444-4444-4444-8444-444444444444", state: "VALIDATION_FAILED", lastFour: null, ifsc: null, bankValidated: false, applicationApproved: true, automaticActivation: true, message: "UPI payouts are not available now. Add your bank account number and IFSC.", updatedAt: "2026-12-07T10:00:00Z", bankName: "UPI", branchName: "ch****@okbank" };
+    fetcher.mockImplementation(async input => String(input) === "/api/chef-onboarding/bank" ? Response.json(upi) : normal(input));
+    render(createElement(ChefBankOnboardingPanel));
+    expect(await screen.findByText("UPI ID ch****@okbank")).toBeTruthy();
+    expect(screen.getByText("UPI payouts are not available now. Add your bank account number and IFSC.")).toBeTruthy();
+    expect(screen.getByText("Add bank account")).toBeTruthy();
+    expect(screen.getByLabelText(/^Account number/).closest("details")?.open).toBe(true);
   });
   it("does not save details the bank cannot find, and forgets a shown name when the details change", async () => {
     let answer: unknown = { status: "INVALID", nameAtBank: null };

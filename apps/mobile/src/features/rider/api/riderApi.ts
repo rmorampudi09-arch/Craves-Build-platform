@@ -39,7 +39,7 @@ export interface RiderApi {
   getProfile(): Promise<RiderProfile>;
   /** Sign up with the signed-in phone; answers /me (PENDING). 409 PHONE_IN_USE, 422 PHONE_REQUIRED. */
   signUp(input: RiderSignUp): Promise<RiderMe>;
-  /** The UPI ID or bank account to be paid into; ops confirms it. 409 PAYOUT_ACCOUNT_NOT_UNIQUE, 422 HOLDER_NAME_MISMATCH. */
+  /** The bank account to be paid into. 409 PAYOUT_ACCOUNT_NOT_UNIQUE, 422 HOLDER_NAME_MISMATCH. */
   submitPayoutAccount(input: PayoutAccountInput): Promise<void>;
   getTerms(): Promise<Terms>;
   /** Phase 4: a copy of everything Craves keeps about the rider (GET /my-data), as the server's JSON. */

@@ -209,10 +209,10 @@ public class FleetPayouts {
         Map<String, Object> account = jdbc.queryForList("SELECT id, payouts_paused_at FROM fleet_schema.rider_payout_account WHERE rider_id = ? "
             + "AND state = 'ACTIVE'", riderId).stream().findFirst()
             .orElseThrow(() -> FleetApiException.conflict("PAYOUT_ACCOUNT_REQUIRED",
-                "Ops needs to check your bank account or UPI ID with you first. Call rider support."));
+                "Add your bank account in the app first. We pay only to a bank account in your name."));
         if (account.get("payouts_paused_at") != null) {
             throw FleetApiException.conflict("PAYOUTS_PAUSED", "Your last payout did not reach your bank. Your money is safe in your "
-                + "balance; ops will set up a new account with you.");
+                + "balance. Save your bank account again in the app, then withdraw.");
         }
         long withdrawable = balance(riderId).withdrawable();
         if (amountPaise > withdrawable) {

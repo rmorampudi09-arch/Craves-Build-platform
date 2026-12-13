@@ -107,10 +107,8 @@ export interface RiderSignUp {
   adult: boolean;
 }
 
-/** POST /payout-account, in the rider's KYC name; ops confirms it before anything is paid. */
-export type PayoutAccountInput =
-  | {method: 'UPI'; holderName: string; upiId: string}
-  | {method: 'BANK'; holderName: string; accountNumber: string; ifsc: string};
+/** POST /payout-account: a bank account in the rider's KYC name. The server refuses a UPI ID (422 UPI_NOT_AVAILABLE). */
+export type PayoutAccountInput = {method: 'BANK'; holderName: string; accountNumber: string; ifsc: string};
 
 export interface LabelValue {
   label: string;

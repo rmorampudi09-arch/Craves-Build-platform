@@ -30,10 +30,7 @@ const ENGLISH = leaves(en);
 const SAME = new Set([
   'signIn.brand',
   'common.sos',
-  'account.payout.methods.UPI',
-  'account.payout.upiId',
   'account.payout.ifsc',
-  'account.apply.three.upiApps',
   'languages.en',
   'languages.te',
   'languages.hi',

@@ -92,14 +92,14 @@ class FleetPayoutsDatabaseTest {
         admin.setPayoutAccount(maker, UUID.randomUUID(), rider, new PayoutAccountInput("BANK", null, "123456789012", "HDFC0001234", holder, true));
     }
 
-    void upi(UUID rider, String upiId, String holder) {
-        admin.setPayoutAccount(maker, UUID.randomUUID(), rider, new PayoutAccountInput("UPI", upiId, null, null, holder, true));
+    void otherBank(UUID rider, String holder) {
+        admin.setPayoutAccount(maker, UUID.randomUUID(), rider, new PayoutAccountInput("BANK", null, "222233334444", "ICIC0005678", holder, true));
     }
 
     @Test
     void aTestWeekReconcilesLedgerBankFileAndUtrs() {
         bank(ravi, "Ravi Kumar");
-        upi(sita, "-sita@okaxis", "=Sita Devi");
+        otherBank(sita, "=Sita Devi");
         earned(ravi);
         earned(ravi);
         earned(sita);
@@ -132,8 +132,8 @@ class FleetPayoutsDatabaseTest {
         Payout sitaPayout = weekly.payouts().stream().filter(p -> p.riderId().equals(sita)).findFirst().orElseThrow();
         assertThat(file.get(raviPayout.payoutId().toString())).containsExactly(raviPayout.payoutId().toString(), "Ravi Kumar", "123456789012",
             "HDFC0001234", "84.00");
-        assertThat(file.get(sitaPayout.payoutId().toString())).containsExactly(sitaPayout.payoutId().toString(), "'=Sita Devi", "'-sita@okaxis",
-            "", "67.00");
+        assertThat(file.get(sitaPayout.payoutId().toString())).containsExactly(sitaPayout.payoutId().toString(), "'=Sita Devi", "222233334444",
+            "ICIC0005678", "67.00");
         assertThat(fleet.db.queryForObject("SELECT count(*) FROM fleet_schema.admin_audit WHERE action = 'PAYOUT_FILE_DOWNLOADED' AND target_id = ?",
             Integer.class, weekly.batchId().toString())).isEqualTo(1);
         assertThat(fleet.db.queryForObject("SELECT summary FROM fleet_schema.admin_audit WHERE action = 'PAYOUT_FILE_DOWNLOADED'", String.class))
@@ -273,10 +273,10 @@ class FleetPayoutsDatabaseTest {
         refused(() -> tx(() -> payouts.createBatch(maker, UUID.randomUUID(), new BatchInput("WEEKLY", monday.plusWeeks(1)))), 422, "NOTHING_TO_PAY");
         assertThat(sum("SELECT count(*) FROM payment_schema.ledger_transaction WHERE event_type = 'RIDER_PAYOUT_PAID'")).isZero();
 
-        upi(ravi, "ravi@okaxis", "Ravi Kumar"); // ops verifies a new account in person
+        otherBank(ravi, "Ravi Kumar"); // ops verifies a new account in person
         PayoutBatch next = (PayoutBatch) tx(() -> payouts.createBatch(maker, UUID.randomUUID(), new BatchInput("WEEKLY", monday.plusWeeks(1))));
         assertThat(next.payouts()).extracting(Payout::amountPaise, Payout::maskedAccount).containsExactly(
-            org.assertj.core.groups.Tuple.tuple(6700L, "ra****@okaxis"));
+            org.assertj.core.groups.Tuple.tuple(6700L, "xxxxxx4444"));
     }
 
     @Test

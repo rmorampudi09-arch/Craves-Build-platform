@@ -611,7 +611,7 @@ export function createMockRiderApi(options: MockOptions = {}) {
                 { ...doc, status: 'VERIFIED' as const, expiresOn: iso(now() + 365 * DAY).slice(0, 10) }
               : doc,
           ),
-          payoutAccountMasked: state.me.status === 'PENDING' ? state.payoutConfirmed ?? undefined : 'UPI ••••@okhdfc',
+          payoutAccountMasked: state.me.status === 'PENDING' ? state.payoutConfirmed ?? undefined : 'xxxxxx4821',
           payoutAccountSubmitted: state.payoutSubmitted ?? undefined,
           payoutAccountReturned:
             state.me.status === 'PENDING' && state.payoutReturned && !state.payoutSubmitted && !state.payoutConfirmed ? true : undefined,
@@ -858,10 +858,7 @@ export function createMockRiderApi(options: MockOptions = {}) {
         if (nameWords(input.holderName) !== nameWords(state.me.name)) {
           throw apiError('HOLDER_NAME_MISMATCH', 'The account must be in your name, as on your documents.', 422);
         }
-        state.payoutSubmitted =
-          input.method === 'UPI'
-            ? `${input.upiId.slice(0, 2)}****${input.upiId.slice(input.upiId.indexOf('@'))}`.toLowerCase()
-            : `xxxxxx${input.accountNumber.slice(-4)}`;
+        state.payoutSubmitted = `xxxxxx${input.accountNumber.slice(-4)}`;
       }),
     // The demo app reads nothing: it has no server.
     readDocument: () => respond(() => ({})),

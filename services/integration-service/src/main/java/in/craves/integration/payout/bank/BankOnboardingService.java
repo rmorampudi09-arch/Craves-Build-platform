@@ -66,6 +66,9 @@ public class BankOnboardingService {
         var applicant=applicants.fetch(actor.identityId());
         boolean matches=applicant.applicationId().equals(details.applicationId()) && normalizeName(applicant.name()).equals(normalizeName(details.name())) && Set.of("PENDING","APPROVED").contains(applicant.status());
         Status result=availability(saved);
+        // A UPI ID saved while UPI was offered cannot be paid: the chef is asked for a bank account, and may save one now.
+        if(details.ifsc()==null) return new Status(result.id(),"VALIDATION_FAILED",null,null,false,applicant.approved(),result.automaticActivation(),
+            UPI_NOT_AVAILABLE,result.updatedAt(),details.name(),result.bankName(),result.branchName());
         // Cashfree pays chefs, so Cashfree (Secure ID) is what verifies the account, not the RazorpayX step: the chef reads
         // the verdict Cashfree gave for this saved account. Until there is one it is still being checked.
         if(matches && cashfreePaysChefs && names!=null && SAVED_NOT_VALIDATED.contains(result.state())) {
@@ -88,9 +91,7 @@ public class BankOnboardingService {
         if(!available()) throw unavailable("Bank enrollment is not currently available. Check your finance balance for eligible payout options.");
         var identity=applicants.fetch(actor.identityId());
         var details=BankOnboardingModels.details(request,identity);
-        // A UPI ID has no branch: the read model shows "UPI" and the masked ID where the bank and branch go.
-        String account=details.accountNumber();int at=account.indexOf('@');
-        var branch=details.ifsc()==null?new IfscLookupClient.Branch(null,"UPI",account.substring(0,Math.min(2,at))+"****"+account.substring(at)):branches.lookup(details.ifsc());
+        var branch=branches.lookup(details.ifsc());
         Status saved=tx.execute(s->save(actor.identityId(),request,details,branch));
         // The chef was shown the bank's name for exactly these details: keep that as Cashfree's verdict now, without a second paid ask.
         if(cashfreePaysChefs && names!=null && saved!=null && saved.id()!=null) names.confirmShown(saved.id(),details);
@@ -119,7 +120,8 @@ public class BankOnboardingService {
                 receive(chef,request,current);return get(current);
             }
         }
-        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.finance_payout_instruction WHERE chef_identity_id=? AND status IN ('RESERVED','SUBMITTING','PROCESSING','UNKNOWN','REVIEW_REQUIRED'))",Boolean.class,chef)))
+        // A Craves withdrawal still waiting (RESERVED) has no account yet: it is sent to the one on file when it is authorised.
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.finance_payout_instruction WHERE chef_identity_id=? AND (status IN ('SUBMITTING','PROCESSING','UNKNOWN','REVIEW_REQUIRED') OR status='RESERVED' AND payout_channel<>'CRAVES_MANUAL'))",Boolean.class,chef)))
             throw conflict("An existing payout is reserved or unresolved; bank changes cannot redirect it");
         int count=jdbc.queryForObject("SELECT count(*) FROM payment_schema.finance_bank_request WHERE chef_identity_id=? AND created_at>now()-interval '24 hours'",Integer.class,chef);
         if(count>=((Number)controls.get("maximum_requests_per_day")).intValue())

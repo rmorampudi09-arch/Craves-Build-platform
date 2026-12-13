@@ -51,13 +51,10 @@ describe("automatic bank onboarding contracts", () => {
     upstream.mockResolvedValue(Response.json({detail:payload.accountNumber},{status:409}));
     const response=await bankOnboardingProxy(request(),"chef");expect(response.status).toBe(409);expect(JSON.stringify(await response.json())).not.toContain(payload.accountNumber);
   });
-  it("accepts a UPI ID typed twice with no IFSC, and nothing in between", () => {
-    const upi = {...payload, accountNumber: "chef.name@okhdfcbank", accountNumberConfirmation: "chef.name@okhdfcbank", ifsc: ""};
-    expect(bankSubmissionSchema.parse(upi).ifsc).toBe("");
-    expect(bankSubmissionSchema.safeParse({...upi, ifsc: "HDFC0000053"}).success).toBe(false);
+  it("takes a bank account with its IFSC, and refuses a UPI ID", () => {
+    expect(bankSubmissionSchema.safeParse(payload).success).toBe(true);
     expect(bankSubmissionSchema.safeParse({...payload, ifsc: ""}).success).toBe(false);
-    expect(bankSubmissionSchema.safeParse({...upi, accountNumberConfirmation: "other@okhdfcbank"}).success).toBe(false);
-    expect(bankSubmissionSchema.safeParse({...upi, accountNumber: "no at sign", accountNumberConfirmation: "no at sign"}).success).toBe(false);
+    expect(bankSubmissionSchema.safeParse({...payload, accountNumber: "chef.name@okhdfcbank", accountNumberConfirmation: "chef.name@okhdfcbank", ifsc: ""}).success).toBe(false);
   });
   it("asks the bank's name with the same checked body and passes only the name back", async () => {
     upstream.mockResolvedValue(Response.json({status: "FOUND", nameAtBank: "TEST CHEF", reference: "private"}));

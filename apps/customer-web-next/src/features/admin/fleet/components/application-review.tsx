@@ -162,7 +162,7 @@ function PayoutItem({ detail, state, mark, onMark }: { detail: RiderDetail; stat
       <h3>Payout account</h3>
       <span className="cr-status" data-tone={state === "CONFIRMED" ? "success" : undefined}>{state === "SENT" ? "To check" : state === "CONFIRMED" ? "Confirmed" : "Not sent yet"}</span>
     </div>
-    {state === "MISSING" && <p className="text-sm">The rider hasn&apos;t sent a UPI ID or bank account yet. Nothing is paid until one is confirmed.</p>}
+    {state === "MISSING" && <p className="text-sm">The rider hasn&apos;t sent a bank account yet. Nothing is paid until one is confirmed.</p>}
     {state === "CONFIRMED" && detail.payoutAccount && <p className="text-sm">{shown} · confirmed by {detail.payoutAccount.setBy}.</p>}
     {state === "SENT" && <fieldset className="space-y-3">
       <legend className="cr-sr-only">Payout account</legend>

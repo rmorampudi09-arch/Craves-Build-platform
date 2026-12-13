@@ -24,6 +24,10 @@ public class CashfreeTransfers {
     public record Result(Step step,String utr,String evidence) {}
     private static final Result WAIT=new Result(Step.WAIT,null,null);
     private final JdbcTemplate jdbc;private final CashfreePayoutClient client;private final CashfreePayeeVerifier verifier;private final BigDecimal limit;
+    private int retryHours=6;
+    /** How long a payout Cashfree keeps refusing rests between tries. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void retryHours(@Value("${craves.cashfree.payouts.refused-retry-hours:6}") int hours) {this.retryHours=hours;}
     public CashfreeTransfers(JdbcTemplate jdbc,CashfreePayoutClient client,CashfreePayeeVerifier verifier,@Value("${craves.cashfree.payouts.max-transfer-rupees:25000}") BigDecimal limit) {
         this.jdbc=jdbc;this.client=client;this.verifier=verifier;this.limit=limit;
     }
@@ -41,6 +45,8 @@ public class CashfreeTransfers {
         var receipt=client.fetch(id,amount);
         if(receipt==null) {
             var to=payee.get();
+            // A UPI ID saved while UPI was offered: Cashfree's wallet does not pay to one, so nothing is sent.
+            if(to.ifsc()==null) return new Result(Step.FAILED,null,"UPI payouts are not available: the payee has to save a bank account");
             if(verifier.required()) {
                 var verdict=verifier.check(account,to);
                 switch(verdict.outcome()) {
@@ -63,8 +69,15 @@ public class CashfreeTransfers {
             case WAIT -> "SUCCESS".equals(receipt.status()) && receipt.utr()!=null && sentAt!=null && sentAt.isBefore(Instant.now().minus(Duration.ofHours(72)))
                 ?new Result(Step.PAID,receipt.utr(),evidence):WAIT;
             case FAILED -> new Result(Step.FAILED,null,evidence);
-            // A refusal that moved no money and is not the payee's fault: twice more with a new id, then it is a failure.
-            case RETRY -> {if(attempt>=2) yield new Result(Step.FAILED,null,evidence);next(payout,attempt);yield WAIT;}
+            // A refusal that moved no money and is not the payee's fault (Cashfree's own limits, settings or bank): never a
+            // failure, or the payee would be told to fix an account that is fine. Twice more at once with a new id, then
+            // once every retryHours until Cashfree pays it or an admin pays it by hand and records that.
+            case RETRY -> {
+                if(attempt>=2 && !rested(payout)) yield WAIT;
+                if(attempt>=1) LOG.error("CRAVES_ALERT alert=CASHFREE_PAYOUT_REFUSED payout={} tries={} {} Cashfree refuses this payout and the payee's account is not the reason; "
+                    +"it is tried again every {} hours. Ask Cashfree why, or pay it by hand and mark it paid in admin.",payout,attempt+1,evidence,retryHours);
+                next(payout,attempt);yield WAIT;
+            }
             case FUND_AND_RETRY -> {
                 next(payout,attempt);
                 LOG.error("CRAVES_ALERT alert=CASHFREE_PAYOUT_BALANCE_LOW payout={} add money to the Cashfree Payouts account; payouts try again in an hour",payout);
@@ -79,6 +92,10 @@ public class CashfreeTransfers {
     }
     private int attempt(UUID payout) {
         return jdbc.query("SELECT attempt FROM payment_schema.cashfree_transfer_attempt WHERE payout_id=?",(rs,n)->rs.getInt(1),payout).stream().findFirst().orElse(0);
+    }
+    /** The last try was at least retryHours ago. */
+    private boolean rested(UUID payout) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT updated_at<now()-(? * interval '1 hour') FROM payment_schema.cashfree_transfer_attempt WHERE payout_id=?",Boolean.class,retryHours,payout));
     }
     private static String id(char kind,UUID payout,int attempt) {return kind+payout.toString().replace("-","")+"_"+attempt;}
     private void next(UUID payout,int attempt) {

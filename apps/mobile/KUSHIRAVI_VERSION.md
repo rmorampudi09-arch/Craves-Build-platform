@@ -26,6 +26,16 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 - Each saved address is a row: label icon (home, work or pin), label with a "Delivering here" pill, the address, name · phone, and a radio on the right. Tapping the row delivers there (same logic as the old Deliver Here button).
 - Edit and Delete moved into a ⋮ sheet per row (Delete still asks first). An address without a map pin shows "Map pin missing. Edit to deliver here." and tapping it opens the editor.
 
+### Version 1.36.53 - coupons in the cart, 14 Dec 2026
+
+- Owner's request (14 Dec 2026) after approving the coupon design (canvas https://claude.ai/artifact/19z4dSqgZtZCJ7ivfeW9L9, App page).
+- Cart: a coupon card under the delivery card. Craves puts the biggest saving on by itself; Change opens Apply coupon. The card hides when the server's coupons are off or cannot be read.
+- Apply coupon screen: type a code, or pick from Best for this order, Add more to unlock (amount missing and a bar) and Not for this order (the reason in plain words). Details sheet with the terms; a "You save" message when a coupon goes on.
+- A picked coupon that stops working (dishes removed) is taken off with a note saying what it needs.
+- Checkout: the coupon is sent with the checkout (`promotion: {code}`, or `{}` for an offer without a code). The Checkout step shows it applied, a Coupon line in the bill and To pay = total minus the coupon, read from `GET /api/v1/checkout/{id}/promotion`. The payment amount check uses that same figure, as Finance collects total minus a Craves coupon.
+- Area (pincode), payment (UPI app, card) and free-delivery coupons are shown under Not for this order: checkout cannot honour them yet (server M24a follow-up).
+- Needs on the server: `CRAVES_ADV_PROMOTIONS_ENABLED` (advanced-features-service) and `CRAVES_ADVANCED_CHECKOUT_PROMOTIONS_ENABLED` (order-service and integration-service), plus live coupons made through the admin API.
+
 ### Version 1.36.52 - dish page: no bar with Add on scroll; Kitchens tab, 9 Dec 2026
 
 - Owner's request (7 Dec 2026), first built as a local 1.36.44 that never reached GitHub; carried onto 1.36.51 here.

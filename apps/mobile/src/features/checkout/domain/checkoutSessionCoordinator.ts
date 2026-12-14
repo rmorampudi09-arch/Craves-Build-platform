@@ -40,12 +40,15 @@ function checkoutIntentKey(intent: CheckoutCreationIntent): string {
     .sort((left, right) => left.id.localeCompare(right.id))
     .map(item => [item.id, item.quantity, item.updatedAt]);
 
-  return JSON.stringify([
+  const key: unknown[] = [
     intent.deliveryAddressId,
     intent.note ?? null,
     intent.expectedCart.cartId,
     items,
-  ]);
+  ];
+  // Appended only with a coupon, so checkouts without one keep their earlier operation ids.
+  if (intent.promotion) key.push(intent.promotion.code ?? null);
+  return JSON.stringify(key);
 }
 
 function hash32(value: string, seed: number): number {
@@ -104,6 +107,7 @@ function operationRequest(
   return {
     deliveryAddressId: intent.deliveryAddressId,
     note: intent.note,
+    ...(intent.promotion ? {promotion: intent.promotion} : {}),
     expectedCart: {
       cartId: intent.expectedCart.cartId,
       items: [...intent.expectedCart.items]

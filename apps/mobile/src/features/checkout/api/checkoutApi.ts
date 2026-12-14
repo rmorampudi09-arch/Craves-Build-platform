@@ -427,6 +427,29 @@ function requireNote(note: string | null | undefined): void {
   }
 }
 
+const PAISE_PATTERN = /^\d{1,12}$/;
+
+/** The coupon order-service froze on this checkout; null when none or unreadable (payment then refuses a changed amount). */
+async function readPromotionDiscount(
+  checkoutId: string,
+  currency: string,
+): Promise<CheckoutMoney | null> {
+  try {
+    const raw = asRecord(
+      await httpClient.get<unknown>(`/api/v1/checkout/${checkoutId}/promotion`, {
+        dedupeKey: `customer-checkout-promotion:${checkoutId}`,
+      }),
+    );
+    if (!raw || raw.state === 'NONE' || typeof raw.discountPaise !== 'string') return null;
+    if (!PAISE_PATTERN.test(raw.discountPaise)) return null;
+    const paise = Number(raw.discountPaise);
+    if (paise <= 0) return null;
+    return {amount: `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`, currency};
+  } catch {
+    return null;
+  }
+}
+
 export const checkoutApi = {
   async executeOperation(
     operationId: string,
@@ -445,17 +468,12 @@ export const checkoutApi = {
     requireNote(request.note);
     requireExpectedCart(request);
 
-    const body =
-      request.note === undefined
-        ? {
-            deliveryAddressId: request.deliveryAddressId,
-            expectedCart: request.expectedCart,
-          }
-        : {
-            deliveryAddressId: request.deliveryAddressId,
-            note: request.note,
-            expectedCart: request.expectedCart,
-          };
+    const body: Record<string, unknown> = {
+      deliveryAddressId: request.deliveryAddressId,
+      expectedCart: request.expectedCart,
+    };
+    if (request.note !== undefined) body.note = request.note;
+    if (request.promotion) body.promotion = request.promotion;
 
     const response = await httpClient.post<unknown>(
       `/api/v1/checkout/operations/${operationId}`,
@@ -494,6 +512,6 @@ export const checkoutApi = {
         'Checkout information could not be verified. Please refresh and try again.',
       );
     }
-    return session;
+    return {...session, promotionDiscount: await readPromotionDiscount(checkoutId, session.currency)};
   },
 };

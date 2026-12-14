@@ -95,6 +95,18 @@ import {cartActions} from '../state/cartSlice';
 import {appSounds} from '../../../shared/sound/appSounds';
 import {customerHaptics} from '../../../shared/haptics/customerHaptics';
 import {formatCartMoney} from '../viewCartOverlayModel';
+import {AppApiError} from '../../../core/http/apiError';
+import {checkoutPayableTotal} from '../../checkout/domain/checkoutTypes';
+import {CouponCard} from '../../promotions/components/CouponCard';
+import {CouponAppliedDialog, CouponsScreen} from '../../promotions/components/CouponsScreen';
+import {
+  checkoutCouponRefusal,
+  checkoutPromotion,
+  droppedText,
+  groupCoupons,
+  type CartCoupon,
+} from '../../promotions/domain/couponModel';
+import {useCartCoupons} from '../../promotions/useCartCoupons';
 
 const DELIVERY_RADIUS_KM = 10;
 type ServiceabilityState =
@@ -349,7 +361,7 @@ function BillRow({label, value, free = false}: {label: string; value: string; fr
   );
 }
 
-function CheckoutBill({checkout}: {checkout: CheckoutSession}) {
+function CheckoutBill({checkout, couponLabel}: {checkout: CheckoutSession; couponLabel: string | null}) {
   return (
     <View style={[styles.card, styles.billCard]}>
       <BillRow label="Item total" value={formatCartMoney(checkout.foodSubtotal)} />
@@ -360,9 +372,16 @@ function CheckoutBill({checkout}: {checkout: CheckoutSession}) {
         free={isZeroMoney(checkout.platformFee)}
       />
       <BillRow label="Taxes & GST" value={formatCartMoney(checkout.taxAmount)} />
+      {checkout.promotionDiscount ? (
+        <BillRow
+          label={couponLabel ? `Coupon ${couponLabel}` : 'Coupon'}
+          value={`−${formatCartMoney(checkout.promotionDiscount)}`}
+          free
+        />
+      ) : null}
       <View style={styles.totalRow}>
         <Text style={styles.totalLabel}>To pay</Text>
-        <Text style={styles.totalValue}>{formatCartMoney(checkout.grandTotal)}</Text>
+        <Text style={styles.totalValue}>{formatCartMoney(checkoutPayableTotal(checkout))}</Text>
       </View>
     </View>
   );
@@ -419,6 +438,15 @@ export function CustomerCartScreen() {
   const [checkoutReview, setCheckoutReview] = useState<CheckoutSession | null>(null);
   const [reviewCartModel, setReviewCartModel] = useState<CartScreenModel | null>(null);
   const activeCheckoutRef = useRef<CheckoutSession | null>(null);
+  const couponItems = useMemo(
+    () => (cartSnapshot?.lines ?? []).map(line => ({menuItemId: line.menuItemId, quantity: line.quantity})),
+    [cartSnapshot?.lines],
+  );
+  const cartCoupons = useCartCoupons(couponItems, !checkoutReview);
+  const [couponsOpen, setCouponsOpen] = useState(false);
+  const [justApplied, setJustApplied] = useState<CartCoupon | null>(null);
+  /** Code (or title) of the coupon sent with the checkout on screen, for the bill line. */
+  const [checkoutCouponLabel, setCheckoutCouponLabel] = useState<string | null>(null);
   const checkoutInFlightRef = useRef(false);
   const persistedRecoveryRef = useRef<
     ReturnType<typeof recoverPersistedPaymentAttempt> | null
@@ -797,12 +825,16 @@ export function CustomerCartScreen() {
           return;
         }
 
+        const coupon = cartCoupons.applied;
+        const promotion = checkoutPromotion(coupon);
         checkout = await checkoutSessionCoordinator.create({
           cartId: validatedCart.cartId,
           cartClientRevision: cartClientRevision + 1,
           deliveryAddressId: addressId,
           expectedCart: buildCartSnapshotRequest(validatedCart),
+          ...(promotion ? {promotion} : {}),
         });
+        setCheckoutCouponLabel(coupon ? coupon.offer.code ?? coupon.offer.title : null);
         activeCheckoutRef.current = checkout;
         setReviewCartModel(model);
         preparedForReview = true;
@@ -901,8 +933,14 @@ export function CustomerCartScreen() {
         throw paymentError;
       }
     } catch (error) {
+      const couponRefusal =
+        error instanceof AppApiError ? checkoutCouponRefusal(error.code) : null;
       if (isDeletionPaused(error)) {
         setDeletionPaused(true);
+      } else if (couponRefusal) {
+        // The checkout was rolled back with the cart kept; drop the coupon so the next try goes through.
+        if (error instanceof AppApiError && error.code !== 'PROMOTIONS_BUSY') cartCoupons.remove();
+        setInteractionError(couponRefusal);
       } else {
         setInteractionError(
           error instanceof Error ? error.message : 'Checkout could not be started.',
@@ -915,6 +953,7 @@ export function CustomerCartScreen() {
   }, [
     authPhone,
     cartClientRevision,
+    cartCoupons,
     cartSnapshot,
     dispatch,
     header.selectedLocation,
@@ -1059,12 +1098,22 @@ export function CustomerCartScreen() {
           <KitchenFooter onAddMore={() => openKitchen(section.kitchenId)} />
         )}
         ListFooterComponent={
-          model.items.length > 0
-            ? deliveryCard(() => {
+          model.items.length > 0 ? (
+            <View style={styles.footerStack}>
+              {deliveryCard(() => {
                 if (checkoutInFlightRef.current) return;
                 setLocationSelectorVisible(true);
-              })
-            : null
+              })}
+              {cartCoupons.coupons ? (
+                <CouponCard
+                  applied={cartCoupons.applied}
+                  workingCount={groupCoupons(cartCoupons.coupons).best.length}
+                  dropped={cartCoupons.dropped ? droppedText(cartCoupons.dropped) : null}
+                  onOpen={() => setCouponsOpen(true)}
+                />
+              ) : null}
+            </View>
+          ) : null
         }
         ListFooterComponentStyle={styles.listFooter}
         ListEmptyComponent={
@@ -1105,8 +1154,19 @@ export function CustomerCartScreen() {
           void leaveCheckout();
         }} />
       ) : null}
+      {visibleCheckoutReview.promotionDiscount ? (
+        <CouponCard
+          applied={null}
+          workingCount={0}
+          readOnly
+          summary={{
+            label: checkoutCouponLabel ?? 'Coupon',
+            saving: formatCartMoney(visibleCheckoutReview.promotionDiscount),
+          }}
+        />
+      ) : null}
       <Text style={styles.sectionLabel}>BILL DETAILS</Text>
-      <CheckoutBill checkout={visibleCheckoutReview} />
+      <CheckoutBill checkout={visibleCheckoutReview} couponLabel={checkoutCouponLabel} />
       <View style={[styles.card, styles.payCard]}>
         <View style={[styles.iconTile, styles.payTile]}>
           <Icon name="shield" size={iconSize.md} color={colors.successText} surface={false} />
@@ -1183,7 +1243,7 @@ export function CustomerCartScreen() {
             <Text style={styles.barLabel}>{onCheckoutPage ? 'To pay' : 'Item total'}</Text>
             <Text style={styles.barTotal}>
               {onCheckoutPage && visibleCheckoutReview
-                ? formatCartMoney(visibleCheckoutReview.grandTotal)
+                ? formatCartMoney(checkoutPayableTotal(visibleCheckoutReview))
                 : foodSubtotal
                   ? formatCartMoney(foodSubtotal)
                   : '—'}
@@ -1208,6 +1268,24 @@ export function CustomerCartScreen() {
         visible={locationSelectorVisible}
         onClose={() => setLocationSelectorVisible(false)}
       />
+      <CouponsScreen
+        visible={couponsOpen}
+        coupons={cartCoupons.coupons}
+        applied={cartCoupons.applied}
+        onClose={() => setCouponsOpen(false)}
+        onPick={coupon => {
+          cartCoupons.pick(coupon.offer.id);
+          setCouponsOpen(false);
+          setJustApplied(coupon);
+          void cartCoupons.reload();
+        }}
+        onRemove={() => {
+          cartCoupons.remove();
+          setCouponsOpen(false);
+        }}
+        tryCode={cartCoupons.tryCode}
+      />
+      <CouponAppliedDialog coupon={justApplied} onDone={() => setJustApplied(null)} />
     </ScreenShell>
   );
 }
@@ -1250,6 +1328,7 @@ const styles = StyleSheet.create({
   clearText: {color: colors.textSecondary, fontSize: typography.small, fontWeight: fontWeight.semibold},
   noticeStack: {gap: spacing.sm, paddingHorizontal: spacing.md, marginBottom: spacing.sm},
   listFooter: {paddingHorizontal: spacing.md, paddingTop: spacing.sm},
+  footerStack: {gap: spacing.sm},
   card: {...cardBorder, backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.md},
   kitchenHeader: {
     ...cardBorder,

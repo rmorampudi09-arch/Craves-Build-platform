@@ -321,4 +321,20 @@ class PromotionsEligibilityIT extends IntegrationTestBase {
         mvc.perform(post(BASE + "/cart-offers").contentType(MediaType.APPLICATION_JSON).content(cart(null, null))).andExpect(status().isUnauthorized());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM adv_promotions.redemption", Integer.class)).isZero();
     }
+
+    @Test
+    void ownUnpaidHoldDoesNotShowTheOfferAsUsed() throws Exception {
+        UUID once = live(flat("ONCE", 1000, 1, null));
+        reserve(alice, cart("ONCE", null)).andExpect(status().isCreated());
+        JsonNode screen = json.readTree(mvc.perform(post(BASE + "/cart-offers").header("Authorization", alice).contentType(MediaType.APPLICATION_JSON)
+                .content(cart(null, null))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode offer = screen.get("offers").get(0);
+        assertThat(offer.at("/offer/id").asText()).isEqualTo(once.toString());
+        assertThat(offer.get("state").asText()).isEqualTo("APPLICABLE");
+        // A paid one does count.
+        jdbc.update("UPDATE adv_promotions.redemption SET status = 'CONFIRMED', order_id = ?", UUID.randomUUID());
+        JsonNode after = json.readTree(mvc.perform(post(BASE + "/cart-offers").header("Authorization", alice).contentType(MediaType.APPLICATION_JSON)
+                .content(cart(null, null))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(after.get("offers").get(0).get("lockedReason").asText()).isEqualTo("PROMO_PERSON_LIMIT");
+    }
 }

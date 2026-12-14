@@ -19,6 +19,13 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.54 - My addresses: tap to choose, 14 Dec 2026
+
+- Owner's request (14 Dec 2026): redesign of My Addresses, option A from canvas https://claude.ai/artifact/6NuZGEzYqFTnngwxhJJtn1.
+- One line of help ("Tap an address to deliver your order there.") replaces the four-line intro; Add new address is a row at the top.
+- Each saved address is a row: label icon (home, work or pin), label with a "Delivering here" pill, the address, name · phone, and a radio on the right. Tapping the row delivers there (same logic as the old Deliver Here button).
+- Edit and Delete moved into a ⋮ sheet per row (Delete still asks first). An address without a map pin shows "Map pin missing. Edit to deliver here." and tapping it opens the editor.
+
 ### Version 1.36.51 - chef hears new orders with the app in the background; address form goes to the field to fix, 9 Dec 2026
 
 - Chef mode on Android: while signed in as a chef the app keeps checking for orders behind another app or with the phone locked (a "Listening for new orders" notice stays up), and a new order rings as a notification for up to a minute. It asks for notifications and, once, to run in the background. It does not reach an app the phone has closed.

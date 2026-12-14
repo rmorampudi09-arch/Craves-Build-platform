@@ -47,7 +47,6 @@ public class PromotionCheckout {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
-    private int unpaidMinutes = 30;
     private long nextCancelledSweep = System.nanoTime();
 
     @Autowired
@@ -58,12 +57,6 @@ public class PromotionCheckout {
         this(builder.clone().baseUrl(baseUrl).requestFactory(timeouts()).build(),
             internalBaseUrl.isBlank() ? null : builder.clone().baseUrl(internalBaseUrl).requestFactory(timeouts()).build(),
             secret, db, json, new TransactionTemplate(manager));
-    }
-
-    /** Minutes after which an unpaid checkout's reservation stops counting against the person's limit (a technical window, 5-1440). */
-    @Autowired
-    void unpaidMinutes(@Value("${CRAVES_ADVANCED_CHECKOUT_PROMOTION_UNPAID_MINUTES:30}") int minutes) {
-        this.unpaidMinutes = Math.max(5, Math.min(1440, minutes));
     }
 
     PromotionCheckout(RestClient publicApi, RestClient internalApi, String secret, JdbcTemplate db, ObjectMapper json, TransactionTemplate tx) {
@@ -103,6 +96,13 @@ public class PromotionCheckout {
         if (quantities.size() > 50 || quantities.values().stream().anyMatch(q -> q > 100)) {
             throw OrderApiException.conflict("PROMOTION_CART_TOO_LARGE", "Promotions apply to carts of up to 50 dishes, 100 of each");
         }
+        // A new checkout means the customer left the earlier unpaid one (payment page closed or cancelled): give its offer back now
+        // instead of making them wait for it to lapse. Its row stays RESERVED, so if that payment still lands it is confirmed (M08
+        // honours a reservation the customer released).
+        UUID customer = checkout.customerIdentityId();
+        db.queryForList("SELECT b.redemption_id FROM order_schema.promotion_checkout_benefit b JOIN order_schema.checkout c ON c.id = b.checkout_id "
+            + "WHERE b.customer_id = ? AND b.state = 'RESERVED' AND c.status <> 'PAID' AND b.created_at > now() - interval '1 day'", UUID.class, customer)
+            .forEach(earlier -> releaseQuietly(earlier, customer));
         ObjectNode body = json.createObjectNode();
         if (code != null) body.put("code", code);
         var items = body.putArray("items");
@@ -122,7 +122,6 @@ public class PromotionCheckout {
         }
         if (redemption == null || !redemption.path("id").isTextual()) throw unavailable();
         UUID redemptionId = uuid(redemption, "id");
-        UUID customer = checkout.customerIdentityId();
         try {
             JsonNode terms = internalApi.get().uri("/internal/v1/promotions/redemptions/{id}/checkout-terms?personId={person}", redemptionId, customer)
                 .header("X-Craves-Internal-Secret", secret).retrieve().body(JsonNode.class);
@@ -143,11 +142,10 @@ public class PromotionCheckout {
                 throw OrderApiException.conflict("PROMOTION_AMOUNT_INVALID", "This offer cannot be used for this order");
             }
             db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "promotion-checkout/" + customer);
-            // A checkout left unpaid past the payment window stops counting (its row stays RESERVED, so a late payment still confirms).
+            // Only paid checkouts count: an unpaid one was given back above (its row stays RESERVED, so a late payment still confirms).
             int used = db.queryForObject("SELECT count(*) FROM order_schema.promotion_checkout_benefit b JOIN order_schema.checkout c ON c.id = b.checkout_id "
-                + "WHERE b.customer_id = ? AND b.promotion_id = ? AND b.state <> 'RELEASED' "
-                + "AND NOT (b.state = 'RESERVED' AND c.status <> 'PAID' AND b.created_at < now() - (? * interval '1 minute'))",
-                Integer.class, customer, promotion, unpaidMinutes);
+                + "WHERE b.customer_id = ? AND b.promotion_id = ? AND b.state <> 'RELEASED' AND NOT (b.state = 'RESERVED' AND c.status <> 'PAID')",
+                Integer.class, customer, promotion);
             int limit = terms.path("perPersonLimit").asInt(0);
             if (limit < 1 || used >= limit) throw OrderApiException.conflict("PROMO_PERSON_LIMIT", "You have already used this offer");
             db.update("INSERT INTO order_schema.promotion_checkout_benefit(checkout_id, customer_id, redemption_id, promotion_id, discount_paise, gross_paise) VALUES (?,?,?,?,?,?)",

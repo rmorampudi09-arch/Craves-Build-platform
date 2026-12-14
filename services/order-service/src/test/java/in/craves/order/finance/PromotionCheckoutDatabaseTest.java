@@ -65,17 +65,15 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   assertEquals("NO_OFFER_APPLIES",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());assertEquals(0,count("checkout"));assertEquals(1,count("cart_item"));
  }
  @Test void personLimitIsCountedFromThisServicesOwnCheckouts()throws Exception{
-  expectReserve("CRAVES",1);checkoutWithPromotion();server.reset();
+  expectReserve("CRAVES",1);var first=checkoutWithPromotion();server.reset();jdbc.update("UPDATE order_schema.checkout SET status='PAID' WHERE id=?",first.id());
   orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));expectReserve("CRAVES",1);expectFinish("release","RELEASED");
   assertEquals("PROMO_PERSON_LIMIT",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();assertEquals(1,count("checkout"));
  }
- @Test void aCheckoutLeftUnpaidPastTheWindowStopsCountingButALatePaymentStillConfirms()throws Exception{
+ @Test void aNewCheckoutGivesBackTheUnpaidOnesOfferAtOnceButALatePaymentStillConfirms()throws Exception{
   expectReserve("CRAVES",1);var first=checkoutWithPromotion();server.reset();
-  jdbc.execute("ALTER TABLE order_schema.promotion_checkout_benefit DISABLE TRIGGER promotion_checkout_benefit_guard");
-  jdbc.update("UPDATE order_schema.promotion_checkout_benefit SET created_at=now()-interval '31 minutes'");
-  jdbc.execute("ALTER TABLE order_schema.promotion_checkout_benefit ENABLE TRIGGER promotion_checkout_benefit_guard");
   orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));
   var other=UUID.randomUUID();
+  expectFinish("release","RELEASED"); // the payment page was left: no waiting for the hold to lapse
   server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900).replace(redemption.toString(),other.toString())));
   server.expect(requestTo("http://adv/internal/v1/promotions/redemptions/"+other+"/checkout-terms?personId="+customer)).andRespond(withSuccess("{\"id\":\""+other+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1}",MediaType.APPLICATION_JSON));
   checkoutWithPromotion();server.verify();server.reset();assertEquals(2,count("promotion_checkout_benefit"));

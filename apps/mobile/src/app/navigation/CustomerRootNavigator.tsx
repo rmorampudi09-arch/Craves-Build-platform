@@ -118,7 +118,7 @@ function ChefsTabIcon({color, focused}: TabIconProps) {
     <BottomMenuIcon
       color={color}
       glow={focused}
-      name="chef"
+      name="meal"
       size={CUSTOMER_TAB_ICON_SIZE}
     />
   );

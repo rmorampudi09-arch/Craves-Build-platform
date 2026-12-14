@@ -26,6 +26,15 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 - Each saved address is a row: label icon (home, work or pin), label with a "Delivering here" pill, the address, name · phone, and a radio on the right. Tapping the row delivers there (same logic as the old Deliver Here button).
 - Edit and Delete moved into a ⋮ sheet per row (Delete still asks first). An address without a map pin shows "Map pin missing. Edit to deliver here." and tapping it opens the editor.
 
+### Version 1.36.52 - dish page: no bar with Add on scroll; Kitchens tab, 9 Dec 2026
+
+- Owner's request (7 Dec 2026), first built as a local 1.36.44 that never reached GitHub; carried onto 1.36.51 here.
+- Dish page: the white bar with the dish name and an Add button that faded in at the top while scrolling is removed. The Add button beside the dish name stays.
+- The thin line that showed at the top while scrolling was that bar's bottom edge, half faded in. It is gone with the bar.
+- Menu bar: the "Chefs" tab is now "Kitchens" with a fork and knife symbol (owner's pick D on the canvas, 7 Dec 2026). Same screens as before.
+- A white strip could stay above the photo after pulling the page down. Android's stretch effect froze when the sheet's own drag took over the touch; the dish page no longer stretches.
+- Chef Profile, Refer a chef: a chef with no referral membership saw "We couldn't load this". The code read answers 409 `SOURCE_DEPENDENCY_MISSING` when there is no member row (the overview and earnings reads answer 403 `REFERRAL_ACCOUNT_NOT_ENROLLED_OR_INACTIVE`); the app now treats both as not joined yet and shows Join, as the website does. Seen 9 Dec on the owner's chef account (Relangi Kitchen), which had joined on 13 Oct and is no longer a member on the server.
+
 ### Version 1.36.51 - chef hears new orders with the app in the background; address form goes to the field to fix, 9 Dec 2026
 
 - Chef mode on Android: while signed in as a chef the app keeps checking for orders behind another app or with the phone locked (a "Listening for new orders" notice stays up), and a new order rings as a notification for up to a minute. It asks for notifications and, once, to run in the background. It does not reach an app the phone has closed.

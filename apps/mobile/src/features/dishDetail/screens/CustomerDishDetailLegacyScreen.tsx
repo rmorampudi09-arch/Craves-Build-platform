@@ -88,8 +88,6 @@ type DishDetailNavigation = NavigationProp<
 >;
 
 const HERO_HEIGHT = 250;
-// Show the slim header once the photo has mostly scrolled away.
-const COMPACT_HEADER_OFFSET = HERO_HEIGHT - 60;
 
 interface DishFact {
   icon: React.ComponentProps<typeof MaterialDesignIcons>['name'];
@@ -137,28 +135,6 @@ export function CustomerDishDetailScreen() {
   const galleryRef = useRef<FlatList<CustomerDishDetailImage>>(null);
   const heroTarget = useRef<View | null>(null);
   const scrollRef = useRef<ScrollView>(null);
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const compactHeaderRef = useRef(false);
-  const [compactHeader, setCompactHeader] = useState(false);
-  const compactHeaderOpacity = scrollY.interpolate({
-    inputRange: [COMPACT_HEADER_OFFSET - 40, COMPACT_HEADER_OFFSET],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-  const handleScroll = useMemo(
-    () =>
-      Animated.event([{nativeEvent: {contentOffset: {y: scrollY}}}], {
-        useNativeDriver: true,
-        listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          const next = event.nativeEvent.contentOffset.y > COMPACT_HEADER_OFFSET - 20;
-          if (next !== compactHeaderRef.current) {
-            compactHeaderRef.current = next;
-            setCompactHeader(next);
-          }
-        },
-      }),
-    [scrollY],
-  );
   const galleryWidth = Math.max(1, width);
   const stackPurchaseActions = shouldStackCriticalActions(width, fontScale);
 
@@ -428,11 +404,11 @@ export function CustomerDishDetailScreen() {
     );
   };
 
-  const renderPurchaseControl = (compact: boolean) =>
+  const renderPurchaseControl = () =>
     cartLine ? (
       <View
         accessibilityLabel={`${dish.itemName} quantity ${cartLine.quantity}`}
-        style={[styles.quantitySelector, compact && styles.quantitySelectorCompact]}>
+        style={styles.quantitySelector}>
         <Pressable
           accessibilityLabel={`Decrease ${dish.itemName} quantity`}
           accessibilityRole="button"
@@ -468,7 +444,7 @@ export function CustomerDishDetailScreen() {
         accessibilityHint="Checks the latest availability and price before adding"
         loading={purchaseBusy}
         onPress={revalidateAndIncrease}
-        style={[styles.addButton, compact && styles.addButtonCompact]}
+        style={styles.addButton}
       />
     );
 
@@ -481,7 +457,8 @@ export function CustomerDishDetailScreen() {
         <Animated.ScrollView
           ref={scrollRef}
           keyboardDismissMode="on-drag"
-          onScroll={handleScroll}
+          // Android's stretch on a pull past the top stays frozen when the sheet's own drag takes the touch: a white strip above the photo.
+          overScrollMode="never"
           scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
@@ -658,7 +635,7 @@ export function CustomerDishDetailScreen() {
                   {formatDishDetailPrice(dish.price.amount, dish.price.currency)}
                 </Text>
               </View>
-              {renderPurchaseControl(false)}
+              {renderPurchaseControl()}
             </View>
 
             {purchaseMessage ? (
@@ -804,24 +781,6 @@ export function CustomerDishDetailScreen() {
             ) : null}
           </View>
         </Animated.ScrollView>
-
-        <Animated.View
-          accessibilityElementsHidden={!compactHeader}
-          importantForAccessibility={compactHeader ? 'auto' : 'no-hide-descendants'}
-          pointerEvents={compactHeader ? 'auto' : 'none'}
-          style={[styles.compactHeader, {opacity: compactHeaderOpacity}]}>
-          <Pressable
-            accessibilityLabel="Close dish details"
-            accessibilityRole="button"
-            onPress={() => navigation.goBack()}
-            style={({pressed}) => [styles.compactClose, pressed && styles.pressed]}>
-            <MaterialDesignIcons name="chevron-down" size={iconSize.sm} color={colors.espressoBrown} />
-          </Pressable>
-          <Text numberOfLines={1} style={styles.compactTitle}>
-            {dish.itemName}
-          </Text>
-          {renderPurchaseControl(true)}
-        </Animated.View>
       </View>
       {listsOn ? (
         <AddToListSheet menuItemId={route.params.menuItemId} onClose={() => setAddingToList(false)} visible={addingToList} />
@@ -930,7 +889,6 @@ const styles = StyleSheet.create({
     minWidth: 96,
     paddingHorizontal: spacing.md,
   },
-  addButtonCompact: {minHeight: 40, minWidth: 84},
   quantitySelector: {
     width: 116,
     minHeight: touchTarget.minimum,
@@ -943,7 +901,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.white,
   },
-  quantitySelectorCompact: {width: 104, minHeight: 40},
   quantityButton: {
     width: 38,
     minHeight: 40,
@@ -1116,36 +1073,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
   },
   noteText: {flex: 1, color: colors.textSecondary, fontSize: typography.small},
-  compactHeader: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    borderBottomWidth: borderWidth.standard,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.white,
-  },
-  compactClose: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceMuted,
-  },
-  compactTitle: {
-    flex: 1,
-    color: colors.espressoBrown,
-    fontSize: typography.button,
-    fontWeight: fontWeight.bold,
-  },
   skeletonWrap: {flex: 1, padding: spacing.md, gap: spacing.md},
   skeletonMedia: {
     height: 280,

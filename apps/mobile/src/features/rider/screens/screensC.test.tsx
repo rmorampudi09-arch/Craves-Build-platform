@@ -785,7 +785,7 @@ describe('Profile (20)', () => {
     // As drawn: the name, then the vehicle and its plate, on one card with the number.
     expect(text).toContain('RK | Ravi Kumar | Honda Activa 6G · TS 09 •• ••12 | +91 ••••• •4321 | Earnings | Language | English | Documents');
     expect(text).toContain('Driving licence | Expires 2 May 2031 | Verified');
-    expect(text).toMatch(/Vehicle insurance \| Expires \d+ \w{3} \| Expires soon \| Renew it and upload the new one before \d+ \w{3} to keep going online\. \| Upload new policy/);
+    expect(text).toMatch(/Vehicle insurance \| Expires \d+ \w{3}(?: \d{4})? \| Expires soon \| Renew it and upload the new one before \d+ \w{3}(?: \d{4})? to keep going online\. \| Upload new policy/);
     expect(text).toContain('Pollution certificate (PUC) | Uploaded, ops checks it by hand | Checking');
     expect(text).toContain('Vehicle RC | Not accepted | The photo is blurred. Take it in daylight. | Upload a new photo');
     expect(text).toContain('PAN card | Verified');

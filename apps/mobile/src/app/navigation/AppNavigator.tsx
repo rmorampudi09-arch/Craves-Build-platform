@@ -56,6 +56,7 @@ import {AuthVideoBackground} from '../../features/auth/components/AuthVideoBackg
 import {useFonts} from 'expo-font';
 import {useIosFonts} from '../../design/iosType';
 import {loginFontAssets} from '../../features/auth/components/loginVisuals';
+import {parseReferralInviteUrl, referralInviteStorage} from '../../features/auth/storage/referralInviteStorage';
 import type {
   AccountResolution,
   ChefApplicationStatus,
@@ -514,6 +515,12 @@ export function AppNavigator({restoreLastScreen = false}: {restoreLastScreen?: b
     let active = true;
 
     const handleUrl = (url: string, initial: boolean) => {
+      const invite = parseReferralInviteUrl(url);
+      if (invite) {
+        referralInviteStorage.save(invite).catch(() => undefined);
+        trackAction('inbound_link_received', {initial, recognized: true});
+        return;
+      }
       const candidate = parseInboundUrl(url);
       trackAction('inbound_link_received', {initial, recognized: Boolean(candidate)});
       if (!candidate) return;

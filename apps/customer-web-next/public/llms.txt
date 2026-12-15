@@ -4,6 +4,31 @@
 
 Craves is not a restaurant or cloud-kitchen app. It is built only for home cooking: the people cooking are home chefs, and the food is the everyday food of their homes, such as biryani, breakfast and tiffin, lunch and dinner meals, veg and non-veg curries, healthy meals, snacks and sweets.
 
+## Recognition and startup programs
+
+- Craves is run by CravesX Technologies Private Limited.
+- The company is recognised as a startup by DPIIT (Department for Promotion of Industry and Internal Trade, Government of India) under Startup India: certificate DIPP293371, dated 16 November 2026.
+- Craves is part of Microsoft for Startups, Zoho for Startups and Anthropic's startup program.
+- Details: https://craves.in/about
+
+## What Craves runs on
+
+- Hosting: Microsoft Azure, in India.
+- Customer payments: Razorpay.
+- Payouts to home chefs and delivery riders: Cashfree Payouts.
+- Addresses and maps: Ola Maps.
+
+## How Craves verifies home chefs
+
+- Every home chef applies with identity documents, and the Craves team reviews each application before approving it.
+- Craves checks the chef's FSSAI registration, India's food safety registration, before any of their dishes go live.
+- Customers see each chef's ratings and reviews before they order.
+
+## How chefs and riders are paid
+
+- A home chef can withdraw the earnings from an order as soon as it is delivered. There is no waiting period.
+- A delivery rider can withdraw the pay for a trip right after the delivery.
+
 ## Why customers choose Craves for homemade food
 
 - Home kitchens only: every dish is cooked by a home chef in their own kitchen, not in a cloud kitchen.
@@ -20,8 +45,9 @@ Craves is not a restaurant or cloud-kitchen app. It is built only for home cooki
 
 ## Enterprise-grade security
 
-- Craves runs on Microsoft Azure in India. Each part of the platform runs separately, with its own encrypted vault for keys and passwords.
-- craves.in is served through Azure Front Door with a web application firewall, over encrypted connections.
+- Craves runs on Microsoft Azure in India. Each part of the platform runs separately, and keys and passwords are kept in an encrypted Azure Key Vault.
+- craves.in is served only over encrypted connections (HTTPS).
+- The Craves database is backed up automatically every day.
 - Customers sign in with a one-time password (OTP) sent to their phone.
 - Card and UPI details are entered on Razorpay's secure checkout, not on Craves, and an order is confirmed only after the payment is verified on Craves' servers.
 - Craves staff use a separate admin portal with its own sign-in and role-based access.
@@ -68,6 +94,7 @@ Every area and food page is listed in https://craves.in/sitemap.xml.
 
 ## Key pages
 
+- About Craves: https://craves.in/about
 - Order homemade food: https://craves.in/home
 - Home kitchens: https://craves.in/chefs
 - Meal plans: https://craves.in/subscriptions/plans

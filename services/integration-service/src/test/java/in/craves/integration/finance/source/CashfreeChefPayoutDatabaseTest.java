@@ -41,7 +41,7 @@ class CashfreeChefPayoutDatabaseTest {
         balances=new ChefPayoutService(f.jdbc,f.json,f.policies,ledger,mock(RazorpayXPayoutClient.class),manual);
         cipher=new BankDataCipher(f.json,"k1","{\"k1\":\""+Base64.getEncoder().encodeToString(new byte[32])+"\"}");
         when(verifier.required()).thenReturn(true);when(verifier.check(any(),any())).thenReturn(verdict("MATCH"));
-        automatic=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"");
+        automatic=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"","09:00");
     }
     void withdraw() {f.tx.execute(s->balances.withdraw(new CravesPrincipal(f.chef,"",Set.of("CHEF")),new ChefPayoutService.Withdrawal(UUID.randomUUID(),"338.52")));}
     void savedBankAccount() {saved("123456789012","HDFC0001234");}
@@ -103,7 +103,7 @@ class CashfreeChefPayoutDatabaseTest {
     }
     @Test void aWithdrawalAskedForAfterTheLastRunWaitsForTheNextOne() {
         // "00:00": the last run was midnight (IST), before this withdrawal was asked for.
-        var twiceADay=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"00:00");
+        var twiceADay=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"00:00","");
         savedBankAccount();withdraw();
         assertTrue(twiceADay.run());assertTrue(twiceADay.run());
         assertEquals("RESERVED",status());verify(cashfree,never()).submit(any());
@@ -113,6 +113,34 @@ class CashfreeChefPayoutDatabaseTest {
         when(cashfree.fetch(anyString(),anyString())).thenReturn(new Receipt("777","SUCCESS","COMPLETED","123456789012"));
         twiceADay.run();twiceADay.run();
         assertEquals("PAID",status());verify(cashfree,times(1)).submit(any());
+    }
+    /** That time of day in India, on the day the test order's earnings became available plus the given days. */
+    java.time.Instant india(int plusDays,int hour) {
+        var zone=java.time.ZoneId.of("Asia/Kolkata");
+        return f.jdbc.queryForObject("SELECT manual_available_at FROM payment_schema.finance_payable",java.sql.Timestamp.class).toInstant().atZone(zone).toLocalDate().plusDays(plusDays).atTime(hour,0).atZone(zone).toInstant();
+    }
+    @Test void aChefWhoDidNotAskIsSettledTheNextMorningOnceWithoutUsingTheDaysWithdrawal() {
+        savedBankAccount();
+        // The day the money was earned nothing is settled, and the next day not before 09:00 India time.
+        assertEquals(0,automatic.settleUnasked(india(0,23)));assertEquals(0,automatic.settleUnasked(india(1,8)));
+        assertEquals(0,f.count("finance_payout_instruction"));
+        // From 09:00 the next day: the whole balance, once.
+        assertEquals(1,automatic.settleUnasked(india(1,12)));assertEquals(0,automatic.settleUnasked(india(1,12)));
+        assertEquals("RESERVED",status());
+        assertEquals(0,new BigDecimal("338.52").compareTo(f.jdbc.queryForObject("SELECT amount FROM payment_schema.finance_payout_instruction",BigDecimal.class)));
+        // It did not use the chef's one withdrawal of the day, and the next look sends it like one the chef asked for.
+        assertEquals(0,f.count("finance_manual_withdrawal_day"));
+        assertTrue(automatic.run());verify(cashfree,times(1)).submit(any());assertEquals("SUBMITTING",status());
+    }
+    @Test void aChefWithNoBankAccountOrWhoAlreadyAskedIsNotSettledInTheMorning() {
+        // No saved bank account: left for an admin.
+        assertEquals(0,automatic.settleUnasked(india(1,12)));
+        // The chef asked: that withdrawal holds the money, so the morning adds nothing.
+        savedBankAccount();withdraw();
+        assertEquals(0,automatic.settleUnasked(india(1,12)));assertEquals(1,f.count("finance_payout_instruction"));
+        // Switched off: nothing, whatever the time.
+        var off=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"","");
+        assertEquals(0,off.settleUnasked(india(1,12)));
     }
     @Test void aChefWithNoSavedBankAccountIsLeftForAnAdmin() {
         withdraw();assertTrue(automatic.run());

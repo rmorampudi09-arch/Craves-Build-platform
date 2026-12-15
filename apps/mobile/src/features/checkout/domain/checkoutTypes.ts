@@ -62,11 +62,32 @@ export interface CheckoutSession {
   deliveryAddress?: CheckoutDeliveryAddressSnapshot | null;
   orders: readonly CheckoutOrderReference[];
   createdAt: string;
+  /** The coupon Craves took off this checkout (order-service), or null/absent when none. */
+  promotionDiscount?: CheckoutMoney | null;
+}
+
+/** What the customer actually pays: the provider collects the total minus a Craves coupon. */
+export function checkoutPayableTotal(checkout: CheckoutSession): CheckoutMoney {
+  const discount = checkout.promotionDiscount;
+  if (!discount || discount.currency !== checkout.grandTotal.currency) return checkout.grandTotal;
+  const toPaise = (amount: string) => {
+    const [whole, fraction = ''] = amount.split('.');
+    return Number(whole) * 100 + Number(fraction.padEnd(2, '0').slice(0, 2));
+  };
+  const net = toPaise(checkout.grandTotal.amount) - toPaise(discount.amount);
+  if (!Number.isSafeInteger(net) || net < 0) return checkout.grandTotal;
+  return {amount: `${Math.floor(net / 100)}.${String(net % 100).padStart(2, '0')}`, currency: checkout.grandTotal.currency};
+}
+
+/** promotion: {code} sends a coupon code; {} lets Craves use the best offer that needs no code. */
+export interface CheckoutPromotionRequest {
+  code?: string;
 }
 
 export interface CheckoutCreateRequest {
   deliveryAddressId: string;
   note?: string | null;
+  promotion?: CheckoutPromotionRequest;
 }
 
 export interface CheckoutExpectedCartItem {

@@ -95,7 +95,8 @@ export function ChefDishFormScreen(props: ChefDishFormScreenProps) {
   if (wantedId && !dish && (mode === 'edit' || waiting)) {
     return <DishUnavailable mode={mode} navigation={navigation} menu={menu} waiting={waiting} />;
   }
-  return <DishForm dish={dish} menu={menu} mode={mode} navigation={navigation} />;
+  const prefill = props.mode === 'add' ? props.route.params?.prefill : undefined;
+  return <DishForm dish={dish} menu={menu} mode={mode} navigation={navigation} prefill={prefill} />;
 }
 
 function DishUnavailable({
@@ -151,7 +152,10 @@ function DishForm({
   menu,
   mode,
   navigation,
+  prefill,
 }: {
+  /** Add only: a dish read from a menu photo. */
+  prefill?: Partial<ChefMenuFormValues>;
   /** Edit: the dish being edited. Add: the dish being copied, if any. */
   dish: ChefMenuItem | undefined;
   menu: ChefMenuModel;
@@ -178,7 +182,7 @@ function DishForm({
 
   const initialValues = React.useMemo<ChefMenuFormValues>(() => {
     if (!dish) {
-      return EMPTY_CHEF_MENU_FORM;
+      return {...EMPTY_CHEF_MENU_FORM, ...prefill};
     }
     const values = chefMenuItemToFormValues(dish);
     return editing ? values : {...values, itemName: `Copy of ${dish.itemName}`, available: false};

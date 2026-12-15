@@ -445,6 +445,20 @@ export function parseChefFinanceBalance(
   };
 }
 
+/** Refunds an admin decided were the chef's to bear: the total, what the next payout will still take, and how many. */
+export interface ChefRefundDeductions {
+  total: ChefMoneyDecimal;
+  owed: ChefMoneyDecimal;
+  count: number;
+}
+
+export function parseChefRefundDeductions(value: unknown): ChefRefundDeductions | null {
+  const raw = asRecord(value);
+  const total = normalizeMoney(raw?.total, false);
+  const owed = normalizeMoney(raw?.owed, false);
+  return total === null || owed === null || !Array.isArray(raw?.items) ? null : {total, owed, count: raw.items.length};
+}
+
 export function normalizeChefEarningsLimit(limit: number): number {
   if (
     !Number.isInteger(limit) ||
@@ -573,6 +587,11 @@ export const chefPayoutApi = {
       throw new Error('CHEF_WITHDRAWAL_INVALID_RESPONSE');
     }
     return parsed;
+  },
+
+  /** Null when the answer is not understood: Earnings then shows no deduction line. */
+  async getRefundDeductions(signal?: AbortSignal): Promise<ChefRefundDeductions | null> {
+    return parseChefRefundDeductions(await httpClient.get<unknown>('/api/v1/chef/finance/refund-deductions', {signal}));
   },
 
   async getBalance(signal?: AbortSignal): Promise<ChefFinanceBalance> {

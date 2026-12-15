@@ -57,6 +57,8 @@ export function useChefOnboarding() {
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<ChefFieldError[]>([]);
+  /** Counts the times a step was refused for its fields: the screen scrolls to the first error each time. */
+  const [errorsRaised, setErrorsRaised] = useState(0);
   const [notice, setNotice] = useState('');
   const [fromReview, setFromReview] = useState(false);
   const [terms, setTerms] = useState(false);
@@ -213,6 +215,7 @@ export function useChefOnboarding() {
     const missing = missingKitchenFields(currentDetails.current);
     if (!missing.length) return true;
     setFieldErrors(missing.map(({field: name, message}) => ({field: name, message})));
+    setErrorsRaised(count => count + 1);
     return false;
   }
   async function saveSection(section: ChefFormSection) {
@@ -221,6 +224,7 @@ export function useChefOnboarding() {
     const invalid = validateChefSection(section, currentDetails.current, existing, emailVerified);
     if (invalid.length) {
       setFieldErrors(invalid);
+      setErrorsRaised(count => count + 1);
       return;
     }
     await work(async () => {
@@ -376,6 +380,7 @@ export function useChefOnboarding() {
     dirty,
     error,
     fieldErrors,
+    errorsRaised,
     notice,
     fromReview,
     terms,

@@ -30,11 +30,14 @@ jest.mock('../state/useChefBankStatus', () => ({useChefBankStatus: () => mockBan
 jest.mock('../state/useChefApplicantName', () => ({useChefApplicantName: () => mockApplicant}));
 jest.mock('../api/chefBankOnboardingApi', () => ({
   ...jest.requireActual('../api/chefBankOnboardingApi'),
-  chefBankOnboardingApi: {submit: jest.fn()},
+  chefBankOnboardingApi: {submit: jest.fn(), nameAtBank: jest.fn()},
 }));
 jest.mock('../../chefOnboarding/api/chefOnboardingApi', () => ({chefOnboardingApi: {bankBranch: jest.fn()}}));
+const mockReadPhoto = jest.fn();
+jest.mock('../../../core/media/readPhoto', () => ({readPhoto: (...args: unknown[]) => mockReadPhoto(...args)}));
 
 const submit = chefBankOnboardingApi.submit as jest.Mock;
+const nameAtBank = chefBankOnboardingApi.nameAtBank as jest.Mock;
 const bankBranch = chefOnboardingApi.bankBranch as jest.Mock;
 
 const status = (overrides: Partial<ChefBankStatus> = {}): ChefBankStatus => ({
@@ -93,6 +96,7 @@ beforeEach(() => {
   mockApplicant = {name: 'Relangi Mavayya', eligible: true, status: 'success', refetch: mockApplicantRefetch};
   bankBranch.mockResolvedValue({bankName: 'State Bank of India', branchName: 'KPHB Colony, Hyderabad'});
   submit.mockResolvedValue(status({state: 'VALIDATING'}));
+  nameAtBank.mockResolvedValue(null);
 });
 afterEach(() => act(() => tree.unmount()));
 
@@ -182,6 +186,38 @@ describe('ChefBankAccountScreen', () => {
     expect(hasText('Checking your account…')).toBe(true);
     await act(async () => finish(status({state: 'VALIDATING'})));
     expect(mockSetBank).toHaveBeenCalledWith(expect.objectContaining({state: 'VALIDATING'}));
+  });
+
+  it("shows the name at the bank on the first press and saves on the second; a UPI ID needs no IFSC", async () => {
+    mockBank = {...mockBank, bank: notSubmitted()};
+    nameAtBank.mockResolvedValue({status: 'FOUND', name: 'RELANGI MAVAYYA'});
+    mount();
+
+    await act(async () => tree.root.findAll(node => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function').pop()!.props.onPress());
+    await type('UPI ID', 'relangi@oksbi');
+    await type('Re-enter UPI ID', 'relangi@oksbi');
+    await act(async () => consentBox().props.onPress());
+    await press('Verify and save');
+    expect(submit).not.toHaveBeenCalled();
+    expect(hasText('Name at the bank: RELANGI MAVAYYA')).toBe(true);
+
+    await press('Save');
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit.mock.calls[0][0]).toMatchObject({accountNumber: 'relangi@oksbi', ifsc: ''});
+  });
+
+  it('does not save an account the bank cannot find', async () => {
+    mockBank = {...mockBank, bank: notSubmitted()};
+    nameAtBank.mockResolvedValue({status: 'INVALID'});
+    mount();
+    await type('Account number', '123456789012');
+    await type('Re-enter account number', '123456789012');
+    await type('IFSC', 'SBIN0011234');
+    await settle();
+    await act(async () => consentBox().props.onPress());
+    await press('Verify and save');
+    expect(submit).not.toHaveBeenCalled();
+    expect(hasText('The bank could not find this account. Check the details and try again.')).toBe(true);
   });
 
   it('tells a mismatch in plain words', async () => {
@@ -347,5 +383,27 @@ describe('ChefBankAccountScreen when a later read of the application fails', () 
     expect(tree.root.findAllByType(TextInput).length).toBeGreaterThan(0);
     expect(tree.root.findByType(ChefScreen).props.footer).toBeTruthy();
     expect(hasText("We couldn't load your details.")).toBe(false);
+  });
+
+  it('fills the account number and IFSC read from a photo and leaves the second entry for the chef', async () => {
+    mockBank = {...mockBank, bank: notSubmitted()};
+    mockReadPhoto.mockResolvedValue({fields: {accountNumber: '3012 4567 8901', ifsc: 'sbin0011234', name: 'Someone'}});
+    mount();
+    await press('Read from a passbook or cheque photo');
+    await settle();
+    expect(mockReadPhoto).toHaveBeenCalledWith('CHEF_DOCUMENT');
+    expect(input('Account number').props.value).toBe('301245678901');
+    expect(input('Re-enter account number').props.value).toBe('');
+    expect(input('IFSC').props.value).toBe('SBIN0011234');
+    expect(hasText('Check these against your bank document: the reading can be wrong.')).toBe(true);
+  });
+
+  it('says so when nothing usable was read, and changes nothing', async () => {
+    mockBank = {...mockBank, bank: notSubmitted()};
+    mockReadPhoto.mockResolvedValue({fields: {accountNumber: '12', ifsc: 'nope'}});
+    mount();
+    await press('Read from a passbook or cheque photo');
+    expect(input('Account number').props.value).toBe('');
+    expect(hasText('The bank details could not be read from this photo. Type them in.')).toBe(true);
   });
 });

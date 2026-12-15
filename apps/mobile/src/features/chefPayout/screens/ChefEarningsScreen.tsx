@@ -241,6 +241,17 @@ export function ChefEarningsScreen() {
           onHold={balance ? onHoldAmount(balance) : 0}
         />
 
+        {data.refundDeductions && data.refundDeductions.count > 0 ? (
+          <EarningsBanner
+            body={`${data.refundDeductions.count === 1 ? '1 order was' : `${data.refundDeductions.count} orders were`} refunded to the customer for a problem with the order. ${
+              Number(data.refundDeductions.owed) > 0
+                ? `${formatRupees(Number(data.refundDeductions.owed), {paise: true})} will come out of your next payout.`
+                : 'It has already come out of your payouts.'
+            } Call support if you think this is wrong.`}
+            title={`${formatRupees(Number(data.refundDeductions.total), {paise: true})} in refunds taken from your earnings`}
+            tone="warning"
+          />
+        ) : null}
         {notice?.kind === 'sent' ? (
           <EarningsBanner
             body={bank?.lastFour ? `Sent to ${bankName}••${bank.lastFour}. Track it in Payout history.` : 'Track it in Payout history.'}

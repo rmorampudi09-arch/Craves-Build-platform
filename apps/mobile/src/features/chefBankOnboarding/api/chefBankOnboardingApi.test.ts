@@ -5,6 +5,7 @@ import {
   buildChefBankSubmission,
   chefBankOnboardingApi,
   parseChefBankStatus,
+  savedUpiId,
 } from './chefBankOnboardingApi';
 
 jest.mock('../../../core/http/httpClient', () => ({
@@ -143,5 +144,43 @@ describe('chefBankOnboardingApi contract', () => {
     expect(httpClient.post).toHaveBeenCalledWith(CHEF_BANK_ROUTE, body, {
       signal: undefined,
     });
+  });
+
+  const upiInput = {
+    requestKey: '22222222-2222-4222-8222-222222222222',
+    expectedCurrentId: null,
+    accountHolderName: 'Test Chef',
+    accountNumber: 'testchef@okhdfc',
+    accountNumberConfirmation: 'testchef@okhdfc',
+    ifsc: '',
+    consent: true,
+  };
+
+  it('sends a UPI ID in the account fields with an empty IFSC, and refuses a mix of the two', () => {
+    expect(buildChefBankSubmission(upiInput)).toMatchObject({accountNumber: 'testchef@okhdfc', ifsc: ''});
+    expect(() => buildChefBankSubmission({...upiInput, ifsc: 'HDFC0000053'})).toThrow('CHEF_BANK_INVALID_IFSC');
+    expect(() =>
+      buildChefBankSubmission({...upiInput, accountNumber: '001234567890', accountNumberConfirmation: '001234567890'}),
+    ).toThrow('CHEF_BANK_INVALID_IFSC');
+  });
+
+  it("asks the bank's name without saving, and reads only FOUND with a name or INVALID", async () => {
+    const submission = buildChefBankSubmission(upiInput);
+    const post = httpClient.post as jest.Mock;
+    post.mockResolvedValueOnce({status: 'FOUND', nameAtBank: 'TEST CHEF'});
+    await expect(chefBankOnboardingApi.nameAtBank(submission)).resolves.toEqual({status: 'FOUND', name: 'TEST CHEF'});
+    expect(post).toHaveBeenCalledWith(`${CHEF_BANK_ROUTE}/name`, submission, {signal: undefined});
+    post.mockResolvedValueOnce({status: 'INVALID'});
+    await expect(chefBankOnboardingApi.nameAtBank(submission)).resolves.toEqual({status: 'INVALID'});
+    for (const answer of [{status: 'UNAVAILABLE'}, {status: 'LIMIT'}, {status: 'FOUND', nameAtBank: null}, null]) {
+      post.mockResolvedValueOnce(answer);
+      await expect(chefBankOnboardingApi.nameAtBank(submission)).resolves.toBeNull();
+    }
+  });
+
+  it('reads a saved UPI ID from the bank and branch fields', () => {
+    const saved = {...status, state: 'VERIFIED', lastFour: null, ifsc: null, bankName: 'UPI', branchName: 'te••••@okhdfc'};
+    expect(savedUpiId(parseChefBankStatus(saved))).toBe('te••••@okhdfc');
+    expect(savedUpiId(parseChefBankStatus(status))).toBeNull();
   });
 });

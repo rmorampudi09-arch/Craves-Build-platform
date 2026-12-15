@@ -233,7 +233,8 @@ export type ChefProductStackParamList = {
   ChefOrderDetail: ChefOrderDetailRouteParams;
   ChefMenuItemDetail: ChefMenuItemDetailRouteParams;
   /** `copyOfMenuItemId`: open the form pre-filled from that dish ("Duplicate dish"). */
-  ChefAddMenuItem: {copyOfMenuItemId?: string} | undefined;
+  /** `prefill`: a dish read from a menu photo, for the chef to check and save. */
+  ChefAddMenuItem: {copyOfMenuItemId?: string; prefill?: {itemName: string; price: string; description: string}} | undefined;
   ChefEditMenuItem: ChefMenuItemEditRouteParams;
   /** `step: 2` opens a plan on its meals ("Schedule" on a plan card). */
   ChefMealPlanEditor: {planId?: string; step?: 2};

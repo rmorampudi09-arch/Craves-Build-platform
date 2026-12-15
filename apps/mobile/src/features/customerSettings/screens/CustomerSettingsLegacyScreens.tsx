@@ -320,8 +320,12 @@ function SetPasswordForm({state, reload}: {state: LoginPasswordState; reload: ()
       Alert.alert('Password saved', 'You can now log in with your email.', [{text: 'Done', onPress: () => navigation.goBack()}]);
     } catch (failure) {
       const problem = toAppApiError(failure);
-      // 409: the email belongs to another login, or a password was set meanwhile, in the server's own words.
-      setFormError((problem.status === 409 && problem.backendMessage) || 'We could not save your password. Try again.');
+      // In the server's own words: 409 the email belongs to another login or a password was set meanwhile,
+      // 400 the password is too easy to guess, 403 the person must sign in again first.
+      setFormError(
+        ((problem.status === 409 || problem.status === 400 || problem.status === 403) && problem.backendMessage) ||
+          'We could not save your password. Try again.',
+      );
       if (problem.status === 409) reload().catch(() => undefined);
     } finally {
       setSubmitting(false);

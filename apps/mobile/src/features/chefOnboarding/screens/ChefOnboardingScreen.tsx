@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState, type ReactNode} from 'react';
+import React, {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
   ActivityIndicator,
   BackHandler,
@@ -31,7 +31,7 @@ import {
   ChefReviewDetails,
   FssaiLaterNote,
 } from '../components/ChefOnboardingSections';
-import {Card, LinkButton, Note, StatusChip, onboardingStyles as ui} from '../components/OnboardingUi';
+import {Card, ErrorReveal, LinkButton, Note, StatusChip, onboardingStyles as ui} from '../components/OnboardingUi';
 import {
   CHEF_SECTIONS,
   CHEF_SECTION_DESCRIPTIONS,
@@ -99,6 +99,9 @@ function PageState({title, message, busy, children}: {title: string; message: st
   );
 }
 
+/** Space kept above an error row when scrolling to it: its label and input sit there. */
+const FIELD_ABOVE_ERROR = 150;
+
 /** The website's step-by-step chef application (craves.in/chef/application) for the app. */
 export function ChefOnboardingScreen({navigation}: Props) {
   const dispatch = useAppDispatch();
@@ -111,6 +114,31 @@ export function ChefOnboardingScreen({navigation}: Props) {
   const scroller = useRef<ScrollView>(null);
   const backRef = useRef(flow.back);
   backRef.current = flow.back;
+  // When a step is refused, every error row reports where it is; the form scrolls to the topmost, leaving room
+  // above it for the field the error belongs to.
+  const topError = useRef<number | null>(null);
+  const form = useRef<View>(null);
+  const formTop = useRef(0);
+  const {errorsRaised} = flow;
+  const errorReveal = useMemo(
+    () => ({
+      raised: errorsRaised,
+      reveal(row: View | null) {
+        if (!row || !form.current) return;
+        row.measureLayout(form.current, (_left, top) => {
+          if (topError.current === null) {
+            requestAnimationFrame(() => {
+              const y = formTop.current + (topError.current ?? 0) - FIELD_ABOVE_ERROR;
+              scroller.current?.scrollTo({y: Math.max(0, y), animated: true});
+              topError.current = null;
+            });
+          }
+          topError.current = Math.min(topError.current ?? top, top);
+        });
+      },
+    }),
+    [errorsRaised],
+  );
 
   useEffect(() => {
     scroller.current?.scrollTo({y: 0, animated: false});
@@ -254,6 +282,9 @@ export function ChefOnboardingScreen({navigation}: Props) {
             <Text accessibilityRole="header" style={[styles.title, screen === 'submitted' && styles.center]}>{title}</Text>
             <Text style={[ui.muted, screen === 'submitted' && styles.center]}>{description}</Text>
           </View>
+          <ErrorReveal.Provider value={errorReveal}>
+          {/* The steps' own box: error rows are measured from its top, and it knows where it sits in the scroll. */}
+          <View onLayout={event => { formTop.current = event.nativeEvent.layout.y; }} ref={form}>
           {screen === 'personal' ? (
             <View style={ui.stack}>
               <ChefBasicDetails flow={flow} />
@@ -276,6 +307,8 @@ export function ChefOnboardingScreen({navigation}: Props) {
             />
           ) : null}
           {screen === 'review' ? <ChefReviewDetails flow={flow} /> : null}
+          </View>
+          </ErrorReveal.Provider>
           {screen === 'resume' ? <ResumeScreen flow={flow} /> : null}
           {screen === 'submitted' ? (
             <View style={ui.stack}>

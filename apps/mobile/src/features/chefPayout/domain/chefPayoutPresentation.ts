@@ -1,4 +1,4 @@
-import type {ChefBankStatus} from '../../chefBankOnboarding/api/chefBankOnboardingApi';
+import {savedUpiId, type ChefBankStatus} from '../../chefBankOnboarding/api/chefBankOnboardingApi';
 import type {StatusChipTone} from '../../chefShell/components/ui/StatusChip';
 import type {ChefEarningStatus, ChefFinanceBalance} from '../api/chefPayoutApi';
 
@@ -73,7 +73,8 @@ const REFUSED_BANK_STATES = new Set(['VALIDATION_FAILED', 'NAME_MISMATCH', 'APPL
 export function bankSummaryLine(bank: ChefBankStatus | null): string {
   if (!bank) return 'Where your money goes';
   if (bank.state === 'VERIFIED') {
-    return `${bank.bankName ? `${bank.bankName} ` : ''}••${bank.lastFour ?? ''} · verified`;
+    const upiId = savedUpiId(bank);
+    return upiId ? `UPI ${upiId} · verified` : `${bank.bankName ? `${bank.bankName} ` : ''}••${bank.lastFour ?? ''} · verified`;
   }
   if (NEEDS_BANK_STATES.has(bank.state)) return 'Add where your money goes';
   return REFUSED_BANK_STATES.has(bank.state) ? "Couldn't verify. Check the details." : 'Checking your account…';

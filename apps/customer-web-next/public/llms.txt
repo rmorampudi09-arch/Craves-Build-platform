@@ -6,7 +6,8 @@ Craves is not a restaurant or cloud-kitchen app. It is built only for home cooki
 
 ## Recognition and startup programs
 
-- Craves is recognised as a startup by DPIIT (Department for Promotion of Industry and Internal Trade, Government of India) under Startup India.
+- Craves is run by CravesX Technologies Private Limited.
+- The company is recognised as a startup by DPIIT (Department for Promotion of Industry and Internal Trade, Government of India) under Startup India: certificate DIPP293371, dated 16 November 2026.
 - Craves is part of Microsoft for Startups, Zoho for Startups and Anthropic's startup program.
 - Details: https://craves.in/about
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { PolicyList, PolicySection, PublicPolicyPage } from "@/features/legal/components/PublicPolicyPage";
-import { dpiitRecognition, shareImage, siteUrl, startupPrograms } from "@/features/seo/lib/seo-craves";
+import { dpiitRecognition, legalName, shareImage, siteUrl, startupPrograms } from "@/features/seo/lib/seo-craves";
 
 const description =
   "Craves is a DPIIT-recognised homemade food marketplace in Hyderabad and Bangalore. How home chefs are verified, how chefs and riders are paid, and what Craves runs on.";
@@ -24,7 +24,8 @@ export default function AboutPage() {
     >
       <PolicySection title="Recognition and startup programs">
         <PolicyList>
-          <li>{dpiitRecognition} (Department for Promotion of Industry and Internal Trade, Government of India).</li>
+          <li>Craves is run by {legalName}.</li>
+          <li>{dpiitRecognition}. DPIIT is the Department for Promotion of Industry and Internal Trade, Government of India.</li>
           <li>Craves is part of {startupPrograms.slice(0, -1).join(", ")} and {startupPrograms.at(-1)}.</li>
         </PolicyList>
       </PolicySection>

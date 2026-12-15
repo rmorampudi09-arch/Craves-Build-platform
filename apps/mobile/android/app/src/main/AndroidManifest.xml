@@ -5,11 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- A chef hears a new order with Craves behind another app (ChefOrderWatch). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Lets CravesSmsConsentModule confirm the consent screen belongs to Play services. -->
     <queries>
@@ -43,13 +40,7 @@
             <data android:scheme="craves" />
         </intent-filter>
       </activity>
-      <service
-        android:name=".ChefOrderWatchService"
-        android:exported="false"
-        android:foregroundServiceType="specialUse">
-        <property
-          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-          android:value="Keeps a home chef's kitchen listening for new food orders while the app is behind another app" />
-      </service>
+      <!-- ChefOrderWatchService (foregroundServiceType specialUse, FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE) is off since 1.36.57:
+           Play wants a foreground service declaration with a video for it. Restore it with BACKGROUND_WATCH in chefOrderWatch.ts. -->
     </application>
 </manifest>

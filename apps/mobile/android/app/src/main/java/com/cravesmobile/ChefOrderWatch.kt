@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -148,12 +147,12 @@ class ChefOrderWatchModule(private val context: ReactApplicationContext) : React
     promise.resolve(power.isIgnoringBatteryOptimizations(context.packageName))
   }
 
-  /** Android's own "let this app run in the background" question. */
+  /** Android's battery optimisation list, where the chef can let Craves run in the background. Opens the list, not the one-tap question: Play restricts the REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission that question needs. */
   @ReactMethod
   fun askToRunFreely() {
     try {
       context.startActivity(
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName))
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (missing: Exception) {
       // Some phones have no such screen.

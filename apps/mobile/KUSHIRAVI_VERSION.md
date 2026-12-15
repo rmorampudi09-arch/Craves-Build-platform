@@ -19,6 +19,19 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.57 - Play build: chef background order alert off, 15 Dec 2026
+
+- Owner's choice (15 Dec 2026): Play blocked the first production release until the special-use foreground service had a declaration with a video, so the background order alert is off for now.
+- Removed `ChefOrderWatchService`, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SPECIAL_USE` from the manifest; `BACKGROUND_WATCH = false` in `chefOrderWatch.ts` stops the start/stop calls and the background order refresh (back to refreshing only while the app is open).
+- Chefs hear new orders only while Craves is open. To bring it back: set `BACKGROUND_WATCH` true, restore the manifest entries, and declare the foreground service in Play Console with a video (or move to push notifications).
+
+### Version 1.36.56 - Play build: no battery-optimisation permission, 15 Dec 2026
+
+- Built on 1.36.55 for the first Google Play production release (account now an organisation, 15 Dec 2026).
+- Removed `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: Play restricts it to a short list of app types and could reject the release.
+- The chef order watch now opens Android's battery optimisation list (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`) once per install instead of the one-tap "let this app run in the background" question. The chef picks Craves there.
+- The special-use foreground service stays; it needs the Foreground service declaration in Play Console.
+
 ### Version 1.36.54 - My addresses: tap to choose, 14 Dec 2026
 
 - Owner's request (14 Dec 2026): redesign of My Addresses, option A from canvas https://claude.ai/artifact/6NuZGEzYqFTnngwxhJJtn1.

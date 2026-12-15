@@ -17,6 +17,11 @@ interface NativeWatch {
 const native: NativeWatch | null =
   Platform.OS === 'android' ? ((NativeModules.CravesChefOrderWatch as NativeWatch | undefined) ?? null) : null;
 
+// shortcut: background listening is off for the first Play release (Play wants a foreground service declaration with a
+// video); to turn it on, set true and restore ChefOrderWatchService + the FOREGROUND_SERVICE permissions in AndroidManifest.xml.
+const BACKGROUND_WATCH = false;
+const watching = native !== null && BACKGROUND_WATCH;
+
 const telugu = (() => {
   try {
     return Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('te');
@@ -42,7 +47,7 @@ const ASKED_KEY = 'craves.chefOrderWatch.askedToRunFreely';
 
 /** Starts listening. Asks for notifications (Android 13+) and, once per install, to run in the background. */
 async function start(): Promise<void> {
-  if (!native) return;
+  if (!watching || !native) return;
   try {
     if (Number(Platform.Version) >= 33) {
       await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as never);
@@ -59,9 +64,11 @@ async function start(): Promise<void> {
 
 export const chefOrderWatch = {
   /** True where the app can keep checking for orders in the background. */
-  available: native !== null,
+  available: watching,
   start,
-  stop: () => native?.stop(),
+  stop: () => {
+    if (watching) native?.stop();
+  },
   newOrder: () => native?.alert(words.newOrder, words.open),
   clearAlert: () => native?.clearAlert(),
 };

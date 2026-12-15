@@ -20,8 +20,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Pays chef withdrawals through Cashfree with nobody approving (owner's decision, 3 Dec 2026), in runs at fixed times
- * of day (owner, 8 Dec 2026: twice a day is enough; a chef asks once a day). A transfer already sent is followed at
+ * Pays chef withdrawals through Cashfree with nobody approving (owner's decision, 3 Dec 2026). Owner, 15 Dec 2026: a
+ * withdrawal a chef asks for is sent at the next look (run times are empty unless set), and a chef who did not ask is
+ * settled automatically the next morning. A transfer already sent is followed at
  * every look until the bank answers. It does the admin's
  * steps of manual Craves settlement itself: authorises a reserved withdrawal to the chef's saved bank account, sends
  * it, and records it paid with the bank's UTR, or not sent when Cashfree could not pay. Every hold and rule of that
@@ -35,12 +36,34 @@ public class CashfreeChefPayouts {
     private static final String REASON="Automatic Cashfree payout";
     private final JdbcTemplate jdbc;private final ManualChefSettlementService manual;private final CashfreeTransfers transfers;
     private final BankDataCipher cipher;private final TransactionTemplate transaction;
-    private final java.util.List<java.time.LocalTime> runTimes;
-    /** runTimes: the times of day (IST, "10:00,18:00") at which waiting withdrawals are sent; empty sends at every look. */
+    private final java.util.List<java.time.LocalTime> runTimes;private final java.time.LocalTime settleAt;
+    /**
+     * runTimes: the times of day (IST, "10:00,18:00") at which waiting withdrawals are sent; empty sends at every look.
+     * settleAt: the time of day (IST) from which chefs who did not ask are settled; empty switches that off.
+     */
     public CashfreeChefPayouts(JdbcTemplate jdbc,ManualChefSettlementService manual,CashfreeTransfers transfers,BankDataCipher cipher,PlatformTransactionManager manager,
-                               @org.springframework.beans.factory.annotation.Value("${craves.cashfree.payouts.chef-run-times:10:00,18:00}") String runTimes) {
+                               @org.springframework.beans.factory.annotation.Value("${craves.cashfree.payouts.chef-run-times:}") String runTimes,
+                               @org.springframework.beans.factory.annotation.Value("${craves.cashfree.payouts.chef-settle-time:09:00}") String settleAt) {
         this.jdbc=jdbc;this.manual=manual;this.transfers=transfers;this.cipher=cipher;this.transaction=new TransactionTemplate(manager);
         this.runTimes=java.util.Arrays.stream(runTimes.split(",")).map(String::trim).filter(t->!t.isEmpty()).map(java.time.LocalTime::parse).toList();
+        this.settleAt=settleAt.isBlank()?null:java.time.LocalTime.parse(settleAt.trim());
+    }
+    /**
+     * Reserves the morning settlement for chefs who did not ask: earnings that were ready before today (IST) and are
+     * still unpaid, for a chef with a saved bank account who has no withdrawal of today. The run that follows sends it
+     * like any other. One per chef and day; returns how many it reserved.
+     */
+    public int settleUnasked(Instant now) {
+        var india=now.atZone(java.time.ZoneId.of("Asia/Kolkata"));
+        if(settleAt==null || !manual.enabled() || india.toLocalTime().isBefore(settleAt)) return 0;
+        var today=java.sql.Timestamp.from(india.toLocalDate().atStartOfDay(india.getZone()).toInstant());int reserved=0;
+        for(UUID chef:jdbc.queryForList("SELECT DISTINCT p.chef_identity_id FROM payment_schema.finance_payable p JOIN payment_schema.finance_bank_head h ON h.chef_identity_id=p.chef_identity_id JOIN payment_schema.finance_bank_request r ON r.id=h.request_id WHERE p.manual_available_at<? AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_payout_allocation a WHERE a.payable_id=p.id AND a.active) AND r.ifsc IS NOT NULL AND r.state NOT IN ('VALIDATION_FAILED','NAME_MISMATCH','APPLICANT_ACTION_REQUIRED','SUPERSEDED') AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_payout_instruction i WHERE i.chef_identity_id=p.chef_identity_id AND i.payout_channel='CRAVES_MANUAL' AND i.created_at>=?) LIMIT 25",UUID.class,today,today)) {
+            UUID key=UUID.nameUUIDFromBytes(("cashfree-chef-settle/"+chef+"/"+india.toLocalDate()).getBytes(StandardCharsets.UTF_8));
+            try {
+                if(transaction.execute(s->manual.reserveAutomatic(SYSTEM,chef,key))!=null) reserved++;
+            } catch(RuntimeException e) {LOG.warn("Morning settlement for chef {} left for the next look: {}",chef,e.getMessage());}
+        }
+        return reserved;
     }
     /**
      * The latest run time (IST) that has passed. A withdrawal asked for before it is sent now; one asked for after it
@@ -55,6 +78,7 @@ public class CashfreeChefPayouts {
     /** false: Cashfree's balance ran out, so stop for now. */
     public boolean run() {
         if(!manual.enabled() || !cipher.ready()) return true;
+        settleUnasked(Instant.now());
         for(var row:jdbc.queryForList("SELECT i.id,i.manual_version,h.request_id FROM payment_schema.finance_payout_instruction i JOIN payment_schema.finance_bank_head h ON h.chef_identity_id=i.chef_identity_id JOIN payment_schema.finance_bank_request r ON r.id=h.request_id WHERE i.payout_channel='CRAVES_MANUAL' AND i.status='RESERVED' AND i.amount<=? AND i.created_at<=? AND r.ifsc IS NOT NULL AND r.state NOT IN ('VALIDATION_FAILED','NAME_MISMATCH','APPLICANT_ACTION_REQUIRED','SUPERSEDED') ORDER BY i.created_at,i.id LIMIT 25",transfers.limit(),java.sql.Timestamp.from(lastRun(runTimes,Instant.now()))))
             act(row,"authorize",Action.AUTHORIZE_TRANSFER,"cashfree/"+row.get("request_id"),null,null,null);
         for(var row:jdbc.queryForList("SELECT id,chef_identity_id,manual_version,amount,manual_destination_reference,manual_authorized_at FROM payment_schema.finance_payout_instruction WHERE payout_channel='CRAVES_MANUAL' AND status='SUBMITTING' AND manual_destination_reference LIKE 'cashfree/%' ORDER BY manual_authorized_at,id LIMIT 50")) {

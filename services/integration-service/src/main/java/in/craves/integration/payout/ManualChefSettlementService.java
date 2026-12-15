@@ -77,15 +77,28 @@ public class ManualChefSettlementService {
     public Instruction reserveAdmin(CravesPrincipal actor, UUID chef, Reservation request) {
         FinancePolicyService.operator(actor); requireChefId(chef);
         if(request==null) throw bad("Reservation is required");
-        return reserve(actor,chef,request);
+        return reserve(actor,chef,request,true);
+    }
+    /**
+     * The morning settlement for a chef who did not ask (owner, 15 Dec 2026): the whole available balance, under the same
+     * holds, but it does not use the chef's one withdrawal of the day, so the chef can still ask later that day.
+     * requestKey: one per chef and day, so a repeat reserves nothing more. null: nothing to pay.
+     */
+    @Transactional
+    public Instruction reserveAutomatic(CravesPrincipal actor, UUID chef, UUID requestKey) {
+        FinancePolicyService.operator(actor); requireChefId(chef);
+        if(!enabled() || held(chef)) return null;
+        BigDecimal amount=available(chef);
+        return amount.signum()<=0?null:reserve(actor,chef,new Reservation(requestKey,LedgerMoney.text(amount),"Automatic morning settlement"),false);
     }
     @Transactional
     public Instruction reserveChef(CravesPrincipal actor, ChefPayoutService.Withdrawal request) {
         if(actor==null || actor.identityId()==null || !actor.hasRole("CHEF")) throw forbidden();
         if(request==null) throw bad("Withdrawal is required");
-        return reserve(actor,actor.identityId(),new Reservation(request.requestKey(),request.expectedAvailableAmount(),"Chef requested available balance"));
+        return reserve(actor,actor.identityId(),new Reservation(request.requestKey(),request.expectedAvailableAmount(),"Chef requested available balance"),true);
     }
-    private Instruction reserve(CravesPrincipal actor,UUID chef,Reservation request) {
+    /** usesDay: counts as the chef's one withdrawal of the India day (every withdrawal a person asks for does). */
+    private Instruction reserve(CravesPrincipal actor,UUID chef,Reservation request,boolean usesDay) {
         if(request.requestKey()==null) throw bad("A stable request UUID is required");
         String reason=FinancePolicyService.reason(request.reason());
         BigDecimal expected=exactMoney(request.expectedAvailableAmount());
@@ -99,7 +112,7 @@ public class ManualChefSettlementService {
         }
         requireEnabled();
         if(held(chef)) throw conflict("Chef payment is held for financial review");
-        if(usedToday(chef)) throw conflict("One accepted withdrawal is allowed per Asia/Kolkata calendar day");
+        if(usesDay && usedToday(chef)) throw conflict("One accepted withdrawal is allowed per Asia/Kolkata calendar day");
         var rows=jdbc.query("SELECT p.id,p.amount FROM payment_schema.finance_payable p WHERE p.chef_identity_id=? AND p.manual_available_at<=now() AND NOT EXISTS(SELECT 1 FROM payment_schema.finance_payout_allocation a WHERE a.payable_id=p.id AND a.active) ORDER BY p.id FOR UPDATE",
                 (rs,n)->new Payable(rs.getObject(1,UUID.class),rs.getBigDecimal(2)),chef);
         var referralRows=ReferralManualPayables.available(jdbc,chef);
@@ -114,7 +127,7 @@ public class ManualChefSettlementService {
         for(var row:rows) jdbc.update("INSERT INTO payment_schema.finance_payout_allocation(instruction_id,payable_id) VALUES (?,?)",id,row.id());
         ReferralManualPayables.reserve(jdbc,id,referralRows);
         ChefRefundResponsibilityService.take(jdbc,id,chef);
-        jdbc.update("INSERT INTO payment_schema.finance_manual_withdrawal_day(chef_identity_id,business_date,instruction_id) VALUES (?,?,?)",chef,java.sql.Date.valueOf(Instant.now().atZone(FinancePolicy.ZONE).toLocalDate()),id);
+        if(usesDay) jdbc.update("INSERT INTO payment_schema.finance_manual_withdrawal_day(chef_identity_id,business_date,instruction_id) VALUES (?,?,?)",chef,java.sql.Date.valueOf(Instant.now().atZone(FinancePolicy.ZONE).toLocalDate()),id);
         audit(id,chef,actor,"MANUAL_RESERVED",reason);
         return get(id);
     }

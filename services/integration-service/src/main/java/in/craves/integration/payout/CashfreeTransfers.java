@@ -24,7 +24,13 @@ public class CashfreeTransfers {
     public record Result(Step step,String utr,String evidence) {}
     private static final Result WAIT=new Result(Step.WAIT,null,null);
     private final JdbcTemplate jdbc;private final CashfreePayoutClient client;private final CashfreePayeeVerifier verifier;private final BigDecimal limit;
-    private int retryHours=6;
+    private int retryHours=6;private boolean beneficiaryFirst;
+    /**
+     * Cashfree's documented flow (owner, 16 Dec 2026: follow it exactly): the payee is added as a beneficiary and seen
+     * verified before a transfer, and the transfer names the beneficiary. Off: the transfer carries the account inline.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void beneficiaryFirst(@Value("${craves.cashfree.payouts.beneficiary-first:true}") boolean on) {this.beneficiaryFirst=on;}
     /** How long a payout Cashfree keeps refusing rests between tries. */
     @org.springframework.beans.factory.annotation.Autowired
     public void retryHours(@Value("${craves.cashfree.payouts.refused-retry-hours:6}") int hours) {this.retryHours=hours;}
@@ -56,7 +62,19 @@ public class CashfreeTransfers {
                     case INVALID -> {return new Result(Step.FAILED,null,"the bank says this account cannot receive money (Cashfree verification "+verdict.reference()+")");}
                 }
             }
-            client.submit(new CashfreePayoutClient.Transfer(id,to.name(),to.accountNumber(),to.ifsc(),amount));return WAIT;
+            String beneficiary=null;
+            if(beneficiaryFirst) {
+                // One beneficiary per saved account. Every new try comes back here, so after Cashfree refuses a transfer
+                // for its beneficiary (BENE_NOT_REGISTERED and the like) the beneficiary is looked at, and added again if
+                // it is gone, before the transfer is reinitiated: Cashfree's own next step for those codes.
+                var held=client.beneficiary("cb_"+account.toString().replace("-",""),to.name(),to.accountNumber(),to.ifsc(),to.email(),to.phone());
+                switch(held.state()) {
+                    case READY -> beneficiary=held.id();
+                    case WAIT -> {return WAIT;}
+                    case INVALID -> {return new Result(Step.FAILED,null,"Cashfree does not accept this bank account as a beneficiary ("+held.status()+")");}
+                }
+            }
+            client.submit(new CashfreePayoutClient.Transfer(id,to.name(),to.accountNumber(),to.ifsc(),amount,beneficiary));return WAIT;
         }
         String evidence="cashfree/"+receipt.cfTransferId()+"/"+receipt.status()+"/"+receipt.statusCode();
         // Cashfree's own status and code for a transfer it did not pay, so a refusal can be read in the log (no payee details).

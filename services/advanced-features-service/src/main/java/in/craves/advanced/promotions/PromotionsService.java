@@ -156,7 +156,8 @@ public class PromotionsService implements PersonalDataContributor {
                 .filter(p -> p.terms().eligibility().audience() != Audience.LISTED_PEOPLE || listed.contains(p.id())).toList());
         if (typed != null && shown.stream().noneMatch(p -> p.id().equals(typed.promotion().id()))) shown.add(0, typed.promotion());
         Map<UUID, Committed> used = repository.committed(ids(shown), counted(now));
-        Map<UUID, Integer> mine = repository.personCounts(person, ids(shown), counted(now));
+        // The person's own unpaid hold is not a use here: their next checkout gives it back first (order-service PromotionCheckout).
+        Map<UUID, Integer> mine = repository.personCounts(person, ids(shown), PAID_ONLY);
         Map<UUID, Integer> today = today(person, shown, now);
         BooleanSupplier earlierOrder = earlierOrder(asker);
         List<PromotionsDtos.CartOffer> offers = new java.util.ArrayList<>();
@@ -719,6 +720,9 @@ public class PromotionsService implements PersonalDataContributor {
     private static List<UUID> ids(List<Promotion> promotions) {
         return promotions.stream().map(Promotion::id).toList();
     }
+
+    /** A reservedAfter no hold reaches: only confirmed redemptions count. */
+    private static final Instant PAID_ONLY = Instant.parse("9999-01-01T00:00:00Z");
 
     private static Instant counted(Instant now) {
         return now.minus(EXPIRY_GRACE);

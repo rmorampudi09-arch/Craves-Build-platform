@@ -34,6 +34,57 @@ class CashfreePayoutClientTest {
             .andRespond(withSuccess("{\"status\":\"RECEIVED\"}",MediaType.APPLICATION_JSON));
         client.submit(new Transfer(ID,"=Sita  Devi-Jr.","123456789012","HDFC0001234","338.52"));server.verify();
     }
+    static final String BENE="cb_0123456789abcdef0123456789abcdef";
+    String bene(String id,String status) {return "{\"beneficiary_id\":\""+id+"\",\"beneficiary_name\":\"Sita Devi\",\"beneficiary_status\":\""+status+"\"}";}
+    org.springframework.test.web.client.response.DefaultResponseCreator error(HttpStatus status,String code) {
+        return withStatus(status).contentType(MediaType.APPLICATION_JSON).body("{\"type\":\"invalid_request_error\",\"code\":\""+code+"\"}");
+    }
+    @Test void aTransferToASavedBeneficiaryNamesItAndTheFundSourceInsteadOfCarryingTheAccount() {
+        client.fundSource(" ICIC_CONNECTED ");
+        server.expect(requestTo(BASE+"/transfers")).andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.beneficiary_details.beneficiary_id").value(BENE)).andExpect(jsonPath("$.beneficiary_details.beneficiary_instrument_details").doesNotExist())
+            .andExpect(jsonPath("$.fundsource_id").value("ICIC_CONNECTED")).andExpect(jsonPath("$.transfer_mode").value("banktransfer"))
+            .andRespond(withSuccess("{\"status\":\"RECEIVED\"}",MediaType.APPLICATION_JSON));
+        client.submit(new Transfer(ID,"Sita Devi","123456789012","HDFC0001234","338.52",BENE));server.verify();
+    }
+    @Test void aNewPayeeIsAddedAsABeneficiaryWithTheContactDetailsWeHold() {
+        server.expect(requestTo(BASE+"/beneficiary?beneficiary_id="+BENE)).andExpect(method(HttpMethod.GET)).andRespond(error(HttpStatus.NOT_FOUND,"beneficiary_not_found"));
+        server.expect(requestTo(BASE+"/beneficiary")).andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.beneficiary_id").value(BENE)).andExpect(jsonPath("$.beneficiary_name").value("Sita Devi"))
+            .andExpect(jsonPath("$.beneficiary_instrument_details.bank_account_number").value("123456789012")).andExpect(jsonPath("$.beneficiary_instrument_details.bank_ifsc").value("HDFC0001234"))
+            .andExpect(jsonPath("$.beneficiary_contact_details.beneficiary_email").value("sita@example.test"))
+            .andExpect(jsonPath("$.beneficiary_contact_details.beneficiary_phone").value("9876543210")).andExpect(jsonPath("$.beneficiary_contact_details.beneficiary_country_code").value("+91"))
+            .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(bene(BENE,"VERIFIED")));
+        var added=client.beneficiary(BENE,"Sita Devi","123456789012","HDFC0001234","sita@example.test","+91 98765-43210");
+        assertEquals(BENE,added.id());assertEquals(CashfreePayoutClient.BeneficiaryState.READY,added.state());server.verify();
+    }
+    @Test void aBeneficiaryAlreadyThereIsReadNotAddedAgainAndOnlyVerifiedIsReady() {
+        server.expect(requestTo(BASE+"/beneficiary?beneficiary_id="+BENE)).andRespond(withSuccess(bene(BENE,"INITIATED"),MediaType.APPLICATION_JSON));
+        assertEquals(CashfreePayoutClient.BeneficiaryState.WAIT,client.beneficiary(BENE,"Sita Devi","123456789012","HDFC0001234",null,null).state());
+        server.verify();server.reset();
+        server.expect(requestTo(BASE+"/beneficiary?beneficiary_id="+BENE)).andRespond(withSuccess(bene(BENE,"INVALID"),MediaType.APPLICATION_JSON));
+        var refused=client.beneficiary(BENE,"Sita Devi","123456789012","HDFC0001234",null,null);
+        assertEquals(CashfreePayoutClient.BeneficiaryState.INVALID,refused.state());assertEquals("INVALID",refused.status());server.verify();
+    }
+    @Test void anAccountCashfreeHoldsUnderAnotherIdIsRemovedAndAddedUnderOurs() {
+        String theirs="B_c0123_0_YRG3CT",byAccount=BASE+"/beneficiary?bank_account_number=123456789012&bank_ifsc=HDFC0001234";
+        server.expect(requestTo(BASE+"/beneficiary?beneficiary_id="+BENE)).andRespond(error(HttpStatus.NOT_FOUND,"beneficiary_not_found"));
+        server.expect(requestTo(BASE+"/beneficiary")).andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.beneficiary_contact_details").doesNotExist())
+            .andRespond(error(HttpStatus.CONFLICT,"beneficiary_already_exists"));
+        server.expect(requestTo(byAccount)).andExpect(method(HttpMethod.GET)).andRespond(withSuccess(bene(theirs,"VERIFIED"),MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/beneficiary?beneficiary_id="+theirs)).andExpect(method(HttpMethod.DELETE)).andRespond(withSuccess("{}",MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/beneficiary")).andExpect(method(HttpMethod.POST)).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(bene(BENE,"VERIFIED")));
+        assertEquals(BENE,client.beneficiary(BENE,"Sita Devi","123456789012","HDFC0001234",null,"12345").id());server.verify();
+    }
+    @Test void anAccountUnderAnotherIdThatCannotBeRemovedIsUsedAsItIs() {
+        String theirs="B_c0123_0_YRG3CT";
+        server.expect(requestTo(BASE+"/beneficiary?beneficiary_id="+BENE)).andRespond(error(HttpStatus.NOT_FOUND,"beneficiary_not_found"));
+        server.expect(requestTo(BASE+"/beneficiary")).andExpect(method(HttpMethod.POST)).andRespond(error(HttpStatus.CONFLICT,"beneficiary_already_exists"));
+        server.expect(requestTo(BASE+"/beneficiary?bank_account_number=123456789012&bank_ifsc=HDFC0001234")).andRespond(withSuccess(bene(theirs,"VERIFIED"),MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/beneficiary?beneficiary_id="+theirs)).andExpect(method(HttpMethod.DELETE)).andRespond(error(HttpStatus.UNPROCESSABLE_ENTITY,"beneficiary_in_use"));
+        var used=client.beneficiary(BENE,"Sita Devi","123456789012","HDFC0001234",null,null);
+        assertEquals(theirs,used.id());assertEquals(CashfreePayoutClient.BeneficiaryState.READY,used.state());server.verify();
+    }
     @Test void aUpiIdGoesAsUpi() {
         server.expect(requestTo(BASE+"/transfers")).andExpect(jsonPath("$.transfer_mode").value("upi"))
             .andExpect(jsonPath("$.beneficiary_details.beneficiary_instrument_details.vpa").value("sita@okaxis"))

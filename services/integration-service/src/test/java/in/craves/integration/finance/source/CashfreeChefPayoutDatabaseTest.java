@@ -23,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** Automatic chef payouts against a real database, with Cashfree stood in for: the manual channel's own rules and journal. */
@@ -141,6 +142,35 @@ class CashfreeChefPayoutDatabaseTest {
         // Switched off: nothing, whatever the time.
         var off=new CashfreeChefPayouts(f.jdbc,manual,new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000")),cipher,f.tx.getTransactionManager(),"","");
         assertEquals(0,off.settleUnasked(india(1,12)));
+    }
+    @Test void withBeneficiaryFirstThePayeeIsAddedAndSeenVerifiedBeforeAnythingIsSentAndIsLookedAtAgainAfterARefusal() {
+        var transfers=new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000"));transfers.beneficiaryFirst(true);
+        var documented=new CashfreeChefPayouts(f.jdbc,manual,transfers,cipher,f.tx.getTransactionManager(),"","");
+        savedBankAccount();withdraw();
+        // Cashfree is still verifying the beneficiary: nothing is sent, nothing fails.
+        when(cashfree.beneficiary(anyString(),anyString(),anyString(),anyString(),any(),any())).thenReturn(new CashfreePayoutClient.Beneficiary("cb_x",CashfreePayoutClient.BeneficiaryState.WAIT,"INITIATED"));
+        assertTrue(documented.run());assertTrue(documented.run());
+        assertEquals("SUBMITTING",status());verify(cashfree,never()).submit(any());
+        // Verified: the transfer names the beneficiary, with the chef's phone and email having gone with it.
+        when(cashfree.beneficiary(anyString(),anyString(),anyString(),anyString(),any(),any())).thenReturn(new CashfreePayoutClient.Beneficiary("cb_x",CashfreePayoutClient.BeneficiaryState.READY,"VERIFIED"));
+        assertTrue(documented.run());
+        var sent=ArgumentCaptor.forClass(Transfer.class);verify(cashfree).submit(sent.capture());
+        assertEquals("cb_x",sent.getValue().beneficiaryId());
+        verify(cashfree,atLeastOnce()).beneficiary(org.mockito.ArgumentMatchers.matches("cb_[0-9a-f]{32}"),eq("Test Chef"),eq("123456789012"),eq("HDFC0001234"),eq("chef@example.test"),eq("9876543210"));
+        // Cashfree's partner bank does not know the beneficiary: the next try looks at the beneficiary again before sending.
+        when(cashfree.fetch(anyString(),anyString())).thenReturn(new Receipt("777","FAILED","BENE_NOT_REGISTERED",null));
+        assertTrue(documented.run());
+        when(cashfree.fetch(anyString(),anyString())).thenReturn(null);
+        clearInvocations(cashfree);assertTrue(documented.run());
+        verify(cashfree).beneficiary(anyString(),anyString(),anyString(),anyString(),any(),any());verify(cashfree).submit(any());assertEquals("SUBMITTING",status());
+    }
+    @Test void aBankAccountCashfreeWillNotTakeAsABeneficiaryFailsTheWithdrawalLikeAWrongAccount() {
+        var transfers=new CashfreeTransfers(f.jdbc,cashfree,verifier,new BigDecimal("25000"));transfers.beneficiaryFirst(true);
+        var documented=new CashfreeChefPayouts(f.jdbc,manual,transfers,cipher,f.tx.getTransactionManager(),"","");
+        savedBankAccount();withdraw();
+        when(cashfree.beneficiary(anyString(),anyString(),anyString(),anyString(),any(),any())).thenReturn(new CashfreePayoutClient.Beneficiary("cb_x",CashfreePayoutClient.BeneficiaryState.INVALID,"INVALID"));
+        assertTrue(documented.run());assertTrue(documented.run());
+        verify(cashfree,never()).submit(any());assertEquals("FAILED",status());assertEquals(0,f.count("finance_payout_allocation WHERE active"));
     }
     @Test void aChefWithNoSavedBankAccountIsLeftForAnAdmin() {
         withdraw();assertTrue(automatic.run());

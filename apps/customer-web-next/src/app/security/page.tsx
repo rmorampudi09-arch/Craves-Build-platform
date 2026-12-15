@@ -15,8 +15,9 @@ export default function SecurityPage() {
       <PolicySection title="How Craves protects your account and data">
         <PolicyList>
           <li>Craves runs on Microsoft Azure in India.</li>
-          <li>Each part of the platform runs separately, with its own encrypted vault for keys and passwords.</li>
-          <li>craves.in is served through Azure Front Door with a web application firewall, over encrypted connections.</li>
+          <li>Each part of the platform runs separately, and keys and passwords are kept in an encrypted Azure Key Vault.</li>
+          <li>craves.in is served only over encrypted connections (HTTPS).</li>
+          <li>The Craves database is backed up automatically every day.</li>
           <li>You sign in with a one-time password sent to your phone.</li>
           <li>Craves staff use a separate admin portal with its own sign-in and role-based access.</li>
         </PolicyList>

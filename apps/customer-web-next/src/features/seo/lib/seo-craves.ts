@@ -7,7 +7,10 @@ export const socialProfiles = [
   "https://www.linkedin.com/company/145186832/",
 ];
 // Bump when SEO page copy changes; a lastmod that changes on every request is ignored by search engines.
-export const seoContentUpdated = new Date("2026-11-14");
+export const seoContentUpdated = new Date("2026-12-15");
+// Owner-confirmed 15 Dec 2026. Names only: these programs' logos need their owners' permission.
+export const dpiitRecognition = "Recognised as a startup by DPIIT under Startup India";
+export const startupPrograms = ["Microsoft for Startups", "Zoho for Startups", "Anthropic's startup program"];
 // Served by app/opengraph-image.tsx; child pages that set openGraph must list it or they lose the preview image.
 export const shareImage = {
   url: `${siteUrl}/opengraph-image`,
@@ -340,6 +343,8 @@ export function cravesSiteGraph() {
           },
         })),
         sameAs: socialProfiles,
+        award: [dpiitRecognition],
+        memberOf: startupPrograms.map((programName) => ({ "@type": "ProgramMembership", programName })),
         email: "support@craves.in",
         contactPoint: {
           "@type": "ContactPoint",

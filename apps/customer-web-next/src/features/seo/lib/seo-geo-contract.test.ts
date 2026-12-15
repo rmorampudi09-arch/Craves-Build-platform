@@ -120,6 +120,12 @@ test("ai search crawler files advertise Craves facts without exposing private ro
   assert.match(llms, /\/hyderabad\/gachibowli/);
   assert.match(llms, /FSSAI/);
   assert.match(llms, /https:\/\/craves\.in\/security/);
+  assert.match(llms, /DPIIT/);
+  assert.match(llms, /https:\/\/craves\.in\/about/);
+  // Production has had no Front Door or firewall in front of craves.in since 28 Nov 2026.
+  for (const copy of [llms, source("../../../app/security/page.tsx"), source("../../../app/about/page.tsx")]) {
+    assert.doesNotMatch(copy, /Front Door|firewall/i);
+  }
   // Owner rule (Nov 2026): public copy talks about chef earnings, never about Craves commissions.
   for (const copy of [llms, source("./seo-craves.ts"), source("../../../../public/landing-v20/index.html")]) {
     assert.doesNotMatch(copy, /commission/i);

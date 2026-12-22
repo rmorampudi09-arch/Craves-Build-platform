@@ -209,6 +209,7 @@
     "home -> src/features/dish/screens/FoodDetails.tsx",
     "home -> src/features/favorites/api/customerFavorites.ts",
     "home -> src/features/profile/screens/Profile.tsx",
+    "home -> src/features/seo/lib/seo-craves.ts",
     "landing -> src/features/addresses/components/LocationModal.tsx",
     "landing -> src/features/auth/api/cravesAuth.ts",
     "landing -> src/features/sign-in/components/AuthModal.tsx",

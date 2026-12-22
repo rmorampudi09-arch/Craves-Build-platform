@@ -65,7 +65,7 @@ const Navbar = () => {
           <a className="navbar__auth" href="#sign-in">
             Sign up / Sign in
           </a>
-          <a className="navbar__app" href="#get-app" aria-label="Get the app on App Store and Google Play">
+          <a className="navbar__app" href="#get-app" aria-label="Get the Craves app">
             <span className="navbar__app-text">Get the App</span>
             <span className="navbar__app-icons" aria-hidden="true">
               <AppleIcon />

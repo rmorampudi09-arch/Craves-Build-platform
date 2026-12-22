@@ -102,6 +102,7 @@ Every area and food page is listed in https://craves.in/sitemap.xml.
 ## Key pages
 
 - About Craves: https://craves.in/about
+- Craves Android app on Google Play (customers and home chefs): https://play.google.com/store/apps/details?id=com.cravesapp
 - Sell homemade food from home (for home chefs): https://craves.in/sell-homemade-food
 - Order homemade food: https://craves.in/home
 - Home kitchens: https://craves.in/chefs

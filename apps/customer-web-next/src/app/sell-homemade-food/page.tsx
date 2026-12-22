@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { PolicyList, PolicySection, PublicPolicyPage } from "@/features/legal/components/PublicPolicyPage";
 import { StructuredData } from "@/features/seo/components/StructuredData";
-import { shareImage, siteUrl } from "@/features/seo/lib/seo-craves";
+import { playStoreUrl, shareImage, siteUrl } from "@/features/seo/lib/seo-craves";
 
 const url = `${siteUrl}/sell-homemade-food`;
 const description =
@@ -63,6 +63,10 @@ export default function SellHomemadeFoodPage() {
         <PolicyList>
           <li>
             Apply at <Link className={link} href="/chef/application">craves.in/chef/application</Link> with your mobile number and an identity document.
+          </li>
+          <li>
+            You can also apply and run your kitchen from the Craves app on{" "}
+            <a className={link} href={playStoreUrl} target="_blank" rel="noopener">Google Play</a>.
           </li>
           <li>The Craves team reviews your application.</li>
           <li>Add your kitchen, your dishes and your bank account.</li>

@@ -1,13 +1,16 @@
 export const siteUrl = "https://craves.in";
 export const cravesLogoUrl = `${siteUrl}/brand/craves-logo-20260805.png`;
+// The customer and chef Android app (owner, 23 Dec 2026).
+export const playStoreUrl = "https://play.google.com/store/apps/details?id=com.cravesapp";
 export const socialProfiles = [
   "https://www.instagram.com/craves.in_/",
   "https://www.youtube.com/@Craves_in",
   "https://www.facebook.com/profile.php?id=61594485405454",
   "https://www.linkedin.com/company/145186832/",
+  playStoreUrl,
 ];
 // Bump when SEO page copy changes; a lastmod that changes on every request is ignored by search engines.
-export const seoContentUpdated = new Date("2026-12-15");
+export const seoContentUpdated = new Date("2026-12-23");
 // Owner-confirmed 15 Dec 2026. Names only: these programs' logos need their owners' permission.
 export const legalName = "CravesX Technologies Private Limited";
 export const dpiitRecognition = "Recognised as a startup by DPIIT under Startup India (certificate DIPP293371, 16 November 2026)";

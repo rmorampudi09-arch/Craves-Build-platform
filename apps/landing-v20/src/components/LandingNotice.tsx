@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import './LandingNotice.css';
 
-type Notice = { title: string; text: string; href?: string; action?: string };
+type Notice = { title: string; text: string; href?: string; action?: string; platforms?: boolean };
+
+const PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.cravesapp';
+const IPHONE_SOON: Notice = {
+  title: 'The iPhone app is coming soon',
+  text: 'Craves is on Google Play today. Until the iPhone app is ready, you can use Craves at craves.in in your browser.',
+};
 
 function noticeFor(hash: string, channel?: string): Notice | null {
-  if (hash === '#get-app') return {
-    title: 'The Craves app is coming soon',
-    text: 'Our iOS and Android apps are awaiting App Store and Google Play approval. Download links will appear here once they are available.',
-  };
+  if (hash === '#get-app') return { title: 'Get the Craves app', text: 'Which phone do you use?', platforms: true };
   if (hash === '#social') return {
     title: channel ? `Craves on ${channel}` : 'Stay connected with Craves',
     text: 'We will share our official social links here when they are available. You can reach the Craves team through our contact page.',
@@ -51,6 +54,9 @@ export default function LandingNotice() {
     <button type="button" className="landing-notice__close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
     <h2 id="landing-notice-title">{notice?.title}</h2>
     <p id="landing-notice-description">{notice?.text}</p>
-    {notice?.href ? <a className="btn btn--primary" href={notice.href}>{notice.action}</a> : <button type="button" className="btn btn--primary" onClick={() => dialog.current?.close()}>Got it</button>}
+    {notice?.platforms ? <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+      <a className="btn btn--primary" href={PLAY_STORE} target="_blank" rel="noopener" onClick={() => dialog.current?.close()}>Android</a>
+      <button type="button" className="btn btn--primary" onClick={() => setNotice(IPHONE_SOON)}>iPhone</button>
+    </div> : notice?.href ? <a className="btn btn--primary" href={notice.href}>{notice.action}</a> : <button type="button" className="btn btn--primary" onClick={() => dialog.current?.close()}>Got it</button>}
   </dialog>;
 }

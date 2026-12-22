@@ -24,6 +24,13 @@ Craves is not a restaurant or cloud-kitchen app. It is built only for home cooki
 - Craves checks the chef's FSSAI registration, India's food safety registration, before any of their dishes go live.
 - Customers see each chef's ratings and reviews before they order.
 
+## For home chefs: selling homemade food on Craves
+
+- Anyone who cooks at home in Hyderabad or Bangalore can apply at https://craves.in/chef/application. Craves is only for home kitchens.
+- The chef sets the menu, the prices and the hours. Craves brings the orders, takes the payment online, sends a delivery rider to collect each order and handles support.
+- FSSAI registration is not needed to apply. It is needed before the chef's dishes go live.
+- Details: https://craves.in/sell-homemade-food
+
 ## How chefs and riders are paid
 
 - A home chef can withdraw the earnings from an order as soon as it is delivered. There is no waiting period.
@@ -95,6 +102,7 @@ Every area and food page is listed in https://craves.in/sitemap.xml.
 ## Key pages
 
 - About Craves: https://craves.in/about
+- Sell homemade food from home (for home chefs): https://craves.in/sell-homemade-food
 - Order homemade food: https://craves.in/home
 - Home kitchens: https://craves.in/chefs
 - Meal plans: https://craves.in/subscriptions/plans

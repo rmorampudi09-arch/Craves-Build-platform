@@ -23,6 +23,7 @@ import static in.craves.integration.payout.bank.BankOnboardingModels.*;
 
 @Service
 public class BankOnboardingService {
+    public static final String ACCOUNT_LIMIT="You have already used 3 bank accounts. Contact Craves support to add another.";
     public record Controls(long revision, boolean submissionsEnabled, boolean validationEnabled,
                            int maximumRequestsPerDay, boolean encryptionReady, boolean providerReady,
                            boolean workerDeployed, List<AdminRow> recent) {}
@@ -126,6 +127,10 @@ public class BankOnboardingService {
         int count=jdbc.queryForObject("SELECT count(*) FROM payment_schema.finance_bank_request WHERE chef_identity_id=? AND created_at>now()-interval '24 hours'",Integer.class,chef);
         if(count>=((Number)controls.get("maximum_requests_per_day")).intValue())
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Bank enrollment limit reached for the last 24 hours");
+        // Owner, 22 Dec 2026: a chef may use three bank accounts in all. Told apart by last four digits and IFSC.
+        if(details.ifsc()!=null && jdbc.queryForObject("SELECT count(DISTINCT (last_four,ifsc)) FROM payment_schema.finance_bank_request WHERE chef_identity_id=? AND ifsc IS NOT NULL AND (last_four,ifsc)<>(?,?)",
+                Integer.class,chef,details.accountNumber().substring(details.accountNumber().length()-4),details.ifsc())>=3)
+            throw conflict(ACCOUNT_LIMIT);
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO payment_schema.finance_bank_request(id,chef_identity_id,encrypted_details,fingerprint,last_four,ifsc,consent_version,state,bank_name,branch_name) VALUES (?,?,?,?,?,?,?,'QUEUED',?,?)",
                 id,chef,cipher.encrypt(id,chef,details),cipher.fingerprint(details),

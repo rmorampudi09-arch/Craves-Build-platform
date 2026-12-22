@@ -179,6 +179,12 @@ public class FleetSignupService {
             + "WHERE fingerprint = ? AND rider_id <> ? AND state IN ('ACTIVE', 'SUBMITTED'))", Boolean.class, fingerprint, rider.id()))) {
             throw FleetApiException.conflict("PAYOUT_ACCOUNT_NOT_UNIQUE", "This bank account belongs to another rider.");
         }
+        // Owner, 22 Dec 2026: a rider may use three bank accounts in all; a fourth is for support to add (admin screen).
+        if (!upi && jdbc.queryForObject("SELECT count(DISTINCT fingerprint) FROM fleet_schema.rider_payout_account "
+            + "WHERE rider_id = ? AND ifsc IS NOT NULL AND fingerprint <> ?", Integer.class, rider.id(), fingerprint) >= 3) {
+            throw FleetApiException.unprocessable("PAYOUT_ACCOUNT_LIMIT",
+                "You have already used 3 bank accounts. Call rider support to add another.");
+        }
         UUID id = UUID.randomUUID();
         // The same encrypted record ops writes: the rider is the owner, a UPI ID goes where the account number goes.
         String encrypted = cipher.encrypt(id, rider.id(), payee);

@@ -63,7 +63,8 @@ export default function AboutPage() {
           Customers and home chefs can reach Craves at{" "}
           <a className={link} href="mailto:support@craves.in">support@craves.in</a> or on the{" "}
           <Link className={link} href="/contact">Contact</Link> page. Home chefs can apply at{" "}
-          <Link className={link} href="/chef/application">craves.in/chef/application</Link>.
+          <Link className={link} href="/chef/application">craves.in/chef/application</Link>; how selling on Craves works is on the{" "}
+          <Link className={link} href="/sell-homemade-food">home chefs</Link> page.
         </p>
       </PolicySection>
     </PublicPolicyPage>

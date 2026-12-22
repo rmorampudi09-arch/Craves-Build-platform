@@ -49,8 +49,9 @@ export default function LandingNotice() {
     return () => { element.close(); document.body.style.overflow = previousOverflow; };
   }, [notice]);
 
+  // Swapping one notice for another closes and reopens the dialog, and the first close's event arrives after the reopen.
   return <dialog ref={dialog} className="landing-notice" aria-labelledby="landing-notice-title"
-    aria-describedby="landing-notice-description" onClose={() => setNotice(null)}>
+    aria-describedby="landing-notice-description" onClose={() => { if (!dialog.current?.open) setNotice(null); }}>
     <button type="button" className="landing-notice__close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
     <h2 id="landing-notice-title">{notice?.title}</h2>
     <p id="landing-notice-description">{notice?.text}</p>

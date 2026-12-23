@@ -1,0 +1,8 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s in ("subscription","order","catalog","referral","referral-members","delivery-intel","admin","voice") and (Log_s has_any (" WARN "," ERROR ","not configured","disabled","skipp","Skipp","failed","Failed","unavailable"))
+| where Log_s !has "connection closed" and Log_s !has "UserDetailsServiceAutoConfiguration" and Log_s !has "INTERNAL_CALL_UNSIGNED"
+| extend m=replace_regex(replace_regex(replace_regex(Log_s, @"^\S+\s+", ""), @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>"), @"\[[^\]]{0,60}\]\s*", "")
+| extend m=strcat(ContainerAppName_s, " | ", substring(replace_regex(m, @"\d+", "#"), 0, 185))
+| summarize n=count(), t0=min(TimeGenerated), t1=max(TimeGenerated) by m
+| order by m asc | take 60
+| project a_n=n, b_t0=format_datetime(t0,"MM-dd HH:mm"), c_t1=format_datetime(t1,"MM-dd HH:mm"), d_m=m

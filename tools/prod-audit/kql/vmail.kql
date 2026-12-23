@@ -1,0 +1,6 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "notification" and Log_s has "INTERNAL_CALL_UNSIGNED" and Log_s has "/auth-email/verification"
+| extend skipped=toint(extract(@"unloggedSinceLast=(\d+)", 1, Log_s))
+| summarize logged=count(), calls=sum(1 + coalesce(skipped, 0)) by d=bin(TimeGenerated, 1d)
+| order by d asc
+| project a_day=format_datetime(d,'MM-dd'), b_logged=logged, c_calls=calls

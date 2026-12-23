@@ -1,0 +1,6 @@
+ContainerAppSystemLogs_CL
+| where Reason_s == 'ContainerStarted'
+| summarize apps=dcount(ContainerAppName_s), n=count() by h=bin(TimeGenerated, 10m)
+| where apps >= 8
+| order by h asc
+| project a_tenMinUTC=format_datetime(h,'MM-dd HH:mm'), b_apps=apps, c_n=n

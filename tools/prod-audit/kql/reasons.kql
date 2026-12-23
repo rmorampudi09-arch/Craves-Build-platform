@@ -1,0 +1,4 @@
+ContainerAppSystemLogs_CL
+| summarize n=count(), apps=dcount(ContainerAppName_s), t0=min(TimeGenerated), t1=max(TimeGenerated), smp=take_any(substring(Log_s,0,110)) by type=Type_s, reason=Reason_s
+| order by n desc
+| project a_type=type, b_reason=reason, c_n=n, d_apps=apps, e_t0=format_datetime(t0,'MM-dd HH:mm'), f_t1=format_datetime(t1,'MM-dd HH:mm'), g_smp=smp

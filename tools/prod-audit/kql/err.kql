@@ -1,12 +1,13 @@
 ContainerAppConsoleLogs_CL
 | extend L=Log_s
-| where L startswith "ERROR" or L startswith "WARN" or L has_any ("Exception","ERROR","Traceback","FATAL","panic:","Unhandled","ECONNREFUSED","ETIMEDOUT","WARN ")
+| extend body=replace_regex(L, @"^\d{4}-\d\d-\d\dT[\d:\.]+Z\s+", "")
+| where body startswith "ERROR" or body startswith "WARN" or L has_any ("Exception","Traceback","FATAL","panic:","Unhandled","ECONNREFUSED","ETIMEDOUT") or L has '"level":"error"' or L has '"level":"warn"' or (Stream_s == "stderr" and ContainerAppName_s in ("web","admin","delivery-intel","voice","valhalla"))
 | extend app=ContainerAppName_s
-| extend sig=replace_regex(L, @"\[[^\]]{0,60}\]\s*", "")
+| extend sig=replace_regex(body, @"\[[^\]]{0,60}\]\s*", "")
 | extend sig=replace_regex(sig, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>")
 | extend sig=replace_regex(sig, @"\d+", "#")
-| extend sig=substring(sig, 0, 135)
+| extend sig=substring(sig, 0, 140)
 | summarize n=count(), t1=max(TimeGenerated), t0=min(TimeGenerated) by app, sig
-| partition hint.strategy=native by app (top 22 by n)
+| partition hint.strategy=native by app (top 24 by n)
 | order by app asc, n desc
-| project app, n, t0=format_datetime(t0,'MM-dd HH:mm'), t1=format_datetime(t1,'MM-dd HH:mm'), sig
+| project a_app=app, b_n=n, c_t0=format_datetime(t0,'MM-dd HH:mm'), d_t1=format_datetime(t1,'MM-dd HH:mm'), e_sig=sig

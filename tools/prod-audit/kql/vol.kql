@@ -1,5 +1,5 @@
 ContainerAppConsoleLogs_CL
-| summarize n=count() by app=ContainerAppName_s, d=format_datetime(bin(TimeGenerated, 1d), 'MMdd')
+| summarize n=count() by a_app=ContainerAppName_s, d=strcat('d', format_datetime(bin(TimeGenerated, 1d), 'MMdd'))
 | order by d asc
 | evaluate pivot(d, sum(n))
-| order by app asc
+| order by a_app asc

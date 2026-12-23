@@ -1,0 +1,6 @@
+ContainerAppSystemLogs_CL
+| where Reason_s in ('ContainerTerminated','ContainerCrashing','ProbeFailed','ReplicaUnhealthy','ContainerBackOff','AssigningReplica','RevisionDeactivating','KEDAScalersFailed','Error','ContainerStarted','ContainerCreated') or Type_s != 'Normal'
+| summarize n=count(), apps=dcount(ContainerAppName_s) by d=format_datetime(bin(TimeGenerated, 1h),'MM-dd HH'), reason=Reason_s
+| where apps >= 6 or reason in ('ContainerCrashing','ContainerBackOff','ProbeFailed')
+| order by d asc
+| project a_hourUTC=d, b_reason=reason, c_n=n, d_apps=apps

@@ -1,4 +1,4 @@
 union withsource=T *
 | summarize n=count(), t0=min(TimeGenerated), t1=max(TimeGenerated) by T
 | order by n desc
-| project T, n, t0=format_datetime(t0,'MM-dd HH:mm'), t1=format_datetime(t1,'MM-dd HH:mm')
+| project a_T=T, b_n=n, c_t0=format_datetime(t0,'MM-dd HH:mm'), d_t1=format_datetime(t1,'MM-dd HH:mm')

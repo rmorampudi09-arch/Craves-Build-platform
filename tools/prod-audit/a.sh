@@ -43,7 +43,7 @@ s_env(){
   python3 $HERE/envdiff.py $O/env $HERE/expected "$@"
 }
 
-kq(){ az monitor log-analytics query -w $WS --analytics-query "$(cat $HERE/kql/$1.kql)" -t ${2:-P7D} -o tsv 2>&1 | sed 's/\tPrimaryResult$//'; }
+kq(){ az monitor log-analytics query -w $WS --analytics-query "$(cat $HERE/kql/$1.kql)" -t ${2:-P7D} -o tsv 2>&1 | sed 's/^PrimaryResult\t//'; }
 s_kql(){ az config set extension.use_dynamic_install=yes_without_prompt 2>/dev/null; WS=$(az monitor log-analytics workspace show -g $RG -n law-craves-prod --query customerId -o tsv); kq "$1" "$2" | col; }
 
 s_sb(){

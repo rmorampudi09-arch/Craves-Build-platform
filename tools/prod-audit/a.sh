@@ -46,6 +46,9 @@ s_env(){
 kq(){ az monitor log-analytics query -w $WS --analytics-query "$(cat $HERE/kql/$1.kql)" -t ${2:-P7D} -o tsv 2>&1 | sed 's/^PrimaryResult\t//'; }
 s_kql(){ az config set extension.use_dynamic_install=yes_without_prompt 2>/dev/null; WS=$(az monitor log-analytics workspace show -g $RG -n law-craves-prod --query customerId -o tsv); kq "$1" "$2" | col; }
 
+# several queries in one file: a k <label> <timespan> q1 q2 ...
+s_k(){ az config set extension.use_dynamic_install=yes_without_prompt 2>/dev/null; WS=$(az monitor log-analytics workspace show -g $RG -n law-craves-prod --query customerId -o tsv); shift; T=$1; shift; for q in "$@"; do echo "# $q $T"; kq $q $T | cut -c1-$((W*3)) | fold -w $W; done; }
+
 s_sb(){
   NS=sb-craves-cae6fb
   echo "# namespace: sku capacity status zr disableLocalAuth publicNet minTls"; az servicebus namespace show -g $RG -n $NS --query "[sku.name,sku.capacity,status,zoneRedundant,disableLocalAuth,publicNetworkAccess,minimumTlsVersion]" -o tsv | tr '\t' ' '

@@ -1,0 +1,7 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s in ("gateway","gw")
+| extend j=parse_json(Log_s)
+| extend m=strcat(ContainerAppName_s, " | ", tostring(j.level), " | ", tostring(j.logger), " | ", substring(tostring(j.msg),0,60), " | keys=", substring(tostring(bag_keys(j)),0,110))
+| summarize n=count(), t0=min(TimeGenerated), t1=max(TimeGenerated) by m
+| order by n desc | take 30
+| project a_n=n, b_t0=format_datetime(t0,"MM-dd HH:mm"), c_t1=format_datetime(t1,"MM-dd HH:mm"), d_m=m

@@ -1,0 +1,5 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "advanced" and Log_s has_any ("ModuleRuntime","Module ","module ","Flyway","Started ","migration")
+| extend m=substring(replace_regex(replace_regex(Log_s, @"^\S+\s+", ""), @"\[[^\]]{0,60}\]\s*", ""), 0, 150)
+| project a_t=format_datetime(TimeGenerated,"MM-dd HH:mm:ss"), b_m=m
+| order by a_t desc | take 48

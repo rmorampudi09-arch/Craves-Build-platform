@@ -1,0 +1,8 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "user-chef" and Log_s has_any ("Notification dispatch","Direct notification dispatch","Notification internal key","Notification Service URL","Kitchen launch alerts","signup alert","Outbox")
+| extend m=replace_regex(Log_s, @"^\S+\s+", "")
+| extend m=replace_regex(m, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>") | extend m=replace_regex(m, @"\d+", "#")
+| extend m=substring(replace_regex(m, @"\[[^\]]{0,60}\]\s*", ""), 0, 210)
+| summarize n=count(), t0=min(TimeGenerated), t1=max(TimeGenerated) by m
+| order by n desc | take 30
+| project a_n=n, b_t0=format_datetime(t0,"MM-dd HH:mm"), c_t1=format_datetime(t1,"MM-dd HH:mm"), d_m=m

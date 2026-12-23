@@ -50,7 +50,7 @@ class HttpMenuSearchGatewayTest {
         try {
             String url = "http://127.0.0.1:" + server.getAddress().getPort();
             AdvancedSettings settings = new AdvancedSettings(null, null, null, false, null, url, null, 0);
-            HttpMenuSearchGateway catalog = new HttpMenuSearchGateway(new ObjectMapper(), settings, "", "internal-key");
+            HttpMenuSearchGateway catalog = new HttpMenuSearchGateway(new ObjectMapper(), settings, url, "internal-key");
 
             catalog.nearbyDishes(new MenuSearch(new BigDecimal("17.4"), new BigDecimal("78.4"), 5000, null, "VEG", null, null, 19950L, List.of(id, after), 2));
             assertThat(asked.get()).startsWith("/api/v1/discovery/menu-items?").contains("maxPrice=199.50", "menuItemIds=" + id, after.toString())
@@ -76,7 +76,7 @@ class HttpMenuSearchGatewayTest {
             status.set(403);
             assertThatThrownBy(() -> catalog.sellableDishes(null)).hasMessageContaining("HTTP 403");
             asked.set(null);
-            for (String[] wrong : new String[][] {{"", ""}, {"http://catalog.example.com", "internal-key"}}) {
+            for (String[] wrong : new String[][] {{"http://catalog", ""}, {"", "internal-key"}, {"http://catalog.example.com", "internal-key"}}) {
                 assertThatThrownBy(() -> new HttpMenuSearchGateway(new ObjectMapper(), settings, wrong[0], wrong[1]).sellableDishes(null))
                         .hasMessageContaining("not usable");
             }

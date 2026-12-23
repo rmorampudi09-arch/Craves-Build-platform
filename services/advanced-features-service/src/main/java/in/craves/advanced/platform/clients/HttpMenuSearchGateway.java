@@ -23,15 +23,14 @@ public class HttpMenuSearchGateway implements MenuSearchGateway {
     private final String internalKey;
 
     /**
-     * CRAVES_ADV_CATALOG_INTERNAL_ORIGIN is Catalog's address inside the network, for its private feed (the public address by default):
-     * https, or http to a bare app name ("http://catalog"), which only resolves inside the same Container Apps environment. The key is
-     * the shared internal service secret.
+     * CRAVES_ADV_CATALOG_INTERNAL_ORIGIN is Catalog's address inside the network, for its private feed: https, or http to a bare app
+     * name ("http://catalog"), which only resolves inside the same Container Apps environment. The key is the shared internal service secret.
      */
     public HttpMenuSearchGateway(ObjectMapper json, AdvancedSettings settings, @Value("${CRAVES_ADV_CATALOG_INTERNAL_ORIGIN:}") String internalOrigin,
                                  @Value("${craves.internal.service-secret:}") String internalKey) {
         this.http = new GatewayHttp(json, settings.apiOrigin(), "CATALOG_UNAVAILABLE");
         String origin = internalOrigin.strip().matches("http://[a-z0-9-]+(:\\d{1,5})?") ? internalOrigin.strip() : GatewayHttp.origin(internalOrigin);
-        this.internal = internalOrigin.isBlank() ? http : origin == null ? null : new GatewayHttp(json, origin, "CATALOG_UNAVAILABLE");
+        this.internal = origin == null ? null : new GatewayHttp(json, origin, "CATALOG_UNAVAILABLE");
         this.internalKey = internalKey;
     }
 

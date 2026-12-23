@@ -1,6 +1,6 @@
 # Release: cancel and refunds, order changes, party orders, scheduled orders, push and smart search
 
-This page is the order of work for one release. How to build, deploy, check and roll back one app is in `deploy-container-apps.md`; Azure AI Search is in `azure-ai-search.md`. Everything new is off, or refuses politely, until its setting below is in place.
+This page is the order of work for one release. How to build, deploy, check and roll back one app is in `deploy-container-apps.md`; smart search is in `dish-search.md`. Everything new is off, or refuses politely, until its setting below is in place.
 
 **Never release the Android app before the server.** Production already reports every advanced feature as available (`GET /api/v1/advanced/features`), so app 1.36.58 shows its new buttons as soon as it is installed.
 
@@ -12,7 +12,7 @@ Take a database backup first. None of these can be undone by going back to the o
 |---|---|
 | integration-service | V212 (part refunds) |
 | order-service | V47 (customer cancel, order changes), V48 (note for the chef), V49 (party orders), V50 (coupon limited to a payment method) |
-| advanced-features-service | platform V2 (messages to order-service), bulk-orders V2 (the paid order of a party request) |
+| advanced-features-service | platform V2 (messages to order-service), bulk-orders V2 (the paid order of a party request), semantic-search V2 (the dish index) |
 
 ## Deploy order
 
@@ -39,7 +39,7 @@ Add settings with `az containerapp update --set-env-vars`, and write each one in
 | `integration` | `CRAVES_SCHEDULED_PAYMENT_GUARD_ENABLED` | `true` | with scheduling: a booked time that has passed can no longer be paid |
 | `order` | `CRAVES_KITCHEN_LOAD_MINUTES_PER_OPEN_ORDER` and `CRAVES_KITCHEN_LOAD_MAX_EXTRA_MINUTES` | `5` and `60` | "kitchen is busy": 5 extra minutes for each open order, at most 60 |
 | `notification` | `CRAVES_NOTIFICATION_PUSH_ENABLED` and `CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED` | `true` | a push copy of every in-app notice. The worker was off on 23 Dec 2026; messages that waited longer than a day are not sent when it is switched on |
-| `advanced` | search settings | `azure-ai-search.md` | smart search and Ask Craves |
+| `advanced` | search settings | `dish-search.md` | smart search and Ask Craves |
 
 ## Refunds: real money, switched on in four steps
 

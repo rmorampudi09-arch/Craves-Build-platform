@@ -1,17 +1,17 @@
 package in.craves.advanced.semanticsearch;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import in.craves.advanced.platform.clients.MenuSearchGateway;
 import in.craves.advanced.platform.clients.MenuSearchGateway.FoundDish;
 import in.craves.advanced.platform.clients.MenuSearchGateway.SellableDish;
 import in.craves.advanced.platform.data.Idempotency;
 import in.craves.advanced.platform.module.ModuleRuntime;
 import in.craves.advanced.platform.web.ApiProblem;
-import in.craves.advanced.semanticsearch.DishIndex.Stored;
+import in.craves.advanced.semanticsearch.DishIndexRepository.IndexedDish;
+import in.craves.advanced.semanticsearch.DishIndexRepository.Stored;
 import java.time.Duration;
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,47 +26,57 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Makes the dish index equal to what Catalog has on sale, every CRAVES_ADV_SEARCH_INDEX_MINUTES (10 by default). Only differences are
- * sent and only changed text is embedded. Any failure stops the run with nothing half-known removed; the next run carries on.
+ * Makes the dish index equal to what Catalog has on sale, every 10 minutes, once CRAVES_ADV_CATALOG_INTERNAL_ORIGIN is set. Only changed
+ * dishes are written and only changed text is embedded. An unfinished read of the menu changes nothing; the next run carries on.
  */
 @Component
 class DishIndexer {
     static final int BATCH = 100;
     static final String LOCK = "adv_semantic_search:dish-index";
+    static final Duration INTERVAL = Duration.ofMinutes(10);
     private static final Logger log = LoggerFactory.getLogger(DishIndexer.class);
 
     private final MenuSearchGateway catalog;
+    private final DishIndexRepository rows;
     private final DishIndex index;
     private final DishEmbeddings embeddings;
     private final ModuleRuntime runtime;
     private final ObjectMapper json;
     private final JdbcTemplate jdbc;
-    private final TransactionTemplate tx;
-    private final Duration interval;
+    private final TransactionTemplate whileLocked;
+    private final TransactionTemplate eachBatch;
+    private final boolean on;
     private long dueAt = System.nanoTime();
 
-    DishIndexer(MenuSearchGateway catalog, DishIndex index, DishEmbeddings embeddings, ModuleRuntime runtime, ObjectMapper json, JdbcTemplate jdbc,
-                PlatformTransactionManager transactions, @Value("${CRAVES_ADV_SEARCH_INDEX_MINUTES:10}") String minutes) {
+    DishIndexer(MenuSearchGateway catalog, DishIndexRepository rows, DishIndex index, DishEmbeddings embeddings, ModuleRuntime runtime, ObjectMapper json,
+                JdbcTemplate jdbc, PlatformTransactionManager transactions, @Value("${CRAVES_ADV_CATALOG_INTERNAL_ORIGIN:}") String catalogOrigin) {
         this.catalog = catalog;
+        this.rows = rows;
         this.index = index;
         this.embeddings = embeddings;
         this.runtime = runtime;
         this.json = json;
         this.jdbc = jdbc;
-        this.tx = new TransactionTemplate(transactions);
-        // Read here, not by @Scheduled, so a wrong value cannot stop the whole service from starting.
-        this.interval = Duration.ofMinutes(minutes.strip().matches("[1-9]\\d{0,3}") ? Long.parseLong(minutes.strip()) : 10);
+        this.whileLocked = new TransactionTemplate(transactions);
+        // Each batch is saved at once: a run that is stopped half way does not pay for the same embeddings again.
+        this.eachBatch = new TransactionTemplate(transactions, new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW));
+        this.on = !catalogOrigin.isBlank();
     }
 
-    @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
+    /** Often, because this is also how a replica sees what another one wrote. */
+    @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT10S")
     void tick() {
-        if (!index.fillable() || System.nanoTime() - dueAt < 0
-                || runtime.statuses().get(SemanticSearchModule.ID).state() != ModuleRuntime.State.READY) return;
-        dueAt = System.nanoTime() + interval.toNanos();
+        if (!on || runtime.statuses().get(SemanticSearchModule.ID).state() != ModuleRuntime.State.READY) return;
+        index.refresh();
+        if (System.nanoTime() - dueAt < 0) return;
+        dueAt = System.nanoTime() + INTERVAL.toNanos();
         run();
+        index.refresh();
     }
 
     /**
@@ -76,87 +86,69 @@ class DishIndexer {
      */
     void run() {
         try {
-            tx.executeWithoutResult(status -> {
+            whileLocked.executeWithoutResult(status -> {
                 if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0))", Boolean.class, LOCK))) fill();
             });
+        } catch (ApiProblem | IllegalStateException failed) {
+            log.warn("Dish index fill stopped; next try in {} minutes: {}", INTERVAL.toMinutes(), failed.getMessage());
         } catch (RuntimeException failed) {
-            log.warn("Dish index fill stopped; next try in {} minutes: {} {}", interval.toMinutes(), failed instanceof ApiProblem problem ? problem.code() : "",
-                    failed.getMessage());
+            // The name only: a database message can hold a whole dish, with its kitchen's place.
+            log.warn("Dish index fill stopped; next try in {} minutes: {}", INTERVAL.toMinutes(), failed.getClass().getSimpleName());
         }
     }
 
-    /** shortcut: the whole menu is in memory for a moment; fine for tens of thousands of dishes, compare page by page beyond that. */
-    void fill() {
-        index.createOrUpdate();
-        Map<UUID, FoundDish> onSale = new LinkedHashMap<>();
-        Map<UUID, ObjectNode> documents = new LinkedHashMap<>();
+    private void fill() {
+        Map<UUID, IndexedDish> onSale = new LinkedHashMap<>();
         for (List<SellableDish> page = catalog.sellableDishes(null); !page.isEmpty(); page = catalog.sellableDishes(page.getLast().dish().menuItemId())) {
-            int before = documents.size();
-            for (SellableDish one : page) {
-                onSale.put(one.dish().menuItemId(), one.dish());
-                documents.put(one.dish().menuItemId(), document(one));
-            }
-            if (documents.size() == before) throw new IllegalStateException("Catalog's dish feed repeats itself");
+            int before = onSale.size();
+            page.forEach(one -> onSale.put(one.dish().menuItemId(), indexed(one)));
+            if (onSale.size() == before) throw new IllegalStateException("Catalog's dish feed repeats itself");
         }
-        Map<UUID, Stored> stored = index.stored();
+        Map<UUID, Stored> stored = rows.stored();
+        List<UUID> gone = stored.keySet().stream().filter(id -> !onSale.containsKey(id)).toList();
+        if (!gone.isEmpty()) eachBatch.executeWithoutResult(status -> rows.remove(gone));
 
-        // Gone dishes first: the Free tier refuses new ones when it is full.
-        List<UUID> gone = stored.keySet().stream().filter(id -> !documents.containsKey(id)).toList();
-        int refused = index.remove(gone);
-
-        List<UUID> changed = documents.keySet().stream().filter(id -> !contentHash(documents.get(id)).equals(hashes(stored, id).contentHash())
-                || embeddings.configured() && !textHash(onSale.get(id)).equals(hashes(stored, id).textHash())).toList();
-        int sent = 0;
         boolean embed = embeddings.configured();
+        int written = 0;
+        List<IndexedDish> changed = onSale.values().stream()
+                .filter(dish -> newContent(dish, stored) || embeddings.configured() && newText(dish, stored)).toList();
         for (int from = 0; from < changed.size(); from += BATCH) {
-            List<UUID> batch = changed.subList(from, Math.min(changed.size(), from + BATCH));
-            Map<UUID, JsonNode> vectors = new LinkedHashMap<>();
-            List<UUID> reworded = batch.stream().filter(id -> !textHash(onSale.get(id)).equals(hashes(stored, id).textHash())).toList();
+            List<IndexedDish> batch = changed.subList(from, Math.min(changed.size(), from + BATCH));
+            List<IndexedDish> reworded = batch.stream().filter(dish -> newText(dish, stored)).toList();
+            Map<UUID, float[]> made = new HashMap<>();
             if (embed && !reworded.isEmpty()) {
-                List<JsonNode> made = embeddings.ofDishes(reworded.stream().map(id -> text(onSale.get(id))).toList());
-                for (int i = 0; i < made.size(); i++) vectors.put(reworded.get(i), made.get(i));
-                embed = !made.isEmpty(); // not answering: send the rest without vectors, the next run adds them
+                List<float[]> vectors = embeddings.ofDishes(reworded.stream().map(d -> text(d.itemName(), d.category(), d.description())).toList());
+                for (int i = 0; i < vectors.size(); i++) made.put(reworded.get(i).id(), vectors.get(i));
+                embed = !vectors.isEmpty(); // not answering: save the rest without, the next run adds them
             }
-            List<ObjectNode> writes = new ArrayList<>();
-            for (UUID id : batch) {
-                String contentHash = contentHash(documents.get(id));
-                if (!vectors.containsKey(id) && contentHash.equals(hashes(stored, id).contentHash())) continue;
-                ObjectNode write = documents.get(id).deepCopy().put("contentHash", contentHash);
-                if (vectors.containsKey(id)) write.put("textHash", textHash(onSale.get(id))).set("vector", vectors.get(id));
-                writes.add(write);
-            }
-            refused += index.write(writes);
-            sent += writes.size();
+            List<IndexedDish> writes = batch.stream().filter(dish -> newContent(dish, stored) || made.containsKey(dish.id())).toList();
+            if (!writes.isEmpty()) eachBatch.executeWithoutResult(status -> rows.write(writes, made));
+            written += writes.size();
         }
-        log.info("Dish index: {} dishes on sale, {} sent, {} removed", documents.size(), sent, gone.size());
-        if (refused > 0) log.warn("Dish index refused {} changes; it may be full. They are sent again on the next run", refused);
+        log.info("Dish index: {} dishes on sale, {} written, {} removed", onSale.size(), written, gone.size());
     }
 
-    private static Stored hashes(Map<UUID, Stored> stored, UUID id) {
-        return stored.getOrDefault(id, new Stored(null, null));
+    private static boolean newContent(IndexedDish dish, Map<UUID, Stored> stored) {
+        return !stored.containsKey(dish.id()) || !dish.contentHash().equals(stored.get(dish.id()).contentHash());
     }
 
-    private ObjectNode document(SellableDish one) {
-        FoundDish dish = one.dish();
-        ObjectNode document = json.createObjectNode().put("id", dish.menuItemId().toString()).put("kitchenId", Objects.toString(dish.kitchenId(), null))
-                .put("kitchenName", dish.kitchenName()).put("itemName", dish.itemName()).put("description", dish.description())
-                .put("category", dish.category()).put("foodType", dish.foodType()).put("spiceLevel", dish.spiceLevel())
-                .put("pricePaise", dish.pricePaise());
-        document.putObject("location").put("type", "Point").putArray("coordinates").add(one.longitude()).add(one.latitude());
-        return document;
+    private static boolean newText(IndexedDish dish, Map<UUID, Stored> stored) {
+        return !stored.containsKey(dish.id()) || !dish.textHash().equals(stored.get(dish.id()).textHash());
     }
 
-    private static String contentHash(ObjectNode document) {
-        return Idempotency.sha256(document.toString());
+    private IndexedDish indexed(SellableDish one) {
+        FoundDish d = one.dish();
+        double latitude = one.latitude().doubleValue(), longitude = one.longitude().doubleValue();
+        String content = json.valueToTree(Arrays.asList(d.kitchenName(), d.itemName(), d.description(), d.category(), d.foodType(), d.spiceLevel(),
+                d.pricePaise(), latitude, longitude)).toString();
+        return new IndexedDish(d.menuItemId(), d.kitchenName(), d.itemName(), d.description(), d.category(), d.foodType(), d.spiceLevel(), d.pricePaise(),
+                latitude, longitude, Idempotency.sha256(content),
+                Idempotency.sha256(embeddings.model() + "\n" + text(d.itemName(), d.category(), d.description())), null);
     }
 
-    /** What the vector is made from. The first 2,000 characters: far below the model's limit, and a dish is named in its first words. */
-    private static String text(FoundDish dish) {
-        String text = Stream.of(dish.itemName(), dish.category(), dish.description()).filter(Objects::nonNull).collect(Collectors.joining(". "));
+    /** What the embedding is made from. The first 2,000 characters: far below the model's limit, and a dish is named in its first words. */
+    private static String text(String itemName, String category, String description) {
+        String text = Stream.of(itemName, category, description).filter(Objects::nonNull).collect(Collectors.joining(". "));
         return text.length() > 2000 ? text.substring(0, 2000) : text;
-    }
-
-    private String textHash(FoundDish dish) {
-        return Idempotency.sha256(embeddings.model() + "\n" + text(dish));
     }
 }

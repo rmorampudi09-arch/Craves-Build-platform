@@ -1,5 +1,5 @@
 ContainerAppConsoleLogs_CL
 | where TimeGenerated > ago(2d)
-| summarize n=count(), last=max(TimeGenerated), s=take_any(substring(Log_s,0,140)) by app=ContainerAppName_s, stream=Stream_s
+| summarize n=count(), t1=max(TimeGenerated), s=take_any(substring(Log_s,0,140)) by app=ContainerAppName_s, stream=Stream_s
 | order by app asc
-| project app, stream, n, last=format_datetime(last,'MM-dd HH:mm'), s
+| project app, stream, n, t1=format_datetime(t1,'MM-dd HH:mm'), s

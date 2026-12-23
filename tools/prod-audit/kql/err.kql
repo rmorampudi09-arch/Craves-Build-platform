@@ -6,7 +6,7 @@ ContainerAppConsoleLogs_CL
 | extend sig=replace_regex(sig, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>")
 | extend sig=replace_regex(sig, @"\d+", "#")
 | extend sig=substring(sig, 0, 135)
-| summarize n=count(), last=max(TimeGenerated), first=min(TimeGenerated) by app, sig
+| summarize n=count(), t1=max(TimeGenerated), t0=min(TimeGenerated) by app, sig
 | partition hint.strategy=native by app (top 22 by n)
 | order by app asc, n desc
-| project app, n, first=format_datetime(first,'MM-dd HH:mm'), last=format_datetime(last,'MM-dd HH:mm'), sig
+| project app, n, t0=format_datetime(t0,'MM-dd HH:mm'), t1=format_datetime(t1,'MM-dd HH:mm'), sig

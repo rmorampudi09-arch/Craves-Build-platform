@@ -1,0 +1,4 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "user-chef" and Log_s has "Notification dispatch failed"
+| top 2 by TimeGenerated desc
+| project a_t=format_datetime(TimeGenerated,"MM-dd HH:mm:ss"), b_m=replace_regex(substring(Log_s, indexof(Log_s, "Notification dispatch failed"), 700), @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>")

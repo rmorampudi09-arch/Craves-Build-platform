@@ -30,11 +30,10 @@ describe('mock rider server', () => {
     expect((await mock.api.getMe()).status).toBe('NOT_RIDER');
     await mock.api.signUp({ name: 'Ravi Kumar', language: 'en', vehicleKind: 'ELECTRIC', vehicleRegNumber: 'TS09EA1234', vehicleModel: 'Ather 450X', adult: true });
     let profile = await mock.api.getProfile();
-    // The make and model is the vehicle's name; an electric scooter needs no PUC.
+    // The make and model is the vehicle's name. The RC is optional, so it is listed only once sent.
     expect(profile.vehicle).toMatchObject({ label: 'Ather 450X', kind: 'ELECTRIC' });
     expect(profile.documents.map(doc => `${doc.type}:${doc.status}`)).toEqual([
       'DL:MISSING',
-      'RC:MISSING',
       'INSURANCE:MISSING',
       'PAN:MISSING',
       'BANK:MISSING',

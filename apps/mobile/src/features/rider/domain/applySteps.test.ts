@@ -1,7 +1,7 @@
 // Applying in three steps, one thing per screen (prototype v15): what is left and what comes next.
 import type {RiderProfile} from '../api/contract';
 import {applicationOf} from './application';
-import {itemDone, itemsLeft, nextItem, reachable, stageItems, stageOf, type ApplyState} from './applySteps';
+import {itemDone, itemsLeft, nextItem, reachable, stageItems, stageLeft, stageOf, type ApplyState} from './applySteps';
 
 type Doc = RiderProfile['documents'][number];
 const doc = (type: string, status: Doc['status']): Doc => ({type, label: type, status});
@@ -16,9 +16,8 @@ describe('applying in three steps', () => {
     const named: ApplyState = {signedUp: false, named: true};
     expect(nextItem(named, [])).toBe('vehicle');
     expect(reachable('BANK', named)).toBe('vehicle');
-    // An electric vehicle needs no PUC.
     expect(stageItems('vehicle', {...named, kind: 'ELECTRIC'})).toEqual(['vehicle', 'DL', 'RC', 'INSURANCE']);
-    expect(stageItems('vehicle', {...named, kind: 'PETROL'})).toContain('PUC');
+    expect(stageItems('vehicle', {...named, kind: 'PETROL'})).toEqual(['vehicle', 'DL', 'RC', 'INSURANCE']);
   });
 
   it('goes through the papers in order, skipping what is sent and what the rider put off', () => {
@@ -29,11 +28,13 @@ describe('applying in three steps', () => {
     expect(stageItems('you', state)).toEqual(['name', 'SELFIE', 'PAN']);
     expect(itemDone('SELFIE', state)).toBe(true);
     expect(itemDone('payout', state)).toBe(true);
-    expect(itemsLeft(state)).toEqual(['PAN', 'RC', 'INSURANCE', 'PUC', 'BANK']);
+    expect(itemsLeft(state)).toEqual(['PAN', 'INSURANCE', 'BANK']);
     expect(nextItem(state, [])).toBe('PAN');
+    // The optional RC is offered on the way through its step, and passed over once put off.
+    expect(nextItem(state, ['PAN'])).toBe('RC');
     expect(nextItem(state, ['PAN', 'RC'])).toBe('INSURANCE');
     // Everything left put off: the first of them again.
-    expect(nextItem(state, ['PAN', 'RC', 'INSURANCE', 'PUC', 'BANK'])).toBe('PAN');
+    expect(nextItem(state, ['PAN', 'RC', 'INSURANCE', 'BANK'])).toBe('PAN');
     expect(reachable('BANK', state)).toBe('BANK');
     expect(stageOf('BANK')).toBe('pay');
   });
@@ -46,8 +47,15 @@ describe('applying in three steps', () => {
     expect(stageOf('AADHAAR')).toBe('you');
   });
 
+  it('is done with the vehicle step without the RC, and does not come back to it', () => {
+    const application = applicationOf(profile('PETROL', [doc('DL', 'PENDING'), doc('INSURANCE', 'PENDING')]));
+    const state: ApplyState = {signedUp: true, named: false, application};
+    expect(stageLeft('vehicle', state)).toEqual([]);
+    expect(nextItem(state, [])).toBe('PAN');
+  });
+
   it('counts a paper sent back as one to send again', () => {
-    const application = applicationOf(profile('ELECTRIC', [doc('RC', 'REJECTED')]));
-    expect(itemDone('RC', {signedUp: true, named: false, application})).toBe(false);
+    const application = applicationOf(profile('ELECTRIC', [doc('DL', 'REJECTED')]));
+    expect(itemDone('DL', {signedUp: true, named: false, application})).toBe(false);
   });
 });

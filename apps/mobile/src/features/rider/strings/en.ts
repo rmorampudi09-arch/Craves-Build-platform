@@ -223,7 +223,7 @@ export const en = {
         goOn: 'Continue',
         next: 'Next',
         nameTitle: 'Your full name',
-        noPuc: 'No PUC needed',
+        optional: 'optional',
         platePlaceholder: 'Example: TS 09 EA 1234',
         chooseOne: 'Choose one',
         nameMissing: 'Enter your name',
@@ -231,14 +231,13 @@ export const en = {
         plateMissing: 'Enter your number plate',
         plateWrong: 'Like TS 09 EA 1234',
         stillChecking: "Still checking. We'll tell you.",
-        papers: {SELFIE: 'Your photo', PAN: 'PAN card', DL: 'Driving licence', RC: 'Vehicle RC', INSURANCE: 'Insurance', PUC: 'PUC (pollution)', BANK: 'Bank passbook'} as Record<string, string | undefined>,
+        papers: {SELFIE: 'Your photo', PAN: 'PAN card', DL: 'Driving licence', RC: 'Vehicle RC', INSURANCE: 'Insurance', BANK: 'Bank passbook'} as Record<string, string | undefined>,
         tips: {
           SELFIE: 'Face inside the oval. No helmet.',
           PAN: 'Front side',
           DL: 'Front side',
           RC: 'Side with the number plate',
           INSURANCE: 'Page with the dates',
-          PUC: 'Whole certificate',
           BANK: 'Page with your name and account number',
         } as Record<string, string | undefined>,
         photoTips: {
@@ -276,7 +275,6 @@ export const en = {
         DL: 'Driving licence',
         RC: 'Vehicle RC',
         INSURANCE: 'Vehicle insurance',
-        PUC: 'PUC certificate',
         PAN: 'PAN card',
         BANK: 'Bank proof',
         SELFIE: 'Selfie',
@@ -358,7 +356,7 @@ export const en = {
     lockScreenSteps:
       'Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
     batterySteps:
-      'Tap the button and choose "Allow". If a list opens instead, find Craves Riders and choose "Don\'t optimise" or "No restrictions".',
+      'Tap the button, find Craves Riders in the list and choose "Don\'t optimise" or "No restrictions".',
     overlaySteps:
       'Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here.',
     ringSteps: 'Your phone rings and vibrates the way it does for an offer.',

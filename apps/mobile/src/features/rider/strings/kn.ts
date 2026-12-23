@@ -231,7 +231,7 @@ export const kn: RiderStrings = {
         goOn: 'ಮುಂದುವರಿಸಿ',
         next: 'ಮುಂದೆ',
         nameTitle: 'ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರು',
-        noPuc: 'PUC ಬೇಕಿಲ್ಲ',
+        optional: 'ಕಡ್ಡಾಯವಲ್ಲ',
         platePlaceholder: 'ಉದಾಹರಣೆ: TS 09 EA 1234',
         chooseOne: 'ಒಂದನ್ನು ಆರಿಸಿ',
         nameMissing: 'ನಿಮ್ಮ ಹೆಸರು ಹಾಕಿ',
@@ -239,14 +239,13 @@ export const kn: RiderStrings = {
         plateMissing: 'ನಿಮ್ಮ ನಂಬರ್ ಪ್ಲೇಟ್ ಹಾಕಿ',
         plateWrong: 'TS 09 EA 1234 ರೀತಿ',
         stillChecking: 'ಇನ್ನೂ ಚೆಕ್ ಮಾಡುತ್ತಿದ್ದೇವೆ. ಆದ ತಕ್ಷಣ ನಾವೇ ತಿಳಿಸುತ್ತೇವೆ.',
-        papers: {SELFIE: 'ನಿಮ್ಮ ಫೋಟೋ', PAN: 'PAN ಕಾರ್ಡ್', DL: 'ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್', RC: 'ಗಾಡಿಯ RC', INSURANCE: 'ಇನ್ಶೂರೆನ್ಸ್', PUC: 'PUC (ಪೊಲ್ಯೂಷನ್)', BANK: 'ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್'} as Record<string, string | undefined>,
+        papers: {SELFIE: 'ನಿಮ್ಮ ಫೋಟೋ', PAN: 'PAN ಕಾರ್ಡ್', DL: 'ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್', RC: 'ಗಾಡಿಯ RC', INSURANCE: 'ಇನ್ಶೂರೆನ್ಸ್', BANK: 'ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್'} as Record<string, string | undefined>,
         tips: {
           SELFIE: 'ಮುಖ ಸರ್ಕಲ್ ಒಳಗೆ ಇರಲಿ. ಹೆಲ್ಮೆಟ್ ಬೇಡ.',
           PAN: 'ಮುಂದಿನ ಸೈಡ್',
           DL: 'ಮುಂದಿನ ಸೈಡ್',
           RC: 'ನಂಬರ್ ಪ್ಲೇಟ್ ಇರುವ ಭಾಗ',
           INSURANCE: 'ದಿನಾಂಕಗಳಿರುವ ಪುಟ',
-          PUC: 'ಪೂರ್ಣ ಸರ್ಟಿಫಿಕೇಟ್',
           BANK: 'ನಿಮ್ಮ ಹೆಸರು ಮತ್ತು ಅಕೌಂಟ್ ನಂಬರ್ ಇರುವ ಪುಟ',
         } as Record<string, string | undefined>,
         photoTips: {
@@ -284,7 +283,6 @@ export const kn: RiderStrings = {
         DL: 'ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್',
         RC: 'ಗಾಡಿಯ RC',
         INSURANCE: 'ಗಾಡಿ ಇನ್ಶೂರೆನ್ಸ್',
-        PUC: 'PUC ಸರ್ಟಿಫಿಕೇಟ್',
         PAN: 'PAN ಕಾರ್ಡ್',
         BANK: 'ಬ್ಯಾಂಕ್ ಪ್ರೂಫ್',
         SELFIE: 'ಸೆಲ್ಫಿ',
@@ -368,7 +366,7 @@ export const kn: RiderStrings = {
     lockScreenSteps:
       'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ ಫುಲ್ ಸ್ಕ್ರೀನ್ ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ. ಆಗ ಫೋನ್ ಲಾಕ್ ಆಗಿದ್ದರೂ ಹೊಸ ಆಫರ್ ತಾನಾಗೇ ಓಪನ್ ಆಗುತ್ತದೆ.',
     batterySteps:
-      'ಬಟನ್ ಒತ್ತಿ "Allow" ಆರಿಸಿ. ಲಿಸ್ಟ್ ಓಪನ್ ಆದರೆ, Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',
+      'ಬಟನ್ ಒತ್ತಿ, ಲಿಸ್ಟ್‌ನಲ್ಲಿ Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',
     overlaySteps:
       'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ Display over other apps ಆನ್ ಮಾಡಿ. ಆಗ ಟ್ರಿಪ್‌ನಲ್ಲಿ Google Maps ಮೇಲೆ ದುಂಡಗಿನ Craves ಬಟನ್ ಕಾಣುತ್ತದೆ: ಅದನ್ನು ಒತ್ತಿದರೆ ಇಲ್ಲಿಗೆ ವಾಪಸ್ ಬರುತ್ತೀರಿ.',
     ringSteps: 'ಆಫರ್ ಬಂದಾಗ ಹೇಗೆ ರಿಂಗ್ ಆಗುತ್ತದೋ, ಹಾಗೆಯೇ ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಆಗುತ್ತದೆ.',

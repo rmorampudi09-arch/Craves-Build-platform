@@ -12,17 +12,13 @@ export const isDemo = riderApiMode === 'mock';
  * Keep in step with the rider flavor's versionName in android/app/build.gradle (rider-apk.yml checks); compared with
  * RiderMe.minAppVersion, and sent as appVersion with the phone's FCM token.
  */
-export const RIDER_APP_VERSION = '1.4.11';
+export const RIDER_APP_VERSION = '1.4.12';
 
 /** The public pages a store listing names; Profile opens them in the browser. */
 export const RIDER_PRIVACY_URL = 'https://craves.in/delivery-partners/privacy/en';
 export const RIDER_ACCOUNT_DELETION_URL = 'https://craves.in/account-deletion';
 
-/**
- * The newest live build (craves.in/rider, the flyer's QR) and its version, which ship-rider-app writes beside the APK;
- * an older app is asked to update before its next shift (riderApi.live.ts, getMe).
- */
-export const RIDER_APP_DOWNLOAD_URL = 'https://craves.in/rider';
-export const RIDER_APP_LATEST_URL = 'https://craves.in/rider/version';
+/** Where Update now leads: Google Play allows an app it distributes to update only through Play. */
+export const RIDER_APP_DOWNLOAD_URL = 'https://play.google.com/store/apps/details?id=com.cravesapp.rider';
 
 export const EMERGENCY_NUMBER = '112';

@@ -120,7 +120,7 @@ function DocumentItem({ riderId, item, mark, onMark }: { riderId: string; item: 
   const ok = mark?.verdict === "OK" ? mark : null;
   return <li className="cr-review-item">
     <div className="cr-review-item-head">
-      <h3>{item.label}</h3>
+      <h3>{item.label}{item.optional ? " (optional)" : ""}</h3>
       <span className="cr-status" data-tone={item.state === "VERIFIED" ? "success" : item.state === "REJECTED" || item.state === "EXPIRED" ? "danger" : undefined}>{STATE_TEXT[item.state]}</span>
     </div>
     <p className="cr-muted">{DOCUMENT_CHECKS[item.type]}</p>

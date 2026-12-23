@@ -33,7 +33,7 @@ Sources: `RELEASE.md`, `NATIVE.md`, `PHONE-TESTS.md`, `GO-LIVE.md` §7–8 and "
 >
 > Join with your phone number
 > • Sign in with your mobile number and the 6-digit code we send by SMS. New here? The same number starts your application.
-> • Send photos of your driving licence, vehicle RC, insurance, PUC certificate, PAN card and bank proof, and a selfie. A person at Craves checks them, usually within a day.
+> • Send photos of your driving licence, insurance, PAN card and bank proof, and a selfie. Your vehicle RC is optional. A person at Craves checks them, usually within a day.
 > • No fee, no deposit, no kit cost to join. Don't pay anyone who asks.
 > • You must be 18 or older.
 >
@@ -81,7 +81,7 @@ Collected means sent to Craves servers. "Shared" means sent to a party other tha
 | Mobile number | Collected. Sent to MSG91 to deliver the sign-in SMS. | Sign-in, account, ops calls | Required | [TO CONFIRM] |
 | SMS sign-in code | Read on the phone only from the one SMS the rider allows (SMS User Consent API, no SMS permission); sent once to verify | Sign-in | Optional (can be typed) | Not kept by the app |
 | Name (as on PAN), vehicle kind, model and plate, app language, 18+ confirmation | Collected | Application, document checks, payouts in the rider's name | Required | [TO CONFIRM] |
-| Document photos: driving licence, RC, insurance, PUC, PAN, bank proof, sign-up selfie | Collected | A person checks identity and vehicle | Required | [TO CONFIRM]. No Aadhaar document type exists (`BACKEND.md`). |
+| Document photos: driving licence, insurance, PAN, bank proof, sign-up selfie, RC | Collected | A person checks identity and vehicle | Required (RC optional) | [TO CONFIRM]. No Aadhaar document type exists (`BACKEND.md`). |
 | Payout account: UPI ID, or bank account number and IFSC, and holder name | Collected. Sent to Craves's bank in the weekly payout file. | Paying the rider | Required to be paid | [TO CONFIRM] (tax law may set 8 years, as for chefs) |
 | Go-online selfie, every shift | Collected. The face check runs on the phone (ML Kit, bundled model); only the photo is sent. | Ops checks the right person is riding | Required to go online | 30 days unless flagged, **once `CRAVES_FLEET_PHOTO_RETENTION_ENABLED` is on; it is off, so today nothing is deleted** |
 | Precise location | Collected while online only (fixes every 10 s idle, every 3 s on a trip), from the Go Online tap to Go offline. Never in the background, no background-location permission. | Offers near the rider, trip progress, pay by distance, safety | Required to go online | Latest position: 15 min after the last fix. On-trip track: 90 days. |
@@ -122,7 +122,6 @@ One line per sensitive permission, each checked in the code:
 | `ACCESS_FINE_LOCATION` (and coarse) | Precise position while online, to offer nearby orders and track the trip. Phone setup asks for "Precise". |
 | `FOREGROUND_SERVICE_LOCATION` | `RiderOnlineService` (`foregroundServiceType="location"`) runs with the "You're online" notification from Go Online to Go offline. |
 | `USE_FULL_SCREEN_INTENT` | A ringing order offer opens over the lock screen (`RiderOffers.kt`), only if the rider allowed it in Phone setup (Android 14+). |
-| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Phone setup's one-tap "Allow" so Android doesn't stop the online service (`RiderDeviceModule.openBatterySettings`). |
 | `SYSTEM_ALERT_WINDOW` | From app 1.4.4: on a trip, while Google Maps or another app is in front, a round Craves button floats over it and a tap brings the rider back to the trip (`RiderBubble.kt`). Only after the rider turns on "Display over other apps" in Phone setup, and never off a trip. |
 | `RECEIVE_BOOT_COMPLETED` | The saved trip-step queue (`RiderOutboxJob`, a persisted job) sends steps after a reboot. It doesn't restart the online service. |
 | `POST_NOTIFICATIONS` | Order offers, the "You're online" notice and trip updates (cancelled, reassigned). |
@@ -154,7 +153,7 @@ Capture each with `adb exec-out screencap -p > 0N-<screen>.png` (portrait, phone
 ## 7. Open items
 
 1. **Signing:** Indus must keep our signature (section 1). If it re-signs, stop: don't list.
-2. **Updates outside the store:** the app tells riders below the newest version to "Update now", which opens `craves.in/rider` (the GitHub APK). Confirm Indus allows this for an app it distributes, or decide how store installs should update.
+2. **Updates outside the store:** the app tells riders below the newest version to "Update now", which opens `craves.in/rider` (the GitHub APK) up to app 1.4.11 and the Play listing from 1.4.12. Confirm Indus allows this for an app it distributes, or decide how store installs should update.
 3. **Razorpay in the rider app:** its SDK initialises at every start and may send analytics to Razorpay, and its `<queries>` (an `ACTION_MAIN` intent, UPI and credpay schemes) give the app visibility of most installed apps. Riders never use it. Either declare it, or remove Razorpay's startup initializers and queries from the rider flavor (a manifest change that needs a phone check).
 4. **Privacy policy and account deletion for riders** (section 4, items 2–3): the pages and the app entries are written. Still open before listing: the lawyer's review of the privacy notice; deploy customer-web-next (both pages) and auth-service (an active rider's request); a live 1.4.2 build; then set `CRAVES_FLEET_PRIVACY_NOTICE_URL`. Later: the retention periods marked [TO CONFIRM] in section 4; erasing fleet rider records; and **rider trip and unpaid-earnings blockers in integration erasure** (today auth only checks that the RIDER role is gone, at approval and again on the due date; settling pay before `DEACTIVATE` is a staff step that no code enforces). While the website's launch gate is "waiting", `/account/delete` answers 503 like every signed-in page, so `/account-deletion` (always open) tells people to email support for that time.
 5. **Screenshots:** the demo marks (section 6).

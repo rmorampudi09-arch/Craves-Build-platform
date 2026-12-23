@@ -178,8 +178,8 @@ payments admin.
 3. **Fixes.** In the console, Riders → To review shows the rider. Mark the licence Needs a fix with a reason and the
    payout account Return; **Send fixes**. On the phone (open, or on returning to it) within a minute: "Fix 2 things to
    go on" with that reason. Send both again: "Sent again".
-4. **Approve.** In the console the rider is back in To review. Mark everything Looks good (dates for the licence, RC,
-   insurance, PUC) and Confirm; **Approve and activate**. The panel says the rider is on the pilot riders. On the phone
+4. **Approve.** In the console the rider is back in To review. Mark everything Looks good (dates for the licence
+   and insurance, and the RC if sent) and Confirm; **Approve and activate**. The panel says the rider is on the pilot riders. On the phone
    within a minute: the terms with "You're approved" (or "Pay rates are on the way" with no rate card), then Home with
    "Before you go online".
 

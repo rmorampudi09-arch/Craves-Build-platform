@@ -2,7 +2,7 @@
 // Rate-card lines are the draft pricing, not final.
 import { AppApiError } from '../../../core/http/apiError';
 import { shortOrderNumber } from '../../../utils/orderNumber';
-import { requiredDocuments } from '../domain/application';
+import { isOptional, requiredDocuments } from '../domain/application';
 import type { RiderApi } from './riderApi';
 import type {
   DeliverBody,
@@ -172,7 +172,6 @@ export function createMockRiderApi(options: MockOptions = {}) {
     DL: 'Driving licence',
     RC: 'Vehicle RC',
     INSURANCE: 'Vehicle insurance',
-    PUC: 'PUC certificate',
     PAN: 'PAN card',
     BANK: 'Bank proof',
     SELFIE: 'Photo',
@@ -564,7 +563,7 @@ export function createMockRiderApi(options: MockOptions = {}) {
                 regNumberMasked: 'TS 09 •• ••12',
               },
           documents: state.me.status === 'PENDING'
-            ? requiredDocuments(state.vehicle?.kind).map(type => ({
+            ? [...requiredDocuments(state.vehicle?.kind), ...[...state.uploaded].filter(isOptional)].map(type => ({
                 type,
                 label: DOCUMENT_LABELS[type],
                 ...(state.rejected.has(type)
@@ -596,12 +595,6 @@ export function createMockRiderApi(options: MockOptions = {}) {
                 label: 'Vehicle insurance',
                 status: 'VERIFIED',
                 expiresOn: iso(now() + 18 * DAY).slice(0, 10),
-              },
-              {
-                type: 'PUC',
-                label: 'Pollution (PUC)',
-                status: 'VERIFIED',
-                expiresOn: iso(now() + 200 * DAY).slice(0, 10),
               },
               { type: 'PAN', label: 'PAN', status: 'VERIFIED' },
             ] as RiderProfile['documents']

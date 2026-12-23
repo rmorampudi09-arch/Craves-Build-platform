@@ -1,0 +1,8 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "order" and Log_s has_any ("Outbox will handle","Order created","order created","CHEF_ACCEPTANCE","cancel","Cancel","refund","Refund","REFUND")
+| extend k=case(Log_s has "order-created", "checkout started (order-created notice)", Log_s has "payment-succeeded", "payment succeeded", Log_s has "chef-accepted-order", "chef accepted", Log_s has "kitchen-ready", "kitchen ready", Log_s has "chef-new-order", "chef new-order notice", Log_s has_any ("refund","Refund","REFUND"), "refund line", Log_s has_any ("cancel","Cancel"), "cancel line", "other")
+| summarize n=count() by d=bin(TimeGenerated,1d), k
+| extend x=strcat(k, "=", n)
+| summarize s=strcat_array(make_list(x), " | ") by d
+| order by d asc
+| project a_day=format_datetime(d,"MM-dd"), b_s=s

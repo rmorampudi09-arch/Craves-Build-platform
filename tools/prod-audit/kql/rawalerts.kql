@@ -1,0 +1,6 @@
+ContainerAppConsoleLogs_CL
+| where Log_s has "CRAVES_ALERT"
+| extend code=extract(@"alert=([A-Za-z0-9_]+)", 1, Log_s)
+| summarize arg_max(TimeGenerated, Log_s), n=count(), t0=min(TimeGenerated) by app=ContainerAppName_s, code
+| order by TimeGenerated desc
+| project a_last=format_datetime(TimeGenerated,"MM-dd HH:mm"), b_first=format_datetime(t0,"MM-dd HH:mm"), c_n=n, d_line=replace_regex(substring(Log_s, indexof(Log_s,"CRAVES_ALERT")+13, 330), @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-([0-9a-fA-F]{8})[0-9a-fA-F]{4}", @"…\1")

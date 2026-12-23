@@ -1,0 +1,5 @@
+ContainerAppConsoleLogs_CL
+| where TimeGenerated between (datetime(2026-12-16 15:30) .. datetime(2026-12-16 16:02))
+| where (Log_s has "Started " and Log_s has " seconds") or Log_s has "Ready in" or Log_s has "server running" or Log_s has "Application run failed" or Log_s has "serving on" or Log_s has "server listening"
+| project a_t=format_datetime(TimeGenerated,'HH:mm:ss'), b_app=ContainerAppName_s, c_m=substring(replace_regex(replace_regex(Log_s, @"^\S+\s+", ""), @"\[[^\]]{0,60}\]\s*", ""),0,120)
+| order by a_t asc | take 60

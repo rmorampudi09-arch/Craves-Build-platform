@@ -1,0 +1,5 @@
+ContainerAppConsoleLogs_CL
+| where TimeGenerated between (datetime(2026-12-10 01:40) .. datetime(2026-12-10 02:12))
+| summarize apps=dcount(ContainerAppName_s), lines=count(), web=countif(ContainerAppName_s=="web"), gateway=countif(ContainerAppName_s=="gateway"), auth=countif(ContainerAppName_s=="auth"), started=countif(Log_s has "Started " and Log_s has " seconds"), shown=countif(Log_s has "_SHOWN"), upstreamErr=countif(ContainerAppName_s in ("gateway","gw") and Log_s has_any ("dial tcp","no upstreams","connection refused","incomplete response","EOF")) by m=bin(TimeGenerated,1m)
+| order by m asc
+| project a_m=format_datetime(m,'HH:mm'), b_apps=apps, c_lines=lines, d_web=web, e_gateway=gateway, f_auth=auth, g_started=started, h_shown=shown, i_upErr=upstreamErr

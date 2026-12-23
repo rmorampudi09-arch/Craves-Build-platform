@@ -1,0 +1,4 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "advanced" and (Log_s has "Module platform" or Log_s has "unavailable" or Log_s has "Started " or Log_s has "ModuleRuntime" and Log_s !has " ready ")
+| project a_t=format_datetime(TimeGenerated,"MM-dd HH:mm:ss"), b_m=substring(replace_regex(replace_regex(Log_s, @"^\S+\s+", ""), @"\[[^\]]{0,60}\]\s*", ""), 0, 160)
+| order by a_t desc | take 30

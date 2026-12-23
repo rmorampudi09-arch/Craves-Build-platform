@@ -1,0 +1,7 @@
+ContainerAppConsoleLogs_CL
+| where Log_s has_any ("REFUND","Refund","refund")
+| extend m=replace_regex(replace_regex(replace_regex(Log_s, @"^\S+\s+", ""), @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>"), @"\[[^\]]{0,60}\]\s*", "")
+| extend m=strcat(ContainerAppName_s, " | ", substring(m, 0, 200))
+| summarize n=count(), t0=min(TimeGenerated), t1=max(TimeGenerated) by m
+| order by t1 desc | take 25
+| project a_n=n, b_t0=format_datetime(t0,"MM-dd HH:mm"), c_t1=format_datetime(t1,"MM-dd HH:mm"), d_m=m

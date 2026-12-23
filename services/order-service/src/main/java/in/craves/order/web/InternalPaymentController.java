@@ -1,10 +1,12 @@
 package in.craves.order.web;
 
+import in.craves.order.advanced.PromotionCheckout;
 import in.craves.order.service.PaymentCallbackService;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,10 +20,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/internal/v1/payments")
 public class InternalPaymentController {
     private final PaymentCallbackService paymentCallbackService;
+    private final JdbcTemplate db;
     private final String internalKey;
 
-    public InternalPaymentController(PaymentCallbackService paymentCallbackService, @Value("${CRAVES_INTERNAL_SERVICE_KEY:}") String internalKey) {
+    public InternalPaymentController(PaymentCallbackService paymentCallbackService, JdbcTemplate db, @Value("${CRAVES_INTERNAL_SERVICE_KEY:}") String internalKey) {
         this.paymentCallbackService = paymentCallbackService;
+        this.db = db;
         this.internalKey = internalKey;
     }
 
@@ -41,7 +45,9 @@ public class InternalPaymentController {
         }
         String reason = request == null ? "Payment confirmed" : "Payment confirmed: " + request.providerOrderId();
         paymentCallbackService.markCheckoutPaid(checkoutId, null, reason);
+        PromotionCheckout.comparePaidMethod(db, checkoutId, request == null ? null : request.paymentMethod());
     }
 
-    public record PaymentPaidRequest(UUID paymentOrderId, String providerOrderId, String providerPaymentId) {}
+    /** paymentMethod: how Razorpay says it was paid (upi, card, netbanking, wallet, ...); null when the provider does not say. */
+    public record PaymentPaidRequest(UUID paymentOrderId, String providerOrderId, String providerPaymentId, String paymentMethod) {}
 }

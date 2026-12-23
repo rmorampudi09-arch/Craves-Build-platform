@@ -674,6 +674,12 @@ public class PromotionsService implements PersonalDataContributor {
         return used.paise() <= terms.totalBudgetPaise() && (terms.maxRedemptions() == null || used.count() <= terms.maxRedemptions());
     }
 
+    /** Tells order-service that a way to pay alone is not enough for this offer (it cannot check the app, network or bank). */
+    private static List<String> paymentDetail(NewPromotion terms) {
+        PromotionsDtos.PromotionPayment payment = PromotionRules.payment(terms.payment());
+        return payment.upiApps().isEmpty() && payment.cardNetworks().isEmpty() && payment.cardBinPrefixes().isEmpty() ? List.of() : List.of("PAYMENT_DETAIL_LIMIT");
+    }
+
     private static ApiProblem refused(String code, NewPromotion terms) {
         return switch (code) {
             case "PROMO_ENDED" -> ApiProblem.unprocessable(code, "This offer has ended");
@@ -681,8 +687,8 @@ public class PromotionsService implements PersonalDataContributor {
             case "PROMO_NOT_FOR_THESE_DISHES" -> ApiProblem.unprocessable(code, "This offer is for other kitchens or dishes");
             case "PROMO_ADD_MORE_ITEMS" -> new ApiProblem(422, code, "Add more of the offer's dishes to get the free ones",
                     List.of("buyQuantity: " + PromotionRules.dishes(terms.dishes()).buyQuantity(), "freeQuantity: " + PromotionRules.dishes(terms.dishes()).freeQuantity()));
-            case "PROMO_PAYMENT_NEEDED" -> ApiProblem.unprocessable(code, "Choose how you will pay to use this offer");
-            case "PROMO_NOT_FOR_THIS_PAYMENT" -> ApiProblem.unprocessable(code, "This offer is for another way to pay");
+            case "PROMO_PAYMENT_NEEDED" -> new ApiProblem(422, code, "Choose how you will pay to use this offer", paymentDetail(terms));
+            case "PROMO_NOT_FOR_THIS_PAYMENT" -> new ApiProblem(422, code, "This offer is for another way to pay", paymentDetail(terms));
             case "PROMO_NO_DELIVERY_FEE" -> ApiProblem.unprocessable(code, "This order has no delivery fee to take off");
             case "PROMO_MIN_ORDER" -> new ApiProblem(422, code, "Add more to your cart to use this offer", List.of("minOrderPaise: " + terms.minOrderPaise()));
             case "PROMO_PERSON_LIMIT" -> ApiProblem.conflict(code, "You have already used this offer");

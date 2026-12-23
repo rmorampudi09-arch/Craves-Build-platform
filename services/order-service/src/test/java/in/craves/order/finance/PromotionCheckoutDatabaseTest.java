@@ -37,20 +37,28 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
  }
  @AfterEach void clearRequest(){RequestContextHolder.resetRequestAttributes();}
  String redemptionJson(long subtotal){return "{\"id\":\""+redemption+"\",\"promotionId\":\""+promotion+"\",\"personId\":\""+customer+"\",\"discountPaise\":5000,\"subtotalPaise\":"+subtotal+",\"status\":\"RESERVED\"}";}
- /** The terms call carries the checkout's own delivery fee (39.00) and says the pincode is checked. */
- String terms(UUID id){return "http://adv/internal/v1/promotions/redemptions/"+id+"/checkout-terms?personId="+customer+"&checksPincode=true&deliveryFeePaise=3900";}
+ /** The terms call carries the checkout's own delivery fee (39.00) and says the payment and the pincode are checked. */
+ String terms(UUID id){return "http://adv/internal/v1/promotions/redemptions/"+id+"/checkout-terms?personId="+customer+"&checksPayment=true&checksPincode=true&deliveryFeePaise=3900";}
  void expectReserve(String fundedBy,int limit){expectReserve(5000,",\"fundedBy\":\""+fundedBy+"\",\"perPersonLimit\":"+limit);}
- void expectReserve(long discount,String moreTerms){
+ void expectReserve(long discount,String moreTerms){expectReserve(discount,moreTerms,jsonPath("$.payment").doesNotExist());}
+ void expectReserve(long discount,String moreTerms,org.springframework.test.web.client.RequestMatcher payment){
   server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andExpect(method(HttpMethod.POST)).andExpect(header("Authorization","Bearer customer-token"))
    .andExpect(jsonPath("$.code").value("SAVE50")).andExpect(jsonPath("$.items[0].menuItemId").value(menu.toString())).andExpect(jsonPath("$.items[0].quantity").value(1))
-   .andExpect(jsonPath("$.deliveryPincode").value("500001")).andExpect(jsonPath("$.deliveryFeePaise").value(3900)).andExpect(jsonPath("$.payment").doesNotExist())
+   .andExpect(jsonPath("$.deliveryPincode").value("500001")).andExpect(jsonPath("$.deliveryFeePaise").value(3900)).andExpect(payment)
    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900).replace("\"discountPaise\":5000","\"discountPaise\":"+discount)));
   server.expect(requestTo(terms(redemption))).andExpect(header("X-Craves-Internal-Secret","s3cret"))
    .andRespond(withSuccess("{\"id\":\""+redemption+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":"+discount+",\"status\":\"RESERVED\""+moreTerms+"}",MediaType.APPLICATION_JSON));
  }
  void expectFinish(String action,String status){server.expect(requestTo("http://adv/internal/v1/promotions/redemptions/"+redemption+"/"+action)).andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.personId").value(customer.toString()))
   .andRespond(withSuccess("{\"id\":\""+redemption+"\",\"status\":\""+status+"\"}",MediaType.APPLICATION_JSON));}
- CheckoutResponse checkoutWithPromotion()throws Exception{return orders.checkout(actor,new CheckoutRequest(address,"Promotion test",null,null,json.readTree("{\"code\":\"SAVE50\"}")));}
+ CheckoutResponse checkoutWithPromotion()throws Exception{return checkoutWith("{\"code\":\"SAVE50\"}");}
+ CheckoutResponse checkoutWith(String promotion)throws Exception{return orders.checkout(actor,new CheckoutRequest(address,"Promotion test",null,null,json.readTree(promotion)));}
+ static final String BY_UPI="{\"code\":\"SAVE50\",\"paymentMethod\":\"UPI\"}";
+ /** Terms of an offer limited to some payments, for a customer who said UPI. */
+ static String paymentTerms(String limits){return ",\"fundedBy\":\"CRAVES\",\"perPersonLimit\":5,\"paymentTerms\":{"+limits+"},\"chosenPayment\":{\"method\":\"UPI\"}";}
+ void expectUpiReserve(String limits){expectReserve(5000,paymentTerms(limits),jsonPath("$.payment.method").value("UPI"));}
+ void m08Refuses(String problem){server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON).body(problem));}
+ void refused(String code,String promotion){assertEquals(code,assertThrows(OrderApiException.class,()->checkoutWith(promotion)).code());server.verify();server.reset();assertEquals(0,count("checkout"));assertEquals(1,count("cart_item"));}
  String state(){return jdbc.queryForObject("SELECT state FROM order_schema.promotion_checkout_benefit",String.class);}
 
  @Test void reservedPromotionIsRecordedWithGrossUnchangedAndNetForFinance()throws Exception{
@@ -83,13 +91,59 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   assertEquals(new BigDecimal("39.00"),value.deliveryFee());assertEquals("3900",PromotionCheckout.read(jdbc,json,value.id()).path("discountPaise").asText());
   assertEquals("39447",PromotionCheckout.read(jdbc,json,value.id()).path("netPaise").asText()); // 433.47 - 39.00: tax stays on the full price
  }
- @Test void anOfferForOneWayToPayIsRefusedClearly()throws Exception{
-  server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"PROMO_PAYMENT_NEEDED\"}"));
-  assertEquals("PROMO_PAYMENT_NOT_SUPPORTED",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();server.reset();
-  // Even if the reservation got through, terms limited to some payments are never honoured.
-  expectReserve(5000,",\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1,\"paymentTerms\":{\"methods\":[\"UPI\"]}");expectFinish("release","RELEASED");
-  assertEquals("PROMO_PAYMENT_NOT_SUPPORTED",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();assertEquals(0,count("checkout"));assertEquals(1,count("cart_item"));
+ @Test void anOfferForOneWayToPayIsKeptForTheMethodTheCheckoutNames()throws Exception{
+  expectUpiReserve("\"methods\":[\"CARD\",\"UPI\"],\"upiApps\":[],\"cardNetworks\":[],\"cardBinPrefixes\":[]");var value=checkoutWith(BY_UPI);server.verify();server.reset();
+  assertEquals("UPI",PromotionCheckout.read(jdbc,json,value.id()).path("paymentMethod").asText());
+  assertThrows(Exception.class,()->jdbc.update("UPDATE order_schema.promotion_checkout_benefit SET payment_method='CARD'"));
+  // An offer for any payment does not hold the customer to the method they named.
+  orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));jdbc.update("UPDATE order_schema.checkout SET status='PAID'");
+  var other=UUID.randomUUID();
+  server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andExpect(jsonPath("$.payment.method").value("UPI")).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900).replace(redemption.toString(),other.toString())));
+  server.expect(requestTo(terms(other))).andRespond(withSuccess("{\"id\":\""+other+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":5,\"paymentTerms\":null}",MediaType.APPLICATION_JSON));
+  var any=PromotionCheckout.read(jdbc,json,checkoutWith(BY_UPI).id());server.verify();
+  assertEquals("RESERVED",any.path("state").asText());assertTrue(any.has("paymentMethod")&&any.path("paymentMethod").isNull());
  }
+ @Test void anOfferForOneWayToPayAsksForTheMethodWhenNoneIsNamed()throws Exception{
+  m08Refuses("{\"code\":\"PROMO_PAYMENT_NEEDED\",\"details\":[]}");refused("PROMO_PAYMENT_NEEDED","{\"code\":\"SAVE50\"}");
+  expectReserve(5000,paymentTerms("\"methods\":[\"UPI\"]"));expectFinish("release","RELEASED");refused("PROMO_PAYMENT_NEEDED","{\"code\":\"SAVE50\"}");
+ }
+ @Test void anotherWayToPayIsRefused()throws Exception{
+  m08Refuses("{\"code\":\"PROMO_NOT_FOR_THIS_PAYMENT\",\"details\":[]}");refused("PROMO_NOT_FOR_THIS_PAYMENT",BY_UPI);
+  expectUpiReserve("\"methods\":[\"CARD\"]");expectFinish("release","RELEASED");refused("PROMO_NOT_FOR_THIS_PAYMENT",BY_UPI);
+  // Named CARD now, but the reservation M08 answered was made for UPI.
+  expectReserve(5000,paymentTerms("\"methods\":[\"CARD\",\"UPI\"]"),jsonPath("$.payment.method").value("CARD"));expectFinish("release","RELEASED");
+  refused("PROMO_NOT_FOR_THIS_PAYMENT","{\"code\":\"SAVE50\",\"paymentMethod\":\"CARD\"}");
+ }
+ @Test void anOfferForOneAppNetworkOrBankIsNotSupported()throws Exception{
+  for(String code:new String[]{"PROMO_PAYMENT_NEEDED","PROMO_NOT_FOR_THIS_PAYMENT"}){m08Refuses("{\"code\":\""+code+"\",\"details\":[\"PAYMENT_DETAIL_LIMIT\"]}");refused("PROMO_PAYMENT_NOT_SUPPORTED",BY_UPI);}
+  for(String limit:new String[]{"\"cardNetworks\":[\"RUPAY\"]","\"upiApps\":[\"PHONEPE\"]","\"cardBinPrefixes\":[\"4386\"]"}){
+   expectUpiReserve("\"methods\":[\"UPI\",\"CARD\"],"+limit);expectFinish("release","RELEASED");refused("PROMO_PAYMENT_NOT_SUPPORTED",BY_UPI);
+  }
+ }
+ @Test void aPromotionCarriesOnlyACodeAndAKnownMethod()throws Exception{
+  assertEquals(new PromotionCheckout.Choice(null,null),PromotionCheckout.parse(json.readTree("{\"code\":null}")));
+  assertEquals(new PromotionCheckout.Choice("SAVE50","WALLET"),PromotionCheckout.parse(json.readTree("{\"paymentMethod\":\"WALLET\",\"code\":\"SAVE50\"}")));
+  for(String bad:new String[]{"[]","{\"upiApp\":\"PHONEPE\"}","{\"code\":\"SAVE50\",\"discountPaise\":1}","{\"paymentMethod\":\"upi\"}","{\"paymentMethod\":\"EMI\"}","{\"paymentMethod\":1}","{\"code\":\"a b\"}"}){
+   assertEquals("INVALID_PROMOTION",assertThrows(OrderApiException.class,()->PromotionCheckout.parse(json.readTree(bad)),bad).code());
+  }
+ }
+ @Test @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+ void aPaymentMadeAnotherWayIsRecordedAndAlertedOnceAndTheOrderStaysPaid(org.springframework.boot.test.system.CapturedOutput output)throws Exception{
+  expectUpiReserve("\"methods\":[\"UPI\"]");var value=checkoutWith(BY_UPI);server.verify();
+  var callback=org.mockito.Mockito.mock(in.craves.order.service.PaymentCallbackService.class);
+  var paid=new in.craves.order.web.InternalPaymentController(callback,jdbc,"key");
+  java.util.function.Consumer<String> payWith=method->paid.markPaid(value.id(),Map.of("X-Craves-Internal-Secret","key"),new in.craves.order.web.InternalPaymentController.PaymentPaidRequest(UUID.randomUUID(),"order_1","pay_1",method));
+  payWith.accept("upi");assertNull(otherMethod());assertFalse(output.getAll().contains("PROMOTION_PAID_WITH_OTHER_METHOD"));
+  payWith.accept("card");payWith.accept("card");payWith.accept("netbanking");
+  assertEquals("CARD",otherMethod());assertEquals("RESERVED",state());
+  assertEquals(1,output.getAll().split("CRAVES_ALERT alert=PROMOTION_PAID_WITH_OTHER_METHOD checkoutId="+value.id()+" paid=CARD",-1).length-1);
+  assertFalse(output.getAll().contains(customer.toString()+" paid"));
+  org.mockito.Mockito.verify(callback,org.mockito.Mockito.times(4)).markCheckoutPaid(org.mockito.ArgumentMatchers.eq(value.id()),org.mockito.ArgumentMatchers.isNull(),org.mockito.ArgumentMatchers.anyString());
+  // A failing comparison never fails the paid callback.
+  var broken=new in.craves.order.web.InternalPaymentController(callback,org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class,call->{throw new org.springframework.dao.DataAccessResourceFailureException("down");}),"key");
+  assertDoesNotThrow(()->broken.markPaid(value.id(),Map.of("X-Craves-Internal-Secret","key"),null));
+ }
+ String otherMethod(){return jdbc.queryForObject("SELECT paid_with_other_method FROM order_schema.promotion_checkout_benefit",String.class);}
  @Test void termsRefusedByM08PassItsReasonNotAnOutage()throws Exception{
   server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900)));
   server.expect(requestTo(terms(redemption))).andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"PROMO_DELIVERY_FEE_CHANGED\"}"));expectFinish("release","RELEASED");

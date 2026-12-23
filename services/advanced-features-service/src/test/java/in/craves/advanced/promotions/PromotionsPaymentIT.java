@@ -94,7 +94,8 @@ class PromotionsPaymentIT extends IntegrationTestBase {
     void upiAppOfferNeedsThatAppAndCheckoutMustCheckThePayment() throws Exception {
         live("PHONEPE50", new PromotionPayment(List.of(PaymentMethod.UPI), List.of("phonepe"), null, null));
         mvc.perform(get(BASE + "/offers")).andExpect(jsonPath("$[0].paymentMethods[0]").value("UPI")).andExpect(jsonPath("$[0].upiApps[0]").value("PHONEPE"));
-        call("/quote", cart("PHONEPE50", null)).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PROMO_PAYMENT_NEEDED"));
+        call("/quote", cart("PHONEPE50", null)).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PROMO_PAYMENT_NEEDED"))
+                .andExpect(jsonPath("$.details[0]").value("PAYMENT_DETAIL_LIMIT")); // so checkout refuses it instead of asking UPI or card
         call("/quote", cart("PHONEPE50", Map.of("method", "UPI", "upiApp", "GPAY"))).andExpect(jsonPath("$.code").value("PROMO_NOT_FOR_THIS_PAYMENT"));
         call("/quote", cart("PHONEPE50", Map.of("method", "CARD", "cardBin", "12345"))).andExpect(status().isBadRequest());
         call("/cart-offers", cart(null, Map.of("method", "UPI", "upiApp", "GPAY"))).andExpect(jsonPath("$.offers[0].lockedReason").value("PROMO_NOT_FOR_THIS_PAYMENT"));
@@ -108,6 +109,18 @@ class PromotionsPaymentIT extends IntegrationTestBase {
         mvc.perform(get(INTERNAL + id + "/checkout-terms").param("personId", aliceId.toString()).param("checksPayment", "true")
                         .header("X-Craves-Internal-Secret", PromotionsInternalIT.SECRET)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paymentTerms.upiApps[0]").value("PHONEPE")).andExpect(jsonPath("$.chosenPayment.upiApp").value("PHONEPE"));
+    }
+
+    @Test
+    void anOfferForOneWayToPayNeedsOnlyTheMethod() throws Exception {
+        live("UPI50", new PromotionPayment(List.of(PaymentMethod.UPI), null, null, null));
+        call("/redemptions", cart("UPI50", null)).andExpect(jsonPath("$.code").value("PROMO_PAYMENT_NEEDED")).andExpect(jsonPath("$.details").isEmpty());
+        call("/redemptions", cart("UPI50", Map.of("method", "CARD"))).andExpect(jsonPath("$.code").value("PROMO_NOT_FOR_THIS_PAYMENT")).andExpect(jsonPath("$.details").isEmpty());
+        String id = json.readTree(call("/redemptions", cart("UPI50", Map.of("method", "UPI"))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(get(INTERNAL + id + "/checkout-terms").param("personId", aliceId.toString()).param("checksPayment", "true")
+                        .header("X-Craves-Internal-Secret", PromotionsInternalIT.SECRET)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentTerms.methods[0]").value("UPI")).andExpect(jsonPath("$.chosenPayment.method").value("UPI"));
     }
 
     @Test

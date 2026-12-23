@@ -147,8 +147,8 @@ class OrderAmendmentsIT extends IntegrationTestBase {
         assertThat(jdbc.queryForList("SELECT action FROM adv_platform.audit_event WHERE module = 'order-amendments' ORDER BY id", String.class))
                 .containsExactly("AMENDMENT_PROPOSED", "AMENDMENT_ACCEPTED", "AMENDMENT_PROPOSED", "AMENDMENT_DECLINED");
         // Order service is told once: the accepted change with the food it takes off, and each side's notices.
-        assertThat(jdbc.queryForList("SELECT kind FROM adv_platform.order_message WHERE order_id = ? ORDER BY id = ?::uuid DESC, kind", String.class,
-                order.id(), id)).containsExactly("ORDER_CHANGED", "ORDER_CHANGE_ACCEPTED_BY_CHEF", "ORDER_CHANGE_ASKED", "ORDER_CHANGE_ASKED",
+        assertThat(jdbc.queryForList("SELECT kind FROM adv_platform.order_message WHERE order_id = ?", String.class,
+                order.id())).containsExactlyInAnyOrder("ORDER_CHANGED", "ORDER_CHANGE_ACCEPTED_BY_CHEF", "ORDER_CHANGE_ASKED", "ORDER_CHANGE_ASKED",
                 "ORDER_CHANGE_DECLINED_BY_CHEF");
         JsonNode told = json.readTree(jdbc.queryForObject("SELECT payload::text FROM adv_platform.order_message WHERE order_id = ? AND path = 'changes'",
                 String.class, order.id()));

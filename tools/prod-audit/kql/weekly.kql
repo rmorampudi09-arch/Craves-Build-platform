@@ -1,0 +1,6 @@
+ContainerAppSystemLogs_CL
+| where Reason_s == "StoppingContainer"
+| summarize apps=dcount(ContainerAppName_s), n=count() by m=bin(TimeGenerated, 2m)
+| where apps >= 8
+| order by m asc
+| project a_utc=format_datetime(m,'MM-dd HH:mm'), b_ist=format_datetime(m + 330m,'MM-dd HH:mm'), c_apps=apps, d_n=n

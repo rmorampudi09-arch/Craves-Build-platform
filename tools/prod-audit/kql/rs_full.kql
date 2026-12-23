@@ -1,0 +1,7 @@
+ContainerAppSystemLogs_CL
+| where TimeGenerated between (datetime(2026-12-23 10:00) .. datetime(2026-12-23 10:45))
+| where Reason_s in ("AssigningReplicaFailed","NotTriggerScaleUp","ContainerAppUpdate","RevisionUpdate","ContainerAppReady","KEDAScalersStarted","Error","ContainerCrashing","Completed")
+| extend msg=replace_regex(replace_regex(Log_s, @"[a-z-]+--[0-9a-z]+-[0-9a-z]+-[0-9a-z]+", "<replica>"), @"--\d+", "--#")
+| summarize n=count(), apps=dcount(ContainerAppName_s), t0=min(TimeGenerated), t1=max(TimeGenerated) by r=Reason_s, msg=substring(msg,0,520)
+| order by t0 asc | take 30
+| project a_n=n, b_apps=apps, c_t0=format_datetime(t0,'HH:mm:ss'), d_t1=format_datetime(t1,'HH:mm:ss'), e_r=r, f_msg=msg

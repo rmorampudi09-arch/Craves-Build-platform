@@ -1,0 +1,8 @@
+ContainerAppSystemLogs_CL
+| where TimeGenerated between (datetime(2026-12-23 09:30) .. datetime(2026-12-23 10:31))
+| summarize n=count(), apps=dcount(ContainerAppName_s), who=strcat_array(make_set(ContainerAppName_s, 4), ",") by m=bin(TimeGenerated,1m), r=Reason_s
+| extend x=strcat(r, ":", n, "/", apps, iff(apps<=2, strcat("(", who, ")"), ""))
+| order by m asc, n desc
+| summarize s=strcat_array(make_list(x), "  ") by m
+| order by m asc
+| project a_m=format_datetime(m,'HH:mm'), b_s=s

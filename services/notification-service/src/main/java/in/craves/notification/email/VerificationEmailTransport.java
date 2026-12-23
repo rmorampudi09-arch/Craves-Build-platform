@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class VerificationEmailTransport {
     public enum Outcome { ACCEPTED, UNKNOWN, UNAVAILABLE }
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VerificationEmailTransport.class);
     private final NotificationDeliveryProperties properties;
     private final java.util.concurrent.Semaphore capacity;
     volatile EmailClient acs;
@@ -65,7 +66,15 @@ public class VerificationEmailTransport {
             // Waiting for its final status held the chef's screen for up to 15 seconds without sending any sooner.
             client.beginSend(message);
             return Outcome.ACCEPTED;
-        } catch (Exception ex) { return Outcome.UNKNOWN; }
+        } catch (com.azure.core.exception.HttpResponseException ex) {
+            // ACS answered and refused (wrong key, disabled account, limit): nothing was sent, so say so instead of UNKNOWN.
+            int status = ex.getResponse() == null ? 0 : ex.getResponse().getStatusCode();
+            log.warn("ACS_EMAIL_REFUSED status={}", status);
+            return status >= 400 && status < 500 ? Outcome.UNAVAILABLE : Outcome.UNKNOWN;
+        } catch (Exception ex) {
+            log.warn("ACS_EMAIL_SEND_UNKNOWN error={}", ex.getClass().getSimpleName());
+            return Outcome.UNKNOWN;
+        }
     }
     /** One client per process: reuses the ACS connection instead of a new TLS handshake for every code. */
     private EmailClient client() {

@@ -65,6 +65,12 @@ class VerificationEmailTemplateTest {
         org.mockito.Mockito.verifyNoInteractions(poller);
         org.mockito.Mockito.when(client.beginSend(org.mockito.ArgumentMatchers.any(com.azure.communication.email.models.EmailMessage.class))).thenThrow(new IllegalStateException("simulated-timeout"));
         assertEquals(VerificationEmailTransport.Outcome.UNKNOWN,transport.send(VerificationEmailSecurityTest.dto()));
+        // ACS answered 4xx (as on 23 Dec 2026, "Denied by the resource provider"): nothing was sent.
+        var refused=org.mockito.Mockito.mock(com.azure.core.http.HttpResponse.class);
+        org.mockito.Mockito.when(refused.getStatusCode()).thenReturn(403);
+        org.mockito.Mockito.reset(client);
+        org.mockito.Mockito.when(client.beginSend(org.mockito.ArgumentMatchers.any(com.azure.communication.email.models.EmailMessage.class))).thenThrow(new com.azure.core.exception.HttpResponseException("Denied",refused));
+        assertEquals(VerificationEmailTransport.Outcome.UNAVAILABLE,transport.send(VerificationEmailSecurityTest.dto()));
     }
     @Test @SuppressWarnings("unchecked") void opsAlertIsOnePlainTextEmailToEveryOpsLead() {
         var properties=new in.craves.notification.delivery.NotificationDeliveryProperties();

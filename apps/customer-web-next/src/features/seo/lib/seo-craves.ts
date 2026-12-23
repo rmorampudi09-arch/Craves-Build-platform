@@ -1,13 +1,22 @@
 export const siteUrl = "https://craves.in";
 export const cravesLogoUrl = `${siteUrl}/brand/craves-logo-20260805.png`;
+// Voice support lines, answered at any time. The same numbers are in shared/lib/support-phone.ts.
+const supportVoiceLines = [
+  { contactType: "customer support", telephone: "+91-8064264506" },
+  { contactType: "home chef support", telephone: "+91-8064264507" },
+  { contactType: "customer order support", telephone: "+91-8064264508" },
+];
+// The customer and chef Android app (owner, 23 Dec 2026).
+export const playStoreUrl = "https://play.google.com/store/apps/details?id=com.cravesapp";
 export const socialProfiles = [
   "https://www.instagram.com/craves.in_/",
   "https://www.youtube.com/@Craves_in",
   "https://www.facebook.com/profile.php?id=61594485405454",
   "https://www.linkedin.com/company/145186832/",
+  playStoreUrl,
 ];
 // Bump when SEO page copy changes; a lastmod that changes on every request is ignored by search engines.
-export const seoContentUpdated = new Date("2026-12-15");
+export const seoContentUpdated = new Date("2026-12-23");
 // Owner-confirmed 15 Dec 2026. Names only: these programs' logos need their owners' permission.
 export const legalName = "CravesX Technologies Private Limited";
 export const dpiitRecognition = "Recognised as a startup by DPIIT under Startup India (certificate DIPP293371, 16 November 2026)";
@@ -348,13 +357,23 @@ export function cravesSiteGraph() {
         award: [dpiitRecognition],
         memberOf: startupPrograms.map((programName) => ({ "@type": "ProgramMembership", programName })),
         email: "support@craves.in",
-        contactPoint: {
-          "@type": "ContactPoint",
-          contactType: "customer support",
-          email: "support@craves.in",
-          telephone: "+91-8367366787",
-          areaServed: "IN",
-        },
+        contactPoint: [
+          {
+            "@type": "ContactPoint",
+            contactType: "customer support",
+            email: "support@craves.in",
+            telephone: "+91-8367366787",
+            areaServed: "IN",
+          },
+          ...supportVoiceLines.map((line) => ({
+            "@type": "ContactPoint",
+            contactType: line.contactType,
+            telephone: line.telephone,
+            areaServed: "IN",
+            availableLanguage: ["English", "Telugu", "Hindi", "Kannada"],
+            hoursAvailable: { "@type": "OpeningHoursSpecification", opens: "00:00", closes: "23:59" },
+          })),
+        ],
         description:
           "Craves is a homemade food marketplace in Hyderabad and Bangalore. Every dish is cooked by a verified home chef in their own kitchen, and Craves checks each chef's documents and FSSAI registration before their food goes live. Customers order biryani, tiffin, everyday meals and meal plans, pay through secure checkout and track every order. Home chefs set their own menus and prices and are paid to their bank accounts.",
         knowsAbout: ["Homemade food", "Home chefs", "Home-cooked meals", "Hyderabadi biryani", "Tiffin service", "Meal subscriptions", "FSSAI-registered home kitchens", "Home-based food business"],
@@ -416,7 +435,7 @@ export function localFaq(city: LaunchCity, food?: FoodIntent, area?: string) {
     },
     {
       question: "How do I get help with an order?",
-      answer: "Ask the Craves assistant on craves.in. It can check your order, open a support ticket or ask our team to call you back. You can also call +91 83673 66787 or email support@craves.in.",
+      answer: "Ask the Craves assistant on craves.in. It can check your order, open a support ticket or ask our team to call you back. You can also call +91 83673 66787, call the support line +91 80642 64506 at any time in English, Telugu, Hindi or Kannada, or email support@craves.in.",
     },
   ];
 }

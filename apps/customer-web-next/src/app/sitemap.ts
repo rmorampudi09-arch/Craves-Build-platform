@@ -14,6 +14,7 @@ import {
 const publicRoutes = [
   "",
   "/about",
+  "/sell-homemade-food",
   "/chefs",
   "/subscriptions/plans",
   "/products-pricing",

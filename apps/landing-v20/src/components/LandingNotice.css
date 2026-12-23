@@ -4,3 +4,4 @@
 .landing-notice p{margin:18px 0 24px}
 .landing-notice .btn{white-space:normal;text-align:center}
 .landing-notice__close{width:36px;height:36px;color:var(--color-ink);cursor:pointer;background:0 0;border:0;font-size:28px;position:absolute;top:8px;right:8px}
+.landing-notice .btn svg{width:18px;height:18px;display:inline-block;fill:currentColor;vertical-align:-3px;margin-right:6px}

@@ -27,7 +27,7 @@ export function isLaunchMutationOrigin(request: NextRequest): boolean {
 }
 
 export function launchExemptPath(path: string): boolean {
-  if (["/pilot-launch", "/api/web-launch/control", "/api/web-launch/status", "/api/version", "/api/readiness/razorpay", "/robots.txt", "/sitemap.xml", "/favicon.ico", "/privacy", "/terms", "/contact", "/products-pricing", "/refunds-cancellations", "/security", "/about", "/account-deletion"].includes(path)) return true;
+  if (["/pilot-launch", "/api/web-launch/control", "/api/web-launch/status", "/api/version", "/api/readiness/razorpay", "/robots.txt", "/sitemap.xml", "/favicon.ico", "/privacy", "/terms", "/contact", "/products-pricing", "/refunds-cancellations", "/security", "/about", "/sell-homemade-food", "/account-deletion"].includes(path)) return true;
   // The delivery-partner privacy notice a store listing links to, and the languages the rider app may ask for.
   if (/^\/delivery-partners\/privacy(?:\/(?:en|te|hi))?$/.test(path)) return true;
   if (path.startsWith("/_next/static/") || path === "/_next/image" || path.startsWith("/.well-known/acme-challenge/")) return true;

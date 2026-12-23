@@ -23,6 +23,11 @@ on:
 
 permissions:
   contents: read
+# Maven Central answers GitHub's runners with 429 on some days. With the restored cache, Maven still asked Central to
+# confirm a parent POM it already held ("present, but unavailable") and the job failed on the 429. This makes a file
+# in the local repository enough, so only a dependency that is really missing needs Central.
+env:
+  MAVEN_ARGS: -Dmaven.legacyLocalRepo=true
 concurrency:
   group: launch-regression-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false

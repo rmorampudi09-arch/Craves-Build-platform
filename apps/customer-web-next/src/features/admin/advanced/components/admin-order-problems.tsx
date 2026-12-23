@@ -98,7 +98,7 @@ function Decide({ problem, number, onCancel, onDecided, onStale }: {
     setBusy(true); setError("");
     try {
       await staffCall(`trust/admin/disputes/${problem.id}/decide`, orderProblemSchema, "POST", decision);
-      onDecided(`Order ${number}: ${decision.outcome === "REJECTED" ? "rejected" : decision.refundPaise ? `accepted, refund of ${formatPaise(decision.refundPaise)} recorded. The payments team must now send the money` : "accepted without a refund"}.`);
+      onDecided(`Order ${number}: ${decision.outcome === "REJECTED" ? "rejected" : decision.refundPaise ? `accepted. ${formatPaise(decision.refundPaise)} is on its way back to how the customer paid` : "accepted without a refund"}.`);
     } catch (failure) {
       const code = failure instanceof StaffCallError ? failure.code : "";
       const text = code === "VERSION_MISMATCH" ? `Order ${number} changed since you opened it, for example the chef answered. The newest details are shown now: read them, then decide again.` : errorText(failure);
@@ -109,10 +109,10 @@ function Decide({ problem, number, onCancel, onDecided, onStale }: {
 
   if (asked) return <div role="alertdialog" aria-label="Confirm the decision" className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4">
     <p className="text-sm font-semibold">{asked.outcome === "REJECTED" ? `Reject the problem with order ${number}? The customer gets nothing back.`
-      : asked.refundPaise ? `Accept with a refund of ${formatPaise(asked.refundPaise)} for order ${number}? This only records the refund. Craves does not send the money by itself: the payments team must send it.`
+      : asked.refundPaise ? `Accept with a refund of ${formatPaise(asked.refundPaise)} for order ${number}? Craves sends the money back to how the customer paid, by itself, right after this.`
       : `Accept the problem with order ${number} without a refund?`} The customer and the chef will see your note, and the decision can&apos;t be changed.</p>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={danger} disabled={busy} onClick={() => void send(asked)}>{busy ? "Sending..." : asked.outcome === "REJECTED" ? "Reject" : asked.refundPaise ? `Record refund of ${formatPaise(asked.refundPaise)}` : "Accept without a refund"}</button>
+      <button type="button" className={danger} disabled={busy} onClick={() => void send(asked)}>{busy ? "Sending..." : asked.outcome === "REJECTED" ? "Reject" : asked.refundPaise ? `Refund ${formatPaise(asked.refundPaise)}` : "Accept without a refund"}</button>
       <button type="button" className={button} autoFocus disabled={busy} onClick={() => setAsked(null)}>Go back</button></div>
   </div>;
 

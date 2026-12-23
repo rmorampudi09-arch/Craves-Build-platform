@@ -79,6 +79,39 @@ public final class OrderChangeDtos {
     public record OrderNoticeRequest(@NotNull UUID id, @NotNull OrderNotice notice) {
     }
 
+    /** Who is told what about a party request, which is not an order yet: only a paid one becomes an order. */
+    public enum PartyNotice {
+        PARTY_REQUEST_SENT(true, "New party request", "A customer wants food for a party. Send your price soon."),
+        PARTY_PRICE_READY(false, "Your party price is ready", "The kitchen sent a price for your party request. Open it to accept."),
+        PARTY_REQUEST_DECLINED(false, "Party request declined", "The kitchen could not take your party request. You can ask another kitchen.");
+
+        private final boolean toChef;
+        private final String title;
+        private final String body;
+
+        PartyNotice(boolean toChef, String title, String body) {
+            this.toChef = toChef;
+            this.title = title;
+            this.body = body;
+        }
+
+        boolean toChef() {
+            return toChef;
+        }
+
+        String title() {
+            return title;
+        }
+
+        String body() {
+            return body;
+        }
+    }
+
+    /** id: the message, so it is sent once. The kitchen's chef is looked up here; the customer is named by the sender. */
+    public record PartyNoticeRequest(@NotNull UUID id, @NotNull PartyNotice notice, @NotNull UUID kitchenId, @NotNull UUID customerIdentityId) {
+    }
+
     /** NOT_NEEDED: the whole order already ended with a full refund. */
     public record OrderChangeResult(String result, BigDecimal refundAmount) {
     }

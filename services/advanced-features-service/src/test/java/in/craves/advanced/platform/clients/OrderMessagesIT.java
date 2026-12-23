@@ -8,6 +8,7 @@ import com.sun.net.httpserver.HttpServer;
 import in.craves.advanced.platform.clients.OrderMessages.Change;
 import in.craves.advanced.platform.clients.OrderMessages.ChangedLine;
 import in.craves.advanced.platform.clients.OrderMessages.Notice;
+import in.craves.advanced.platform.clients.OrderMessages.PartyNotice;
 import in.craves.advanced.support.IntegrationTestBase;
 import java.net.InetSocketAddress;
 import java.util.List;
@@ -93,6 +94,14 @@ class OrderMessagesIT extends IntegrationTestBase {
         messages.sendDue();
         assertThat(row(asked)).containsEntry("state", "DROPPED");
         assertThat(received).hasSize(1);
+    }
+
+    @Test
+    void everyNewPartyPriceIsItsOwnNotice() {
+        UUID request = UUID.randomUUID();
+        for (int i = 0; i < 2; i++) messages.partyNotice(PartyNotice.PARTY_PRICE_READY, request, UUID.randomUUID(), UUID.randomUUID());
+        messages.sendDue();
+        assertThat(received).hasSize(2).allMatch(call -> call.startsWith("/internal/v1/orders/" + request + "/party-notices "));
     }
 
     @Test

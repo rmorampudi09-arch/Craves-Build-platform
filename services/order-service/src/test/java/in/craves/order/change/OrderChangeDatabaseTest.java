@@ -17,6 +17,8 @@ import in.craves.order.change.OrderChangeDtos.OrderChangeRequest;
 import in.craves.order.change.OrderChangeDtos.OrderChangesResponse;
 import in.craves.order.change.OrderChangeDtos.OrderNotice;
 import in.craves.order.change.OrderChangeDtos.OrderNoticeRequest;
+import in.craves.order.change.OrderChangeDtos.PartyNotice;
+import in.craves.order.change.OrderChangeDtos.PartyNoticeRequest;
 import in.craves.order.config.ChefAcceptanceWindowProperties;
 import in.craves.order.config.DomainEventOutboxProperties;
 import in.craves.order.event.OrderCancelledEventFactory;
@@ -236,7 +238,18 @@ class OrderChangeDatabaseTest {
         var notice = new OrderNoticeRequest(UUID.randomUUID(), OrderNotice.ORDER_CHANGE_ASKED);
         context.getBean(OrderNoticeService.class).send(id, notice);
         context.getBean(OrderNoticeService.class).send(id, notice);
-        assertEquals(List.of(chef), jdbc.queryForList("SELECT user_identity_id FROM order_schema.notification_outbox WHERE event_type = 'ORDER_CHANGE_ASKED'", UUID.class));
+        assertEquals(List.of(chef), jdbc.queryForList("SELECT user_identity_id FROM order_schema.notification_outbox WHERE event_type = 'CHEF_ORDER_CHANGE_ASKED'", UUID.class));
+    }
+
+    @Test
+    void aPartyRequestTellsTheKitchensChefAndThePriceTellsTheCustomer() {
+        UUID request = UUID.randomUUID();
+        var notices = context.getBean(OrderNoticeService.class);
+        for (PartyNotice notice : List.of(PartyNotice.PARTY_REQUEST_SENT, PartyNotice.PARTY_PRICE_READY)) {
+            notices.sendParty(request, new PartyNoticeRequest(UUID.randomUUID(), notice, kitchen, customer));
+        }
+        assertEquals(List.of(chef, customer), jdbc.queryForList(
+            "SELECT user_identity_id FROM order_schema.notification_outbox WHERE target_id = ? ORDER BY event_type", UUID.class, request));
     }
 
     private boolean status(JsonNode asked, UUID orderId, UUID refundId, String status, String reason) throws Exception {

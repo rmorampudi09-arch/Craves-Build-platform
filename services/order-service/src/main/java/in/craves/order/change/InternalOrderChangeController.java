@@ -3,6 +3,7 @@ package in.craves.order.change;
 import in.craves.order.change.OrderChangeDtos.OrderChangeRequest;
 import in.craves.order.change.OrderChangeDtos.OrderChangeResult;
 import in.craves.order.change.OrderChangeDtos.OrderNoticeRequest;
+import in.craves.order.change.OrderChangeDtos.PartyNoticeRequest;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -57,6 +58,18 @@ public class InternalOrderChangeController {
     ) {
         requireSecret(given);
         notices.send(orderId, request);
+        return ResponseEntity.accepted().build();
+    }
+
+    /** orderId: the party request, which has no order until it is paid. */
+    @PostMapping("/party-notices")
+    public ResponseEntity<Void> partyNotice(
+        @RequestHeader(value = "X-Craves-Internal-Secret", required = false) String given,
+        @PathVariable UUID orderId,
+        @Valid @RequestBody PartyNoticeRequest request
+    ) {
+        requireSecret(given);
+        notices.sendParty(orderId, request);
         return ResponseEntity.accepted().build();
     }
 

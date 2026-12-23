@@ -27,6 +27,9 @@ public class OrderMessages {
         ORDER_CHANGE_ACCEPTED_BY_CUSTOMER, ORDER_CHANGE_DECLINED_BY_CUSTOMER, ORDER_DISPUTE_OPENED, ORDER_DISPUTE_DECIDED
     }
 
+    /** About a party request, which has no order until it is paid. */
+    public enum PartyNotice { PARTY_REQUEST_SENT, PARTY_PRICE_READY, PARTY_REQUEST_DECLINED }
+
     public enum Change { ORDER_CHANGED, DISPUTE_RESOLVED }
 
     public record ChangedLine(UUID orderItemId, String kind, String itemName, int quantityBefore, int quantityAfter, String substituteName) { }
@@ -56,6 +59,12 @@ public class OrderMessages {
         add(id, notice.name(), orderId, "notices", Map.of("id", id, "notice", notice));
     }
 
+    /** Every call is a new message: a chef may send a new price for the same request. */
+    public void partyNotice(PartyNotice notice, UUID requestId, UUID kitchenId, UUID customer) {
+        UUID id = UUID.randomUUID();
+        add(id, notice.name(), requestId, "party-notices", Map.of("id", id, "notice", notice, "kitchenId", kitchenId, "customerIdentityId", customer));
+    }
+
     private void add(UUID id, String kind, UUID orderId, String path, Map<String, Object> payload) {
         try {
             jdbc.update("INSERT INTO adv_platform.order_message (id, kind, order_id, path, payload) VALUES (?,?,?,?,CAST(? AS jsonb)) ON CONFLICT DO NOTHING",
@@ -70,7 +79,7 @@ public class OrderMessages {
         if (http == null) return;
         try {
             // An answer is wanted within minutes, so a notice that could not be sent for an hour is only noise.
-            jdbc.update("UPDATE adv_platform.order_message SET state = 'DROPPED' WHERE state = 'PENDING' AND path = 'notices' AND created_at < now() - interval '1 hour'");
+            jdbc.update("UPDATE adv_platform.order_message SET state = 'DROPPED' WHERE state = 'PENDING' AND path <> 'changes' AND created_at < now() - interval '1 hour'");
             for (int i = 0; i < 50 && sendOne(); i++) { }
         } catch (RuntimeException unavailable) {
             // The platform schema may not be migrated yet or the database is briefly away; the next run retries.

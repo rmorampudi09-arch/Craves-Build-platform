@@ -88,6 +88,8 @@ public class ChefAcceptanceService {
         }
         validateAcceptanceWindow(lockedState);
 
+        // The courier is booked from ready_at, so a scheduled order's food is ready 30 minutes before the time asked for, not today.
+        // shortcut: one fixed 30-minute ride; use the kitchen's real distance if scheduled orders arrive early or late.
         AcceptanceTimes acceptanceTimes = jdbcTemplate.queryForObject(
             """
                 UPDATE order_schema.customer_order
@@ -95,7 +97,8 @@ public class ChefAcceptanceService {
                     chef_response_note = ?,
                     prep_time_minutes = ?,
                     accepted_at = now(),
-                    ready_at = now() + (? * INTERVAL '1 minute'),
+                    ready_at = GREATEST(now() + (? * INTERVAL '1 minute'),
+                        CASE WHEN fulfilment_mode = 'SCHEDULED' THEN requested_fulfilment_at - INTERVAL '30 minutes' END),
                     updated_at = now()
                 WHERE id = ?
                   AND status = ?

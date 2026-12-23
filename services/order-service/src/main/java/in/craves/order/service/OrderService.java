@@ -281,6 +281,19 @@ public class OrderService {
 
     @Transactional
     public CheckoutResponse checkout(CravesPrincipal principal, CheckoutRequest request) {
+        return createCheckout(principal, request, null);
+    }
+
+    /**
+     * Party orders: the same checkout for lines the chef and customer agreed on, at the agreed prices; the cart is not read or
+     * changed. Called checkout on purpose, so Finance binding and the other checkout aspects apply to it as well.
+     */
+    @Transactional
+    public CheckoutResponse checkout(CravesPrincipal principal, CheckoutRequest request, List<CartItemResponse> agreedLines) {
+        return createCheckout(principal, request, agreedLines);
+    }
+
+    private CheckoutResponse createCheckout(CravesPrincipal principal, CheckoutRequest request, List<CartItemResponse> agreedLines) {
         requireCustomer(principal);
         AccountDeletionGuard.requireNoCustomerDeletion(principal);
         if (request == null || request.deliveryAddressId() == null) {
@@ -296,15 +309,15 @@ public class OrderService {
         );
         CustomerAddressSnapshotResponse dropoff = checkoutSnapshotFactory.customerDropoff(customerAddress);
 
-        CartResponse cart = validateCart(principal);
-        if (cart.items().isEmpty()) {
+        List<CartItemResponse> lines = agreedLines == null ? validateCart(principal).items() : agreedLines;
+        if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart is empty");
         }
 
         ChargePolicyResponse policy = currentChargePolicy();
         Map<UUID, CatalogMenuItem> catalogItems = new LinkedHashMap<>();
         Map<UUID, List<CartItemResponse>> byKitchen = new LinkedHashMap<>();
-        for (CartItemResponse cartItem : cart.items()) {
+        for (CartItemResponse cartItem : lines) {
             CatalogMenuItem catalogItem = catalogClient.getActiveMenuItem(cartItem.menuItemId());
             catalogItems.put(catalogItem.id(), catalogItem);
             byKitchen.computeIfAbsent(catalogItem.kitchenId(), ignored -> new ArrayList<>()).add(cartItem);
@@ -475,7 +488,7 @@ public class OrderService {
             }
         }
 
-        clearCart(principal);
+        if (agreedLines == null) clearCart(principal);
         CheckoutResponse response = getCheckout(principal, checkoutId);
         notifyOrderCreatedAfterCommit(response);
         return response;

@@ -108,7 +108,7 @@ public class BulkOrderService implements PersonalDataContributor {
             throw new ApiProblem(422, "NOT_THIS_KITCHENS_DISHES", "Every dish must be on this kitchen's menu today", foreign);
         }
         Row row = new Row(UUID.randomUUID(), customer, request.kitchenId(), request.eventAt().truncatedTo(ChronoUnit.MICROS), request.guests(),
-                blankToNull(request.notes()), lines, BulkOrderStatus.REQUESTED, null, null, null, null, null, null, 1, now);
+                blankToNull(request.notes()), lines, BulkOrderStatus.REQUESTED, null, null, null, null, null, null, 1, now, null);
         repository.insert(row, policy.version(), now);
         return view(repository.find(row.id(), false).orElseThrow(), now);
     }
@@ -124,7 +124,7 @@ public class BulkOrderService implements PersonalDataContributor {
         return view(own(customer, id, false), clock.instant());
     }
 
-    /** Accepts the quote the customer saw (expectedVersion); placing and paying the order with its deposit is M24. */
+    /** Accepts the quote the customer saw (expectedVersion); order-service then places and charges the order (M24, orderTerms). */
     @Transactional
     public BulkOrderView accept(UUID customer, UUID id, long expectedVersion) {
         Row row = own(customer, id, true);
@@ -136,6 +136,34 @@ public class BulkOrderService implements PersonalDataContributor {
         }
         repository.setStatus(id, BulkOrderStatus.ACCEPTED, null, now);
         return view(repository.find(id, false).orElseThrow(), now);
+    }
+
+    /** M24: what order-service builds the order from. Only an accepted quote whose event is still ahead can become an order. */
+    @Transactional(readOnly = true)
+    public BulkOrderView orderTerms(UUID customer, UUID id) {
+        Row row = accepted(own(customer, id, false));
+        Instant now = clock.instant();
+        if (!now.isBefore(row.eventAt())) throw ApiProblem.conflict("BULK_ORDER_EVENT_PASSED", "The event time has passed");
+        return view(row, now);
+    }
+
+    /** M24: records the order placed from the quote. Repeating it changes nothing; one request never gets a second order. */
+    @Transactional
+    public BulkOrderView ordered(UUID customer, UUID id, UUID orderId) {
+        Row row = accepted(own(customer, id, true));
+        if (row.orderId() != null && !row.orderId().equals(orderId)) {
+            throw ApiProblem.conflict("BULK_ORDER_ALREADY_ORDERED", "This request already has an order");
+        }
+        Instant now = clock.instant();
+        if (row.orderId() == null) repository.setOrder(id, orderId, now);
+        return view(repository.find(id, false).orElseThrow(), now);
+    }
+
+    private static Row accepted(Row row) {
+        if (row.status() != BulkOrderStatus.ACCEPTED) {
+            throw ApiProblem.conflict("BULK_ORDER_NOT_ACCEPTED", "Only an accepted quote can become an order");
+        }
+        return row;
     }
 
     @Transactional
@@ -239,7 +267,7 @@ public class BulkOrderService implements PersonalDataContributor {
         int portions = row.lines().stream().mapToInt(BulkOrderLine::quantity).sum();
         return new BulkOrderView(row.id(), row.kitchenId(), row.eventAt(), row.guests(), row.notes(), portions, row.lines(), row.status(),
                 BulkOrderRules.expired(row.status(), row.eventAt(), row.quoteValidUntil(), now), row.totalPaise(), row.depositPaise(),
-                row.depositPercent(), row.quoteValidUntil(), row.quoteNote(), row.declineReason(), row.version(), row.createdAt());
+                row.depositPercent(), row.quoteValidUntil(), row.quoteNote(), row.declineReason(), row.version(), row.createdAt(), row.orderId());
     }
 
     private static ApiProblem versionMismatch() {

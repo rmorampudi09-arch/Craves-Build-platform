@@ -33,6 +33,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -142,24 +143,7 @@ public class ScheduledOrderService {
 
         UUID requestId = UUID.randomUUID();
         try {
-            jdbc.update("""
-                INSERT INTO order_schema.scheduled_order_request (
-                    id, checkout_id, customer_identity_id,
-                    requested_fulfilment_at, requested_timezone,
-                    status, idempotency_key, request_fingerprint, version
-                ) VALUES (
-                    :id, :checkoutId, :customerId,
-                    :requestedAt, :timezone,
-                    'PENDING_CHEF_CONFIRMATION', :idempotencyKey, :fingerprint, 1
-                )
-                """, new MapSqlParameterSource()
-                .addValue("id", requestId)
-                .addValue("checkoutId", checkoutId)
-                .addValue("customerId", principal.identityId())
-                .addValue("requestedAt", Timestamp.from(validated.requestedFulfilmentAt()))
-                .addValue("timezone", validated.requestedTimezone())
-                .addValue("idempotencyKey", validated.idempotencyKey())
-                .addValue("fingerprint", validated.requestFingerprint()));
+            insertRequest(requestId, principal.identityId(), validated, ScheduleStatus.PENDING_CHEF_CONFIRMATION);
         } catch (DuplicateKeyException exception) {
             ScheduleRow concurrent = findByIdempotency(
                 principal.identityId(),
@@ -178,28 +162,74 @@ public class ScheduledOrderService {
         }
 
         for (OrderRow order : orders) {
-            PolicyRow policy = policies.get(order.kitchenId());
-            jdbc.update("""
-                INSERT INTO order_schema.scheduled_order_kitchen_response (
-                    schedule_request_id, order_id, kitchen_id,
-                    chef_identity_id, payment_gate, status, version
-                ) VALUES (
-                    :scheduleId, :orderId, :kitchenId,
-                    :chefId, :paymentGate, 'PENDING', 1
-                )
-                """, new MapSqlParameterSource()
-                .addValue("scheduleId", requestId)
-                .addValue("orderId", order.id())
-                .addValue("kitchenId", order.kitchenId())
-                .addValue("chefId", order.chefIdentityId())
-                .addValue("paymentGate", policy.paymentGate().name()));
+            insertResponse(requestId, order, policies.get(order.kitchenId()).paymentGate(), KitchenResponseStatus.PENDING);
         }
+        attachToCheckout(requestId, validated);
 
+        return loadSchedule(requestId, principal.identityId());
+    }
+
+    /**
+     * Party orders: the chef agreed to this time by quoting for it, so the schedule starts confirmed and payable. The kitchen's
+     * scheduling policy is not asked: party orders have their own staff-set notice and horizon, checked when they were requested.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void attachAgreedTime(CravesPrincipal principal, UUID checkoutId, String idempotencyKey, CreateScheduleRequest request) {
+        ValidatedCreate validated = ScheduleValidation.validateCreate(checkoutId, idempotencyKey, request, clock.instant());
+        UUID requestId = UUID.randomUUID();
+        insertRequest(requestId, principal.identityId(), validated, ScheduleStatus.CONFIRMED);
+        for (OrderRow order : loadOrders(checkoutId, true)) {
+            insertResponse(requestId, order, PaymentGate.PAYMENT_AFTER_ALL_CHEFS_CONFIRM, KitchenResponseStatus.ACCEPTED);
+        }
+        attachToCheckout(requestId, validated);
+    }
+
+    private void insertRequest(UUID requestId, UUID customerId, ValidatedCreate validated, ScheduleStatus status) {
+        jdbc.update("""
+            INSERT INTO order_schema.scheduled_order_request (
+                id, checkout_id, customer_identity_id,
+                requested_fulfilment_at, requested_timezone,
+                status, idempotency_key, request_fingerprint, version
+            ) VALUES (
+                :id, :checkoutId, :customerId,
+                :requestedAt, :timezone,
+                :status, :idempotencyKey, :fingerprint, 1
+            )
+            """, new MapSqlParameterSource()
+            .addValue("id", requestId)
+            .addValue("checkoutId", validated.checkoutId())
+            .addValue("customerId", customerId)
+            .addValue("requestedAt", Timestamp.from(validated.requestedFulfilmentAt()))
+            .addValue("timezone", validated.requestedTimezone())
+            .addValue("status", status.name())
+            .addValue("idempotencyKey", validated.idempotencyKey())
+            .addValue("fingerprint", validated.requestFingerprint()));
+    }
+
+    private void insertResponse(UUID requestId, OrderRow order, PaymentGate gate, KitchenResponseStatus status) {
+        jdbc.update("""
+            INSERT INTO order_schema.scheduled_order_kitchen_response (
+                schedule_request_id, order_id, kitchen_id,
+                chef_identity_id, payment_gate, status, responded_at, version
+            ) VALUES (
+                :scheduleId, :orderId, :kitchenId,
+                :chefId, :paymentGate, :status, CASE WHEN :status = 'PENDING' THEN NULL ELSE now() END, 1
+            )
+            """, new MapSqlParameterSource()
+            .addValue("scheduleId", requestId)
+            .addValue("orderId", order.id())
+            .addValue("kitchenId", order.kitchenId())
+            .addValue("chefId", order.chefIdentityId())
+            .addValue("paymentGate", gate.name())
+            .addValue("status", status.name()));
+    }
+
+    private void attachToCheckout(UUID requestId, ValidatedCreate validated) {
         MapSqlParameterSource scheduleParameters = new MapSqlParameterSource()
             .addValue("scheduleId", requestId)
             .addValue("requestedAt", Timestamp.from(validated.requestedFulfilmentAt()))
             .addValue("timezone", validated.requestedTimezone())
-            .addValue("checkoutId", checkoutId);
+            .addValue("checkoutId", validated.checkoutId());
         jdbc.update("""
             UPDATE order_schema.checkout
                SET fulfilment_mode = 'SCHEDULED',
@@ -218,8 +248,6 @@ public class ScheduledOrderService {
                    updated_at = now()
              WHERE checkout_id = :checkoutId
             """, scheduleParameters);
-
-        return loadSchedule(requestId, principal.identityId());
     }
 
     @Transactional(readOnly = true)

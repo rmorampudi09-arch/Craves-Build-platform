@@ -76,6 +76,9 @@ components:
           items:
             type: string
           type: array
+        maxPricePaise:
+          format: int64
+          type: integer
         normalized:
           type: string
         query:

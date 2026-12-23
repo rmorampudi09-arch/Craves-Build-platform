@@ -2,6 +2,7 @@ package in.craves.advanced.platform.clients;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import in.craves.advanced.platform.security.InternalSecret;
 import in.craves.advanced.platform.web.ApiProblem;
 import java.util.List;
 import java.util.Map;
@@ -97,7 +98,8 @@ public class OrderMessages {
         Message message = due.getFirst();
         GatewayHttp.Reply reply;
         try {
-            reply = http.sendInternal("POST", "/internal/v1/orders/" + message.orderId() + "/" + message.path(), secret, json.readTree(message.payload()));
+            reply = http.call("POST", "/internal/v1/orders/" + message.orderId() + "/" + message.path(), Map.of(InternalSecret.HEADER, secret),
+                    json.readTree(message.payload()));
         } catch (ApiProblem | JsonProcessingException notAnswering) {
             jdbc.update("UPDATE adv_platform.order_message SET last_code = 'NOT_ANSWERING' WHERE id = ? AND kind = ?", message.id(), message.kind());
             return true;

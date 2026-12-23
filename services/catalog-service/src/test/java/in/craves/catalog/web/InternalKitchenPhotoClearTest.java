@@ -24,7 +24,7 @@ class InternalKitchenPhotoClearTest {
     InternalKitchenPhotoClearTest() {
         properties.setAccessValue("internal-test-key");
         controller = new InternalCatalogController(service, new InternalCatalogAuthorizer(properties), cache,
-            mock(in.craves.catalog.service.PublicMenuBatchResolveService.class));
+            mock(in.craves.catalog.service.PublicMenuBatchResolveService.class), mock(in.craves.catalog.service.NearbyDiscoveryService.class));
     }
 
     @Test

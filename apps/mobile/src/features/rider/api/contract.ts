@@ -58,7 +58,7 @@ export interface RiderProfile {
   vehicle: {label: string; regNumberMasked?: string; kind?: string};
   documents: {
     /**
-     * DL, RC, INSURANCE, PUC, PAN, BANK or SELFIE (app 1.3.0: the reference selfie, every vehicle, front camera, JPEG only);
+     * DL, RC, INSURANCE, PAN, BANK or SELFIE (app 1.3.0: the reference selfie, every vehicle, front camera, JPEG only);
      * used to upload a new photo.
      */
     type?: string;

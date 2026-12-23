@@ -23,14 +23,14 @@ export default async function DeliveryPartnerPrivacyPage({ params }: { params: P
     <PublicPolicyPage
       eyebrow="Delivery partner privacy notice"
       title="How Craves handles a delivery partner's information."
-      intro="Last updated 29 November 2026. This notice is for delivery partners who use the Craves Riders app. It says what the app and Craves collect, why, who sees it, how long it is kept, and how to ask for a copy or for deletion. The app is for people aged 18 or older."
+      intro="Last updated 22 December 2026. This notice is for delivery partners who use the Craves Riders app. It says what the app and Craves collect, why, who sees it, how long it is kept, and how to ask for a copy or for deletion. The app is for people aged 18 or older."
     >
       <PolicySection title="What Craves collects, and why">
         <PolicyList>
           <li>Your mobile number: to sign you in, to hold your account, and so Craves operations can call you.</li>
           <li>The sign-in code sent by SMS: the app reads only the one sign-in message you allow, or you can type the code. It is used once to sign you in.</li>
           <li>Your name as on your PAN, your vehicle type, model and number plate, your app language, and your confirmation that you are 18 or older: for your application, document checks and payouts in your name.</li>
-          <li>Photos of your driving licence, vehicle RC, vehicle insurance, PUC certificate, PAN card and bank proof, and a selfie when you join: so a person at Craves can check who you are and that your vehicle may be used. The app does not ask for Aadhaar.</li>
+          <li>Photos of your driving licence, vehicle insurance, PAN card and bank proof, your vehicle RC if you choose to send it, and a selfie when you join: so a person at Craves can check who you are and that your vehicle may be used. The app does not ask for Aadhaar.</li>
           <li>Your payout account: a bank account number and IFSC, with the account holder&apos;s name: to pay you.</li>
           <li>A selfie each time you go online: the face check runs on your phone and only the photo is sent, so Craves operations can check that the right person is riding.</li>
           <li>Your precise location, only while you are online: from the moment you tap Go online until you go offline, every few seconds. It is used to offer you orders near you, follow a trip, work out pay by distance, and for safety. The app does not follow your location when you are offline and never asks for background location.</li>

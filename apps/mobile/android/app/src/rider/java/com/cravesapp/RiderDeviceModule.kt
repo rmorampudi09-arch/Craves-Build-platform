@@ -108,14 +108,12 @@ class RiderDeviceModule(private val reactContext: ReactApplicationContext) :
   }
 
   /**
-   * The system's one-tap "Allow" dialog, as Swiggy and Zomato ask: Xiaomi, Oppo and Vivo hide the list, and their own
-   * "No restrictions" doesn't always clear Android's optimisation, so the setup row stayed red. Then the list, then app
-   * details. On Play this dialog needs the offers-while-asleep reason in the app's declarations.
+   * The battery optimisation list, else app details. Not the one-tap "Allow" dialog: its permission,
+   * REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, is restricted on Google Play.
    */
   @ReactMethod
   fun openBatterySettings(promise: Promise) {
-    val allow = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", reactContext.packageName, null))
-    promise.resolve(start(allow) || start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) || openAppDetails())
+    promise.resolve(start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) || openAppDetails())
   }
 
   /** Resolves true when a vendor autostart screen opened, false when it fell back to app details. */

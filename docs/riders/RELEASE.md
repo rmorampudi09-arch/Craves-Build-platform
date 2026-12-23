@@ -34,7 +34,9 @@ The step needs nothing to set up. The job has its own token (`contents: write` f
 
 ### Updates are required
 
-Beside the APK, ship-rider-app writes `craves-delivery-app.json` (`{"versionName":"1.3.4","versionCode":57}`), served at `craves.in/rider/version`. A live app from 1.3.4 on reads it with `/me` (at most every 10 minutes) and takes the higher of it and the server's `minAppVersion` as the minimum.
+**From app 1.4.12 this no longer applies:** the app doesn't read that file, because a build made here reaches Play only after Google's review. **Update now** opens the Play listing, and only the server's `minAppVersion` (`CRAVES_FLEET_MIN_APP_VERSION`) forces an update: raise it once the new version is live on Play.
+
+Beside the APK, ship-rider-app writes `craves-delivery-app.json` (`{"versionName":"1.3.4","versionCode":57}`), served at `craves.in/rider/version`. A live app from 1.3.4 to 1.4.11 reads it with `/me` (at most every 10 minutes) and takes the higher of it and the server's `minAppVersion` as the minimum.
 
 - **Raising versionName forces the update:** every older app shows "Please update the app before your next shift" with an **Update now** button that opens `craves.in/rider`. Never during a shift or a trip (`domain/gate.ts`).
 - **A rebuild with the same versionName forces nothing.** Raise the version only when riders must move to it.

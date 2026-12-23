@@ -14,8 +14,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- A ringing offer opens over the lock screen (RiderOffers); Android 14+ also asks the rider (phone setup). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <!-- Phone setup's one-tap "Allow" for running in the background (RiderDeviceModule.openBatterySettings). -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Back to Craves over Google Maps on a trip (RiderBubble): the rider turns on "Display over other apps" in phone setup. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Razorpay checkout (customer payments; rider code never opens it) adds these; its phone-state reads are in try/catch. -->

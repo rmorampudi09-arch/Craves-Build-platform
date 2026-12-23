@@ -16,7 +16,7 @@ export const DOCUMENT_LABELS: Record<DocumentType, string> = {
 export const DOCUMENT_CHECKS: Record<DocumentType, string> = {
   DRIVING_LICENCE: "Name matches, covers two-wheelers, not expired.",
   VEHICLE_RC: "Plate and make match the vehicle above, not expired.",
-  VEHICLE_INSURANCE: "Same plate as the RC, policy not expired.",
+  VEHICLE_INSURANCE: "Same plate as the vehicle above, policy not expired.",
   PUC: "Same plate as the RC, certificate not expired.",
   PAN: "Name matches the other documents.",
   PHOTO: "A clear photo of the rider's face. Compare with the licence photo. Every go-online selfie is checked against this one.",
@@ -48,17 +48,20 @@ export function vehicleModel(label: string | undefined): string | null {
 }
 
 export type ItemState = "MISSING" | "PENDING" | "VERIFIED" | "REJECTED" | "EXPIRED";
-export type ReviewItem = { type: DocumentType; label: string; document: Document | null; state: ItemState; expiring: boolean };
+export type ReviewItem = { type: DocumentType; label: string; document: Document | null; state: ItemState; expiring: boolean;
+  /** Reviewed when sent, never waited for: the vehicle RC. */
+  optional: boolean };
 export type Mark = { verdict: "OK"; expiresOn: string } | { verdict: "FIX"; reason: string };
 export type PayoutState = "MISSING" | "SENT" | "CONFIRMED";
 export type PayoutMark = { verdict: "OK" } | { verdict: "FIX" } | null;
 
 /** The rider's latest photo of each required type (the server lists the last 20, newest first). */
 export function reviewItems(detail: RiderDetail): ReviewItem[] {
-  const required = detail.requiredDocuments ?? ["DRIVING_LICENCE", "VEHICLE_RC", "VEHICLE_INSURANCE", "PUC", "PAN", "BANK_PROOF"];
-  return required.map(type => {
+  const required = detail.requiredDocuments ?? ["DRIVING_LICENCE", "VEHICLE_INSURANCE", "PAN", "BANK_PROOF"];
+  const rcSent = !required.includes("VEHICLE_RC") && detail.documents.some(item => item.type === "VEHICLE_RC");
+  return [...required, ...(rcSent ? ["VEHICLE_RC" as const] : [])].map(type => {
     const document = detail.documents.find(item => item.type === type) ?? null;
-    return { type, label: DOCUMENT_LABELS[type], document, state: document?.status ?? "MISSING", expiring: EXPIRING_DOCUMENTS.includes(type) };
+    return { type, label: DOCUMENT_LABELS[type], document, state: document?.status ?? "MISSING", expiring: EXPIRING_DOCUMENTS.includes(type), optional: !required.includes(type) };
   });
 }
 
@@ -86,7 +89,7 @@ export function plan(items: ReviewItem[], marks: Record<string, Mark | undefined
   const blockers: string[] = [];
   const missing = items.filter(item => item.state === "MISSING").map(item => item.label);
   if (missing.length) blockers.push(`Waiting for the rider to send: ${missing.join(", ")}.`);
-  const resend = items.filter(item => item.state === "REJECTED" || item.state === "EXPIRED").map(item => item.label);
+  const resend = items.filter(item => !item.optional && (item.state === "REJECTED" || item.state === "EXPIRED")).map(item => item.label);
   if (resend.length) blockers.push(`Waiting for a new photo of: ${resend.join(", ")}.`);
   if (payout === "MISSING") blockers.push("Waiting for the rider to send a payout account.");
 
@@ -96,7 +99,7 @@ export function plan(items: ReviewItem[], marks: Record<string, Mark | undefined
   for (const item of pending) {
     const mark = marks[item.document!.documentId];
     if (!mark) {
-      unmarked.push(item.label);
+      if (!item.optional) unmarked.push(item.label);
     } else if (mark.verdict === "FIX") {
       const reason = reasonText.safeParse(mark.reason);
       if (reason.success) verdicts.push({ documentId: item.document!.documentId, verdict: "FIX", reason: reason.data });
@@ -111,6 +114,10 @@ export function plan(items: ReviewItem[], marks: Record<string, Mark | undefined
   // Every "Needs a fix" counts, written reason or not, so the page switches to sending fixes as soon as one is marked.
   const fixes = pending.filter(item => marks[item.document!.documentId]?.verdict === "FIX").length
     + (payout === "SENT" && payoutMark?.verdict === "FIX" ? 1 : 0);
+  // The server keeps an application in review when only the RC is sent back, so the rider would never see that fix.
+  if (fixes && payoutMark?.verdict !== "FIX" && pending.every(item => item.optional || marks[item.document!.documentId]?.verdict !== "FIX")) {
+    fixesProblem ??= "The RC is optional and can't be sent back on its own. Take its mark off to approve without it.";
+  }
   if (unmarked.length) blockers.push(`Mark ${unmarked.join(", ")}.`);
   if (payout === "SENT" && !payoutMark) blockers.push("Mark the payout account.");
   if (fixes) blockers.push("Something is marked “Needs a fix”. Send the fixes instead.");

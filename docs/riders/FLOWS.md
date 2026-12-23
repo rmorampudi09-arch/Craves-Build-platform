@@ -58,8 +58,8 @@ kind sends the petrol set.
 
 | Vehicle | Photos |
 |---|---|
-| Petrol bike or scooter | Driving licence (DL), Vehicle RC (RC), Vehicle insurance (INSURANCE), PUC certificate (PUC), PAN card (PAN), Bank proof (BANK) |
-| Electric bike or scooter | The same without PUC |
+| Petrol bike or scooter | Driving licence (DL), Vehicle insurance (INSURANCE), PAN card (PAN), Bank proof (BANK). Optional: Vehicle RC (RC), which never holds back an approval or going online. The PUC is not asked for (app 1.4.12) |
+| Electric bike or scooter | The same |
 | Bicycle | Removed from the app in 1.3.4 (the server still accepts it until its own change); PAN card, Bank proof |
 
 ## 3. The application (rider)
@@ -135,7 +135,7 @@ apply in the app; they sign in with that phone and finish the application there.
 |---|---|---|
 | About the rider | Name, phone, language, joined | |
 | Vehicle | Kind, make and model, plate | Correct the vehicle (`PUT /riders/{id}/vehicle`), only if the RC shows something else |
-| Each required photo | Open photo; what to compare is written under it ("Plate and make match the vehicle above, not expired") | Looks good, with the expiry date printed on it for the licence, RC, insurance and PUC; or Needs a fix, with a reason (five ready reasons written for the rider, or typed) |
+| Each required photo | Open photo; what to compare is written under it ("Plate and make match the vehicle above, not expired") | Looks good, with the expiry date printed on it for the licence, RC and insurance; or Needs a fix, with a reason (five ready reasons written for the rider, or typed) |
 | Payout account | Name, account and IFSC against the bank proof | Confirm, or Return (the rider sends it again) |
 
 The decision bar stays at the bottom with one button at a time:

@@ -4,7 +4,7 @@ import {colors, font, themedStyles} from '../theme';
 
 /**
  * A big drawing of each paper (prototype v15 "pictures over sentences"), so a rider knows which one to photograph without
- * reading: the selfie oval, the PAN and licence cards, the RC with a bike, insurance and PUC pages, the bank passbook.
+ * reading: the selfie oval, the PAN and licence cards, the RC with a bike, insurance page, the bank passbook.
  */
 export function PaperDrawing({type}: {type: string}) {
   const ink = colors.textPrimary;
@@ -75,7 +75,6 @@ export function PaperDrawing({type}: {type: string}) {
         <Path d="m104 113 4 4 8-9" {...ln} />
       </>,
     ),
-    PUC: page('PUC', <Path d="M98 128c0-17 11-28 28-28 0 17-11 28-28 28zM98 128l13-13" {...ln} />),
     BANK: (
       <>
         <Rect x={50} y={6} width={120} height={128} rx={10} {...o} />

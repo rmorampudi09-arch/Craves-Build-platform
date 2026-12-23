@@ -79,8 +79,8 @@ paths:
       description: |
         Checked in this order: 403 RIDER_NOT_ACTIVE (the rider is not ACTIVE); 409 DEVICE_NOT_BOUND (the
         X-Craves-Installation-Id header is missing or is not the rider's bound phone); 403 APP_UPDATE_REQUIRED (the bound
-        phone's appVersion is below minAppVersion; checked only here, never mid-shift); 403 DOCUMENTS_EXPIRED (the DL, RC,
-        insurance or PUC has no verified copy valid today; no PUC for an electric two-wheeler, none of them for a bicycle;
+        phone's appVersion is below minAppVersion; checked only here, never mid-shift); 403 DOCUMENTS_EXPIRED (the DL
+        or insurance has no verified copy valid today; the RC is optional, and neither is needed for a bicycle;
         the message names them); 422 SELFIE_INVALID (not a JPEG, empty
         or over 5 MB); 409 SHIFT_OPEN (a shift is open on another phone). A second start from the same phone while its
         shift is open returns a new credential for that shift.

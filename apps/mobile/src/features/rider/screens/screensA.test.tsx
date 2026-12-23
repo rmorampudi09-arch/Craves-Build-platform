@@ -357,10 +357,10 @@ describe('Account status and the application', () => {
     status,
     ...(reason ? {reason} : {}),
   });
-  // Still applying: two photos never sent, one sent back, one sent, and the bank proof still to send.
+  // Still applying: one photo sent back, one sent, the bank proof still to send, and the optional RC never sent.
   const applying: RiderProfile = {
     vehicle: {label: 'Honda Activa 6G', kind: 'PETROL', regNumberMasked: 'TS08xx4821'},
-    documents: [doc('DL', 'VERIFIED'), doc('PUC', 'REJECTED', 'The photo is blurry.'), doc('PAN', 'PENDING'), doc('BANK', 'MISSING')],
+    documents: [doc('DL', 'VERIFIED'), doc('INSURANCE', 'REJECTED', 'The photo is blurry.'), doc('PAN', 'PENDING'), doc('BANK', 'MISSING')],
   };
   // Everything in, ops's turn (the bank proof was accepted early).
   const sent = (kind: VehicleKind = 'PETROL', extra: Partial<RiderProfile> = {}): RiderProfile => ({
@@ -391,7 +391,7 @@ describe('Account status and the application', () => {
       let text = allText();
       expect(text).toContain('3 steps to start | Takes about 5 minutes');
       expect(text).toContain('Joining is free. Craves never asks for a fee, deposit or kit cost.');
-      expect(text).toContain('Mobile number | Done | 1 | About you | 3 left | 2 | Your vehicle | 5 left | 3 | Getting paid | 2 left');
+      expect(text).toContain('Mobile number | Done | 1 | About you | 3 left | 2 | Your vehicle | 3 left | 3 | Getting paid | 2 left');
       // Not a rider yet: GET /profile would answer 403.
       expect(riderApi.getProfile).not.toHaveBeenCalled();
       // Help calls a person.
@@ -410,8 +410,8 @@ describe('Account status and the application', () => {
       await act(async () => press('rider-join-adult').props.onPress());
       await act(async () => press('rider-apply-next').props.onPress());
       // The sign-up takes the name together with the vehicle, so the vehicle comes next.
-      expect(allText()).toContain('Your vehicle | Petrol bike or scooter | Electric bike or scooter | No PUC needed | Read it from a photo | Number plate');
-      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 1 of 5');
+      expect(allText()).toContain('Your vehicle | Petrol bike or scooter | Electric bike or scooter | Read it from a photo | Number plate');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 1 of 4');
       await act(async () => press('rider-apply-next').props.onPress());
       expect(allText()).toContain('Choose one');
       expect(allText()).toContain('Enter your number plate');
@@ -422,7 +422,7 @@ describe('Account status and the application', () => {
 
       // Back on the three steps, what was typed is kept, and About you opens the name.
       await act(async () => press('rider-back').props.onPress());
-      expect(allText()).toContain('3 steps left | About 5 minutes left');
+      expect(allText()).toContain('3 steps left | About 4 minutes left');
       await act(async () => press('rider-apply-stage-you').props.onPress());
       expect(input('rider-join-name').props.value).toBe('Ravi Kumar');
       await act(async () => press('rider-apply-next').props.onPress());
@@ -445,7 +445,7 @@ describe('Account status and the application', () => {
       });
       expect(client.getQueryData(riderKeys.me)).toMatchObject({status: 'PENDING'});
       await flush();
-      // Signed up: the vehicle's papers come next, one per screen (no PUC for an electric one).
+      // Signed up: the vehicle's papers come next, one per screen.
       text = allText();
       expect(text).toContain('Driving licence | Front side');
       // How to get it accepted the first time, in three short lines.
@@ -511,28 +511,25 @@ describe('Account status and the application', () => {
     it('shows what is done, sent back and put off, and goes through one paper per screen', async () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
       let text = allText();
-      expect(text).toContain('2 steps left | About 3 minutes left');
+      expect(text).toContain('2 steps left | About 2 minutes left');
       expect(text).toContain('About you | Done');
-      expect(text).toContain('Your vehicle | 3 left');
+      expect(text).toContain('Your vehicle | 1 left');
       expect(none('rider-apply-mini-DL-done')).toBe(false);
-      expect(none('rider-apply-mini-PUC-back')).toBe(false);
+      expect(none('rider-apply-mini-INSURANCE-back')).toBe(false);
       expect(none('rider-apply-mini-RC-todo')).toBe(false);
 
       await act(async () => press('rider-apply-start').props.onPress());
-      expect(allText()).toContain('Vehicle RC | Side with the number plate');
-      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 3 of 5');
+      expect(allText()).toContain('Vehicle RC (optional) | Side with the number plate');
+      expect(input('rider-stage-bar').props.accessibilityLabel).toBe('Your vehicle: 3 of 4');
       // Not with them now: the next paper; the three steps remember it.
       await act(async () => press('rider-apply-later').props.onPress());
-      expect(allText()).toContain('Insurance | Page with the dates');
-      await act(async () => press('rider-apply-later').props.onPress());
       // Sent back: ops's reason on its own screen.
-      expect(allText()).toContain('PUC (pollution) | Whole certificate | The photo is blurry.');
+      expect(allText()).toContain('Insurance | Page with the dates | The photo is blurry.');
       await act(async () => press('rider-apply-later').props.onPress());
       text = allText();
       expect(text).toContain('2 steps left');
       expect(none('rider-apply-mini-RC-later')).toBe(false);
-      expect(none('rider-apply-mini-INSURANCE-later')).toBe(false);
-      expect(none('rider-apply-mini-PUC-back')).toBe(false);
+      expect(none('rider-apply-mini-INSURANCE-back')).toBe(false);
       // Continue skips what was put off: the payout account is next.
       await act(async () => press('rider-apply-start').props.onPress());
       expect(allText()).toContain('Where we pay you | Must be in your name');
@@ -559,7 +556,7 @@ describe('Account status and the application', () => {
       expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(expect.objectContaining({cameraType: 'back'}));
       expect(riderApi.uploadDocument).toHaveBeenCalledWith('RC', 'file:///photo.jpg');
       expect(refetch).toHaveBeenCalledWith({queryKey: riderKeys.profile});
-      expect(allText()).toContain('Vehicle RC | Photo saved');
+      expect(allText()).toContain('Vehicle RC (optional) | Photo saved');
       // A beat later the next paper comes by itself.
       await act(async () => {
         await new Promise<void>(resolve => setTimeout(resolve, 850));
@@ -570,12 +567,13 @@ describe('Account status and the application', () => {
       await answer('Choose from gallery');
       expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({quality: 0.7}));
       expect(riderApi.uploadDocument).toHaveBeenLastCalledWith('INSURANCE', 'file:///gallery.png');
-      // Next moves on at once.
+      // Next moves on at once: back to the steps, as the vehicle's papers end here.
       await act(async () => press('rider-apply-next').props.onPress());
-      expect(allText()).toContain('PUC (pollution)');
+      expect(allText()).toContain('2 steps left');
 
       // Cancel sends nothing.
-      addPhoto('PUC');
+      await act(async () => press('rider-apply-stage-vehicle').props.onPress());
+      addPhoto('RC');
       await answer('Cancel');
       expect(riderApi.uploadDocument).toHaveBeenCalledTimes(2);
     });
@@ -586,7 +584,7 @@ describe('Account status and the application', () => {
       await act(async () => press('rider-apply-start').props.onPress());
       addPhoto('RC');
       await answer('Take a photo');
-      expect(allText()).toContain('Vehicle RC | Photo saved | Next | Take again');
+      expect(allText()).toContain('Vehicle RC (optional) | Photo saved | Next | Take again');
       // Take again at once, then cancel: still on the RC, no move on.
       addPhoto('RC');
       await answer('Cancel');
@@ -635,8 +633,7 @@ describe('Account status and the application', () => {
       await render(<AccountStatusScreen />, [[riderKeys.me, pending], [riderKeys.profile, applying]]);
       await act(async () => press('rider-apply-stage-vehicle').props.onPress());
       await act(async () => press('rider-apply-later').props.onPress());
-      await act(async () => press('rider-apply-later').props.onPress());
-      addPhoto('PUC');
+      addPhoto('INSURANCE');
       await answer('Take a photo');
       expect(allText()).toContain('The photo is blurry. | Send a clear JPG, PNG or PDF of the document, under 10 MB.');
       expect(allText()).not.toContain('Photo saved');
@@ -1105,7 +1102,7 @@ describe('Account status and the application', () => {
       expect(allText()).not.toContain('Disagree?');
       jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
       await act(async () => press('rider-update-now').props.onPress());
-      expect(Linking.openURL).toHaveBeenCalledWith('https://craves.in/rider');
+      expect(Linking.openURL).toHaveBeenCalledWith('https://play.google.com/store/apps/details?id=com.cravesapp.rider');
     });
   });
 });
@@ -1669,11 +1666,19 @@ describe('Home', () => {
     await act(async () => press('rider-gate-fix').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Profile'});
 
-    const checking = {label: 'Pollution certificate (PUC)', status: 'PENDING' as const};
+    const checking = {label: 'Driving licence', status: 'PENDING' as const};
     await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [checking]}]]);
     await act(async () => press('rider-go-online').props.onPress());
-    expect(allText()).toContain('Pollution certificate (PUC) is not verified yet. You can go online once it is verified.');
+    expect(allText()).toContain('Driving licence is not verified yet. You can go online once it is verified.');
     expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
+  });
+
+  it('never holds Go online for the optional RC, expired or not checked', async () => {
+    setupDone();
+    const rc = {type: 'RC', label: 'Vehicle RC', status: 'VERIFIED' as const, expiresOn: '2020-01-01'};
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified, rc]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
   });
 
   it('offline: the status, the server banner and today, with Help and SOS on top', async () => {

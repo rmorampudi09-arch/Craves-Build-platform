@@ -228,7 +228,7 @@ export const te: RiderStrings = {
         goOn: 'కంటిన్యూ',
         next: 'తర్వాత',
         nameTitle: 'మీ పూర్తి పేరు',
-        noPuc: 'PUC అవసరం లేదు',
+        optional: 'తప్పనిసరి కాదు',
         platePlaceholder: 'ఉదాహరణ: TS 09 EA 1234',
         chooseOne: 'ఒకటి ఎంచుకోండి',
         nameMissing: 'మీ పేరు ఇవ్వండి',
@@ -236,14 +236,13 @@ export const te: RiderStrings = {
         plateMissing: 'మీ నంబర్ ప్లేట్ ఇవ్వండి',
         plateWrong: 'TS 09 EA 1234 లాగా',
         stillChecking: 'ఇంకా చెక్ చేస్తున్నాం. అవ్వగానే మేమే చెబుతాం.',
-        papers: {SELFIE: 'మీ ఫోటో', PAN: 'PAN కార్డ్', DL: 'డ్రైవింగ్ లైసెన్స్', RC: 'బండి RC', INSURANCE: 'ఇన్సూరెన్స్', PUC: 'PUC (పొల్యూషన్)', BANK: 'బ్యాంక్ పాస్‌బుక్'} as Record<string, string | undefined>,
+        papers: {SELFIE: 'మీ ఫోటో', PAN: 'PAN కార్డ్', DL: 'డ్రైవింగ్ లైసెన్స్', RC: 'బండి RC', INSURANCE: 'ఇన్సూరెన్స్', BANK: 'బ్యాంక్ పాస్‌బుక్'} as Record<string, string | undefined>,
         tips: {
           SELFIE: 'ముఖం సర్కిల్ లోపల ఉండాలి. హెల్మెట్ వద్దు.',
           PAN: 'ముందు వైపు (Front)',
           DL: 'ముందు వైపు (Front)',
           RC: 'నంబర్ ప్లేట్ ఉన్న వైపు',
           INSURANCE: 'తేదీలు ఉన్న పేజీ',
-          PUC: 'పూర్తి సర్టిఫికెట్',
           BANK: 'మీ పేరు, అకౌంట్ నంబర్ ఉన్న పేజీ',
         } as Record<string, string | undefined>,
         photoTips: {
@@ -281,7 +280,6 @@ export const te: RiderStrings = {
         DL: 'డ్రైవింగ్ లైసెన్స్',
         RC: 'బండి RC',
         INSURANCE: 'బండి ఇన్సూరెన్స్',
-        PUC: 'PUC సర్టిఫికెట్',
         PAN: 'PAN కార్డ్',
         BANK: 'బ్యాంక్ ప్రూఫ్',
         SELFIE: 'సెల్ఫీ',
@@ -365,7 +363,7 @@ export const te: RiderStrings = {
     lockScreenSteps:
       'బటన్ నొక్కి, Craves Ridersకి ఫుల్ స్క్రీన్ నోటిఫికేషన్లు అలౌ చేయండి. అప్పుడు ఫోన్ లాక్‌లో ఉన్నా కొత్త ఆఫర్ ఆటోమేటిక్‌గా ఓపెన్ అవుతుంది.',
     batterySteps:
-      'బటన్ నొక్కి "Allow" ఎంచుకోండి. లిస్ట్ ఓపెన్ అయితే, Craves Riders వెతికి "Don\'t optimise" లేదా "No restrictions" ఎంచుకోండి.',
+      'బటన్ నొక్కి, లిస్ట్‌లో Craves Riders వెతికి "Don\'t optimise" లేదా "No restrictions" ఎంచుకోండి.',
     overlaySteps:
       'బటన్ నొక్కి, Craves Ridersకి Display over other apps ఆన్ చేయండి. అప్పుడు ట్రిప్‌లో Google Maps పైన గుండ్రని Craves బటన్ కనిపిస్తుంది: అది నొక్కితే ఇక్కడికి తిరిగి వస్తారు.',
     ringSteps: 'ఆఫర్ వచ్చినప్పుడు ఎలా రింగ్, వైబ్రేట్ అవుతుందో అలాగే మీ ఫోన్ రింగ్ అవుతుంది.',

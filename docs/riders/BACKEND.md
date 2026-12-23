@@ -212,7 +212,7 @@ Scoped admin roles per `admin-fleet-v1.yaml`; the legacy ADMIN role gets nothing
 | `POST /riders/{id}/application/decision` | One decision on an application (`FLOWS.md` §5): `{decision: APPROVE or FIXES, documents: [{documentId, verdict: OK or FIX, expiresOn?, reason?}], payoutAccount?: CONFIRM or RETURN, applicationVersion}` (`applicationVersion` from `GET /riders/{id}`: the rider's name, vehicle and sent payout account as ops saw them). In one transaction with one audit row: the verdicts (as approve and reject), the payout account confirmed (payments or platform admins; else 403 `PAYMENTS_ADMIN_REQUIRED`) or returned (`REPLACED`, the rider sends it again); on APPROVE, while test mode is on, the rider joins the pilot riders, then a `RESTORE` event activates them and grants RIDER. 409 `APPLICATION_NOT_PENDING`, `APPLICATION_CHANGED` (the rider changed details or the payout account since), `DOCUMENT_REPLACED`, `DOCUMENT_NOT_PENDING`; 422 `APPLICATION_INCOMPLETE` (names what is still needed), `FIXES_IN_APPROVAL`, `NO_FIXES`, `DOCUMENT_EXPIRED`, `EXPIRY_REQUIRED`; 404 `NO_SUBMITTED_PAYOUT_ACCOUNT`. Operations and platform admins. |
 | `GET /riders/{id}/data-export` | Phase 4: the same JSON document the rider gets from `GET /my-data`, for a rider who asks support for a copy. Platform, operations and compliance admins. Audited as `RIDER_DATA_EXPORTED`, which the rider then sees in their own copy. 404 `RIDER_NOT_FOUND`. |
 | `GET /riders/{id}/documents/{documentId}/content` | The file, audited as a read. |
-| `POST .../documents/{documentId}/approve`, `/reject` | Review by hand; a rejection carries the reason the rider sees. Approve takes `{expiresOn}`, required for DL, RC, insurance and PUC (422 `EXPIRY_REQUIRED`); `/shift/start` needs all four verified and unexpired. |
+| `POST .../documents/{documentId}/approve`, `/reject` | Review by hand; a rejection carries the reason the rider sees. Approve takes `{expiresOn}`, required for DL, RC, insurance and PUC (422 `EXPIRY_REQUIRED`); `/shift/start` needs the DL and insurance verified and unexpired. |
 | `PUT /riders/{id}/vehicle` | `{label, regNumber}` (an Indian or BH-series plate) → `{label, regNumberMasked}`. |
 | `POST /riders/{id}/devices/{deviceId}/approve` | Binds the new phone, replaces the old one and revokes its shift credential. |
 | `PUT /riders/{id}/payout-account` | Set in person. Holder name must match the KYC name (422 `HOLDER_NAME_MISMATCH`); the account must not belong to another rider (409 `PAYOUT_ACCOUNT_NOT_UNIQUE`). |
@@ -293,7 +293,7 @@ Offer pushes go to the BOUND phone's `fcm_token`.
 | 403 | `RIDER_NOT_ACTIVE` | The rider is not ACTIVE. |
 | 409 | `DEVICE_NOT_BOUND` | `X-Craves-Installation-Id` is missing or is not the rider's bound phone. |
 | 403 | `APP_UPDATE_REQUIRED` | The bound phone's `appVersion` is below `minAppVersion` (403, not 426: 426 means an HTTP protocol upgrade). Checked only here, so a running shift is never cut off. |
-| 403 | `DOCUMENTS_EXPIRED` | The DL, RC, insurance or PUC has no VERIFIED copy whose `expires_on` is today (IST) or later; a missing expiry counts as expired. The message names them. |
+| 403 | `DOCUMENTS_EXPIRED` | The DL or insurance has no VERIFIED copy whose `expires_on` is today (IST) or later; a missing expiry counts as expired. The message names them. |
 | 422 | `SELFIE_INVALID` | Not a JPEG, empty, or over 5 MB. |
 | 409 | `SHIFT_OPEN` | A shift is open on another phone. |
 

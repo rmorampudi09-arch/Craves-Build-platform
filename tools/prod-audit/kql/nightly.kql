@@ -1,0 +1,8 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "integration"
+| where Log_s has_any ("Failing row", "ck_delivery_rolling_avg")
+| extend m=replace_regex(Log_s, @"^.*(Failing row contains)", @"\1")
+| extend m=substring(m, 0, 520)
+| summarize n=count(), t1=max(TimeGenerated) by m
+| order by t1 desc | take 10
+| project a_n=n, c_t1=format_datetime(t1,"MM-dd HH:mm"), d_m=m

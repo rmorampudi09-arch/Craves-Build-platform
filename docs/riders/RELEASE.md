@@ -30,6 +30,8 @@ After every live manual run on `main`, the job **ship-rider-app** replaces the A
 - The release's title and notes name the build (version, versionCode, commit, run); the run summary prints the link. The tag `delivery-app-latest` stays on the commit where it was first made: read the notes, not the tag. Earlier builds and every mapping file stay in the run artifacts for 14 days.
 - Why the names avoid "rider": one repository secret's value is `rider` (the build summary shows the package as `com.cravesapp.***`). GitHub hides a secret's value wherever it appears in logs and summaries, and drops any job output that contains it. So the job finds the APK, bundle and mapping in the downloaded artifacts instead of being told their names, and the tag and file name leave the word out so the printed link stays readable.
 
+**A build for Play only:** tick `play_only` on the manual run (`gh workflow run rider-apk.yml --ref main -f api_mode=live -f play_only=true`). It makes the same signed bundle and APK, but leaves this link and `craves-delivery-app.json` as they are, so riders on 1.4.11 or older aren't asked to update.
+
 The step needs nothing to set up. The job has its own token (`contents: write` for the release, `id-token: write` for Play); the build job, which also runs for pull requests, stays read-only.
 
 ### Updates are required

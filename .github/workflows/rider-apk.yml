@@ -31,6 +31,10 @@ on:
           - live
           - mock
         default: live
+      play_only:
+        description: 'Live only: build the Play bundle and leave the one-tap link alone, so no rider is asked to update'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -397,6 +401,7 @@ jobs:
           merge-multiple: true
 
       - name: Put the APK at the one-tap link (release delivery-app-latest)
+        if: ${{ !inputs.play_only }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

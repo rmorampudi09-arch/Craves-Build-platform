@@ -27,7 +27,7 @@ class DishRankingTest {
     }
 
     List<String> best(String search) {
-        return DishRanking.best(dishes, search, QUERY, DishRanking.average(dishes)).stream().map(names::get).toList();
+        return DishRanking.best(dishes, search, QUERY, DishRanking.average(dishes, 1)).stream().map(names::get).toList();
     }
 
     @Test
@@ -94,6 +94,17 @@ class DishRankingTest {
         dish("Not embedded yet");
         assertThat(best("light when ill")).containsExactly("Moong khichdi");
         assertThat(DishRanking.best(dishes, "light when ill", null, null)).isEmpty();
+    }
+
+    @Test
+    void onASmallMenuOnlyWordsFindDishes() {
+        dish("Chicken alfam", "Grill", null, 0.45); // live menu of 5 dishes: "fish" and "zzzz" found it by meaning
+        for (int i = 0; i < DishRanking.MENU_FOR_MEANING - 2; i++) dish("Carrot " + i, "Curry", null, 0.2);
+        assertThat(DishRanking.average(dishes, DishRanking.MENU_FOR_MEANING)).isNull();
+        assertThat(DishRanking.best(dishes, "fish", QUERY, null)).isEmpty();
+        assertThat(DishRanking.best(dishes, "chiken", QUERY, null)).hasSize(1);
+        dish("Carrot again", "Curry", null, 0.2);
+        assertThat(DishRanking.average(dishes, DishRanking.MENU_FOR_MEANING)).isNotNull();
     }
 
     @Test

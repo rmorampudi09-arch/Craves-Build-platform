@@ -19,6 +19,11 @@ final class DishRanking {
      */
     static final double ABOVE_AVERAGE = 0.08;
     static final double MIN_SIMILARITY = 0.2;
+    /**
+     * With fewer dishes than this there is no average dish to compare with, so only words find dishes. On the live menu of 5 dishes "fish" and
+     * "zzzz" both found Chicken alfam; 20 is the menu that the rule was measured on.
+     */
+    static final int MENU_FOR_MEANING = 20;
     /** Meaning alone finds at most this many dishes. */
     static final int MAX_BY_MEANING = 10;
     static final int NAME = 4, CATEGORY = 2, OTHER = 1;
@@ -48,7 +53,8 @@ final class DishRanking {
 
     /**
      * Best first. Words give 0 to 1 (1 = every word is in the dish's name; a rare word counts more than a common one) and the similarity,
-     * also at most 1, is added. A dish needs only one of the words. Meaning alone counts only when no dish here has any of them.
+     * also at most 1, is added. A dish needs only one of the words. Meaning alone counts only when no dish here has any of them
+     * and there is an average dish.
      */
     static List<UUID> best(List<Dish> dishes, String search, float[] meaning, float[] average) {
         double[] points = new double[dishes.size()];
@@ -69,17 +75,17 @@ final class DishRanking {
         for (int i = 0; i < points.length; i++) {
             double similarity = similarity(meaning, dishes.get(i).embedding());
             if (points[i] > 0) hits.add(new Hit(dishes.get(i), points[i] / most + similarity));
-            else if (most == 0 && similarity >= enough) hits.add(new Hit(dishes.get(i), similarity));
+            else if (most == 0 && average != null && similarity >= enough) hits.add(new Hit(dishes.get(i), similarity));
         }
         return hits.stream()
                 .sorted(Comparator.comparingDouble(Hit::score).reversed().thenComparingInt(hit -> hit.dish().nameLength()).thenComparing(hit -> hit.dish().id()))
                 .limit(most > 0 ? SemanticSearchRules.MAX_RESULTS : MAX_BY_MEANING).map(hit -> hit.dish().id()).toList();
     }
 
-    /** The middle of the menu: how close a search is to it is how close it is to dishes on average. Null when no dish has an embedding. */
-    static float[] average(List<Dish> dishes) {
+    /** The middle of the menu: how close a search is to it is how close it is to dishes on average. Null when fewer dishes than atLeast have an embedding. */
+    static float[] average(List<Dish> dishes, int atLeast) {
         List<float[]> all = dishes.stream().map(Dish::embedding).filter(Objects::nonNull).toList();
-        if (all.isEmpty()) return null;
+        if (all.isEmpty() || all.size() < atLeast) return null;
         float[] out = new float[all.getFirst().length];
         for (float[] one : all) for (int i = 0; i < out.length; i++) out[i] += one[i] / all.size();
         return out;

@@ -50,7 +50,7 @@ What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `noti
 | `integration` | `craves/integration-service:5eab02b17bfa` | 23 Dec 2026 (#822, V212; also carries #819); previous `0b9ec3db08df`; settings changed on 23 Dec 2026 (below), not in the archived definition. Its 02:00 IST courier score job failed every night from 16 to 22 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix (#825) is on `main` and goes live with the next deploy of this app |
 | `notification` | `craves/notification-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `a6a46c1f994b`. The archived app definition still names an older image and the old mail secret value: do not apply it without updating both |
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
-| `advanced` | `craves/advanced-features-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `b56289584150`; settings changed on 23 Dec 2026 (below), not in the archived definition. Search by meaning is off until the build of #826 is deployed |
+| `advanced` | `craves/advanced-features-service:ce0d7109546a` | 24 Dec 2026, 00:44 IST (#826); previous `5eab02b17bfa` (#822) and `b56289584150`; settings changed on 23 Dec 2026 (below), not in the archived definition. `CRAVES_ADV_SEARCH_EMBEDDINGS_URL` is set; until the merge commit of #828 is deployed, meaning also counts on a small menu (`fish` finds Chicken alfam; `docs/runbooks/dish-search.md`, step 5) |
 | `delivery-intel` | `craves/delivery-intelligence-admin:d6e77ecfe4fe` | 30 Oct 2026 |
 | `valhalla` | `ghcr.io/valhalla/valhalla-scripted:latest` (not from this registry) | not built from this repo; added 7 Dec 2026 |
 

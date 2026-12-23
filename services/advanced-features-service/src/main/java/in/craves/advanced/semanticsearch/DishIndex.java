@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,12 +37,19 @@ class DishIndex {
 
     private final DishIndexRepository rows;
     private final DishEmbeddings embeddings;
+    private final int menuForMeaning;
     private volatile Map<UUID, Entry> copy = Map.of();
     private volatile float[] average;
 
+    @Autowired
     DishIndex(DishIndexRepository rows, DishEmbeddings embeddings) {
+        this(rows, embeddings, DishRanking.MENU_FOR_MEANING);
+    }
+
+    DishIndex(DishIndexRepository rows, DishEmbeddings embeddings, int menuForMeaning) {
         this.rows = rows;
         this.embeddings = embeddings;
+        this.menuForMeaning = menuForMeaning;
     }
 
     /** Reads only what changed since the last time. When the database does not answer, searches go on with the copy they have. */
@@ -57,8 +65,9 @@ class DishIndex {
                             DishRanking.words(dish.itemName(), dish.category(), dish.description(), dish.kitchenName()), dish.embedding())));
                 }
             }
+            boolean same = changed.isEmpty() && next.size() == copy.size();
             copy = next;
-            if (!changed.isEmpty() || average == null) average = DishRanking.average(next.values().stream().map(Entry::ranked).toList());
+            if (!same) average = DishRanking.average(next.values().stream().map(Entry::ranked).toList(), menuForMeaning);
         } catch (RuntimeException failed) {
             log.warn("Dish index could not be read; searches keep the copy they have: {}", failed.getClass().getSimpleName());
         }

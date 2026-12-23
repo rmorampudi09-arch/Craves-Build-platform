@@ -15,6 +15,8 @@ import in.craves.catalog.web.DiscoveryDtos.NearbyKitchenSummaryResponse;
 import in.craves.catalog.web.DiscoveryDtos.NearbyMenuItemDiscoveryResponse;
 import in.craves.catalog.web.DiscoveryDtos.NearbyMenuItemSummaryResponse;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -90,19 +92,21 @@ public class NearbyDiscoveryController {
         @RequestParam(required = false) BigDecimal maxPrice,
         @RequestParam(required = false) Integer maxPreparationTimeMinutes,
         @RequestParam(required = false) SpiceLevel spiceLevel,
+        // Only these dishes: smart search asks which of the dishes it found are sold here now.
+        @RequestParam(required = false) List<UUID> menuItemIds,
         @RequestParam(defaultValue = "DISTANCE_ASC") MenuItemSort sort,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size
     ) {
         DiscoveryCriteria criteria = new DiscoveryCriteria(
-            query, category, foodType, minPrice, maxPrice, maxPreparationTimeMinutes, spiceLevel
+            query, category, foodType, minPrice, maxPrice, maxPreparationTimeMinutes, spiceLevel, menuItemIds
         );
         nearbyDiscoveryService.validateInputs(latitude, longitude, radiusMeters, criteria, page, size);
         var eligibility = financeEligibility.current();
         boolean privacyEnabled = privacyProperties.isPrivacyEnforcementEnabled();
         String cacheKey = key(
             "menu-items", eligibility.hash(), privacyEnabled, latitude, longitude, radiusMeters, query, category, foodType,
-            minPrice, maxPrice, maxPreparationTimeMinutes, spiceLevel, sort, page, size
+            minPrice, maxPrice, maxPreparationTimeMinutes, spiceLevel, menuItemIds, sort, page, size
         );
         return discoveryCacheService.getOrLoad(
             cacheKey,

@@ -374,6 +374,21 @@ class ChefCatalogDatabaseTest {
         assertEquals(2,catalog.listMyMenuItems(owner).size());
     }
 
+    /** Needs PostGIS (migration V3), so it only runs in the CI service container. */
+    @Test void theSearchIndexFeedListsEveryDishOnSaleByIdAndNearbyCanBeAskedForGivenDishes() {
+        var nearby=new NearbyDiscoveryService(jdbc,new CatalogDiscoveryProperties(),finance);
+        var all=nearby.listSellableMenuItems(null);
+        assertEquals(Set.of(dish,dish2,otherDish),new HashSet<>(all.stream().map(m->m.id()).toList()));
+        assertEquals(0,latitude.compareTo(all.getFirst().kitchenLatitude())); assertEquals(0,longitude.compareTo(all.getFirst().kitchenLongitude()));
+        assertEquals(all.subList(1,3),nearby.listSellableMenuItems(all.getFirst().id()));
+        assertTrue(nearby.listSellableMenuItems(all.getLast().id()).isEmpty());
+        var asked=new DiscoveryCriteria(null,null,null,null,null,null,null,List.of(dish2,UUID.randomUUID()));
+        assertEquals(List.of(dish2),nearby.discoverMenuItems(latitude,longitude,1000,asked,null,0,10).menuItems().stream().map(m->m.id()).toList());
+        catalog.archiveMenuItem(owner,dish); catalog.updateAvailability(owner,dish2,new AvailabilityRequest(false,"sold out"));
+        assertEquals(List.of(otherDish),nearby.listSellableMenuItems(null).stream().map(m->m.id()).toList());
+        assertTrue(nearby.discoverMenuItems(latitude,longitude,1000,asked,null,0,10).menuItems().isEmpty());
+    }
+
     /** Needs PostGIS (the nearby queries use geography), so it only runs in the CI service container. */
     @Test void nearbyDiscoveryNeverReturnsAnArchivedDish() {
         var nearby=new NearbyDiscoveryService(jdbc,new CatalogDiscoveryProperties(),finance);

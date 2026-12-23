@@ -6,6 +6,7 @@ import in.craves.order.schedule.ScheduledOrderModels.KitchenResponseStatus;
 import in.craves.order.schedule.ScheduledOrderModels.KitchenScheduleResponseView;
 import in.craves.order.schedule.ScheduledOrderModels.Page;
 import in.craves.order.schedule.ScheduledOrderModels.ScheduleStatus;
+import in.craves.order.schedule.ScheduledOrderAnswers;
 import in.craves.order.schedule.ScheduledOrderService;
 import in.craves.order.security.CravesPrincipal;
 import java.util.UUID;
@@ -22,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/chef/scheduled-orders")
 public class ChefScheduledOrderController {
     private final ScheduledOrderService schedules;
+    private final ScheduledOrderAnswers answers;
 
-    public ChefScheduledOrderController(ScheduledOrderService schedules) {
+    public ChefScheduledOrderController(ScheduledOrderService schedules, ScheduledOrderAnswers answers) {
         this.schedules = schedules;
+        this.answers = answers;
     }
 
     @GetMapping
@@ -51,6 +54,6 @@ public class ChefScheduledOrderController {
         @PathVariable UUID orderId,
         @RequestBody ChefScheduleResponseRequest request
     ) {
-        return schedules.respondAsChef(principal, scheduleRequestId, orderId, request);
+        return answers.respond(principal, scheduleRequestId, orderId, request);
     }
 }

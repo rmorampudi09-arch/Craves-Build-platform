@@ -314,7 +314,7 @@ class RazorpayCapturedIdentityDatabaseTest {
 
     private ObjectNode payment(String id, String status) {
         return json.createObjectNode().put("id", id).put("entity", "payment").put("order_id", PROVIDER_ORDER)
-            .put("status", status).put("amount", 10000).put("currency", "INR");
+            .put("status", status).put("amount", 10000).put("currency", "INR").put("method", "upi");
     }
 
     private void webhook(String paymentId, String status, String eventId) {
@@ -348,6 +348,7 @@ class RazorpayCapturedIdentityDatabaseTest {
         assertEquals(CAPTURED, row().get("provider_payment_id"));
         assertEquals(1, notifications.size());
         assertEquals(CAPTURED, notifications.getFirst().path("providerPaymentId").asText());
+        assertEquals("upi", notifications.getFirst().path("paymentMethod").asText());
         assertEquals(PROVIDER_ORDER, notifications.getFirst().path("providerOrderId").asText());
         assertEquals(paymentOrder.toString(), notifications.getFirst().path("paymentOrderId").asText());
     }

@@ -47,6 +47,6 @@ class NotificationDeliveryWorkerSmsTest {
 
     private static DeliveryWorkItem item() {
         return new DeliveryWorkItem(UUID.randomUUID(), UUID.randomUUID(), "SMS", null, "Title", "Body", "ORDER", UUID.randomUUID(),
-            Map.of(), 5, 1, UUID.randomUUID());
+            Map.of(), 5, 1, UUID.randomUUID(), null);
     }
 }

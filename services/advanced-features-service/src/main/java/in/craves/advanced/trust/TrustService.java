@@ -4,6 +4,9 @@ import in.craves.advanced.platform.clients.CatalogGateway;
 import in.craves.advanced.platform.clients.CatalogGateway.MenuItem;
 import in.craves.advanced.platform.clients.OrderGateway;
 import in.craves.advanced.platform.clients.OrderGateway.Order;
+import in.craves.advanced.platform.clients.OrderMessages;
+import in.craves.advanced.platform.clients.OrderMessages.Change;
+import in.craves.advanced.platform.clients.OrderMessages.Notice;
 import in.craves.advanced.platform.data.Audit;
 import in.craves.advanced.platform.data.PersonalDataContributor;
 import in.craves.advanced.platform.web.ApiProblem;
@@ -44,7 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Reports for moderation, order disputes and staff risk flags. Order service and Catalog are read with the caller's own token
  * before any database transaction; every outcome is a staff decision, no staff member decides their own case, and money decided
- * here is paid by Order service (M24).
+ * here is paid by Order service, which is told of it in the same transaction.
  */
 @Service
 public class TrustService implements PersonalDataContributor {
@@ -58,15 +61,17 @@ public class TrustService implements PersonalDataContributor {
     private final TrustRepository repository;
     private final OrderGateway orders;
     private final CatalogGateway catalog;
+    private final OrderMessages messages;
     private final Audit audit;
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    public TrustService(TrustRepository repository, OrderGateway orders, CatalogGateway catalog, Audit audit, Clock clock,
+    public TrustService(TrustRepository repository, OrderGateway orders, CatalogGateway catalog, OrderMessages messages, Audit audit, Clock clock,
                         PlatformTransactionManager transactions) {
         this.repository = repository;
         this.orders = orders;
         this.catalog = catalog;
+        this.messages = messages;
         this.audit = audit;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactions);
@@ -156,6 +161,8 @@ public class TrustService implements PersonalDataContributor {
         }
         if (order.grandTotalPaise() == null) throw ApiProblem.unavailable("ORDER_TOTAL_UNAVAILABLE", "Order service did not give this order's total; retry shortly");
         long refundable = TrustRules.refundable(order, order.grandTotalPaise());
+        if (refundable > 0) refundable = Math.max(0, refundable - orders.refundedPaise(customerToken, order.id()));
+        long mostRefundable = refundable;
         if (request.claimedPaise() != null && request.claimedPaise() > refundable) {
             throw new ApiProblem(422, "CLAIM_ABOVE_REFUNDABLE", "You can claim at most what can still be refunded for this order",
                     List.of("refundablePaise: " + refundable));
@@ -166,12 +173,13 @@ public class TrustService implements PersonalDataContributor {
                 throw ApiProblem.conflict("TOO_MANY_DISPUTES", "This order has been disputed too often; contact support");
             }
             Dispute dispute = new Dispute(UUID.randomUUID(), order.id(), customer, order.kitchenId(), request.category(), description,
-                    request.claimedPaise(), order.grandTotalPaise(), refundable, null, null, null, DisputeStatus.OPEN, null, null, null, null, 1, now);
+                    request.claimedPaise(), order.grandTotalPaise(), mostRefundable, null, null, null, DisputeStatus.OPEN, null, null, null, null, 1, now);
             try {
                 repository.insertDispute(dispute, policy.version(), now);
             } catch (DuplicateKeyException live) {
                 throw ApiProblem.conflict("DISPUTE_EXISTS", "This order already has a dispute");
             }
+            messages.notice(Notice.ORDER_DISPUTE_OPENED, dispute.id(), order.id());
             audit.record(TrustModule.ID, customer, "DISPUTE_OPENED", "dispute", dispute.id(),
                     Map.of("orderId", order.id(), "category", request.category().name()));
             return dispute.id();
@@ -214,7 +222,7 @@ public class TrustService implements PersonalDataContributor {
 
     /**
      * Staff decide, never on their own order or kitchen (staffChefToken: the decider's token when they are also a chef, so their
-     * kitchens are checked with Catalog first). A refund is at most what may be refunded, and Order service pays it (M24).
+     * kitchens are checked with Catalog first). A refund is at most what may be refunded, and Order service pays it.
      */
     public StaffOrderDispute decideDispute(UUID staff, String staffChefToken, UUID id, OrderDisputeDecision decision) {
         Dispute found = repository.dispute(id, false).orElseThrow(TrustService::disputeNotFound);
@@ -233,6 +241,8 @@ public class TrustService implements PersonalDataContributor {
                 throw new ApiProblem(422, problem, "This decision does not fit the dispute", List.of("refundablePaise: " + dispute.refundablePaise()));
             }
             repository.decideDispute(id, decision.outcome(), decision.refundPaise(), TrustRules.text(decision.note(), "note"), staff, clock.instant());
+            if (decision.refundPaise() != null) messages.change(Change.DISPUTE_RESOLVED, id, dispute.orderId(), decision.refundPaise(), List.of());
+            messages.notice(Notice.ORDER_DISPUTE_DECIDED, id, dispute.orderId());
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("orderId", dispute.orderId());
             details.put("refundPaise", decision.refundPaise() == null ? 0 : decision.refundPaise());

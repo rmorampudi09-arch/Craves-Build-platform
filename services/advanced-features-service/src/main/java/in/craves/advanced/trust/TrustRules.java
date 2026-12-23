@@ -10,8 +10,8 @@ import java.util.Set;
 /** Pure trust rules, kept apart from the database and the gateways so they are unit-tested directly. */
 final class TrustRules {
     /**
-     * Paid orders that are over: delivered, or rejected or refunded by Order service. CANCELLED is left out on purpose: Order
-     * service cancels only before payment, so there is no money to dispute.
+     * Paid orders that are over: delivered, or rejected or refunded by Order service. CANCELLED is left out on purpose: an
+     * unpaid order, or one the customer just cancelled, whose refund then moves it to REFUND_PENDING.
      */
     static final Set<String> DISPUTABLE = Set.of("DELIVERED", "CHEF_REJECTED", "REFUND_PENDING", "REFUNDED", "REFUND_FAILED");
 

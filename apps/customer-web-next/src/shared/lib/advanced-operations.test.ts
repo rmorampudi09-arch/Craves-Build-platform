@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ADVANCED_OPERATIONS, findAdvancedOperation } from "./advanced-operations.ts";
+import { ADVANCED_OPERATIONS, findAdvancedOperation, STAFF_OPERATIONS } from "./advanced-operations.ts";
 
 const LIST = "8f0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d";
 const DISH = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
@@ -43,4 +43,25 @@ test("anything else is refused: other methods, other paths, reordering, odd segm
   assert.equal(findAdvancedOperation("GET", ["shared-food-lists", "short-token"]), null);
   assert.equal(findAdvancedOperation("GET", []), null);
   assert.equal(findAdvancedOperation("HEAD", ["food-lists"]), null);
+});
+
+test("the staff list holds exactly the calls of Order problems, Partner offers, Office meals and party order rules", () => {
+  const staff = (method: string, path: string) => findAdvancedOperation(method, path.split("/"), STAFF_OPERATIONS);
+  const calls = [
+    "GET trust/disputes/policy", "PUT trust/admin/disputes/policy", "GET trust/admin/disputes", `POST trust/admin/disputes/${LIST}/decide`,
+    "GET partner-offers/admin/offers", "POST partner-offers/admin/offers", `PUT partner-offers/admin/offers/${LIST}`,
+    `POST partner-offers/admin/offers/${LIST}/activate`, `POST partner-offers/admin/offers/${LIST}/pause`, `POST partner-offers/admin/offers/${LIST}/end`,
+    "GET corporate-meals/admin/companies", "POST corporate-meals/admin/companies", `PUT corporate-meals/admin/companies/${LIST}`,
+    `PUT corporate-meals/admin/companies/${LIST}/terms`, `PUT corporate-meals/admin/companies/${LIST}/members/${DISH}`,
+    `GET corporate-meals/admin/companies/${LIST}/statement`, `POST corporate-meals/admin/charges/${LIST}/void`,
+    "GET bulk-orders/policy", "PUT bulk-orders/admin/policy",
+  ].map((call) => call.split(" "));
+  for (const [method, path] of calls) {
+    assert.equal(staff(method, path)?.auth, "user", path);
+    assert.equal(findAdvancedOperation(method, path.split("/")), null, `${path} is not open on the customer site`);
+  }
+  assert.equal(STAFF_OPERATIONS.length, calls.length);
+  for (const [method, path] of [["GET", "food-lists"], ["GET", "trust/admin/reports"], ["POST", "trust/admin/flags"], ["DELETE", `partner-offers/admin/offers/${LIST}`], ["POST", "trust/admin/disputes/x/decide"], ["GET", "bulk-orders/mine"]]) {
+    assert.equal(staff(method, path), null, path);
+  }
 });

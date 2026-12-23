@@ -158,6 +158,6 @@ class Msg91SmsAdapterTest {
 
     private static DeliveryWorkItem item(String targetType) {
         return new DeliveryWorkItem(UUID.randomUUID(), UUID.randomUUID(), "SMS", "+911111111111", "Title", "Body text", targetType,
-            UUID.randomUUID(), Map.of(), 5, 1, UUID.randomUUID());
+            UUID.randomUUID(), Map.of(), 5, 1, UUID.randomUUID(), null);
     }
 }

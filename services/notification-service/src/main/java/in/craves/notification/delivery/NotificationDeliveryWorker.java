@@ -107,7 +107,9 @@ public class NotificationDeliveryWorker {
             try {
                 List<PushDevice> devices = repository.activePushDevices(item.recipientIdentityId());
                 if (devices.isEmpty()) {
-                    throw new IllegalStateException("Recipient has no active push device");
+                    // Signed out, or every token was refused, since it was queued: trying again cannot help.
+                    repository.skip(item, "Recipient has no active push device");
+                    continue;
                 }
                 DeliveryResult successful = null;
                 RuntimeException lastFailure = null;

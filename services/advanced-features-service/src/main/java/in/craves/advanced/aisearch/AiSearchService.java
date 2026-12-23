@@ -91,7 +91,7 @@ public class AiSearchService {
             return AiSearchRules.withFilters(semantic.plan(suggestion.searchText()), suggestion);
         } catch (ApiProblem noWords) {
             // Only punctuation or symbols came back as search words.
-            return suggestion.foodType() != null || suggestion.spiceLevel() != null ? AiSearchRules.filtersOnly(suggestion) : null;
+            return suggestion.filters() ? AiSearchRules.filtersOnly(suggestion) : null;
         }
     }
 

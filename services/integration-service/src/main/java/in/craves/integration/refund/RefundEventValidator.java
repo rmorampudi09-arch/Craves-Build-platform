@@ -9,10 +9,12 @@ import org.springframework.util.StringUtils;
 
 @Component
 public class RefundEventValidator {
-    private static final Set<String> REASONS = Set.of(
-        "CHEF_DECLINED",
-        "CHEF_ACCEPTANCE_TIMEOUT"
-    );
+    /** The whole chef order ended; at most one refund per order. */
+    private static final Set<String> WHOLE_ORDER_REASONS = Set.of("CHEF_DECLINED", "CHEF_ACCEPTANCE_TIMEOUT", "CUSTOMER_CANCELLED");
+    /** The order goes on, or was delivered, and part of it goes back; an order can have several. Same list as V212. */
+    static final Set<String> PART_REASONS = Set.of("ORDER_CHANGED", "DISPUTE_RESOLVED");
+    /** SQL true for a refund row (alias r) that ended its whole order. */
+    public static final String WHOLE_ORDER_REFUND = "COALESCE(r.reason, '') NOT IN ('ORDER_CHANGED', 'DISPUTE_RESOLVED')";
 
     public void validate(EventEnvelope<RefundRequestedData> event) {
         if (event == null || event.eventId() == null || event.data() == null) {
@@ -44,7 +46,7 @@ public class RefundEventValidator {
         if (!"INR".equals(data.currency())) {
             throw new RefundMessageValidationException("Only INR refunds are supported");
         }
-        if (!REASONS.contains(data.reason())) {
+        if (!WHOLE_ORDER_REASONS.contains(data.reason()) && !PART_REASONS.contains(data.reason())) {
             throw new RefundMessageValidationException("Unsupported refund reason");
         }
         if (data.requestedAt() == null || !StringUtils.hasText(event.subject())) {

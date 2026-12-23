@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -15,6 +16,10 @@ public class RefundRequestedEventFactory {
     public static final String EVENT_TYPE = "REFUND_REQUESTED";
     public static final String EVENT_VERSION = "1.0";
     public static final String SOURCE = "order-service";
+    /** The whole chef order ended and all of it goes back; at most one per order. */
+    public static final Set<String> WHOLE_ORDER_REASONS = Set.of("CHEF_DECLINED", "CHEF_ACCEPTANCE_TIMEOUT", "CUSTOMER_CANCELLED");
+    /** The order goes on (or was delivered) and part of it goes back; an order can have several. */
+    public static final Set<String> PART_REASONS = Set.of("ORDER_CHANGED", "DISPUTE_RESOLVED");
 
     private final ObjectMapper objectMapper;
 
@@ -93,8 +98,7 @@ public class RefundRequestedEventFactory {
         if (!StringUtils.hasText(source.currency())) {
             throw new IllegalArgumentException("currency is required");
         }
-        if (!"CHEF_DECLINED".equals(source.reason())
-            && !"CHEF_ACCEPTANCE_TIMEOUT".equals(source.reason())) {
+        if (!WHOLE_ORDER_REASONS.contains(source.reason()) && !PART_REASONS.contains(source.reason())) {
             throw new IllegalArgumentException("Unsupported refund reason");
         }
     }

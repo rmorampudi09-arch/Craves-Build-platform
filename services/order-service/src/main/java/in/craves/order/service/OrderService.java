@@ -54,6 +54,7 @@ public class OrderService {
     private static final Logger LOGGER = LoggerFactory.getLogger(OrderService.class);
     private static final String INR = "INR";
     private static final int MAX_NOTE_LENGTH = 500;
+    private static final int MAX_CHEF_NOTE_LENGTH = 200;
     private static final String DELIVERY_ADDRESS_REQUIRED_MESSAGE =
         "Save the current location or select a saved delivery address before placing the order.";
 
@@ -280,12 +281,27 @@ public class OrderService {
 
     @Transactional
     public CheckoutResponse checkout(CravesPrincipal principal, CheckoutRequest request) {
+        return createCheckout(principal, request, null);
+    }
+
+    /**
+     * Party orders: the same checkout for lines the chef and customer agreed on, at the agreed prices; the cart is not read or
+     * changed. Called checkout on purpose, so Finance binding and the other checkout aspects apply to it as well.
+     */
+    @Transactional
+    public CheckoutResponse checkout(CravesPrincipal principal, CheckoutRequest request, List<CartItemResponse> agreedLines) {
+        return createCheckout(principal, request, agreedLines);
+    }
+
+    private CheckoutResponse createCheckout(CravesPrincipal principal, CheckoutRequest request, List<CartItemResponse> agreedLines) {
         requireCustomer(principal);
         AccountDeletionGuard.requireNoCustomerDeletion(principal);
         if (request == null || request.deliveryAddressId() == null) {
             throw OrderApiException.badRequest("DELIVERY_ADDRESS_REQUIRED", DELIVERY_ADDRESS_REQUIRED_MESSAGE);
         }
-        String customerNote = checkoutNote(request.note());
+        String customerNote = checkoutNote(request.note(), MAX_NOTE_LENGTH);
+        // Control characters go: this text is printed on kitchen tickets. A line break becomes a space, so words stay apart.
+        String chefNote = checkoutNote(request.chefNote() == null ? null : request.chefNote().replaceAll("\\p{Cc}+", " "), MAX_CHEF_NOTE_LENGTH);
 
         CustomerAddress customerAddress = customerAddressClient.getActiveOwnedAddress(
             principal.identityId(),
@@ -293,15 +309,15 @@ public class OrderService {
         );
         CustomerAddressSnapshotResponse dropoff = checkoutSnapshotFactory.customerDropoff(customerAddress);
 
-        CartResponse cart = validateCart(principal);
-        if (cart.items().isEmpty()) {
+        List<CartItemResponse> lines = agreedLines == null ? validateCart(principal).items() : agreedLines;
+        if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cart is empty");
         }
 
         ChargePolicyResponse policy = currentChargePolicy();
         Map<UUID, CatalogMenuItem> catalogItems = new LinkedHashMap<>();
         Map<UUID, List<CartItemResponse>> byKitchen = new LinkedHashMap<>();
-        for (CartItemResponse cartItem : cart.items()) {
+        for (CartItemResponse cartItem : lines) {
             CatalogMenuItem catalogItem = catalogClient.getActiveMenuItem(cartItem.menuItemId());
             catalogItems.put(catalogItem.id(), catalogItem);
             byKitchen.computeIfAbsent(catalogItem.kitchenId(), ignored -> new ArrayList<>()).add(cartItem);
@@ -402,13 +418,13 @@ public class OrderService {
                         pickup_phone_number, pickup_email, pickup_address_line1, pickup_address_line2,
                         pickup_landmark, pickup_area_name, pickup_city, pickup_state,
                         pickup_postal_code, pickup_latitude, pickup_longitude,
-                        customer_note,
+                        customer_note, chef_note,
                         created_at, updated_at
                     ) VALUES (
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?,
+                        ?, ?,
                         now(), now()
                     )
                     """,
@@ -449,7 +465,8 @@ public class OrderService {
                 pickup.postalCode(),
                 pickup.latitude(),
                 pickup.longitude(),
-                customerNote
+                customerNote,
+                chefNote
             );
             addStatusHistory(orderId, null, OrderStatus.PAYMENT_PENDING, principal.identityId(), "Checkout created");
             for (CartItemResponse cartItem : pending.items()) {
@@ -471,7 +488,7 @@ public class OrderService {
             }
         }
 
-        clearCart(principal);
+        if (agreedLines == null) clearCart(principal);
         CheckoutResponse response = getCheckout(principal, checkoutId);
         notifyOrderCreatedAfterCommit(response);
         return response;
@@ -771,7 +788,7 @@ public class OrderService {
             List.of(),
             instant(rs, "created_at"),
             instant(rs, "updated_at")
-        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs));
+        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs)).withChefNote(rs.getString("chef_note"));
     }
 
     /** The chef's view: {@link #mapOrder} plus the fields only the owning chef may see. */
@@ -913,13 +930,13 @@ public class OrderService {
     }
 
     /**
-     * Trimmed checkout note; blank becomes null. A longer note is cut to its first {@value #MAX_NOTE_LENGTH} code points
+     * Trimmed checkout note; blank becomes null. A longer note is cut to its first {@code max} code points
      * (the column size, never splitting a surrogate pair) rather than failing the checkout.
      */
-    private static String checkoutNote(String value) {
+    private static String checkoutNote(String value, int max) {
         String note = value == null ? "" : value.trim();
-        if (note.codePointCount(0, note.length()) > MAX_NOTE_LENGTH) {
-            note = note.substring(0, note.offsetByCodePoints(0, MAX_NOTE_LENGTH));
+        if (note.codePointCount(0, note.length()) > max) {
+            note = note.substring(0, note.offsetByCodePoints(0, max));
         }
         return note.isEmpty() ? null : note;
     }

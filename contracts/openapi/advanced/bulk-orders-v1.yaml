@@ -130,6 +130,9 @@ components:
           type: array
         notes:
           type: string
+        orderId:
+          format: uuid
+          type: string
         portions:
           format: int32
           type: integer

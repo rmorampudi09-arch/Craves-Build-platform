@@ -61,9 +61,11 @@ public class OrderDocumentSourceController {
         List<Map<String,String>> facts=List.of(field("Kitchen",text(order.kitchen())),field("Order status",order.status()),
             field("Placed",date(order.created(),timezone)),field("Recipient",text(order.recipient())),
             field("Saved delivery address",order.address()));
-        List<List<String>> totals=List.of(List.of("Food subtotal",money(order.food())),List.of("Platform fee",money(order.platform())),
+        List<List<String>> totals=new ArrayList<>(List.of(List.of("Food subtotal",money(order.food())),List.of("Platform fee",money(order.platform())),
             List.of("Tax recorded on order",money(order.tax())),List.of("Delivery fee",money(order.delivery())),
-            List.of("Recorded order total",money(order.total())));
+            List.of("Recorded order total",money(order.total()))));
+        BigDecimal refunded=jdbc.queryForObject("SELECT COALESCE(SUM(refund_amount),0) FROM order_schema.order_change WHERE order_id=? AND refund_status='REFUNDED'",BigDecimal.class,id);
+        if(refunded!=null&&refunded.signum()>0) totals.add(List.of("Refunded after order changes",money(refunded.negate())));
         String note="This is "+(receipt?"a receipt based on the PAID checkout record":"an order summary, not proof of payment")+
             ". Amounts are copied from this chef-specific order, not repriced and not the total of a multi-chef checkout. "+
             "Current order/refund status is shown above; the original total is not an outstanding balance. Not a GST tax invoice. "+

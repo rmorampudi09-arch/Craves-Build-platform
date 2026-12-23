@@ -146,6 +146,14 @@ class OrderAmendmentsIT extends IntegrationTestBase {
         mvc.perform(get(BASE + "/mine").header("Authorization", alice)).andExpect(jsonPath("$[0].id").value(second));
         assertThat(jdbc.queryForList("SELECT action FROM adv_platform.audit_event WHERE module = 'order-amendments' ORDER BY id", String.class))
                 .containsExactly("AMENDMENT_PROPOSED", "AMENDMENT_ACCEPTED", "AMENDMENT_PROPOSED", "AMENDMENT_DECLINED");
+        // Order service is told once: the accepted change with the food it takes off, and each side's notices.
+        assertThat(jdbc.queryForList("SELECT kind FROM adv_platform.order_message WHERE order_id = ?", String.class,
+                order.id())).containsExactlyInAnyOrder("ORDER_CHANGED", "ORDER_CHANGE_ACCEPTED_BY_CHEF", "ORDER_CHANGE_ASKED", "ORDER_CHANGE_ASKED",
+                "ORDER_CHANGE_DECLINED_BY_CHEF");
+        JsonNode told = json.readTree(jdbc.queryForObject("SELECT payload::text FROM adv_platform.order_message WHERE order_id = ? AND path = 'changes'",
+                String.class, order.id()));
+        assertThat(told.path("amountPaise").asLong()).isEqualTo(8_000);
+        assertThat(told.toString()).doesNotContain("spicy");
     }
 
     @Test

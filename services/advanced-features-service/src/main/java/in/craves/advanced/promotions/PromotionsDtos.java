@@ -169,7 +169,7 @@ public final class PromotionsDtos {
     /**
      * code: a coupon code (shared or single-use); without one the best offer that applies by itself is used. deliveryPincode: where
      * the order goes; needed only for offers limited to some pincodes (checkout passes the order's own pincode). deliveryFeePaise
-     * (M28d): the delivery fee of this order, shown on the cart offers screen for FREE_DELIVERY offers. payment (M28e): how the customer
+     * (M28d): the delivery fee of this order, which FREE_DELIVERY offers take off (checkout proves it before using one). payment (M28e): how the customer
      * will pay, needed only for offers limited to some payments.
      */
     public record PromotionCartRequest(@Pattern(regexp = CODE) String code,

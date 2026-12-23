@@ -33,10 +33,13 @@ public final class BulkOrderDtos {
     /** listPricePaise: Catalog's price when the request was made; unitPricePaise: the chef's quoted price (null until quoted). */
     public record BulkOrderLine(UUID menuItemId, String name, int quantity, Long listPricePaise, Long unitPricePaise) { }
 
-    /** expired: the event time or the quote's validity has passed, so it can no longer be accepted (the chef may quote again). */
+    /**
+     * expired: the event time or the quote's validity has passed, so it can no longer be accepted (the chef may quote again).
+     * orderId: the order placed from the accepted quote, null until then (its payment and progress are the order's own).
+     */
     public record BulkOrderView(UUID id, UUID kitchenId, Instant eventAt, Integer guests, String notes, int portions, List<BulkOrderLine> lines,
                                 BulkOrderStatus status, boolean expired, Long totalPaise, Long depositPaise, Integer depositPercent,
-                                Instant quoteValidUntil, String quoteNote, String declineReason, long version, Instant createdAt) { }
+                                Instant quoteValidUntil, String quoteNote, String declineReason, long version, Instant createdAt, UUID orderId) { }
 
     /** unitPricePaise is at most 1,00,000.00 a portion: a bound against mistyped and overflowing totals, not a price rule. */
     public record BulkQuoteLine(@NotNull UUID menuItemId, @NotNull @Min(0) @Max(10_000_000L) Long unitPricePaise) { }

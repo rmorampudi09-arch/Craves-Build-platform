@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { findAdvancedOperation } from "./advanced-operations";
+import { ADVANCED_OPERATIONS, findAdvancedOperation } from "./advanced-operations";
 import { boundBffRequest } from "./bff-request-limits";
 import { upstreamFailure } from "./feature-availability";
 import { publicApiFetch } from "./public-api";
@@ -33,13 +33,22 @@ function allowPublicRead(peer: string | null, now = Date.now()): boolean {
  * person's cookie token unless the call is public. Only Idempotency-Key is forwarded; the answer's JSON passes
  * through (the browser parses it strictly), 204 stays 204, and failures carry the service's own code.
  */
-export async function advancedProxy(request: NextRequest, segments: string[]): Promise<NextResponse> {
-  const operation = findAdvancedOperation(request.method, segments);
+export async function advancedProxy(request: NextRequest, segments: string[], operations = ADVANCED_OPERATIONS): Promise<NextResponse> {
+  const operation = findAdvancedOperation(request.method, segments, operations);
   if (!operation) return fail(404, "ADVANCED_OPERATION_NOT_FOUND");
   if (request.method !== "GET" && !isSameOrigin(request)) return fail(403, "ORIGIN_REJECTED");
   if (operation.auth === "public" && !allowPublicRead(socketPeerKey(request))) {
     return NextResponse.json({ code: "TOO_MANY_REQUESTS" }, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
   }
+
+  const query = new URLSearchParams();
+  for (const [name, allowed] of Object.entries(operation.query ?? {})) {
+    const value = request.nextUrl.searchParams.get(name);
+    if (value === null) continue;
+    if (!allowed.test(value)) return fail(400, "INVALID_REQUEST");
+    query.set(name, value);
+  }
+  const search = query.toString();
 
   let body: string | undefined;
   if (operation.body === "none") {
@@ -50,7 +59,7 @@ export async function advancedProxy(request: NextRequest, segments: string[]): P
       if ((await bounded.text()).length > 0) return fail(400, "INVALID_REQUEST");
     }
   } else {
-    const bounded = await boundBffRequest(request, { maxBytes: 8192 });
+    const bounded = await boundBffRequest(request, { maxBytes: operation.maxBytes ?? 8192 });
     if (bounded instanceof NextResponse) return bounded;
     const raw = await bounded.text();
     if (raw.trim()) {
@@ -69,7 +78,7 @@ export async function advancedProxy(request: NextRequest, segments: string[]): P
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const key = request.headers.get("idempotency-key");
   if (key && IDEMPOTENCY_KEY.test(key)) headers["Idempotency-Key"] = key;
-  const path = `/advanced/${segments.join("/")}`;
+  const path = `/advanced/${segments.join("/")}${search ? `?${search}` : ""}`;
   const init: RequestInit = { method: request.method, headers, ...(body === undefined ? {} : { body }) };
 
   try {

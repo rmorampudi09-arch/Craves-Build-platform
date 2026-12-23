@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { button, Choice, danger, hint, input, label, primary, Section, StatusBadge, toggle } from "@/features/admin/shell/components/admin-form";
 import { adminFetch } from "@/features/admin/shell/lib/admin-renewal";
 import {
   adminCouponListSchema, adminCouponSchema, cardNetworks, codeBatchSchema, codePageSchema, couponToForm, dateText, discountKinds,
@@ -10,16 +11,6 @@ import {
   type AdminCoupon, type CouponForm, type CouponStatus, type DiscountKind, type Redemption,
 } from "@/features/admin/coupons/lib/coupon-contract";
 
-const button = "inline-flex items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50";
-const primary = `${button} border-zinc-900 bg-zinc-900 text-white`;
-const danger = `${button} border-red-300 text-red-700`;
-const input = "w-full rounded-md border border-zinc-300 px-3 py-2 text-sm disabled:bg-zinc-100 disabled:text-zinc-500";
-const label = "flex flex-col gap-1 text-sm font-medium";
-const hint = "text-xs font-normal text-zinc-600";
-const TONE = {
-  live: "bg-green-100 text-green-800", draft: "bg-zinc-100 text-zinc-700", paused: "bg-amber-100 text-amber-800",
-  ended: "bg-zinc-200 text-zinc-600", waiting: "bg-sky-100 text-sky-800",
-} as const;
 const KIND_LABEL: Record<DiscountKind, string> = { FLAT: "₹ off", PERCENT: "% off", BUY_X_GET_Y: "Buy X get Y free", FREE_DELIVERY: "Free delivery" };
 const DAY_LABEL: Record<string, string> = { MONDAY: "Mon", TUESDAY: "Tue", WEDNESDAY: "Wed", THURSDAY: "Thu", FRIDAY: "Fri", SATURDAY: "Sat", SUNDAY: "Sun" };
 const FILTERS: { id: "LIVE" | "DRAFT" | "PAUSED" | "ENDED" | "ALL"; label: string }[] = [
@@ -38,11 +29,6 @@ async function call(url: string, init?: RequestInit): Promise<unknown> {
 const send = (url: string, method: "POST" | "PUT", body: unknown) => call(url, { method, body: JSON.stringify(body) });
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Something went wrong. Nothing was changed.";
 const shortId = (id: string) => id.replace(/-/g, "").slice(0, 8).toUpperCase();
-
-function Badge({ coupon }: { coupon: AdminCoupon }) {
-  const status = statusLabel(coupon);
-  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[status.tone]}`}>{status.label}</span>;
-}
 
 export function AdminCoupons() {
   const [coupons, setCoupons] = useState<AdminCoupon[] | null>(null);
@@ -136,7 +122,7 @@ function CouponList({ coupons, kitchenName, message, onRefresh, onNew, onOpen }:
             <td className="px-4 py-3 font-semibold">{coupon.confirmed}{coupon.reserved ? <span className="block text-xs font-normal text-zinc-600">{coupon.reserved} held</span> : null}</td>
             <td className="px-4 py-3">{rupees(coupon.committedPaise)} of {rupees(coupon.promotion.totalBudgetPaise)}</td>
             <td className="px-4 py-3 whitespace-nowrap">{dateText(coupon.promotion.startsAt)} – {dateText(coupon.promotion.endsAt)}</td>
-            <td className="px-4 py-3"><Badge coupon={coupon} /></td>
+            <td className="px-4 py-3"><StatusBadge status={statusLabel(coupon)} /></td>
             <td className="px-4 py-3"><button type="button" className={button} onClick={() => onOpen(coupon.id)}>Open</button></td>
           </tr>)}</tbody>
         </table>
@@ -146,16 +132,6 @@ function CouponList({ coupons, kitchenName, message, onRefresh, onNew, onOpen }:
 }
 
 /* ---------- New or edit ---------- */
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return <fieldset className="space-y-4 rounded-xl border border-zinc-200 p-5"><legend className="px-1 text-base font-bold">{title}</legend>{children}</fieldset>;
-}
-function Choice({ checked, onChange, disabled, children, type = "radio", name }: {
-  checked: boolean; onChange: () => void; disabled?: boolean; children: React.ReactNode; type?: "radio" | "checkbox"; name?: string;
-}) {
-  return <label className="flex items-center gap-2 text-sm"><input type={type} name={name} checked={checked} disabled={disabled} onChange={onChange} />{children}</label>;
-}
-const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(item => item !== value) : [...values, value];
 
 function CouponFormView({ coupon, kitchens, onCancel, onSaved }: {
   coupon: AdminCoupon | null; kitchens: Kitchen[]; onCancel: () => void; onSaved: (coupon: AdminCoupon, note: string) => void;
@@ -359,7 +335,7 @@ function CouponDetail({ coupon, kitchenName, message, onBack, onEdit, onChanged,
     <button type="button" className={button} onClick={onBack}><ArrowLeft size={18} /> Coupons</button>
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-bold">{terms.title}</h2><Badge coupon={coupon} /></div>
+        <div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-bold">{terms.title}</h2><StatusBadge status={statusLabel(coupon)} /></div>
         <p className="text-sm text-zinc-700">
           {terms.code ? <span className="mr-2 rounded border border-dashed border-zinc-400 px-1.5 font-mono font-semibold">{terms.code}</span> : null}
           {discountText(terms)} · {whoText(terms, kitchenName)} · {terms.perPersonLimit} use{terms.perPersonLimit === 1 ? "" : "s"} each · {dateText(terms.startsAt)} – {dateText(terms.endsAt)}</p>

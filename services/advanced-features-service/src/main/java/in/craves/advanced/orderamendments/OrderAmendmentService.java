@@ -11,6 +11,10 @@ import in.craves.advanced.platform.clients.CatalogGateway;
 import in.craves.advanced.platform.clients.CatalogGateway.MenuItem;
 import in.craves.advanced.platform.clients.OrderGateway;
 import in.craves.advanced.platform.clients.OrderGateway.Order;
+import in.craves.advanced.platform.clients.OrderMessages;
+import in.craves.advanced.platform.clients.OrderMessages.Change;
+import in.craves.advanced.platform.clients.OrderMessages.ChangedLine;
+import in.craves.advanced.platform.clients.OrderMessages.Notice;
 import in.craves.advanced.platform.data.Audit;
 import in.craves.advanced.platform.data.PersonalDataContributor;
 import in.craves.advanced.platform.web.ApiProblem;
@@ -32,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Changes to a placed order that both sides agree to: the customer asks and the kitchen's chef answers, or the chef proposes
  * (for example a substitution) and the customer answers. Order service is read with the caller's own token before any
- * database lock; nothing here charges, refunds or edits the order itself (M24 applies accepted changes).
+ * database lock; nothing here charges, refunds or edits the order itself: Order service is told of an accepted change and does.
  */
 @Service
 public class OrderAmendmentService implements PersonalDataContributor {
@@ -44,17 +48,19 @@ public class OrderAmendmentService implements PersonalDataContributor {
     private final OrderAmendmentRepository repository;
     private final OrderGateway orders;
     private final CatalogGateway catalog;
+    private final OrderMessages messages;
     private final Audit audit;
     private final Clock clock;
     private final TransactionTemplate tx;
     private final Duration answerWindow;
 
-    public OrderAmendmentService(OrderAmendmentRepository repository, OrderGateway orders, CatalogGateway catalog, Audit audit, Clock clock,
+    public OrderAmendmentService(OrderAmendmentRepository repository, OrderGateway orders, CatalogGateway catalog, OrderMessages messages, Audit audit, Clock clock,
                                  PlatformTransactionManager transactions,
                                  @Value("${CRAVES_ADV_AMENDMENT_ANSWER_MINUTES:10}") String answerMinutes) {
         this.repository = repository;
         this.orders = orders;
         this.catalog = catalog;
+        this.messages = messages;
         this.audit = audit;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactions);
@@ -195,6 +201,7 @@ public class OrderAmendmentService implements PersonalDataContributor {
                     OrderAmendmentRules.foodDelta(changes), OrderAmendmentRules.blankToNull(request.note()), AmendmentStatus.PROPOSED, null, null, null,
                     now.plus(answerWindow), 1, now);
             repository.insert(row, now);
+            messages.notice(party == AmendmentParty.CUSTOMER ? Notice.ORDER_CHANGE_ASKED : Notice.ORDER_CHANGE_SUGGESTED, row.id(), order.id());
             audit.record(OrderAmendmentsModule.ID, actor, "AMENDMENT_PROPOSED", "order_amendment", row.id(), Map.of("orderId", order.id(),
                     "proposedBy", party.name(), "foodDeltaPaise", row.foodDeltaPaise(), "kinds", changes.stream().map(line -> line.kind().name()).toList()));
             return row.id();
@@ -226,10 +233,22 @@ public class OrderAmendmentService implements PersonalDataContributor {
                 throw ApiProblem.conflict("AMENDMENT_EXPIRED", "This change was not answered in time; propose it again");
             }
             repository.answer(row.id(), outcome, OrderAmendmentRules.blankToNull(reason), actor, now);
+            tellOrderService(row, outcome);
             audit.record(OrderAmendmentsModule.ID, actor, "AMENDMENT_" + outcome.name(), "order_amendment", row.id(),
                     Map.of("orderId", row.orderId(), "foodDeltaPaise", row.foodDeltaPaise()));
         });
         return view(repository.find(found.id(), false).orElseThrow(), clock.instant());
+    }
+
+    private void tellOrderService(Row row, AmendmentStatus outcome) {
+        boolean chefAnswered = row.proposedBy() == AmendmentParty.CUSTOMER;
+        if (outcome == AmendmentStatus.ACCEPTED) {
+            messages.change(Change.ORDER_CHANGED, row.id(), row.orderId(), -row.foodDeltaPaise(), row.changes().stream().map(line -> new ChangedLine(
+                    line.orderItemId(), line.kind().name(), line.itemName(), line.quantityBefore(), line.quantityAfter(), line.substituteName())).toList());
+            messages.notice(chefAnswered ? Notice.ORDER_CHANGE_ACCEPTED_BY_CHEF : Notice.ORDER_CHANGE_ACCEPTED_BY_CUSTOMER, row.id(), row.orderId());
+        } else if (outcome == AmendmentStatus.DECLINED) {
+            messages.notice(chefAnswered ? Notice.ORDER_CHANGE_DECLINED_BY_CHEF : Notice.ORDER_CHANGE_DECLINED_BY_CUSTOMER, row.id(), row.orderId());
+        }
     }
 
     /** Dishes Catalog sells right now from the order's kitchen, for the REPLACE changes. */

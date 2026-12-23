@@ -127,7 +127,7 @@ public class PromotionsService implements PersonalDataContributor {
     @Transactional(readOnly = true)
     public PromotionQuote quote(UUID person, String bearerToken, PromotionCartRequest request) {
         Asker asker = new Asker(person, bearerToken, request.deliveryPincode(), request.payment());
-        Cart cart = price(request.items(), null);
+        Cart cart = price(request.items(), request.deliveryFeePaise());
         Instant now = clock.instant();
         String code = PromotionRules.code(request.code());
         if (code != null) {
@@ -195,14 +195,13 @@ public class PromotionsService implements PersonalDataContributor {
     }
 
     /**
-     * The customer's own deliveryFeePaise is not trusted for quote and reserve (M28d): FREE_DELIVERY is reserved only once checkout
-     * passes the order's real fee through an internal call; until then it shows on the cart offers screen only.
+     * Reserves the discount for this person's checkout; budget, caps and the per-person limit are checked and taken under one lock.
+     * deliveryFeePaise and deliveryPincode are the caller's word here: {@link #checkoutTerms} is where order-service proves them.
      */
-    /** Reserves the discount for this person's checkout; budget, caps and the per-person limit are checked and taken under one lock. */
     @Transactional
     public PromotionRedemption reserve(UUID person, String bearerToken, PromotionCartRequest request) {
         Asker asker = new Asker(person, bearerToken, request.deliveryPincode(), request.payment());
-        Cart cart = price(request.items(), null); // asks Catalog before any row lock
+        Cart cart = price(request.items(), request.deliveryFeePaise()); // asks Catalog before any row lock
         Instant now = clock.instant();
         String code = PromotionRules.code(request.code());
         Coded typed = code != null ? byCode(code) : null;
@@ -297,7 +296,8 @@ public class PromotionsService implements PersonalDataContributor {
 
     /** M24a: the funding and per-person limit of a person's redemption, read by order-service at checkout. */
     @Transactional(readOnly = true)
-    public PromotionsInternalController.InternalRedemptionTerms checkoutTerms(UUID person, UUID redemptionId, boolean checksPayment, boolean checksPincode) {
+    public PromotionsInternalController.InternalRedemptionTerms checkoutTerms(UUID person, UUID redemptionId, boolean checksPayment, boolean checksPincode,
+                                                                              Long deliveryFeePaise) {
         notErased(person);
         PromotionRedemption redemption = own(person, redemptionId, false);
         Promotion promotion = repository.promotion(redemption.promotionId(), false).orElseThrow();
@@ -312,10 +312,20 @@ public class PromotionsService implements PersonalDataContributor {
         if (!prefixes.isEmpty() && !checksPincode) {
             throw ApiProblem.conflict("PROMO_PINCODE_CHECK_NEEDED", "This offer is limited to some areas; checkout must check the delivery pincode");
         }
+        // M28d: free delivery was reserved on the fee the caller stated; it is kept only when it is what the order's real fee gives.
+        if (promotion.terms().discountKind() == PromotionsDtos.DiscountKind.FREE_DELIVERY) {
+            if (deliveryFeePaise == null) {
+                throw ApiProblem.conflict("PROMO_DELIVERY_FEE_CHECK_NEEDED", "Checkout must send the order's delivery fee to use this offer");
+            }
+            if (redemption.discountPaise() != PromotionRules.discount(promotion.terms(),
+                    new PromotionRules.Basket(redemption.eligibleSubtotalPaise(), List.of(), deliveryFeePaise))) {
+                throw ApiProblem.conflict("PROMO_DELIVERY_FEE_CHANGED", "The delivery fee is not the one this offer was reserved for");
+            }
+        }
         return new PromotionsInternalController.InternalRedemptionTerms(redemption.id(), redemption.promotionId(), redemption.discountPaise(),
                 redemption.status(), promotion.terms().fundedBy(), promotion.terms().perPersonLimit(), payment.limits() ? payment : null,
                 payment.limits() ? repository.redemptionPayment(redemption.id()) : null, prefixes.isEmpty() ? null : prefixes,
-                prefixes.isEmpty() ? null : repository.redemptionPincode(redemption.id()));
+                prefixes.isEmpty() ? null : repository.redemptionPincode(redemption.id()), promotion.terms().discountKind());
     }
 
     /**
@@ -664,6 +674,12 @@ public class PromotionsService implements PersonalDataContributor {
         return used.paise() <= terms.totalBudgetPaise() && (terms.maxRedemptions() == null || used.count() <= terms.maxRedemptions());
     }
 
+    /** Tells order-service that a way to pay alone is not enough for this offer (it cannot check the app, network or bank). */
+    private static List<String> paymentDetail(NewPromotion terms) {
+        PromotionsDtos.PromotionPayment payment = PromotionRules.payment(terms.payment());
+        return payment.upiApps().isEmpty() && payment.cardNetworks().isEmpty() && payment.cardBinPrefixes().isEmpty() ? List.of() : List.of("PAYMENT_DETAIL_LIMIT");
+    }
+
     private static ApiProblem refused(String code, NewPromotion terms) {
         return switch (code) {
             case "PROMO_ENDED" -> ApiProblem.unprocessable(code, "This offer has ended");
@@ -671,8 +687,8 @@ public class PromotionsService implements PersonalDataContributor {
             case "PROMO_NOT_FOR_THESE_DISHES" -> ApiProblem.unprocessable(code, "This offer is for other kitchens or dishes");
             case "PROMO_ADD_MORE_ITEMS" -> new ApiProblem(422, code, "Add more of the offer's dishes to get the free ones",
                     List.of("buyQuantity: " + PromotionRules.dishes(terms.dishes()).buyQuantity(), "freeQuantity: " + PromotionRules.dishes(terms.dishes()).freeQuantity()));
-            case "PROMO_PAYMENT_NEEDED" -> ApiProblem.unprocessable(code, "Choose how you will pay to use this offer");
-            case "PROMO_NOT_FOR_THIS_PAYMENT" -> ApiProblem.unprocessable(code, "This offer is for another way to pay");
+            case "PROMO_PAYMENT_NEEDED" -> new ApiProblem(422, code, "Choose how you will pay to use this offer", paymentDetail(terms));
+            case "PROMO_NOT_FOR_THIS_PAYMENT" -> new ApiProblem(422, code, "This offer is for another way to pay", paymentDetail(terms));
             case "PROMO_NO_DELIVERY_FEE" -> ApiProblem.unprocessable(code, "This order has no delivery fee to take off");
             case "PROMO_MIN_ORDER" -> new ApiProblem(422, code, "Add more to your cart to use this offer", List.of("minOrderPaise: " + terms.minOrderPaise()));
             case "PROMO_PERSON_LIMIT" -> ApiProblem.conflict(code, "You have already used this offer");

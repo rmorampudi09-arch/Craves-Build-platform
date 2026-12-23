@@ -9,6 +9,10 @@ import in.craves.catalog.service.DiscoveryCriteria.MenuItemSort;
 import in.craves.catalog.web.ApiDtos.FoodType;
 import in.craves.catalog.web.ApiDtos.SpiceLevel;
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -97,6 +101,19 @@ class NearbyDiscoveryServiceCriteriaValidationTest {
         );
 
         assertThat(exception.getCode()).isEqualTo("INVALID_PREPARATION_TIME");
+    }
+
+    @Test
+    void rejectsAnEmptyTooLongOrBrokenDishListBeforeDatabaseAccess() {
+        List<UUID> tooMany = Stream.generate(UUID::randomUUID).limit(101).toList();
+        for (List<UUID> ids : List.of(List.<UUID>of(), tooMany, Arrays.asList(UUID.randomUUID(), null))) {
+            ApiException exception = catchThrowableOfType(
+                () -> discover(new DiscoveryCriteria(null, null, null, null, null, null, null, ids)),
+                ApiException.class
+            );
+
+            assertThat(exception.getCode()).isEqualTo("INVALID_MENU_ITEM_IDS");
+        }
     }
 
     private void discover(DiscoveryCriteria criteria) {

@@ -11,6 +11,10 @@ export type AdvancedOperation = {
   body: "required" | "optional" | "none";
   /** How long the site waits for the service, when not the usual 10 s. */
   timeoutMs?: number;
+  /** The query parameters that are passed on, each with the values it may have. Others are dropped. */
+  query?: Readonly<Record<string, RegExp>>;
+  /** The largest body, when not the usual 8 KB. */
+  maxBytes?: number;
 };
 
 export const ADVANCED_OPERATIONS: readonly AdvancedOperation[] = [
@@ -42,15 +46,45 @@ export const ADVANCED_OPERATIONS: readonly AdvancedOperation[] = [
   { method: "POST", pattern: ["group-orders", ":id", "checkout"], auth: "user", body: "required", timeoutMs: 30_000 },
 ];
 
+/**
+ * The staff calls the admin portal may make through /api/admin/advanced, kept apart so the customer site can never send
+ * them. That route also checks the person is staff; the service checks the role of each call.
+ */
+export const STAFF_OPERATIONS: readonly AdvancedOperation[] = [
+  // Order problems (trust).
+  { method: "GET", pattern: ["trust", "disputes", "policy"], auth: "user", body: "none" },
+  { method: "PUT", pattern: ["trust", "admin", "disputes", "policy"], auth: "user", body: "required" },
+  { method: "GET", pattern: ["trust", "admin", "disputes"], auth: "user", body: "none", query: { status: /^(OPEN|RESOLVED|REJECTED|WITHDRAWN)$/ } },
+  { method: "POST", pattern: ["trust", "admin", "disputes", ":id", "decide"], auth: "user", body: "required" },
+  // Partner offers. An offer's texts are up to 3,700 letters, which can be over 8 KB in Indian scripts.
+  { method: "GET", pattern: ["partner-offers", "admin", "offers"], auth: "user", body: "none" },
+  { method: "POST", pattern: ["partner-offers", "admin", "offers"], auth: "user", body: "required", maxBytes: 16_384 },
+  { method: "PUT", pattern: ["partner-offers", "admin", "offers", ":id"], auth: "user", body: "required", maxBytes: 16_384 },
+  { method: "POST", pattern: ["partner-offers", "admin", "offers", ":id", "activate"], auth: "user", body: "required" },
+  { method: "POST", pattern: ["partner-offers", "admin", "offers", ":id", "pause"], auth: "user", body: "required" },
+  { method: "POST", pattern: ["partner-offers", "admin", "offers", ":id", "end"], auth: "user", body: "required" },
+  // Office meals (corporate-meals).
+  { method: "GET", pattern: ["corporate-meals", "admin", "companies"], auth: "user", body: "none" },
+  { method: "POST", pattern: ["corporate-meals", "admin", "companies"], auth: "user", body: "required" },
+  { method: "PUT", pattern: ["corporate-meals", "admin", "companies", ":id"], auth: "user", body: "required" },
+  { method: "PUT", pattern: ["corporate-meals", "admin", "companies", ":id", "terms"], auth: "user", body: "required" },
+  { method: "PUT", pattern: ["corporate-meals", "admin", "companies", ":id", "members", ":id"], auth: "user", body: "required" },
+  { method: "GET", pattern: ["corporate-meals", "admin", "companies", ":id", "statement"], auth: "user", body: "none", query: { month: /^\d{4}-(0[1-9]|1[0-2])$/ } },
+  { method: "POST", pattern: ["corporate-meals", "admin", "charges", ":id", "void"], auth: "user", body: "required" },
+  // Party order rules (bulk-orders).
+  { method: "GET", pattern: ["bulk-orders", "policy"], auth: "user", body: "none" },
+  { method: "PUT", pattern: ["bulk-orders", "admin", "policy"], auth: "user", body: "required" },
+];
+
 const PLACEHOLDERS: Record<string, RegExp> = {
   ":id": /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   ":token": /^[A-Za-z0-9_-]{43}$/,
 };
 
 /** The listed operation for this call, or null. Ids must be UUIDs and tokens share tokens before anything is sent. */
-export function findAdvancedOperation(method: string, segments: readonly string[]): AdvancedOperation | null {
+export function findAdvancedOperation(method: string, segments: readonly string[], operations = ADVANCED_OPERATIONS): AdvancedOperation | null {
   return (
-    ADVANCED_OPERATIONS.find(
+    operations.find(
       (operation) =>
         operation.method === method &&
         operation.pattern.length === segments.length &&

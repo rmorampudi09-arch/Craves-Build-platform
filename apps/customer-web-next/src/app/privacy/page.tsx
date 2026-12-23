@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
       <PolicySection title="Service providers">
         <p>
-          Craves shares only the information needed for a service provider to perform its role. Current platform integrations include Firebase for phone authentication, Razorpay (website checkout and meal-plan payment) and Cashfree (the Craves app) for payments and refunds, supported delivery providers for fulfilment, Microsoft Azure for application infrastructure, and communication services for transactional messages.
+          Craves shares only the information needed for a service provider to perform its role. Current platform integrations include Firebase for phone authentication and for notifications in the Craves app, Razorpay (website checkout and meal-plan payment) and Cashfree (the Craves app) for payments and refunds, supported delivery providers for fulfilment, Microsoft Azure for application infrastructure, and communication services for transactional messages.
         </p>
       </PolicySection>
 

@@ -32,14 +32,17 @@ public class PromotionsInternalController {
     /**
      * What order-service checks before keeping a reservation at checkout: who funds it and the per-person limit. paymentTerms (M28e):
      * the payments the offer is for, and chosenPayment what the customer said at reserve; both null when the offer takes any payment.
-     * The caller must compare them with the real payment (and Finance again at capture). pincodePrefixes and deliveryPincode (M28a): the
+     * Order-service keeps an offer limited to ways to pay (methods) when the checkout's own method is one of them, refuses one that
+     * also limits apps, networks or card numbers, and compares the method Razorpay really took after capture (a difference is
+     * recorded and alerted, never undone). pincodePrefixes and deliveryPincode (M28a): the
      * areas the offer is for and the pincode given at reserve, both null when the offer is for everywhere; the caller must check the
-     * order's own delivery pincode starts with one of the prefixes.
+     * order's own delivery pincode starts with one of the prefixes. discountKind says what the discount may never exceed: the delivery
+     * fee for FREE_DELIVERY, the food for every other kind.
      */
     public record InternalRedemptionTerms(UUID id, UUID promotionId, long discountPaise, PromotionsDtos.RedemptionStatus status,
                                           PromotionsDtos.FundedBy fundedBy, int perPersonLimit, PromotionsDtos.PromotionPayment paymentTerms,
                                           PromotionsDtos.PromotionPaymentChoice chosenPayment, java.util.List<String> pincodePrefixes,
-                                          String deliveryPincode) { }
+                                          String deliveryPincode, PromotionsDtos.DiscountKind discountKind) { }
 
     private final PromotionsService service;
     private final ModuleRuntime runtime;
@@ -55,9 +58,10 @@ public class PromotionsInternalController {
     public ResponseEntity<InternalRedemptionTerms> checkoutPromotionRedemptionTerms(
             @RequestHeader(value = InternalSecret.HEADER, required = false) String secret, @PathVariable UUID redemptionId,
             @RequestParam UUID personId, @RequestParam(value = "checksPayment", defaultValue = "false") boolean checksPayment,
-            @RequestParam(value = "checksPincode", defaultValue = "false") boolean checksPincode) {
+            @RequestParam(value = "checksPincode", defaultValue = "false") boolean checksPincode,
+            @RequestParam(value = "deliveryFeePaise", required = false) Long deliveryFeePaise) {
         ready(secret);
-        return reply(service.checkoutTerms(personId, redemptionId, checksPayment, checksPincode));
+        return reply(service.checkoutTerms(personId, redemptionId, checksPayment, checksPincode, deliveryFeePaise));
     }
 
     @PostMapping("/confirm")

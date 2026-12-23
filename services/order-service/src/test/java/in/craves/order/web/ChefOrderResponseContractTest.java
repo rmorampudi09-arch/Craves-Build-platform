@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 class ChefOrderResponseContractTest {
     private static final Instant T0 = Instant.parse("2026-10-13T10:00:00Z");
     private static final List<String> CHEF_ONLY_KEYS = List.of(
-        "chefAcceptanceExpiresAt", "customerNote", "statusHistory", "deliveryPartner");
+        "chefAcceptanceExpiresAt", "customerNote", "statusHistory", "deliveryPartner", "chefNote");
 
     private final ObjectMapper json = JsonMapper.builder().findAndAddModules()
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).build();
@@ -85,6 +85,7 @@ class ChefOrderResponseContractTest {
             .withChefAcceptance(ApiDtos.ChefAcceptanceView.of(OrderStatus.CHEF_ACCEPTANCE_PENDING, T0, expires,
                 T0.plusSeconds(300), null, T0.plusSeconds(28)))
             .withChefDetails(expires, "Less spicy", null, null)
+            .withChefNote("Less salt")
             .forChef();
 
         JsonNode node = json.readTree(json.writeValueAsString(order));
@@ -93,6 +94,7 @@ class ChefOrderResponseContractTest {
         assertThat(node.at("/chefAcceptance/expiresAt").asText()).isEqualTo("2026-10-13T10:05:30Z");
         assertThat(node.at("/chefAcceptance/lastChanceAt").asText()).isEqualTo("2026-10-13T10:05:00Z");
         assertThat(node.at("/chefAcceptance/serverTime").asText()).isEqualTo("2026-10-13T10:00:28Z");
+        assertThat(node.get("chefNote").asText()).isEqualTo("Less salt");
         assertThat(node.get("customerNote").asText()).isEqualTo("Less spicy");
     }
 

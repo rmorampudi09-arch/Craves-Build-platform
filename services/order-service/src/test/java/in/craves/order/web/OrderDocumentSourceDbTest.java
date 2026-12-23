@@ -32,6 +32,7 @@ class OrderDocumentSourceDbTest {
             "dropoff_recipient_name text,dropoff_address_line1 text,dropoff_address_line2 text,dropoff_city text,dropoff_postal_code text)");
         jdbc.execute("CREATE TABLE order_schema.order_item(id uuid,order_id uuid,item_name_snapshot text,quantity integer,unit_price_snapshot numeric,line_total numeric,created_at timestamptz)");
         jdbc.execute("CREATE TABLE order_schema.menu_option_checkout_line(order_item_id uuid primary key,choices jsonb not null)");
+        jdbc.execute("CREATE TABLE order_schema.order_change(order_id uuid,refund_amount numeric,refund_status text)");
         jdbc.update("INSERT INTO order_schema.checkout VALUES (?,?,'PAID')",checkout,customer);
         jdbc.update("INSERT INTO order_schema.customer_order VALUES (?,?,?,?, 'ON_DEMAND','Demo kitchen','PAID','INR','2026-09-05T00:00Z','2026-09-05T00:00Z',241.00,0,0,25,266.00,'Demo customer','Demo road',NULL,'Hyderabad','500000')",order,checkout,customer,chef);
         jdbc.update("INSERT INTO order_schema.order_item VALUES (?,?, 'Demo meal',2,120.50,241.00,'2026-09-05T00:00Z')",UUID.randomUUID(),order);
@@ -43,6 +44,12 @@ class OrderDocumentSourceDbTest {
         Map<String,Object> data=receipt();
         assertEquals("PAYMENT_RECEIPT",data.get("type")); assertEquals(customer,data.get("ownerIdentityId"));
         assertTrue(data.get("tables").toString().contains("266.00")); assertTrue(data.get("tables").toString().contains("120.50"));
+    }
+    @Test void receiptShowsMoneySentBackAfterOrderChanges() {
+        assertFalse(receipt().get("tables").toString().contains("Refunded after order changes"));
+        jdbc.update("INSERT INTO order_schema.order_change VALUES (?,40.50,'REFUNDED'),(?,10,'REFUNDED'),(?,7,'REFUND_PENDING')",order,order,order);
+        String tables=receipt().get("tables").toString();
+        assertTrue(tables.contains("Refunded after order changes")); assertTrue(tables.contains("50.50")); assertTrue(tables.contains("266.00"));
     }
     @Test void otherCustomerCannotSeeOrderOrAddress() {
         var ex=assertThrows(ResponseStatusException.class,()->api.order(principal(UUID.randomUUID(),"CUSTOMER"),order,true,"INR","Asia/Kolkata"));

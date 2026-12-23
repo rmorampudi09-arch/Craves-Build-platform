@@ -131,7 +131,9 @@ public class NotificationDeliveryRepository {
                    AND request.attempt_count < ?
                    AND (
                        (request.status IN ('PENDING', 'FAILED')
-                        AND COALESCE(request.next_attempt_at, now()) <= now())
+                        AND COALESCE(request.next_attempt_at, now()) <= now()
+                        -- Nobody wants yesterday's news when a switched-off worker is switched on; a retry from the recovery screen still goes.
+                        AND COALESCE(request.next_attempt_at, request.created_at) > now() - INTERVAL '1 day')
                        OR
                        (request.status = 'PROCESSING'
                         AND request.locked_at < now() - (? * INTERVAL '1 minute'))
@@ -148,7 +150,7 @@ public class NotificationDeliveryRepository {
             RETURNING request.id, request.recipient_identity_id, request.channel,
                       request.delivery_address, request.title, request.body,
                       request.target_type, request.target_id, request.priority,
-                      request.attempt_count
+                      request.attempt_count, request.recipient_role
             """;
         return jdbcTemplate.query(
             sql,
@@ -164,7 +166,8 @@ public class NotificationDeliveryRepository {
                 Map.of(),
                 rs.getInt("priority"),
                 rs.getInt("attempt_count"),
-                lockToken
+                lockToken,
+                rs.getString("recipient_role")
             ),
             channel, maxAttempts, staleLockMinutes, batchSize, lockToken
         );

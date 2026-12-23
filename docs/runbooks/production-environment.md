@@ -60,7 +60,7 @@ Settings changed by hand on 23 Dec 2026. None is in the archived app definitions
 |---|---|---|---|
 | `user-chef`, `order`, `subscription` | `CRAVES_NOTIFICATION_INTERNAL_BASE_URL` | the `notification` app's own internal address | the internal gateway's `/api/v1/notifications`, which answers 401 to a call without a user token, so every notice failed |
 | `user-chef`, `order`, `subscription` | `CRAVES_NOTIFICATION_INTERNAL_KEY` | secret `craves-internal-service-key` | set on `user-chef` only |
-| `user-chef`, `order` | `CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED` | `true` | not set, so queued notices never left. The queue went out that evening: 31 notices from `user-chef`, 50 from `order` |
+| `user-chef`, `order` | `CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED` | `true` | not set, so queued notices never left. The queue went out that evening: 31 notices from `user-chef`, 69 from `order` |
 | `notification` | `CRAVES_AUTH_INTERNAL_SERVICE_SECRET` | secret `craves-internal-service-secret` | not set, so emailing a document could not look up the recipient |
 
 Still off on `notification`: `CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED`, with the email and push switches. Any email or push request made since 28 Nov waits as `PENDING` (`auth` asks for an email when a password or email changes and when an account is deleted; how many rows wait was not checked, the database is not reachable from outside the apps). The worker sends every waiting row, oldest first, 50 every 5 seconds, so clear or expire the old rows before switching it on, and mind the email limit (row "Email" above).

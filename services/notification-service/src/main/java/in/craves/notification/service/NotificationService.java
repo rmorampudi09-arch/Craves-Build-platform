@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class NotificationService {
     private static final String EMAIL_KEY_SUFFIX = "-email";
     private static final String SMS_KEY_SUFFIX = "-sms";
+    private static final String PUSH_KEY_SUFFIX = "-push";
+    private static final Pattern CHANNEL_AND_INBOX = Pattern.compile(":IN_APP(:[A-Z]+)?$");
     private static final int MAX_INBOX_PAGE_SIZE = 100;
     private static final int MAX_CURSOR_LENGTH = 512;
     private static final Set<String> INBOX_ROLES = Set.of("CHEF", "CUSTOMER");
@@ -29,24 +33,27 @@ public class NotificationService {
     private final NotificationRepository repository;
     private final ImportantEmailPolicyProperties importantEmailPolicy;
     private final SmsPolicyProperties smsPolicy;
+    private final PushPolicyProperties pushPolicy;
 
-    /** SMS stays off (no template listed). */
+    /** SMS and push stay off. */
     public NotificationService(
         NotificationRepository repository,
         ImportantEmailPolicyProperties importantEmailPolicy
     ) {
-        this(repository, importantEmailPolicy, new SmsPolicyProperties());
+        this(repository, importantEmailPolicy, new SmsPolicyProperties(), new PushPolicyProperties());
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public NotificationService(
         NotificationRepository repository,
         ImportantEmailPolicyProperties importantEmailPolicy,
-        SmsPolicyProperties smsPolicy
+        SmsPolicyProperties smsPolicy,
+        PushPolicyProperties pushPolicy
     ) {
         this.repository = repository;
         this.importantEmailPolicy = importantEmailPolicy;
         this.smsPolicy = smsPolicy;
+        this.pushPolicy = pushPolicy;
     }
 
     @Transactional
@@ -139,6 +146,9 @@ public class NotificationService {
                 NotificationStatus.SENT,
                 null
             );
+            if (pushPolicy.shouldFanOut(normalized, channel)) {
+                repository.queuePushCopy(created.id(), pushRequestKey(request.requestKey()));
+            }
         }
         return repository.findByRequestKey(request.requestKey()).orElse(created);
     }
@@ -228,6 +238,15 @@ public class NotificationService {
 
     private static String emailRequestKey(String requestKey) {
         return suffixedKey(requestKey, EMAIL_KEY_SUFFIX);
+    }
+
+    /**
+     * Auth tells one event once per inbox, and some also as its own push, with keys that end in :IN_APP:CUSTOMER, :IN_APP:CHEF and
+     * :PUSH. One phone serves both inboxes, so they all share the :PUSH key and it rings once.
+     */
+    private static String pushRequestKey(String requestKey) {
+        Matcher auth = CHANNEL_AND_INBOX.matcher(requestKey);
+        return auth.find() ? auth.replaceFirst(":PUSH") : suffixedKey(requestKey, PUSH_KEY_SUFFIX);
     }
 
     private static String suffixedKey(String requestKey, String suffix) {

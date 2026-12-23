@@ -56,12 +56,12 @@ class SmsPolicyTest {
 
     @Test
     void directSmsIsRefusedUnlessItsEventHasATemplate() {
-        NotificationService off = new NotificationService(mock(NotificationRepository.class), new ImportantEmailPolicyProperties(), policy(false));
+        NotificationService off = new NotificationService(mock(NotificationRepository.class), new ImportantEmailPolicyProperties(), policy(false), new PushPolicyProperties());
         assertThatThrownBy(() -> off.create(request(NotificationChannel.SMS, "ORDER_CREATED", UUID.randomUUID())))
             .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Firebase Phone Authentication");
 
         NotificationRepository repository = mock(NotificationRepository.class);
-        NotificationService on = new NotificationService(repository, new ImportantEmailPolicyProperties(), policy(true));
+        NotificationService on = new NotificationService(repository, new ImportantEmailPolicyProperties(), policy(true), new PushPolicyProperties());
         assertThatThrownBy(() -> on.create(request(NotificationChannel.SMS, "REFUNDED", UUID.randomUUID())))
             .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No SMS template");
         when(repository.insertRequest(any(), any(), any())).thenReturn(response(NotificationChannel.SMS));
@@ -73,7 +73,7 @@ class SmsPolicyTest {
     void aListedInAppEventGetsOneSmsCopyWithItsOwnKey() {
         NotificationRepository repository = mock(NotificationRepository.class);
         when(repository.insertRequest(any(), any(), any())).thenReturn(response(NotificationChannel.IN_APP));
-        NotificationService service = new NotificationService(repository, new ImportantEmailPolicyProperties(), policy(true));
+        NotificationService service = new NotificationService(repository, new ImportantEmailPolicyProperties(), policy(true), new PushPolicyProperties());
 
         service.create(request(NotificationChannel.IN_APP, "ORDER_CREATED", UUID.randomUUID()));
 
@@ -87,7 +87,7 @@ class SmsPolicyTest {
 
         NotificationRepository unlisted = mock(NotificationRepository.class);
         when(unlisted.insertRequest(any(), any(), any())).thenReturn(response(NotificationChannel.IN_APP));
-        new NotificationService(unlisted, new ImportantEmailPolicyProperties(), policy(true))
+        new NotificationService(unlisted, new ImportantEmailPolicyProperties(), policy(true), new PushPolicyProperties())
             .create(request(NotificationChannel.IN_APP, "REFUNDED", UUID.randomUUID()));
         verify(unlisted, org.mockito.Mockito.times(1)).insertRequest(any(), any(), any());
         verify(unlisted, never()).insertRequest(any(), org.mockito.ArgumentMatchers.argThat(r -> r.channel() == NotificationChannel.SMS), any());

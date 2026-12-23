@@ -60,10 +60,10 @@ class AuthRecipientEmailResolverTest {
         assertEquals("verified@example.test",new AuthRecipientEmailResolver(properties,http,mapper()).resolve(item(identity,"waitlist@craves.in","ORDER")));
     }
     private AuthRecipientEmailResolver resolver(DocumentHttp http){return new AuthRecipientEmailResolver(properties(),http,mapper());}
-    private NotificationDeliveryModels.DeliveryWorkItem item(UUID owner,String address,String targetType){return new NotificationDeliveryModels.DeliveryWorkItem(UUID.randomUUID(),owner,"EMAIL",address,"Title","Body",targetType,null,Map.of(),1,0,UUID.randomUUID());}
+    private NotificationDeliveryModels.DeliveryWorkItem item(UUID owner,String address,String targetType){return new NotificationDeliveryModels.DeliveryWorkItem(UUID.randomUUID(),owner,"EMAIL",address,"Title","Body",targetType,null,Map.of(),1,0,UUID.randomUUID(),null);}
     private ObjectMapper mapper(){return new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);}
     private NotificationDeliveryProperties properties(){var p=new NotificationDeliveryProperties();p.setAuthInternalBaseUrl("https://auth.example.test");p.setAuthInternalServiceSecret("unit-test-only-secret");return p;}
     @SuppressWarnings("unchecked") private void reply(DocumentHttp http,String body,int status){HttpResponse<byte[]> response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(status);when(response.body()).thenReturn(body.getBytes(StandardCharsets.UTF_8));when(http.get(any(),any(),any(),anyInt())).thenReturn(response);}
     private String response(UUID owner,String status,boolean verified,String email){return "{\"identityId\":\""+owner+"\",\"email\":\""+email+"\",\"emailVerified\":"+verified+",\"status\":\""+status+"\",\"emailRevision\":2,\"verifiedAt\":\"2026-09-14T00:00:00Z\"}";}
-    private NotificationDeliveryModels.DeliveryWorkItem item(UUID owner,String override){return new NotificationDeliveryModels.DeliveryWorkItem(UUID.randomUUID(),owner,"EMAIL",override,"Title","Body",null,null,Map.of(),1,0,UUID.randomUUID());}
+    private NotificationDeliveryModels.DeliveryWorkItem item(UUID owner,String override){return new NotificationDeliveryModels.DeliveryWorkItem(UUID.randomUUID(),owner,"EMAIL",override,"Title","Body",null,null,Map.of(),1,0,UUID.randomUUID(),null);}
 }

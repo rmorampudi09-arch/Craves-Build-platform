@@ -11,6 +11,7 @@ import {ErrorLine} from '../../components/ErrorLine';
 import {PaperDrawing} from '../../components/PaperDrawing';
 import {Pop} from '../../components/Picks';
 import {Points, SignInFrame, SignInTitle, signInStyles} from '../../components/SignInFrame';
+import {isOptional} from '../../domain/application';
 import {riderMessage} from '../../domain/problem';
 import {riderKeys} from '../../state/riderQueries';
 import {useStrings} from '../../strings/StringsProvider';
@@ -169,7 +170,7 @@ export function PaperStep({
           </Pop>
         ) : null}
       </View>
-      <SignInTitle>{paperName(type, strings)}</SignInTitle>
+      <SignInTitle>{isOptional(type) ? `${paperName(type, strings)} (${t.optional})` : paperName(type, strings)}</SignInTitle>
       {done ? (
         <View style={styles.state} testID="rider-paper-saved">
           <Icon name="check" size={20} color={colors.successText} surface={false} />

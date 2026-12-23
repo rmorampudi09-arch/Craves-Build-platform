@@ -181,10 +181,10 @@ class FleetRiderApiDatabaseTest {
             .andExpect(jsonPath("$.vehicle.label").value("Two-wheeler"))
             .andExpect(jsonPath("$.documents[0].type").value("DL")).andExpect(jsonPath("$.documents[0].label").value("Driving licence"))
             .andExpect(jsonPath("$.documents[0].status").value("REJECTED")).andExpect(jsonPath("$.documents[0].reason").value("The photo is blurry"))
-            .andExpect(jsonPath("$.documents[1].type").value("RC")).andExpect(jsonPath("$.documents[1].status").value("MISSING"))
-            .andExpect(jsonPath("$.documents[4].type").value("PAN")).andExpect(jsonPath("$.documents[4].reason").doesNotExist())
-            .andExpect(jsonPath("$.documents[5].type").value("BANK")).andExpect(jsonPath("$.documents[6].type").value("SELFIE"))
-            .andExpect(jsonPath("$.documents[6].label").value("Sign-up selfie")).andExpect(jsonPath("$.documents.length()").value(7))
+            .andExpect(jsonPath("$.documents[1].type").value("INSURANCE")).andExpect(jsonPath("$.documents[1].status").value("MISSING"))
+            .andExpect(jsonPath("$.documents[2].type").value("PAN")).andExpect(jsonPath("$.documents[2].reason").doesNotExist())
+            .andExpect(jsonPath("$.documents[3].type").value("BANK")).andExpect(jsonPath("$.documents[4].type").value("SELFIE"))
+            .andExpect(jsonPath("$.documents[4].label").value("Sign-up selfie")).andExpect(jsonPath("$.documents.length()").value(5))
             .andExpect(jsonPath("$.payoutAccountMasked").value("ra****@okaxis")).andExpect(jsonPath("$.payoutAccountSubmitted").doesNotExist())
             .andExpect(jsonPath("$.insurance.claimPhone").value("+914012345678"));
     }
@@ -340,10 +340,10 @@ class FleetRiderApiDatabaseTest {
             + "max(vehicle_label) AS label, max(status) AS status FROM fleet_schema.rider WHERE identity_id = ?", identity))
             .containsEntry("riders", 1L).containsEntry("kind", "ELECTRIC").containsEntry("plate", "TS09EA1234")
             .containsEntry("label", "Electric two-wheeler").containsEntry("status", "PENDING");
-        // An electric two-wheeler needs no PUC; nothing is sent yet.
+        // No RC (optional) and no PUC in the list; nothing is sent yet.
         mvc.perform(get("/api/v1/rider/profile").header("Authorization", "Bearer new")).andExpect(status().isOk())
-            .andExpect(jsonPath("$.documents.length()").value(6)).andExpect(jsonPath("$.documents[0].type").value("DL"))
-            .andExpect(jsonPath("$.documents[3].type").value("PAN"))
+            .andExpect(jsonPath("$.documents.length()").value(5)).andExpect(jsonPath("$.documents[0].type").value("DL"))
+            .andExpect(jsonPath("$.documents[2].type").value("PAN"))
             .andExpect(jsonPath("$.documents[*].status").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("MISSING"))))
             .andExpect(jsonPath("$.vehicle.label").value("Electric two-wheeler"));
         // Signing up grants nothing: work routes still need the RIDER role ops grants on activation.
@@ -449,7 +449,7 @@ class FleetRiderApiDatabaseTest {
             .andExpect(jsonPath("$.language").value("te"));
         mvc.perform(get("/api/v1/rider/profile").header("Authorization", "Bearer gopi")).andExpect(status().isOk())
             .andExpect(jsonPath("$.vehicle.kind").value("ELECTRIC")).andExpect(jsonPath("$.vehicle.regNumberMasked").value("TS08xx4821"))
-            .andExpect(jsonPath("$.documents.length()").value(6)).andExpect(jsonPath("$.payoutAccountSubmitted").doesNotExist());
+            .andExpect(jsonPath("$.documents.length()").value(5)).andExpect(jsonPath("$.payoutAccountSubmitted").doesNotExist());
 
         // An empty plate keeps the one on file.
         apply("gopi", "{\"name\":\"Kancharla Gopi\",\"language\":\"en\",\"vehicleKind\":\"PETROL\",\"vehicleRegNumber\":\"\",\"adult\":true}")

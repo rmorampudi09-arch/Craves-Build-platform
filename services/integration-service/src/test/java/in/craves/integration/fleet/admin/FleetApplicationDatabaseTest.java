@@ -50,7 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @EnabledIfEnvironmentVariable(named = "LEDGER_TEST_JDBC_URL", matches = ".+")
 class FleetApplicationDatabaseTest {
-    static final List<String> PETROL = List.of("DRIVING_LICENCE", "VEHICLE_RC", "VEHICLE_INSURANCE", "PUC", "PAN", "BANK_PROOF", "PHOTO");
+    static final List<String> PETROL = List.of("DRIVING_LICENCE", "VEHICLE_INSURANCE", "PAN", "BANK_PROOF", "PHOTO");
     final FleetDatabase fleet = new FleetDatabase();
     final ObjectMapper json = JsonMapper.builder().findAndAddModules().build();
     final TransactionTemplate transaction = new TransactionTemplate(fleet.transactions);
@@ -85,15 +85,14 @@ class FleetApplicationDatabaseTest {
 
         assertThat(result.status()).isEqualTo("ACTIVE");
         assertThat(result.stage()).isEqualTo("ACTIVE");
-        assertThat(result.documentsVerified()).isEqualTo(7);
+        assertThat(result.documentsVerified()).isEqualTo(5);
         assertThat(result.payoutAccountConfirmed()).isTrue();
         assertThat(result.addedToPilot()).isTrue();
         // What the console tells ops next: without a rate card the rider waits for pay rates.
         assertThat(result.rateCardPublished()).isEqualTo(policies.currentRateCard().isPresent());
         assertThat(fleet.db.queryForList("SELECT type || ':' || status || ':' || COALESCE(expires_on::text, '-') FROM fleet_schema.rider_document "
             + "WHERE rider_id = ? ORDER BY type", String.class, rider)).containsExactly("BANK_PROOF:VERIFIED:-",
-            "DRIVING_LICENCE:VERIFIED:" + valid, "PAN:VERIFIED:-", "PHOTO:VERIFIED:-", "PUC:VERIFIED:" + valid, "VEHICLE_INSURANCE:VERIFIED:" + valid,
-            "VEHICLE_RC:VERIFIED:" + valid);
+            "DRIVING_LICENCE:VERIFIED:" + valid, "PAN:VERIFIED:-", "PHOTO:VERIFIED:-", "VEHICLE_INSURANCE:VERIFIED:" + valid);
         assertThat(fleet.db.queryForObject("SELECT state FROM fleet_schema.rider_payout_account WHERE rider_id = ?", String.class, rider))
             .isEqualTo("ACTIVE");
         assertThat(fleet.db.queryForObject("SELECT count(*) FROM fleet_schema.test_mode_rider WHERE rider_id = ?", Integer.class, rider))
@@ -197,7 +196,10 @@ class FleetApplicationDatabaseTest {
             sent.get("PAN"));
         payoutSent(fixes, "Ravi Kumar");
         UUID review = applicant(UUID.randomUUID(), "ELECTRIC");
-        send(review, List.of("DRIVING_LICENCE", "VEHICLE_RC", "VEHICLE_INSURANCE", "PAN", "BANK_PROOF", "PHOTO"));
+        send(review, List.of("DRIVING_LICENCE", "VEHICLE_INSURANCE", "PAN", "BANK_PROOF", "PHOTO"));
+        // The optional RC, sent back by ops, never holds an application up.
+        fleet.db.update("UPDATE fleet_schema.rider_document SET status = 'REJECTED', reason = 'Blurry', reviewed_at = now() WHERE id = ?",
+            document(review, "VEHICLE_RC"));
         payoutSent(review, "Ravi Kumar");
 
         RiderPage all = admin.listRiders(null, null, null, null);
@@ -209,7 +211,7 @@ class FleetApplicationDatabaseTest {
         assertThat(queue.get(0).missingDocuments()).isZero();
         List<FleetAdminModels.RiderSummary> still = admin.listRiders(null, "APPLYING", null, null).riders();
         assertThat(still).hasSize(1);
-        assertThat(still.get(0).missingDocuments()).isEqualTo(6);
+        assertThat(still.get(0).missingDocuments()).isEqualTo(4);
         assertThat(still.get(0).payoutAccountSent()).isFalse();
         assertThat(still.get(0).readySince()).isNull();
         List<FleetAdminModels.RiderSummary> toFix = admin.listRiders(null, "FIXES", null, null).riders();
@@ -304,8 +306,8 @@ class FleetApplicationDatabaseTest {
         Map<String, UUID> documents = send(rider, PETROL);
         payoutSent(rider, "Ravi Kumar");
         List<DocumentVerdict> verdicts = new ArrayList<>(allOk(documents));
-        verdicts.removeIf(verdict -> verdict.documentId().equals(documents.get("PUC")));
-        verdicts.add(new DocumentVerdict(documents.get("PUC"), "FIX", null, "The certificate has expired. Send the new one."));
+        verdicts.removeIf(verdict -> verdict.documentId().equals(documents.get("VEHICLE_INSURANCE")));
+        verdicts.add(new DocumentVerdict(documents.get("VEHICLE_INSURANCE"), "FIX", null, "The certificate has expired. Send the new one."));
         // A decision that rolls back tells nobody.
         transaction.execute(status -> {
             applications.decide(ops, false, UUID.randomUUID(), rider, decision(rider, "FIXES", verdicts, null));
@@ -318,9 +320,9 @@ class FleetApplicationDatabaseTest {
 
         refused(() -> applications.decide(ops, true, UUID.randomUUID(), rider, decision(rider, "APPROVE", List.of(), "CONFIRM")), 422,
             "APPLICATION_INCOMPLETE");
-        UUID puc = document(rider, "PUC");
+        UUID insurance = document(rider, "VEHICLE_INSURANCE");
         UUID key = UUID.randomUUID();
-        ApplicationDecision approval = decision(rider, "APPROVE", List.of(new DocumentVerdict(puc, "OK", valid, null)), "CONFIRM");
+        ApplicationDecision approval = decision(rider, "APPROVE", List.of(new DocumentVerdict(insurance, "OK", valid, null)), "CONFIRM");
         tx(() -> applications.decide(ops, true, key, rider, approval));
         tx(() -> applications.decide(ops, true, key, rider, approval));
         verify(push, timeout(5_000)).account("token-applied", true);

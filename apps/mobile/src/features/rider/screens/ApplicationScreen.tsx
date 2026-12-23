@@ -8,7 +8,7 @@ import {SignInFrame} from '../components/SignInFrame';
 import {StageBar} from '../components/StageBar';
 import {CardsSkeleton, ProblemCard} from '../components/StateCard';
 import {applicationOf} from '../domain/application';
-import {isPaper, itemDone, nextItem, reachable, STAGE_IDS, stageItems, stageOf, type ApplyState, type StageId} from '../domain/applySteps';
+import {isPaper, itemDone, nextItem, reachable, STAGE_IDS, stageItems, stageLeft, stageOf, type ApplyState, type StageId} from '../domain/applySteps';
 import {useRiderShell, useStepBack} from '../navigation';
 import {riderApiMode} from '../riderConfig';
 import {riderKeys, useProfile, useRecheck} from '../state/riderQueries';
@@ -80,7 +80,7 @@ export function ApplicationScreen({me}: {me: RiderMe}) {
   const applying = !applied || application?.stage === 'APPLY';
   // The steps done when the hub last showed: one finished since then sweeps green once.
   const shownDone = useRef<StageId[] | undefined>(undefined);
-  const doneStages = STAGE_IDS.filter(stage => stageItems(stage, state).every(item => itemDone(item, state)));
+  const doneStages = STAGE_IDS.filter(stage => stageLeft(stage, state).length === 0);
   const onHub = applying && at === 'hub' && (!applied || Boolean(application));
   const just = onHub && shownDone.current ? doneStages.find(stage => !shownDone.current?.includes(stage)) : undefined;
   useEffect(() => {

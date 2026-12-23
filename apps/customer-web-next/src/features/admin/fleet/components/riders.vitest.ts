@@ -418,6 +418,21 @@ describe("application review", () => {
     ] });
   });
 
+  it("shows an RC the rider chose to send, but approves without it and never sends it back on its own", async () => {
+    const RC = "99999999-9999-4999-8999-999999999995";
+    answer = respond({ ...applicant, documents: [...applicant.documents, pending(RC, "VEHICLE_RC")] });
+    render(createElement(RiderDetailView, { riderId: RIDER }));
+    expect(await screen.findByRole("heading", { name: "Vehicle RC (optional)" })).toBeTruthy();
+    fireEvent.click(button("Looks good: PAN card"));
+    fireEvent.click(button("Looks good: Bank proof"));
+    fireEvent.click(button("Looks good: payout account"));
+    expect(button("Approve and activate").disabled).toBe(false);
+    fireEvent.click(button("Needs a fix: Vehicle RC"));
+    fireEvent.click(button("The photo is blurry. Take it again in good light."));
+    expect(button("Send 1 fix to the rider").disabled).toBe(true);
+    expect(screen.getByText(/The RC is optional and can't be sent back on its own/)).toBeTruthy();
+  });
+
   it("links the sign-up selfie and asks to compare it with the licence photo", async () => {
     const SELFIE = "99999999-9999-4999-8999-999999999994";
     answer = respond({ ...applicant, documents: [...applicant.documents, pending(SELFIE, "PHOTO")], requiredDocuments: ["PAN", "PHOTO", "BANK_PROOF"] });

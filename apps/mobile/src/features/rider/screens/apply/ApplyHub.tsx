@@ -5,7 +5,7 @@ import {borderWidth, colors, font, indicLine, spacing, themedStyles, typography}
 import {BottomAction} from '../../components/BottomAction';
 import {Pop} from '../../components/Picks';
 import {SignInFrame, SignInTitle, signInStyles} from '../../components/SignInFrame';
-import {itemDone, itemsLeft, nextItem, STAGE_IDS, stageItems, stageOf, type ApplyState, type StageId} from '../../domain/applySteps';
+import {itemDone, itemsLeft, nextItem, STAGE_IDS, stageItems, stageLeft, stageOf, type ApplyState, type StageId} from '../../domain/applySteps';
 import {useStrings} from '../../strings/StringsProvider';
 import {ITEM_ICON} from './parts';
 
@@ -43,7 +43,7 @@ export function ApplyHub({
   const {strings, language} = useStrings();
   const t = strings.account.apply.three;
   const items = STAGE_IDS.map(stage => stageItems(stage, state));
-  const left = items.map(list => list.filter(item => !itemDone(item, state)).length);
+  const left = STAGE_IDS.map(stage => stageLeft(stage, state).length);
   const open = left.filter(Boolean).length;
   const begun = items.some(list => list.some(item => itemDone(item, state)));
   const next = nextItem(state, later);

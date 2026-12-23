@@ -11,7 +11,6 @@ export const ITEM_ICON: Record<string, IconName> = {
   DL: 'card-account-details-outline',
   RC: 'document',
   INSURANCE: 'shield-check-outline',
-  PUC: 'leaf',
   BANK: 'book-open-variant',
 };
 

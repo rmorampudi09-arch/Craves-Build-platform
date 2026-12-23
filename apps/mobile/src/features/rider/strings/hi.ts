@@ -228,7 +228,7 @@ export const hi: RiderStrings = {
         goOn: 'आगे बढ़ें',
         next: 'आगे',
         nameTitle: 'आपका पूरा नाम',
-        noPuc: 'PUC की ज़रूरत नहीं',
+        optional: 'ज़रूरी नहीं',
         platePlaceholder: 'उदाहरण: TS 09 EA 1234',
         chooseOne: 'एक चुनें',
         nameMissing: 'अपना नाम डालें',
@@ -236,14 +236,13 @@ export const hi: RiderStrings = {
         plateMissing: 'अपनी नंबर प्लेट डालें',
         plateWrong: 'TS 09 EA 1234 जैसी',
         stillChecking: 'अभी चेक चल रहा है। होते ही हम बताएँगे।',
-        papers: {SELFIE: 'आपकी फ़ोटो', PAN: 'PAN कार्ड', DL: 'ड्राइविंग लाइसेंस', RC: 'गाड़ी की RC', INSURANCE: 'इंश्योरेंस', PUC: 'PUC (पॉल्यूशन)', BANK: 'बैंक पासबुक'} as Record<string, string | undefined>,
+        papers: {SELFIE: 'आपकी फ़ोटो', PAN: 'PAN कार्ड', DL: 'ड्राइविंग लाइसेंस', RC: 'गाड़ी की RC', INSURANCE: 'इंश्योरेंस', BANK: 'बैंक पासबुक'} as Record<string, string | undefined>,
         tips: {
           SELFIE: 'चेहरा गोले के अंदर रखें। हेलमेट न पहनें।',
           PAN: 'सामने वाली साइड',
           DL: 'सामने वाली साइड',
           RC: 'नंबर प्लेट वाली तरफ़',
           INSURANCE: 'तारीखों वाला पेज',
-          PUC: 'पूरा सर्टिफ़िकेट',
           BANK: 'आपके नाम और अकाउंट नंबर वाला पेज',
         } as Record<string, string | undefined>,
         photoTips: {
@@ -281,7 +280,6 @@ export const hi: RiderStrings = {
         DL: 'ड्राइविंग लाइसेंस',
         RC: 'गाड़ी की RC',
         INSURANCE: 'गाड़ी का इंश्योरेंस',
-        PUC: 'PUC सर्टिफ़िकेट',
         PAN: 'PAN कार्ड',
         BANK: 'बैंक प्रूफ़',
         SELFIE: 'सेल्फ़ी',
@@ -364,7 +362,7 @@ export const hi: RiderStrings = {
     lockScreenSteps:
       'बटन दबाएँ और Craves Riders के लिए फ़ुल स्क्रीन नोटिफ़िकेशन अलाउ करें। फिर फ़ोन लॉक होने पर भी नया ऑफ़र अपने आप खुल जाएगा।',
     batterySteps:
-      'बटन दबाएँ और "Allow" चुनें। अगर लिस्ट खुले, तो Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',
+      'बटन दबाएँ, लिस्ट में Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',
     overlaySteps:
       'बटन दबाएँ और Craves Riders के लिए Display over other apps चालू करें। फिर ट्रिप के दौरान Google Maps के ऊपर एक गोल Craves बटन दिखेगा: उसे दबाकर यहाँ वापस आएँ।',
     ringSteps: 'ऑफ़र आने पर जैसे बजता है, वैसे ही आपका फ़ोन बजेगा और वाइब्रेट होगा।',

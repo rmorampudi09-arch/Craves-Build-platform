@@ -187,7 +187,6 @@ export function VehicleStep({
         <OptionRow
           icon="power-plug-outline"
           title={strings.account.join.vehicles.ELECTRIC}
-          note={t.noPuc}
           selected={kind === 'ELECTRIC'}
           onPress={() => pick('ELECTRIC')}
           testID="rider-join-ELECTRIC"

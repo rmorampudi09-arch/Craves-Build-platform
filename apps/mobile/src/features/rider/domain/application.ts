@@ -10,9 +10,12 @@ type Doc = RiderProfile['documents'][number];
  * (SELFIE) from everyone; no kind (added by ops) is the petrol set.
  */
 const REQUIRED: Record<VehicleKind, string[]> = {
-  PETROL: ['DL', 'RC', 'INSURANCE', 'PUC', 'PAN', 'BANK', 'SELFIE'],
-  ELECTRIC: ['DL', 'RC', 'INSURANCE', 'PAN', 'BANK', 'SELFIE'],
+  PETROL: ['DL', 'INSURANCE', 'PAN', 'BANK', 'SELFIE'],
+  ELECTRIC: ['DL', 'INSURANCE', 'PAN', 'BANK', 'SELFIE'],
 };
+
+/** Asked for, but nothing waits for it (app 1.4.12): the server counts only the required ones. */
+export const isOptional = (type?: string): boolean => type === 'RC';
 
 /** What riders can choose, in the order the sign-up shows them (bicycle removed in 1.3.4). */
 export const VEHICLE_KINDS = Object.keys(REQUIRED) as VehicleKind[];
@@ -29,9 +32,9 @@ export type PayoutStatus = 'CONFIRMED' | 'SENT' | 'RETURNED' | 'MISSING';
 
 export interface Application {
   stage: ApplicationStage;
-  /** The required documents in the server's order, a never-sent one as MISSING. */
+  /** The required documents in the server's order, then the optional RC; a never-sent one as MISSING. */
   documents: Doc[];
-  /** Sent and not sent back: checking or accepted. */
+  /** Required ones sent and not sent back: checking or accepted. */
   sent: number;
   toFix: Doc[];
   payout: PayoutStatus;
@@ -45,11 +48,14 @@ export function applicationOf(profile: RiderProfile): Application {
   const required = (kind && !known ? profile.documents.flatMap(doc => (doc.type ? [doc.type] : [])) : requiredDocuments(known)).filter(
     type => type !== 'SELFIE' || profile.documents.some(doc => doc.type === 'SELFIE'),
   );
-  const documents = required.map(
+  const documents = (kind && !known ? required : [...required, 'RC']).map(
     type => profile.documents.find(doc => doc.type === type) ?? {type, label: type, status: 'MISSING' as const},
   );
-  const missing = documents.filter(doc => doc.status === 'MISSING').length;
-  const toFix = documents.filter(doc => doc.status === 'REJECTED' || doc.status === 'EXPIRED');
+  const needed = documents.filter(doc => !isOptional(doc.type));
+  const missing = needed.filter(doc => doc.status === 'MISSING').length;
+  const sentBack = (doc: Doc) => doc.status === 'REJECTED' || doc.status === 'EXPIRED';
+  const toFix = documents.filter(sentBack);
+  const neededToFix = needed.filter(sentBack).length;
   const payout: PayoutStatus = profile.payoutAccountMasked
     ? 'CONFIRMED'
     : profile.payoutAccountSubmitted
@@ -58,8 +64,8 @@ export function applicationOf(profile: RiderProfile): Application {
         ? 'RETURNED'
         : 'MISSING';
   const stage: ApplicationStage =
-    missing > 0 || payout === 'MISSING' ? 'APPLY' : toFix.length > 0 || payout === 'RETURNED' ? 'FIX' : 'REVIEW';
-  return {stage, documents, sent: documents.length - missing - toFix.length, toFix, payout};
+    missing > 0 || payout === 'MISSING' ? 'APPLY' : neededToFix > 0 || payout === 'RETURNED' ? 'FIX' : 'REVIEW';
+  return {stage, documents, sent: needed.length - missing - neededToFix, toFix, payout};
 }
 
 /** The application's four steps; a rider who leaves and comes back starts at the first one not done. */
@@ -68,7 +74,7 @@ export const APPLY_STEPS: ApplyStep[] = ['about', 'vehicle', 'documents', 'payou
 
 /** Where a PENDING rider picks up: the photos while any is missing or sent back, then the payout account. */
 export function resumeStep(application: Application): ApplyStep {
-  return application.documents.some(doc => doc.status === 'MISSING' || doc.status === 'REJECTED' || doc.status === 'EXPIRED')
+  return application.documents.some(doc => !isOptional(doc.type) && (doc.status === 'MISSING' || doc.status === 'REJECTED' || doc.status === 'EXPIRED'))
     ? 'documents'
     : 'payout';
 }

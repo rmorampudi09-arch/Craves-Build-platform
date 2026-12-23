@@ -66,15 +66,15 @@ class FleetShiftApiDatabaseTest {
         expect(start(rider, rider.installation()), 403, "APP_UPDATE_REQUIRED");
 
         db.update("UPDATE fleet_schema.rider SET min_app_version = NULL WHERE id = ?", rider.id());
-        db.update("UPDATE fleet_schema.rider_document SET expires_on = NULL WHERE rider_id = ? AND type = 'PUC'", rider.id());
+        db.update("UPDATE fleet_schema.rider_document SET expires_on = NULL WHERE rider_id = ? AND type = 'VEHICLE_INSURANCE'", rider.id());
         db.update("UPDATE fleet_schema.rider_document SET expires_on = current_date - 1 WHERE rider_id = ? AND type = 'DRIVING_LICENCE'",
             rider.id());
         expect(start(rider, rider.installation()), 403, "DOCUMENTS_EXPIRED").andExpect(jsonPath("$.message")
-            .value("Renew these before going online: Driving licence, PUC certificate. Upload a new photo in Profile and ops will check it."));
-        // What they ride decides the documents: an electric two-wheeler needs no PUC, a bicycle none of the four.
+            .value("Renew these before going online: Driving licence, Vehicle insurance. Upload a new photo in Profile and ops will check it."));
+        // What they ride decides the documents: any two-wheeler needs the licence and insurance, a bicycle neither.
         db.update("UPDATE fleet_schema.rider SET vehicle_kind = 'ELECTRIC' WHERE id = ?", rider.id());
         expect(start(rider, rider.installation()), 403, "DOCUMENTS_EXPIRED").andExpect(jsonPath("$.message")
-            .value("Renew these before going online: Driving licence. Upload a new photo in Profile and ops will check it."));
+            .value("Renew these before going online: Driving licence, Vehicle insurance. Upload a new photo in Profile and ops will check it."));
         db.update("UPDATE fleet_schema.rider SET vehicle_kind = 'BICYCLE' WHERE id = ?", rider.id());
         expect(mvc.perform(multipart("/api/v1/rider/shift/start").file(new MockMultipartFile("selfie", "s.jpg", "image/jpeg", "png?".getBytes()))
             .header("Authorization", "Bearer " + rider.token()).header(FleetShiftService.INSTALLATION_ID, rider.installation())),
@@ -83,7 +83,7 @@ class FleetShiftApiDatabaseTest {
 
         db.update("UPDATE fleet_schema.rider_document SET expires_on = current_date + 30 WHERE rider_id = ?", rider.id());
         // A new photo waiting for review never hides a current verified one.
-        document(rider.id(), "PUC", "PENDING", null);
+        document(rider.id(), "VEHICLE_INSURANCE", "PENDING", null);
         expect(mvc.perform(multipart("/api/v1/rider/shift/start").file(new MockMultipartFile("selfie", "s.jpg", "image/jpeg", "png?".getBytes()))
             .header("Authorization", "Bearer " + rider.token()).header(FleetShiftService.INSTALLATION_ID, rider.installation())),
             422, "SELFIE_INVALID");
@@ -164,7 +164,7 @@ class FleetShiftApiDatabaseTest {
         return json.readTree(result.andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("shiftCredential").asText();
     }
 
-    /** An ACTIVE rider with the RIDER role, a bound phone on app 1.0.0 and the four riding documents verified and current. */
+    /** An ACTIVE rider with the RIDER role, a bound phone on app 1.0.0 and the riding documents verified and current. No RC and no PUC: neither is needed. */
     Ready ready() {
         UUID identity = UUID.randomUUID();
         UUID rider = UUID.randomUUID();
@@ -174,7 +174,7 @@ class FleetShiftApiDatabaseTest {
         String installation = "android-" + UUID.randomUUID().toString().substring(0, 16);
         db.update("INSERT INTO fleet_schema.rider_device (id, rider_id, app_version, model, state) VALUES (?, ?, '1.0.0', 'Redmi Note 13', 'BOUND')",
             FleetShiftService.deviceId(rider, installation), rider);
-        for (String type : List.of("DRIVING_LICENCE", "VEHICLE_RC", "VEHICLE_INSURANCE", "PUC")) {
+        for (String type : List.of("DRIVING_LICENCE", "VEHICLE_INSURANCE")) {
             document(rider, type, "VERIFIED", "current_date + 30");
         }
         when(verifier.verify(identity.toString())).thenReturn(new CravesPrincipal(identity, phone, Set.of("CUSTOMER", "RIDER")));

@@ -35,6 +35,15 @@ public class HttpOrderGateway implements OrderGateway {
     }
 
     @Override
+    public long refundedPaise(String customerBearerToken, UUID orderId) {
+        GatewayHttp.Reply reply = http.send("GET", "/api/v1/orders/" + orderId + "/changes", customerBearerToken, null);
+        if (reply.status() == 404) return 0; // an Order service without part refunds
+        Long paise = reply.status() == 200 && reply.body() != null ? optionalPaise(reply.body(), "refundedTotal") : null;
+        if (paise == null) throw http.unavailable();
+        return paise;
+    }
+
+    @Override
     public OrderPage chefOrderPage(String chefBearerToken, String cursor) {
         return pageOf("/api/v1/chef/orders/page", chefBearerToken, cursor, "Sign in with a chef account");
     }

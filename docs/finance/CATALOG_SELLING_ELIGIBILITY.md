@@ -101,6 +101,10 @@ header authorization and privacy. Public reads and new menu/cart resolution
 are gated, and checkout financial quotes still fail closed. Do not expose the
 historical payload anonymously or weaken its authorization.
 
+`GET /api/v1/catalog/internal/menu-items` (same key) is the smart-search index's
+feed and is gated like discovery: only dishes on sale from financially eligible
+kitchens. It carries kitchen coordinates, so it must never become public.
+
 ## Acceptance and release evidence
 
 `catalog-finance-eligibility-ci.yml` runs the full Catalog suite and dedicated

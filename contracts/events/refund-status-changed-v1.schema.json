@@ -49,7 +49,7 @@
         "refundReference": { "type": "string", "minLength": 3, "maxLength": 40 },
         "refundAmount": { "type": "number", "exclusiveMinimum": 0 },
         "currency": { "const": "INR" },
-        "reason": { "enum": ["CHEF_DECLINED", "CHEF_ACCEPTANCE_TIMEOUT"] },
+        "reason": { "enum": ["CHEF_DECLINED", "CHEF_ACCEPTANCE_TIMEOUT", "CUSTOMER_CANCELLED", "ORDER_CHANGED", "DISPUTE_RESOLVED"] },
         "status": { "enum": ["REFUND_PENDING", "REFUNDED", "REFUND_FAILED"] },
         "providerStatus": { "enum": ["PENDING", "ONHOLD", "SUCCESS", "FAILED", "CANCELLED"] },
         "cfRefundId": {

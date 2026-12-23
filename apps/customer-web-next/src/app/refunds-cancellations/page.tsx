@@ -10,7 +10,7 @@ export default function RefundsCancellationsPage() {
     <PublicPolicyPage
       eyebrow="Refunds & cancellations"
       title="Fair refunds when a chef cannot fulfil your paid order."
-      intro="This policy describes the Craves order-refund rules currently implemented for chef rejection and chef acceptance timeout. Refund processing is tied to verified payment and order state, not a browser callback."
+      intro="This policy describes the Craves order-refund rules for orders you cancel, orders a chef declines or does not answer, changes you and the chef agree to, and problems with a delivered order. Refund processing is tied to verified payment and order state, not a browser callback."
     >
       <PolicySection title="Chef acceptance window">
         <PolicyList>
@@ -22,9 +22,31 @@ export default function RefundsCancellationsPage() {
         </PolicyList>
       </PolicySection>
 
+      <PolicySection title="If you cancel">
+        <PolicyList>
+          <li>You can cancel a paid order yourself until the chef accepts it. The app shows the button while this is possible.</li>
+          <li>Craves then requests a refund for the full amount charged to that chef-specific order.</li>
+          <li>Once the chef has accepted, the food is being prepared and the order can no longer be cancelled in the app.</li>
+        </PolicyList>
+      </PolicySection>
+
+      <PolicySection title="If the order is changed">
+        <p>
+          You and the chef can agree to take something off a paid order. Craves requests a refund for the price of what was taken off and the GST on it. The rest of the order continues.
+        </p>
+      </PolicySection>
+
+      <PolicySection title="If something was wrong with a delivered order">
+        <PolicyList>
+          <li>Report the problem from the order in the app within 3 days of delivery, for example a missing item, a wrong item or a quality problem.</li>
+          <li>The chef can add their side, and Craves decides. A refund can be for part of the order or for all of it.</li>
+          <li>You see the decision and the refund on the order in the app.</li>
+        </PolicyList>
+      </PolicySection>
+
       <PolicySection title="Refund amount">
         <p>
-          For a chef-specific order rejected because the chef declined or did not accept in time, Craves requests a refund for the full amount charged to that affected chef-specific order. The refund uses the stored order total; the refund process does not recalculate new fees or apply a new deduction.
+          For a chef-specific order that you cancelled, or that the chef declined or did not accept in time, Craves requests a refund for the full amount charged to that affected chef-specific order. The refund uses the stored order total; the refund process does not recalculate new fees or apply a new deduction. If a coupon or your company paid a part of the order, the refund is for what you paid.
         </p>
       </PolicySection>
 

@@ -26,9 +26,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** M28d: dish offers, buy X get Y and free delivery through the HTTP API and PostgreSQL. */
+@TestPropertySource(properties = {
+        "craves.internal.service-secret=" + PromotionsInternalIT.SECRET,
+        "CRAVES_ADV_TASTE_MEMORY_ENABLED=false",
+        "CRAVES_ADV_PARTNER_OFFERS_ENABLED=false"})
 class PromotionsDishesIT extends IntegrationTestBase {
     static final String BASE = "/api/v1/advanced/promotions";
     @Autowired
@@ -39,6 +44,7 @@ class PromotionsDishesIT extends IntegrationTestBase {
     MenuItem kebab;
     MenuItem lassi;
     String admin;
+    UUID aliceId;
     String alice;
 
     @BeforeEach
@@ -52,7 +58,8 @@ class PromotionsDishesIT extends IntegrationTestBase {
         kebab = CATALOG.add(kitchen, "Seekh kebab", 24000);
         lassi = CATALOG.add(kitchen, "Sweet lassi", 8000);
         admin = bearer(UUID.randomUUID(), "PAYMENTS_ADMIN");
-        alice = bearer(UUID.randomUUID(), "CUSTOMER");
+        aliceId = UUID.randomUUID();
+        alice = bearer(aliceId, "CUSTOMER");
     }
 
     NewPromotion terms(String code, DiscountKind kind, Integer percent, Long cap, long minOrder, PromotionDishes dishes) {
@@ -116,11 +123,16 @@ class PromotionsDishesIT extends IntegrationTestBase {
         // The cart offers screen shows the saving with the fee the app sends, up to the cap.
         cartOffers(3000).andExpect(jsonPath("$.offers[0].discountPaise").value(3000));
         cartOffers(9000).andExpect(jsonPath("$.offers[0].discountPaise").value(4000));
-        // Quote and reserve never trust the customer's fee: until checkout passes the order's own fee there is nothing to take off.
-        quote("FREEDEL", 3000L, biryani, 1).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PROMO_NO_DELIVERY_FEE"));
-        mvc.perform(post(BASE + "/redemptions").header("Authorization", alice).contentType(MediaType.APPLICATION_JSON)
+        quote("FREEDEL", null, biryani, 1).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PROMO_NO_DELIVERY_FEE"));
+        quote("FREEDEL", 3000L, biryani, 1).andExpect(status().isOk()).andExpect(jsonPath("$.discountPaise").value(3000));
+        // The fee stated at reserve is only the caller's word: checkout keeps the offer only when the order's own fee gives the same discount.
+        String held = json.readTree(mvc.perform(post(BASE + "/redemptions").header("Authorization", alice).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("code", "FREEDEL", "deliveryFeePaise", 3000, "items", List.of(Map.of("menuItemId", biryani.id(), "quantity", 1))))))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PROMO_NO_DELIVERY_FEE"));
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.discountPaise").value(3000)).andReturn().getResponse().getContentAsString()).get("id").asText();
+        checkoutTerms(held, null).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_DELIVERY_FEE_CHECK_NEEDED"));
+        checkoutTerms(held, 2000L).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROMO_DELIVERY_FEE_CHANGED"));
+        checkoutTerms(held, 3000L).andExpect(status().isOk()).andExpect(jsonPath("$.discountKind").value("FREE_DELIVERY"))
+                .andExpect(jsonPath("$.discountPaise").value(3000));
         quote("FREEDEL", 3000L, lassi, 1).andExpect(jsonPath("$.code").value("PROMO_MIN_ORDER"));
         quote("FREEDEL", -1L, biryani, 1).andExpect(status().isBadRequest());
 
@@ -137,6 +149,12 @@ class PromotionsDishesIT extends IntegrationTestBase {
                 .content(json.writeValueAsString(body))).andExpect(status().isOk()).andExpect(jsonPath("$.promotion.dishes.buyQuantity").value(1))
                 .andExpect(jsonPath("$.promotion.title").value("Renamed"));
         cartOffers(3000).andExpect(status().isOk()).andExpect(jsonPath("$.bestPromotionId").value(promotion.get("id").asText()));
+    }
+
+    ResultActions checkoutTerms(String redemption, Long fee) throws Exception {
+        var request = get(PromotionsInternalIT.INTERNAL + redemption + "/checkout-terms").param("personId", aliceId.toString())
+                .header("X-Craves-Internal-Secret", PromotionsInternalIT.SECRET);
+        return mvc.perform(fee == null ? request : request.param("deliveryFeePaise", fee.toString()));
     }
 
     ResultActions cartOffers(long fee) throws Exception {

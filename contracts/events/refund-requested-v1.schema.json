@@ -43,7 +43,8 @@
         "refundAmount": { "type": "number", "exclusiveMinimum": 0 },
         "currency": { "const": "INR" },
         "reason": {
-          "enum": ["CHEF_DECLINED", "CHEF_ACCEPTANCE_TIMEOUT"]
+          "description": "CHEF_DECLINED, CHEF_ACCEPTANCE_TIMEOUT and CUSTOMER_CANCELLED end the whole chef order: at most one such refund per order. ORDER_CHANGED and DISPUTE_RESOLVED refund a part of an order that goes on or was delivered: one refund per event, and an order can have several.",
+          "enum": ["CHEF_DECLINED", "CHEF_ACCEPTANCE_TIMEOUT", "CUSTOMER_CANCELLED", "ORDER_CHANGED", "DISPUTE_RESOLVED"]
         },
         "requestedAt": { "type": "string", "format": "date-time" }
       }

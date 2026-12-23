@@ -54,6 +54,9 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.POST, "/internal/v1/corporate-meals/charges/*/confirm", "/internal/v1/corporate-meals/charges/*/release",
                             "/internal/v1/corporate-meals/charges/*/credit").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/internal/v1/corporate-meals/charges/*/checkout-terms").permitAll();
+                    // M24: BulkOrdersInternalController checks the shared secret itself.
+                    auth.requestMatchers(HttpMethod.GET, "/internal/v1/bulk-orders/*/order-terms").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/internal/v1/bulk-orders/*/ordered").permitAll();
                     auth.requestMatchers("/api/v1/**").authenticated();
                     auth.anyRequest().denyAll();
                 })

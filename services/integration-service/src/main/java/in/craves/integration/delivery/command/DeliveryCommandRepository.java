@@ -3,6 +3,7 @@ package in.craves.integration.delivery.command;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import in.craves.integration.delivery.command.DeliveryCommandModels.DeliveryCommandMessage;
+import in.craves.integration.refund.RefundEventValidator;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -20,12 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeliveryCommandRepository {
     /**
      * SQL true when the chef order whose id is %1$s is cancelled (R16 item 11): order-service's ORDER_CANCELLED, or a refund
-     * it requested for the order, the only signal before that event existed.
-     * shortcut: any refund counts as a cancel (today refunds come only before the chef accepts); drop the refund half before
-     * order-service ships item-level refunds, or a partial refund ends a delivery.
+     * it requested for the whole order, the only signal before that event existed. A part refund never counts: the order goes on.
      */
     public static final String CANCELLED_ORDER = "(EXISTS (SELECT 1 FROM delivery_schema.order_cancelled oc WHERE oc.chef_sub_order_id = %1$s) "
-        + "OR EXISTS (SELECT 1 FROM payment_schema.refund r WHERE r.chef_sub_order_id = %1$s))";
+        + "OR EXISTS (SELECT 1 FROM payment_schema.refund r WHERE r.chef_sub_order_id = %1$s AND " + RefundEventValidator.WHOLE_ORDER_REFUND + "))";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;

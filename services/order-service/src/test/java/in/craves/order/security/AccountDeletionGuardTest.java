@@ -28,7 +28,7 @@ class AccountDeletionGuardTest {
     private final OrderService orders = new OrderService(jdbc, catalog, addresses, new CheckoutSnapshotFactory(),
         mock(NotificationInternalClient.class));
     private final NamedParameterJdbcTemplate namedJdbc = mock(NamedParameterJdbcTemplate.class);
-    private final ScheduledOrderService schedules = new ScheduledOrderService(namedJdbc, new ObjectMapper(), Clock.systemUTC());
+    private final ScheduledOrderService schedules = new ScheduledOrderService(namedJdbc, new ObjectMapper(), Clock.systemUTC(), null);
 
     private static CravesPrincipal customer(String deletionPendingScope) {
         return new CravesPrincipal(UUID.randomUUID(), "", Set.of("CUSTOMER"), deletionPendingScope);

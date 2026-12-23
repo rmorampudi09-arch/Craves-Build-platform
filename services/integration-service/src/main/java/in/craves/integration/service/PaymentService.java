@@ -161,7 +161,7 @@ public class PaymentService {
             status.name(), providerStatus, json(response), paymentOrderId
         );
         if (paidTransition) {
-            notifyOrderPaid(existing.checkoutId(), existing, null);
+            notifyOrderPaid(existing.checkoutId(), existing, null, null);
         }
         return new VerifyPaymentResponse(paymentOrderId, status, providerStatus, existing.providerPaymentId());
     }
@@ -187,7 +187,7 @@ public class PaymentService {
             json(verified.response()), existing.paymentOrderId(), PaymentOrderStatus.PAID.name()
         );
         if (transitioned > 0) {
-            notifyOrderPaid(existing.checkoutId(), existing, verified.paymentId());
+            notifyOrderPaid(existing.checkoutId(), existing, verified.paymentId(), text(verified.response(), "method"));
         }
         return new VerifyPaymentResponse(
             existing.paymentOrderId(), PaymentOrderStatus.PAID, verified.providerStatus(), verified.paymentId()
@@ -274,7 +274,7 @@ public class PaymentService {
                     "UPDATE payment_schema.payment_order SET status = 'PAID', provider_status = ?, provider_payment_id = ?, updated_at = now() WHERE id = ? AND status <> 'PAID'",
                     status, paymentId, order.paymentOrderId()
                 );
-                if (transitioned > 0) notifyOrderPaid(order.checkoutId(), order, paymentId);
+                if (transitioned > 0) notifyOrderPaid(order.checkoutId(), order, paymentId, text(payment, "method"));
             } else {
                 jdbcTemplate.update(
                     // Captured order evidence is terminal; later attempts remain in the event/attempt tables.
@@ -357,7 +357,7 @@ public class PaymentService {
                     PaymentOrderStatus.PAID.name(), paymentStatus, order.paymentOrderId()
                 );
                 if (paidTransition) {
-                    notifyOrderPaid(order.checkoutId(), order, cfPaymentId);
+                    notifyOrderPaid(order.checkoutId(), order, cfPaymentId, null);
                 }
             } else {
                 jdbcTemplate.update(
@@ -567,13 +567,14 @@ public class PaymentService {
         );
     }
 
-    private void notifyOrderPaid(UUID checkoutId, PaymentOrderResponse order, String cfPaymentId) {
+    private void notifyOrderPaid(UUID checkoutId, PaymentOrderResponse order, String cfPaymentId, String paymentMethod) {
         if(referralFunding!=null && referralFunding.exists(checkoutId))return; // Durable funding worker consumes benefits and confirms Order after this payment transaction commits.
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("paymentOrderId", order.paymentOrderId());
         body.put("provider", order.provider());
         body.put("providerOrderId", order.providerOrderId());
         body.put("providerPaymentId", cfPaymentId);
+        body.put("paymentMethod", paymentMethod); // M28e: order-service compares it with the way to pay an offer was kept for
         internalOrderClient.post()
             .uri("/payments/checkout/{checkoutId}/paid", checkoutId)
             .header("X-Craves-Internal-" + "Secret", orderClientProperties.internalKey())

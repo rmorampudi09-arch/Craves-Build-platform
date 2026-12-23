@@ -5,7 +5,7 @@ import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** E09 semantic search: everyday phrases turned into Catalog searches through staff-curated concepts; no AI provider yet. */
+/** E09 semantic search: everyday words and staff-curated concepts become filters and search terms for the dish index, or Catalog without it. */
 @Configuration
 public class SemanticSearchModule {
     public static final String ID = "semantic-search";

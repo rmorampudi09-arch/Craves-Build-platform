@@ -24,6 +24,11 @@ public class OrderDomainOutboxRepository {
     }
 
     public boolean insert(UUID aggregateId, SerializedDomainEvent event) {
+        return insert(aggregateId, event, event.eventKey());
+    }
+
+    /** eventKey: for an event an order can have several of (a part refund); otherwise its type and the order. */
+    public boolean insert(UUID aggregateId, SerializedDomainEvent event, String eventKey) {
         int inserted = jdbcTemplate.update(
             """
                 INSERT INTO order_schema.domain_event_outbox (
@@ -42,7 +47,7 @@ public class OrderDomainOutboxRepository {
                 ON CONFLICT (event_key) DO NOTHING
                 """,
             event.eventId(),
-            event.eventKey(),
+            eventKey,
             aggregateId,
             event.eventType(),
             event.eventVersion(),

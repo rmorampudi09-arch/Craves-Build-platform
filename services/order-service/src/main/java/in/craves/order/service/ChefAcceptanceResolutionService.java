@@ -7,6 +7,7 @@ import in.craves.order.event.SerializedDomainEvent;
 import in.craves.order.exception.OrderApiException;
 import in.craves.order.outbox.OrderCancelledEventWriter;
 import in.craves.order.outbox.OrderDomainOutboxRepository;
+import in.craves.order.schedule.ScheduledOrderAnswers;
 import in.craves.order.security.CravesPrincipal;
 import in.craves.order.subscription.SubscriptionOrderRepository;
 import in.craves.order.web.ApiDtos.ChefRejectRequest;
@@ -31,6 +32,7 @@ import org.springframework.util.StringUtils;
 public class ChefAcceptanceResolutionService {
     public static final String CHEF_DECLINED = "CHEF_DECLINED";
     public static final String CHEF_ACCEPTANCE_TIMEOUT = "CHEF_ACCEPTANCE_TIMEOUT";
+    public static final String CUSTOMER_CANCELLED = "CUSTOMER_CANCELLED";
 
     private final JdbcTemplate jdbcTemplate;
     private final OrderService orderService;
@@ -97,6 +99,51 @@ public class ChefAcceptanceResolutionService {
             expired ? "timeout:" + orderId : idempotencyKey
         );
         return orderService.getOrderForChef(principal, orderId);
+    }
+
+    /**
+     * The customer changes their mind before the chef accepts: the whole kitchen order is cancelled and refunded, like a decline.
+     * Repeating it is harmless.
+     */
+    @Transactional
+    public OrderResponse cancelByCustomer(CravesPrincipal principal, UUID orderId, UUID correlationId) {
+        orderService.getOrderForCustomer(principal, orderId);
+        LockedOrder order = lockOrder(orderId);
+        if (CUSTOMER_CANCELLED.equals(order.rejectionCode())) {
+            return orderService.getOrderForCustomer(principal, orderId);
+        }
+        if (order.checkoutId() == null) {
+            throw OrderApiException.conflict("MEAL_PLAN_ORDER", "This meal is part of a meal plan. Skip or pause it in the plan instead.");
+        }
+        if (order.status() != OrderStatus.CHEF_ACCEPTANCE_PENDING) {
+            throw OrderApiException.conflict("ORDER_NOT_CANCELLABLE", "The chef has already answered, so this order can no longer be cancelled here.");
+        }
+        Instant until = cancelUntil(orderId);
+        if (until != null && !order.databaseNow().isBefore(until)) {
+            throw OrderApiException.conflict("CANCEL_WINDOW_OVER", "The time to cancel this order is over.");
+        }
+        rejectAndRequestRefund(order, CUSTOMER_CANCELLED, "Customer cancelled the order", principal.identityId(), correlationId,
+            "customer-cancel:" + orderId);
+        recordChefCancelledNotification(order);
+        return orderService.getOrderForCustomer(principal, orderId);
+    }
+
+    /**
+     * When the customer's time to cancel ends: the owner's finance rule "seconds a customer has to cancel after ordering", as frozen
+     * on the order, counted from the payment. Null when the order carries no such rule: then only the chef's answer ends it.
+     */
+    public Instant cancelUntil(UUID orderId) {
+        return jdbcTemplate.query(
+            """
+                SELECT o.chef_acceptance_requested_at
+                       + make_interval(secs => (s.payload #>> '{policy,customerCancellationSeconds}')::int) AS cancel_until
+                FROM order_schema.customer_order o
+                JOIN order_schema.order_financial_snapshot s ON s.chef_order_id = o.id
+                WHERE o.id = ?
+                """,
+            (resultSet, rowNumber) -> java.util.Optional.ofNullable(instant(resultSet, "cancel_until")),
+            orderId
+        ).stream().findFirst().flatMap(value -> value).orElse(null);
     }
 
     @Transactional
@@ -248,14 +295,17 @@ public class ChefAcceptanceResolutionService {
         UUID correlationId,
         String idempotencyKey
     ) {
+        OrderStatus ended = CUSTOMER_CANCELLED.equals(rejectionCode) ? OrderStatus.CANCELLED : OrderStatus.CHEF_REJECTED;
+        // Money an agreed change already sent back is not sent twice.
         RefundDecision decision = jdbcTemplate.query(
             """
                 UPDATE order_schema.customer_order
-                SET status = 'CHEF_REJECTED',
+                SET status = ?,
                     chef_rejection_code = ?,
                     chef_response_note = ?,
                     refund_requested_at = CASE WHEN checkout_id IS NULL THEN NULL ELSE now() END,
-                    refund_requested_amount = CASE WHEN checkout_id IS NULL THEN NULL ELSE grand_total END,
+                    refund_requested_amount = CASE WHEN checkout_id IS NULL THEN NULL ELSE grand_total - (
+                        SELECT COALESCE(SUM(c.refund_amount), 0) FROM order_schema.order_change c WHERE c.order_id = customer_order.id) END,
                     updated_at = now()
                 WHERE id = ?
                   AND status = 'CHEF_ACCEPTANCE_PENDING'
@@ -265,6 +315,7 @@ public class ChefAcceptanceResolutionService {
                 instant(resultSet, "refund_requested_at"),
                 resultSet.getBigDecimal("refund_requested_amount")
             ),
+            ended.name(),
             rejectionCode,
             note,
             order.orderId()
@@ -283,12 +334,13 @@ public class ChefAcceptanceResolutionService {
             UUID.randomUUID(),
             order.orderId(),
             OrderStatus.CHEF_ACCEPTANCE_PENDING.name(),
-            OrderStatus.CHEF_REJECTED.name(),
+            ended.name(),
             actorIdentityId,
             rejectionCode
         );
-        // The chef's decline or silence cancels the chef order; the refund below is a separate event.
+        // The chef's decline or silence, or the customer's own cancel, ends the chef order; the refund below is a separate event.
         orderCancelled.write(order.orderId(), rejectionCode);
+        ScheduledOrderAnswers.record(jdbcTemplate, order.orderId(), false);
 
         // A meal-plan order has no checkout: the plan paid for it, so instead of a refund its day is added to the end.
         if (order.checkoutId() == null) {
@@ -338,6 +390,24 @@ public class ChefAcceptanceResolutionService {
         ));
     }
 
+    private void recordChefCancelledNotification(LockedOrder order) {
+        notificationOutboxRepository.savePending(new NotificationOutboxEvent(
+            "customer-cancelled-order-" + order.orderId(),
+            "CUSTOMER_CANCELLED_ORDER",
+            "ORDER",
+            order.orderId(),
+            order.chefIdentityId(),
+            "CHEF",
+            "IN_APP",
+            "CUSTOMER_CANCELLED_ORDER_IN_APP",
+            "Order cancelled",
+            "The customer cancelled order #" + OrderNumber.of(order.orderId()) + ". Do not cook it.",
+            "ORDER",
+            order.orderId(),
+            Map.of("orderId", order.orderId().toString(), "kitchenId", order.kitchenId().toString())
+        ));
+    }
+
     private void recordCustomerRefundNotification(
         LockedOrder order,
         String rejectionCode,
@@ -353,9 +423,12 @@ public class ChefAcceptanceResolutionService {
         payload.put("currency", order.currency());
         payload.put("requestedAt", decision.requestedAt().toString());
 
-        String body = CHEF_ACCEPTANCE_TIMEOUT.equals(rejectionCode)
-            ? "The kitchen did not confirm your order in time. Your full refund for this kitchen order has been requested."
-            : "The kitchen could not confirm your order. Your full refund for this kitchen order has been requested.";
+        String body = switch (rejectionCode) {
+            case CHEF_ACCEPTANCE_TIMEOUT ->
+                "The kitchen did not confirm your order in time. Your full refund for this kitchen order has been requested.";
+            case CUSTOMER_CANCELLED -> "You cancelled this order. Your full refund for this kitchen order has been requested.";
+            default -> "The kitchen could not confirm your order. Your full refund for this kitchen order has been requested.";
+        };
 
         notificationOutboxRepository.savePending(new NotificationOutboxEvent(
             "refund-requested-order-" + order.orderId(),
@@ -377,7 +450,7 @@ public class ChefAcceptanceResolutionService {
     private LockedOrder lockOrder(UUID orderId) {
         return jdbcTemplate.query(
             """
-                SELECT id, checkout_id, customer_identity_id, kitchen_id, kitchen_name_snapshot,
+                SELECT id, checkout_id, customer_identity_id, chef_identity_id, kitchen_id, kitchen_name_snapshot,
                        status, currency, grand_total, chef_rejection_code,
                        chef_acceptance_requested_at, chef_acceptance_expires_at,
                        chef_acceptance_reminder_10_recorded_at,
@@ -401,6 +474,7 @@ public class ChefAcceptanceResolutionService {
             resultSet.getObject("id", UUID.class),
             resultSet.getObject("checkout_id", UUID.class),
             resultSet.getObject("customer_identity_id", UUID.class),
+            resultSet.getObject("chef_identity_id", UUID.class),
             resultSet.getObject("kitchen_id", UUID.class),
             resultSet.getString("kitchen_name_snapshot"),
             OrderStatus.valueOf(resultSet.getString("status")),
@@ -478,6 +552,7 @@ public class ChefAcceptanceResolutionService {
         UUID orderId,
         UUID checkoutId,
         UUID customerIdentityId,
+        UUID chefIdentityId,
         UUID kitchenId,
         String kitchenName,
         OrderStatus status,

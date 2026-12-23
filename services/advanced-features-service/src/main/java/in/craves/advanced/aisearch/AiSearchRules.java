@@ -22,21 +22,26 @@ final class AiSearchRules {
             You are the food-search helper in the Craves app in India. Craves lists home-cooked dishes from home kitchens near \
             the person. Read the conversation and decide what to search the menu for.
             Answer with one JSON object and nothing else, exactly these keys:
-            {"reply": "...", "searchText": "...", "foodType": null, "spiceLevel": null}
+            {"reply": "...", "searchText": "...", "foodType": null, "spiceLevel": null, "maxPrice": null}
             - reply: one or two short, friendly sentences in the language the person writes in, at most 200 characters. Say what \
             you are looking for, or ask one short question when you cannot tell what they want.
             - searchText: up to 6 words naming dishes, ingredients or cuisines to search for, for example "paneer butter masala" \
             or "ragi dosa". Use "" when you need to ask a question first.
             - foodType: "VEG", "NON_VEG" or "EGG" only when the person asked for it, otherwise null.
             - spiceLevel: "MILD", "MEDIUM" or "SPICY" only when the person asked for it, otherwise null.
+            - maxPrice: the most one dish may cost in rupees, as a number, only when the person gave a limit, otherwise null.
             Never invent dishes, prices, availability, delivery times, offers or kitchens: the app shows what kitchens really \
             offer. Give no medical or allergy advice; for allergies, tell the person to check each dish's food facts. Never ask \
             for personal details.""";
 
     /** What the model suggested, already checked; an empty searchText with no filters means it asked a question back. */
-    record Suggestion(String reply, String searchText, String foodType, String spiceLevel) {
+    record Suggestion(String reply, String searchText, String foodType, String spiceLevel, Long maxPricePaise) {
         boolean searches() {
-            return !searchText.isEmpty() || foodType != null || spiceLevel != null;
+            return !searchText.isEmpty() || filters();
+        }
+
+        boolean filters() {
+            return foodType != null || spiceLevel != null || maxPricePaise != null;
         }
     }
 
@@ -76,20 +81,24 @@ final class AiSearchRules {
         String searchText = cut(oneLine(text(node, "searchText")), MAX_SEARCH_TEXT);
         String foodType = choice(node, "foodType", FOOD_TYPES);
         String spiceLevel = choice(node, "spiceLevel", SPICE_LEVELS);
-        if (reply.isEmpty() && searchText.isEmpty() && foodType == null && spiceLevel == null) return null;
-        return new Suggestion(reply.isEmpty() ? null : reply, searchText, foodType, spiceLevel);
+        double rupees = node.path("maxPrice").asDouble(0);
+        Long maxPricePaise = rupees >= 1 && rupees < 100_000 ? Math.round(rupees * 100) : null;
+        Suggestion suggestion = new Suggestion(reply.isEmpty() ? null : reply, searchText, foodType, spiceLevel, maxPricePaise);
+        return suggestion.reply() == null && !suggestion.searches() ? null : suggestion;
     }
 
     /** The model's filters only fill what staff concepts left open: a curated concept wins over a guess. */
     static SearchPlan withFilters(SearchPlan plan, Suggestion suggestion) {
         return new SearchPlan(plan.query(), plan.normalized(), plan.matchedPhrases(), plan.searches(),
                 plan.foodType() != null ? plan.foodType() : suggestion.foodType(),
-                plan.spiceLevel() != null ? plan.spiceLevel() : suggestion.spiceLevel(), plan.category());
+                plan.spiceLevel() != null ? plan.spiceLevel() : suggestion.spiceLevel(), plan.category(),
+                plan.maxPricePaise() != null ? plan.maxPricePaise() : suggestion.maxPricePaise());
     }
 
     /** "Something spicy and veg": no words to search, only filters (as semantic search does for "veg"). */
     static SearchPlan filtersOnly(Suggestion suggestion) {
-        return new SearchPlan("", "", List.of(), List.of(new PlannedSearch(null, false)), suggestion.foodType(), suggestion.spiceLevel(), null);
+        return new SearchPlan("", "", List.of(), List.of(new PlannedSearch(null, false)), suggestion.foodType(), suggestion.spiceLevel(), null,
+                suggestion.maxPricePaise());
     }
 
     static String cut(String text, int maxCodePoints) {

@@ -92,7 +92,9 @@ public final class ApiDtos {
 
     public record CheckoutRequest(UUID deliveryAddressId, String note, com.fasterxml.jackson.databind.JsonNode referralBenefits,
                                   com.fasterxml.jackson.databind.JsonNode batchHolds, com.fasterxml.jackson.databind.JsonNode promotion,
-                                  com.fasterxml.jackson.databind.JsonNode menuOptions, com.fasterxml.jackson.databind.JsonNode companyCharge) {
+                                  com.fasterxml.jackson.databind.JsonNode menuOptions, com.fasterxml.jackson.databind.JsonNode companyCharge,
+                                  String chefNote) {
+        public CheckoutRequest(UUID deliveryAddressId,String note,com.fasterxml.jackson.databind.JsonNode referralBenefits,com.fasterxml.jackson.databind.JsonNode batchHolds,com.fasterxml.jackson.databind.JsonNode promotion,com.fasterxml.jackson.databind.JsonNode menuOptions,com.fasterxml.jackson.databind.JsonNode companyCharge) { this(deliveryAddressId,note,referralBenefits,batchHolds,promotion,menuOptions,companyCharge,null); }
         public CheckoutRequest(UUID deliveryAddressId,String note,com.fasterxml.jackson.databind.JsonNode referralBenefits,com.fasterxml.jackson.databind.JsonNode batchHolds,com.fasterxml.jackson.databind.JsonNode promotion,com.fasterxml.jackson.databind.JsonNode menuOptions) { this(deliveryAddressId,note,referralBenefits,batchHolds,promotion,menuOptions,null); }
         public CheckoutRequest(UUID deliveryAddressId,String note,com.fasterxml.jackson.databind.JsonNode referralBenefits,com.fasterxml.jackson.databind.JsonNode batchHolds,com.fasterxml.jackson.databind.JsonNode promotion) { this(deliveryAddressId,note,referralBenefits,batchHolds,promotion,null); }
         public CheckoutRequest(UUID deliveryAddressId,String note,com.fasterxml.jackson.databind.JsonNode referralBenefits,com.fasterxml.jackson.databind.JsonNode batchHolds) { this(deliveryAddressId,note,referralBenefits,batchHolds,null); }
@@ -240,7 +242,9 @@ public final class ApiDtos {
         // Always present (null until handed over) so the app can tell the server supports hand-over.
         @JsonInclude(JsonInclude.Include.ALWAYS) Instant chefHandedOverAt,
         // Both apps draw their accept countdown from this; present while the chef is deciding, and after a rejection or time-out.
-        @JsonInclude(JsonInclude.Include.NON_NULL) ChefAcceptanceView chefAcceptance
+        @JsonInclude(JsonInclude.Include.NON_NULL) ChefAcceptanceView chefAcceptance,
+        // The customer's taste note, on the chef's and the customer's own view; omitted when there is none.
+        @JsonInclude(JsonInclude.Include.NON_NULL) String chefNote
     ) {
         public OrderResponse(
             UUID id,
@@ -265,7 +269,7 @@ public final class ApiDtos {
         ) {
             this(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency, foodSubtotal,
                 platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes, deliveryAddress,
-                pickupAddress, items, createdAt, updatedAt, null, null, null, null, null, null);
+                pickupAddress, items, createdAt, updatedAt, null, null, null, null, null, null, null);
         }
 
         public OrderResponse(
@@ -319,14 +323,14 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance, chefNote);
         }
 
         public OrderResponse withItems(List<OrderItemResponse> orderItems) {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, orderItems, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance, chefNote);
         }
 
         /**
@@ -338,14 +342,21 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 null, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance);
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance, chefNote);
         }
 
         public OrderResponse withChefAcceptance(ChefAcceptanceView view) {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                statusHistory, deliveryPartner, chefHandedOverAt, view);
+                statusHistory, deliveryPartner, chefHandedOverAt, view, chefNote);
+        }
+
+        public OrderResponse withChefNote(String note) {
+            return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
+                foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
+                deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
+                statusHistory, deliveryPartner, chefHandedOverAt, chefAcceptance, note);
         }
 
         private static final java.util.Set<OrderStatus> CHEF_CONTACT_WINDOW = java.util.EnumSet.of(
@@ -356,7 +367,7 @@ public final class ApiDtos {
             return new OrderResponse(id, checkoutId, customerIdentityId, kitchenId, kitchenName, status, currency,
                 foodSubtotal, platformFee, taxAmount, deliveryFee, grandTotal, chefResponseNote, prepTimeMinutes,
                 deliveryAddress, pickupAddress, items, createdAt, updatedAt, chefAcceptanceExpiresAt, customerNote,
-                history, deliveryPartner, chefHandedOverAt, chefAcceptance);
+                history, deliveryPartner, chefHandedOverAt, chefAcceptance, chefNote);
         }
     }
 

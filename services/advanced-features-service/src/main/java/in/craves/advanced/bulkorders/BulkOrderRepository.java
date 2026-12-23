@@ -21,11 +21,11 @@ import org.springframework.stereotype.Repository;
 class BulkOrderRepository {
     record Row(UUID id, UUID customerId, UUID kitchenId, Instant eventAt, Integer guests, String notes, List<BulkOrderLine> lines,
                BulkOrderStatus status, Long totalPaise, Long depositPaise, Integer depositPercent, Instant quoteValidUntil, String quoteNote,
-               String declineReason, long version, Instant createdAt) { }
+               String declineReason, long version, Instant createdAt, UUID orderId) { }
 
     private static final TypeReference<List<BulkOrderLine>> LINES = new TypeReference<>() { };
     private static final String COLUMNS = "id, customer_id, kitchen_id, event_at, guests, notes, lines::text AS lines, status, total_paise, "
-            + "deposit_paise, deposit_percent, quote_valid_until, quote_note, decline_reason, version, created_at";
+            + "deposit_paise, deposit_percent, quote_valid_until, quote_note, decline_reason, version, created_at, order_id";
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
 
@@ -89,6 +89,10 @@ class BulkOrderRepository {
                 + "WHERE id = ?", status.name(), declineReason, Sql.ts(now), id);
     }
 
+    void setOrder(UUID id, UUID orderId, Instant now) {
+        jdbc.update("UPDATE adv_bulk_orders.request SET order_id = ?, version = version + 1, updated_at = ? WHERE id = ?", orderId, Sql.ts(now), id);
+    }
+
     /** Deletes the person's requests except accepted ones still to be cooked; those are unlinked from the person and lose their notes. */
     int erase(UUID customer, UUID erased, Instant now) {
         return jdbc.update("DELETE FROM adv_bulk_orders.request WHERE customer_id = ? AND NOT (status = 'ACCEPTED' AND event_at > ?)", customer, Sql.ts(now))
@@ -101,7 +105,7 @@ class BulkOrderRepository {
                 Sql.instant(rs, "event_at"), rs.getObject("guests", Integer.class), rs.getString("notes"), read(rs.getString("lines")),
                 BulkOrderStatus.valueOf(rs.getString("status")), rs.getObject("total_paise", Long.class), rs.getObject("deposit_paise", Long.class),
                 rs.getObject("deposit_percent", Integer.class), Sql.instant(rs, "quote_valid_until"), rs.getString("quote_note"),
-                rs.getString("decline_reason"), rs.getLong("version"), Sql.instant(rs, "created_at"));
+                rs.getString("decline_reason"), rs.getLong("version"), Sql.instant(rs, "created_at"), rs.getObject("order_id", UUID.class));
     }
 
     private String write(List<BulkOrderLine> lines) {

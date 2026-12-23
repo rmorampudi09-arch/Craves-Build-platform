@@ -18,6 +18,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +35,7 @@ public class NearbyDiscoveryService {
     private static final BigDecimal MAX_LONGITUDE = new BigDecimal("180");
     private static final int MAX_SEARCH_QUERY_LENGTH = 120;
     private static final int MAX_CATEGORY_LENGTH = 80;
+    private static final int MAX_MENU_ITEM_IDS = 100;
 
     private static final String REQUEST_LOCATION_CTE = """
         WITH request_location AS (
@@ -254,7 +256,33 @@ public class NearbyDiscoveryService {
         MenuItemSort sort,
         MapSqlParameterSource parameters
     ) {
-        String sql = REQUEST_LOCATION_CTE + """
+        String sql = REQUEST_LOCATION_CTE
+            + menuItemColumns("ROUND(public.ST_Distance(kp.location, rl.location))::bigint")
+            + menuItemFilter(criteria) + menuItemOrderBy(sort) + " LIMIT :size OFFSET :offset";
+        return jdbcTemplate.query(sql, parameters, this::mapMenuItem);
+    }
+
+    /**
+     * Every dish on sale, with its kitchen's location, by id: the private feed of the smart-search index. The page after
+     * {@code after} (null = the first); an empty page is the end. No customer is near it, so the distance is 0.
+     */
+    public List<NearbyMenuItemSummaryResponse> listSellableMenuItems(UUID after) {
+        String sql = menuItemColumns("0") + """
+            FROM catalog_schema.menu_item mi
+            JOIN catalog_schema.kitchen_profile kp ON kp.id = mi.kitchen_id
+            WHERE kp.status = 'ACTIVE'
+              AND kp.identity_id = ANY(CAST(:financeChefIds AS uuid[]))
+              AND kp.location IS NOT NULL
+              AND
+            """ + eligibleMenuItemPredicates("mi") + (after == null ? "" : " AND mi.id > :after") + " ORDER BY mi.id LIMIT :size";
+        MapSqlParameterSource parameters = new MapSqlParameterSource("size", discoveryProperties.getMaxPageSize())
+            .addValue("financeChefIds", financeEligibility.current().sqlArray())
+            .addValue("after", after);
+        return jdbcTemplate.query(sql, parameters, this::mapMenuItem);
+    }
+
+    private static String menuItemColumns(String distanceMeters) {
+        return """
             SELECT
                 mi.id,
                 mi.kitchen_id,
@@ -265,7 +293,7 @@ public class NearbyDiscoveryService {
                 kp.state,
                 kp.latitude AS kitchen_latitude,
                 kp.longitude AS kitchen_longitude,
-                ROUND(public.ST_Distance(kp.location, rl.location))::bigint AS distance_meters,
+                %s AS distance_meters,
                 mi.item_name,
                 mi.description,
                 mi.category,
@@ -284,8 +312,7 @@ public class NearbyDiscoveryService {
                     ORDER BY mii.is_primary DESC, mii.sort_order ASC, mii.created_at ASC
                     LIMIT 1
                 ) AS primary_image_url
-            """ + menuItemFilter(criteria) + menuItemOrderBy(sort) + " LIMIT :size OFFSET :offset";
-        return jdbcTemplate.query(sql, parameters, this::mapMenuItem);
+            """.formatted(distanceMeters);
     }
 
     private String kitchenFilter(ValidatedCriteria criteria) {
@@ -399,6 +426,9 @@ public class NearbyDiscoveryService {
         if (criteria.spiceLevel() != null) {
             sql.append(" AND ").append(alias).append(".spice_level = :spiceLevel");
         }
+        if (criteria.menuItemIds() != null) {
+            sql.append(" AND ").append(alias).append(".id IN (:menuItemIds)");
+        }
     }
 
     private static String eligibleMenuItemPredicates(String alias) {
@@ -459,6 +489,9 @@ public class NearbyDiscoveryService {
         if (criteria.spiceLevel() != null) {
             parameters.addValue("spiceLevel", criteria.spiceLevel().name());
         }
+        if (criteria.menuItemIds() != null) {
+            parameters.addValue("menuItemIds", criteria.menuItemIds());
+        }
         return parameters;
     }
 
@@ -505,6 +538,11 @@ public class NearbyDiscoveryService {
             );
         }
 
+        List<UUID> menuItemIds = supplied.menuItemIds();
+        if (menuItemIds != null && (menuItemIds.isEmpty() || menuItemIds.size() > MAX_MENU_ITEM_IDS || menuItemIds.stream().anyMatch(Objects::isNull))) {
+            throw ApiException.badRequest("INVALID_MENU_ITEM_IDS", "menuItemIds must be 1 to 100 dish ids");
+        }
+
         return new ValidatedCriteria(
             query,
             category == null ? null : category.toLowerCase(Locale.ROOT),
@@ -512,7 +550,8 @@ public class NearbyDiscoveryService {
             supplied.minPrice(),
             supplied.maxPrice(),
             supplied.maxPreparationTimeMinutes(),
-            supplied.spiceLevel()
+            supplied.spiceLevel(),
+            menuItemIds
         );
     }
 
@@ -641,7 +680,8 @@ public class NearbyDiscoveryService {
         BigDecimal minPrice,
         BigDecimal maxPrice,
         Integer maxPreparationTimeMinutes,
-        SpiceLevel spiceLevel
+        SpiceLevel spiceLevel,
+        List<UUID> menuItemIds
     ) {
     }
 }

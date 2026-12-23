@@ -55,6 +55,7 @@ var logAlerts = [
   { code: 'NO_CAPABLE_COURIER', severity: 1, text: 'Courier capabilities: no courier left in the chain can carry an order (a hot-food box after Borzo\'s window), so its command was ended (commandId=, chefSubOrderId=). Book a courier by hand or cancel the order' }
   { code: 'COURIER_BREAKER_OPEN', severity: 2, text: 'Shared courier breaker: a courier failed 3 bookings or 5 quotes in a row over all replicas (provider=, failed=), so new orders skip it until a probe succeeds' }
   { code: 'PROVIDER_CIRCUIT_OPEN', severity: 2, text: 'Handbook 104: a delivery provider failed 5 quotes in a row, so its quotes are skipped for 30 seconds (integration ProviderGuard)' }
+  { code: 'PROMOTION_PAID_WITH_OTHER_METHOD', severity: 2, text: 'M28e: a checkout with an offer for one way to pay was paid another way (checkoutId=, paid=; reason=not-compared: could not be checked). The order goes on and no money moves; many of these mean the app does not keep Razorpay to the method' }
   { code: 'PAYOUT_STALLED', severity: 1, text: '#7 Chef payout RESERVED for more than 10 minutes' }
   { code: 'LEDGER_OUTBOX_BACKLOG', severity: 3, text: '#8 ledger_outbox rows unpublished for over an hour (no publisher exists yet)' }
   { code: 'SCHEDULER_LAG', severity: 1, text: '#10 A worker job stopped ticking for more than 3 intervals' }

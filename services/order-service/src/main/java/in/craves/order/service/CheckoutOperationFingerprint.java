@@ -25,6 +25,8 @@ final class CheckoutOperationFingerprint {
         if (request.menuOptions() != null && !request.menuOptions().isNull()) append(canonical, "menuOptions=" + in.craves.order.advanced.MenuOptionCheckout.canonical(request.menuOptions()));
         // Same rule for a company charge: hashed only when sent, in its parsed form (defaults filled in, unknown fields refused).
         if (request.companyCharge() != null && !request.companyCharge().isNull()) append(canonical, "companyCharge=" + in.craves.order.advanced.CompanyShareCheckout.parse(request.companyCharge()));
+        // Same rule for the taste note.
+        if (request.chefNote() != null) append(canonical, "chefNote=" + request.chefNote());
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));

@@ -4,8 +4,10 @@ import in.craves.catalog.exception.ApiException;
 import in.craves.catalog.security.InternalCatalogAuthorizer;
 import in.craves.catalog.service.CatalogService;
 import in.craves.catalog.service.DiscoveryCacheService;
+import in.craves.catalog.service.NearbyDiscoveryService;
 import in.craves.catalog.service.PublicMenuBatchResolveService;
 import in.craves.catalog.web.ApiDtos.KitchenProfileResponse;
+import in.craves.catalog.web.DiscoveryDtos.NearbyMenuItemSummaryResponse;
 import in.craves.catalog.web.PublicCatalogBatchDtos.ResolveMenuItemsRequest;
 import in.craves.catalog.web.PublicCatalogBatchDtos.ResolvedMenuItemResponse;
 import java.util.List;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -27,13 +30,28 @@ public class InternalCatalogController {
     private final InternalCatalogAuthorizer authorizer;
     private final DiscoveryCacheService discoveryCacheService;
     private final PublicMenuBatchResolveService menuBatchResolveService;
+    private final NearbyDiscoveryService nearbyDiscoveryService;
 
     public InternalCatalogController(CatalogService catalogService, InternalCatalogAuthorizer authorizer, DiscoveryCacheService discoveryCacheService,
-                                     PublicMenuBatchResolveService menuBatchResolveService) {
+                                     PublicMenuBatchResolveService menuBatchResolveService, NearbyDiscoveryService nearbyDiscoveryService) {
         this.catalogService = catalogService;
         this.authorizer = authorizer;
         this.discoveryCacheService = discoveryCacheService;
         this.menuBatchResolveService = menuBatchResolveService;
+        this.nearbyDiscoveryService = nearbyDiscoveryService;
+    }
+
+    /**
+     * Every dish on sale, a page at a time by id, for advanced-features-service's smart-search index. Private because it
+     * carries kitchen locations, which the public reads leave out.
+     */
+    @GetMapping("/menu-items")
+    public List<NearbyMenuItemSummaryResponse> listSellableMenuItems(
+        @RequestHeader(value = InternalCatalogAuthorizer.HEADER_NAME, required = false) String internalKey,
+        @RequestParam(required = false) UUID after
+    ) {
+        authorizer.requireAuthorized(internalKey);
+        return nearbyDiscoveryService.listSellableMenuItems(after);
     }
 
     /**

@@ -60,8 +60,8 @@ public class PromotionRefundService {
 
     /** Status events keep the amount order-service requested (it refuses any other); the provider amount stays on the refund row. */
     public SerializedRefundStatusEvent customerEvent(SerializedRefundStatusEvent event) {
-        var asked = db.queryForList("SELECT r.request_event_payload->'data'->>'refundAmount' AS asked FROM payment_schema.refund r WHERE r.chef_sub_order_id=? "
-            + "AND (EXISTS (SELECT 1 FROM payment_schema.promotion_checkout_funding f WHERE f.checkout_id=r.checkout_id) OR EXISTS (SELECT 1 FROM payment_schema.company_share_checkout_funding c WHERE c.checkout_id=r.checkout_id))", event.subject());
+        var asked = db.queryForList("SELECT r.request_event_payload->'data'->>'refundAmount' AS asked FROM payment_schema.refund r WHERE r.id=(?::jsonb#>>'{data,refundId}')::uuid "
+            + "AND (EXISTS (SELECT 1 FROM payment_schema.promotion_checkout_funding f WHERE f.checkout_id=r.checkout_id) OR EXISTS (SELECT 1 FROM payment_schema.company_share_checkout_funding c WHERE c.checkout_id=r.checkout_id))", event.payloadJson());
         if (asked.isEmpty() || asked.getFirst().get("asked") == null) return event;
         try {
             var payload = (ObjectNode) json.readTree(event.payloadJson());

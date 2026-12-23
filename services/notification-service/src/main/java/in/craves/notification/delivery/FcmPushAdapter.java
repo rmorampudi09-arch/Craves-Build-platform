@@ -1,5 +1,6 @@
 package in.craves.notification.delivery;
 
+import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
@@ -8,6 +9,7 @@ import com.google.firebase.messaging.Notification;
 import in.craves.notification.delivery.NotificationDeliveryModels.DeliveryResult;
 import in.craves.notification.delivery.NotificationDeliveryModels.DeliveryWorkItem;
 import in.craves.notification.delivery.NotificationDeliveryModels.PushDevice;
+import java.util.Locale;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -24,6 +26,8 @@ public class FcmPushAdapter {
     public DeliveryResult send(DeliveryWorkItem item, PushDevice device) {
         Message.Builder builder = Message.builder()
             .setToken(device.deviceToken())
+            // Like RealtimePushSender: a new order must reach a sleeping phone.
+            .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).build())
             .setNotification(Notification.builder()
                 .setTitle(item.title())
                 .setBody(item.body())
@@ -33,6 +37,11 @@ public class FcmPushAdapter {
         }
         if (item.targetId() != null) {
             builder.putData("targetId", item.targetId().toString());
+        }
+        // One phone serves both inboxes, so a tap needs to know which side of the app to open.
+        String role = item.recipientRole() == null ? "" : item.recipientRole().toUpperCase(Locale.ROOT);
+        if (role.equals("CHEF") || role.equals("CUSTOMER")) {
+            builder.putData("role", role);
         }
         try {
             return new DeliveryResult("firebase-cloud-messaging", messaging.send(builder.build()));

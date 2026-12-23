@@ -40,6 +40,8 @@ class PromotionDishRulesTest {
         assertThat(PromotionRules.discount(free, new Basket(30_000, List.of(), 9_000L))).isEqualTo(5_000);
         assertThat(PromotionRules.discount(free, new Basket(19_000, List.of(), 3_000L))).isZero();
         assertThat(PromotionRules.discount(free, new Basket(30_000, List.of(), null))).isZero();
+        // It takes off the fee, not the food: a cart cheaper than the fee still gets the whole fee.
+        assertThat(PromotionRules.discount(kind(DiscountKind.FREE_DELIVERY, 5_000L, 0, null), new Basket(2_000, List.of(), 3_000L))).isEqualTo(3_000);
         assertThat(PromotionRules.refusal(PromotionStatus.ACTIVE, free, 30_000, 0, 0, 0, 0, PromotionRulesTest.DURING)).isEqualTo("PROMO_NO_DELIVERY_FEE");
         assertThat(PromotionRules.refusal(PromotionStatus.ACTIVE, free, 19_000, 0, 0, 0, 0, PromotionRulesTest.DURING)).isEqualTo("PROMO_MIN_ORDER");
     }

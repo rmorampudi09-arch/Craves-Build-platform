@@ -29,7 +29,7 @@
       "properties": {
         "checkoutId": { "type": "string", "format": "uuid" },
         "chefSubOrderId": { "type": "string", "format": "uuid" },
-        "reason": { "type": "string", "pattern": "^[A-Z0-9_]{1,40}$", "description": "A code. Written today: CHEF_DECLINED, CHEF_ACCEPTANCE_TIMEOUT, CUSTOMER_CANCELLED_BEFORE_PAYMENT. integration-service stores a value that is not a code as OTHER." },
+        "reason": { "type": "string", "pattern": "^[A-Z0-9_]{1,40}$", "description": "A code. Written today: CHEF_DECLINED, CHEF_ACCEPTANCE_TIMEOUT, CUSTOMER_CANCELLED, CUSTOMER_CANCELLED_BEFORE_PAYMENT. integration-service stores a value that is not a code as OTHER." },
         "cancelledAt": { "type": "string", "format": "date-time" }
       },
       "additionalProperties": false

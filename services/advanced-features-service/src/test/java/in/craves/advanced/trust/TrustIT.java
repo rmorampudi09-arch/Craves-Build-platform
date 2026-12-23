@@ -200,6 +200,14 @@ class TrustIT extends IntegrationTestBase {
         mvc.perform(get(BASE + "/disputes/mine").header("Authorization", alice)).andExpect(jsonPath("$[0].decisionNote").value("Checked with the kitchen"));
         assertThat(jdbc.queryForList("SELECT action FROM adv_platform.audit_event WHERE module = 'trust' ORDER BY id", String.class))
                 .containsExactly("DISPUTE_POLICY_SET", "DISPUTE_OPENED", "DISPUTE_RESOLVED");
+        assertThat(jdbc.queryForList("SELECT kind || coalesce(payload ->> 'amountPaise', '') FROM adv_platform.order_message WHERE order_id = ? ORDER BY kind",
+                String.class, order.id())).containsExactly("DISPUTE_RESOLVED4000", "ORDER_DISPUTE_DECIDED", "ORDER_DISPUTE_OPENED");
+
+        // What an agreed change already sent back cannot be claimed again.
+        Order changed = ORDERS.place(aliceId, kitchen, "DELIVERED", biryani, 2);
+        ORDERS.refunded.put(changed.id(), 32_000L);
+        send(post(BASE + "/disputes"), alice, dispute(changed.id(), "QUALITY", 32_001L)).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.details[0]").value("refundablePaise: 32000"));
     }
 
     @Test

@@ -60,6 +60,12 @@ class CompanyShareCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   assertEquals("20000",read.path("companySharePaise").asText());assertEquals("23347",read.path("personPaise").asText());assertEquals(company.toString(),read.path("companyId").asText());
   assertEquals("NONE",CompanyShareCheckout.read(jdbc,json,UUID.randomUUID()).path("state").asText());
  }
+ @Test void aNewCheckoutGivesTheShareOfTheUnpaidOneBackFirst()throws Exception{
+  expectReserve();checkoutWithCompany();server.verify();server.reset();
+  orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));
+  expectFinish("release","RELEASED");expectReserve(UUID.randomUUID(),36900,20000,Instant.now().plusSeconds(600));
+  checkoutWithCompany();server.verify();assertEquals(2,count("company_share_checkout_benefit"));
+ }
  @Test void refusedChargeKeepsTheCart()throws Exception{
   server.expect(requestTo("http://adv/api/v1/advanced/corporate-meals/charges")).andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"COMPANY_BUDGET_REACHED\"}"));
   assertEquals("COMPANY_BUDGET_REACHED",assertThrows(OrderApiException.class,this::checkoutWithCompany).code());assertEquals(0,count("checkout"));assertEquals(1,count("cart_item"));

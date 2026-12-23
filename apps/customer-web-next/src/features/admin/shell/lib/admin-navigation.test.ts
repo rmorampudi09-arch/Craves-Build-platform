@@ -3,10 +3,10 @@ import test from "node:test";
 import { ADMIN_MODULES, adminMetricCsv, currentAdminHref, formatAdminTimestamp, isAdminDestination, matchesAdminRoute, searchAdminModules } from "./admin-navigation.ts";
 
 test("every workspace has a unique stable destination", () => {
-  assert.equal(ADMIN_MODULES.length, 33);
+  assert.equal(ADMIN_MODULES.length, 36);
   assert.equal(new Set(ADMIN_MODULES.map(module => module.id)).size, ADMIN_MODULES.length);
   assert.equal(new Set(ADMIN_MODULES.map(module => module.href)).size, ADMIN_MODULES.length);
-  for (const id of ["chefs", "chef-onboarding", "accounts", "finance", "plans", "subscriptions", "capacity", "notifications", "academy", "delivery", "delivery-exceptions", "dead-letters", "operations", "search", "support", "home-banners", "coupons", "customer-reviews", "account-deletions", "riders", "fleet-selfies", "fleet-trips", "fleet-banner", "fleet-setup", "fleet-health", "fleet-support", "fleet-payouts"]) assert.ok(ADMIN_MODULES.find(module => module.id === id));
+  for (const id of ["chefs", "chef-onboarding", "accounts", "finance", "plans", "subscriptions", "capacity", "notifications", "academy", "delivery", "delivery-exceptions", "dead-letters", "operations", "search", "support", "home-banners", "coupons", "order-problems", "partner-offers", "office-meals", "customer-reviews", "account-deletions", "riders", "fleet-selfies", "fleet-trips", "fleet-banner", "fleet-setup", "fleet-health", "fleet-support", "fleet-payouts"]) assert.ok(ADMIN_MODULES.find(module => module.id === id));
 });
 
 test("active routes use path boundaries, not shared prefixes", () => {
@@ -36,6 +36,8 @@ test("module search covers work language without pretending to search customer d
   assert.ok(searchAdminModules("rate card").some(module => module.id === "fleet-setup"));
   assert.ok(searchAdminModules("sos").some(module => module.id === "fleet-support"));
   assert.ok(searchAdminModules("erase account").some(module => module.id === "account-deletions"));
+  assert.ok(searchAdminModules("dispute refund").some(module => module.id === "order-problems"));
+  assert.ok(searchAdminModules("party order rules").some(module => module.id === "office-meals"));
   assert.equal(searchAdminModules("no-such-control-12947").length, 0);
   assert.equal(searchAdminModules("").length, ADMIN_MODULES.length);
 });
@@ -97,6 +99,9 @@ test("a page knows its tab, including ?tab= and ?section= pages and detail pages
   assert.equal(currentAdminTab("/admin/riders/2b6f1c34-0a1e-4c55-9d3a-5f2f4b1d9e10")?.tab.label, "Riders");
   assert.equal(currentAdminTab("/admin/support/2b6f1c34-0a1e-4c55-9d3a-5f2f4b1d9e10")?.tab.area, "inbox");
   assert.equal(currentAdminTab("/admin/explorer/orders")?.tab.area, "orders");
+  assert.equal(currentAdminTab("/admin/order-problems")?.tab.area, "orders");
+  assert.equal(currentAdminTab("/admin/partner-offers")?.tab.area, "customers");
+  assert.equal(currentAdminTab("/admin/office-meals")?.tab.area, "customers");
   assert.equal(currentAdminTab("/admin/no-such-page"), undefined);
 });
 

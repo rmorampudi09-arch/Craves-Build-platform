@@ -49,7 +49,7 @@ public class PromotionCheckoutAspect {
         if (request.referralBenefits() != null && !request.referralBenefits().isNull()) {
             throw OrderApiException.conflict("PROMOTION_WITH_REFERRAL", "An offer cannot be combined with referral benefits");
         }
-        String code = PromotionCheckout.parse(request.promotion());
+        var choice = PromotionCheckout.parse(request.promotion());
         String authorization = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes web
             ? web.getRequest().getHeader(HttpHeaders.AUTHORIZATION) : null;
         if (!oneAtATime.tryAcquire(2, TimeUnit.SECONDS)) {
@@ -65,7 +65,7 @@ public class PromotionCheckoutAspect {
                 } catch (Throwable e) {
                     throw new IllegalStateException("Checkout creation failed", e);
                 }
-                service.reserve(result, code, authorization);
+                service.reserve(result, choice, authorization);
                 return result;
             });
         } finally {

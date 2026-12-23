@@ -1,5 +1,6 @@
 package in.craves.order.refund;
 
+import in.craves.order.event.RefundRequestedEventFactory;
 import in.craves.order.refund.RefundStatusModels.EventEnvelope;
 import in.craves.order.refund.RefundStatusModels.RefundStatusChangedData;
 import java.math.BigDecimal;
@@ -10,10 +11,6 @@ import org.springframework.util.StringUtils;
 
 @Component
 public class RefundStatusEventValidator {
-    private static final Set<String> REASONS = Set.of(
-        "CHEF_DECLINED",
-        "CHEF_ACCEPTANCE_TIMEOUT"
-    );
     private static final Map<String, Set<String>> PROVIDER_STATUSES = Map.of(
         "REFUND_PENDING", Set.of("PENDING", "ONHOLD"),
         "REFUNDED", Set.of("SUCCESS"),
@@ -62,7 +59,8 @@ public class RefundStatusEventValidator {
         if (!"INR".equals(data.currency())) {
             throw new RefundStatusValidationException("Only INR refund status events are supported");
         }
-        if (!REASONS.contains(data.reason())) {
+        if (!RefundRequestedEventFactory.WHOLE_ORDER_REASONS.contains(data.reason())
+            && !RefundRequestedEventFactory.PART_REASONS.contains(data.reason())) {
             throw new RefundStatusValidationException("Unsupported refund status reason");
         }
         Set<String> expectedProviderStatuses = PROVIDER_STATUSES.get(data.status());

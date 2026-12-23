@@ -53,6 +53,25 @@ class NearbyFinanceCacheTest {
         verify(finance,times(4)).current();
         assertEquals(2,stored.size());
     }
+    @Test void askingForGivenDishesReachesTheSearchAndHasItsOwnCacheKey() throws Exception {
+        var finance = mock(CatalogFinanceEligibility.class);
+        var service = mock(NearbyDiscoveryService.class);
+        var cache = mock(DiscoveryCacheService.class);
+        var keys = new ArrayList<String>();
+        when(cache.getOrLoad(anyString(),any(),any())).thenAnswer(i -> { keys.add(i.getArgument(0)); return ((java.util.function.Supplier<?>) i.getArgument(2)).get(); });
+        when(finance.current()).thenReturn(new CatalogFinanceEligibility.Snapshot(UUID.randomUUID(),Instant.now(),true,UUID.randomUUID(),1,"a".repeat(64),List.of()));
+        when(service.discoverMenuItems(any(),any(),anyInt(),any(),any(),anyInt(),anyInt(),any())).thenReturn(new NearbyMenuItemDiscoveryResponse(BigDecimal.ONE,BigDecimal.TEN,1000,new PageMetadata(0,20,0,0,false),List.of()));
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new NearbyDiscoveryController(service,cache,new PublicCatalogPrivacyProperties(),finance)).build();
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        String url = "/api/v1/discovery/menu-items?latitude=17.4&longitude=78.4&radiusMeters=1000";
+        for (String asked : List.of("","&menuItemIds="+a+","+b,"&menuItemIds="+b)) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(url+asked)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+        }
+        var criteria = org.mockito.ArgumentCaptor.forClass(DiscoveryCriteria.class);
+        verify(service,times(3)).discoverMenuItems(any(),any(),anyInt(),criteria.capture(),any(),anyInt(),anyInt(),any());
+        assertEquals(Arrays.asList(null,List.of(a,b),List.of(b)),criteria.getAllValues().stream().map(DiscoveryCriteria::menuItemIds).toList());
+        assertEquals(3,new HashSet<>(keys).size());
+    }
     private NearbyKitchenDiscoveryResponse read(NearbyDiscoveryController controller) {
         return controller.discoverKitchens(BigDecimal.ONE,BigDecimal.TEN,1000,null,null,null,null,null,null,null,DiscoveryCriteria.KitchenSort.DISTANCE_ASC,0,1);
     }

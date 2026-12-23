@@ -33,24 +33,24 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Releases | **Manual**, one app at a time: `docs/runbooks/deploy-container-apps.md`. That runbook (30 Nov 2026) says no pipeline deploys here; Azure DevOps was not checked on 11 Dec. The Azure DevOps org `ravitejamm6` and its `release-<feature>` pipelines deployed to subscription 34eefd95 until 17 Nov 2026 |
 | Subscription 34eefd95 | Not production since 28 Nov 2026. Do not deploy to it. What is left in it, and whether it still costs money, is not checked: the account that ran the inventory cannot see it |
 
-What runs (11 Dec 2026; `web`, `admin`, `order`, `integration` and `advanced` re-read on 23 Dec 2026). Every image tagged with a commit is on `main`.
+What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `notification` and `advanced` re-read on 23 Dec 2026, 23:40 IST; database copy before the release: `before-5eab02b17bfa` on `pg-craves-prod`). Every image tagged with a commit is on `main`.
 
 | App | Image in `cravesacrcae6fb` | Commit |
 |---|---|---|
 | `gateway` | `gateway:v12` | not a commit tag; holds the custom domains |
 | `gw` | `gateway:v12` | same image as `gateway`; its role is not checked |
-| `web` | `craves/customer-web-next:b2ae453bb394` | 23 Dec 2026, 10:10 IST (#816); nothing merged after it is live (#817, #819 and later) |
-| `admin` | `craves/admin-web:3a69559b01b2` | 14 Dec 2026 (#800) |
+| `web` | `craves/customer-web-next:5eab02b17bfa` | 23 Dec 2026, about 23:00 IST (#822); previous `0b9ec3db08df` |
+| `admin` | `craves/admin-web:5eab02b17bfa` | 23 Dec 2026 (#822); previous `0b9ec3db08df` |
 | `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
-| `catalog` | `craves/catalog-service:26a0c84ea0d8` | 30 Nov 2026 |
+| `catalog` | `craves/catalog-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `26a0c84ea0d8` |
 | `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 ; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
-| `order` | `craves/order-service:d2f5d9e7f42c` | 14 Dec 2026 (#801); settings changed on 23 Dec 2026 (below), not in the archived definition |
+| `order` | `craves/order-service:5eab02b17bfa` | 23 Dec 2026 (#822, V47 to V50); previous `d2f5d9e7f42c`; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `subscription` | `craves/subscription-service:33fd23f6ec00` | 1 Dec 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
-| `integration` | `craves/integration-service:e9b40cb51e6c` | 22 Dec 2026 (#809). Its 02:00 IST courier score job failed every night from 16 to 22 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix is on `main` and goes live with the next deploy of this app |
-| `notification` | `craves/notification-service:a6a46c1f994b` | 23 Dec 2026 (#820); previous `a6771096f453`. The archived app definition still names the previous image and the old mail secret value: do not apply it without updating both |
+| `integration` | `craves/integration-service:5eab02b17bfa` | 23 Dec 2026 (#822, V212; also carries #819); previous `0b9ec3db08df`; settings changed on 23 Dec 2026 (below), not in the archived definition. Its 02:00 IST courier score job failed every night from 16 to 22 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix (#825) is on `main` and goes live with the next deploy of this app |
+| `notification` | `craves/notification-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `a6a46c1f994b`. The archived app definition still names an older image and the old mail secret value: do not apply it without updating both |
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
-| `advanced` | `craves/advanced-features-service:b56289584150` | 15 Dec 2026 (#803) |
+| `advanced` | `craves/advanced-features-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `b56289584150`; settings changed on 23 Dec 2026 (below), not in the archived definition. Search by meaning is off until the build of #826 is deployed |
 | `delivery-intel` | `craves/delivery-intelligence-admin:d6e77ecfe4fe` | 30 Oct 2026 |
 | `valhalla` | `ghcr.io/valhalla/valhalla-scripted:latest` (not from this registry) | not built from this repo; added 7 Dec 2026 |
 
@@ -63,7 +63,18 @@ Settings changed by hand on 23 Dec 2026. None is in the archived app definitions
 | `user-chef`, `order` | `CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED` | `true` | not set, so queued notices never left. The queue went out that evening: 31 notices from `user-chef`, 69 from `order` |
 | `notification` | `CRAVES_AUTH_INTERNAL_SERVICE_SECRET` | secret `craves-internal-service-secret` | not set, so emailing a document could not look up the recipient |
 
-Still off on `notification`: `CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED`, with the email and push switches. Any email or push request made since 28 Nov waits as `PENDING` (`auth` asks for an email when a password or email changes and when an account is deleted; how many rows wait was not checked, the database is not reachable from outside the apps). The worker sends every waiting row, oldest first, 50 every 5 seconds, so clear or expire the old rows before switching it on, and mind the email limit (row "Email" above).
+Set the same evening for the release of #822 (what each one does: `docs/runbooks/advanced-features-release.md`). None existed before, except `CRAVES_DOMAIN_EVENT_ENABLED_TYPES`:
+
+| App | Settings |
+|---|---|
+| `integration` | real refunds: `CRAVES_REFUND_CONSUMER_ENABLED`, `CRAVES_REFUND_STATUS_PUBLISHER_ENABLED`, `CRAVES_REFUND_PRODUCTION_RECONCILIATION_APPROVED`, `CRAVES_REFUND_RECONCILIATION_ENABLED`, `CRAVES_REFUND_PRODUCTION_PROVIDER_EXECUTION_APPROVED`, `CRAVES_REFUND_PROVIDER_EXECUTION_ENABLED` = `true`. Also `CRAVES_SCHEDULED_PAYMENT_GUARD_ENABLED`, `CRAVES_ADVANCED_CHECKOUT_COMPANY_SHARE_ENABLED` = `true`, `CRAVES_ADVANCED_INTERNAL_BASE_URL` (the `advanced` app) and `CRAVES_ADVANCED_INTERNAL_SECRET` (secret `craves-internal-service-secret`) |
+| `order` | `CRAVES_DOMAIN_EVENT_ENABLED_TYPES` = `CHEF_ACCEPTED_ORDER,ORDER_READY_FOR_PICKUP,REFUND_REQUESTED,ORDER_CANCELLED` (before: the first two), `CRAVES_REFUND_STATUS_CONSUMER_ENABLED`, `CRAVES_ADVANCED_CHECKOUT_OPTIONS_ENABLED`, `CRAVES_ADVANCED_CHECKOUT_BATCH_HOLDS_ENABLED`, `CRAVES_ADVANCED_CHECKOUT_COMPANY_SHARE_ENABLED`, `CRAVES_ADVANCED_CHECKOUT_PARTY_ORDERS_ENABLED`, `CRAVES_SCHEDULED_ORDER_DEFAULT_ENABLED` = `true`, `CRAVES_KITCHEN_LOAD_MINUTES_PER_OPEN_ORDER` = `5`, `CRAVES_KITCHEN_LOAD_MAX_EXTRA_MINUTES` = `60` |
+| `advanced` | `CRAVES_ADV_ORDER_INTERNAL_BASE_URL`, `CRAVES_ADV_CATALOG_INTERNAL_ORIGIN` (the two apps inside the environment), the Azure OpenAI address, model and key for Ask Craves (secret `azure-openai-key`, a copy of the one in the key vault) |
+| `notification` | `CRAVES_NOTIFICATION_PUSH_ENABLED`, `CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED` = `true`; `CRAVES_NOTIFICATION_EMAIL_ENABLED` was already `true` |
+
+Before refunds were switched on, the readiness report had no blockers and all its counts were 0, and `order` had logged no waiting refund since 3 Dec. Staff rules saved in admin the same evening: problems can be reported for 3 days; party orders from 10 portions, 24 hours' notice, up to 30 days ahead, paid in full.
+
+The delivery worker sends waiting email and push requests that are less than a day old; older ones stay unsent (rule in `NotificationDeliveryRepository.claim`). From switching it on until 23:45 IST it sent no email. Mind the email limit (row "Email" above).
 
 ## Previous: subscription 34eefd95 (29 Oct – 27 Nov 2026)
 

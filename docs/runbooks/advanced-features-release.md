@@ -35,6 +35,7 @@ Add settings with `az containerapp update --set-env-vars`, and write each one in
 | `order` | `CRAVES_ADVANCED_CHECKOUT_OPTIONS_ENABLED` | `true` | dish choices in the bill |
 | `order` | `CRAVES_ADVANCED_CHECKOUT_BATCH_HOLDS_ENABLED` | `true` | small batches in the cart |
 | `order` and `integration` | `CRAVES_ADVANCED_CHECKOUT_COMPANY_SHARE_ENABLED` | `true` | a company pays part. `integration` first: it splits the money |
+| `integration` | `CRAVES_ADVANCED_INTERNAL_BASE_URL`, `CRAVES_ADVANCED_INTERNAL_SECRET` | the `advanced` app's address inside the environment, and the same secret as on `order` | with company share: `integration` asks `advanced` for the company's part |
 | `order` | `CRAVES_ADVANCED_CHECKOUT_PARTY_ORDERS_ENABLED` | `true` | paying for a party request |
 | `order` | `CRAVES_SCHEDULED_ORDER_DEFAULT_ENABLED` | `true` | "schedule this order" for kitchens without their own rule: 2 hours to 7 days ahead |
 | `integration` | `CRAVES_SCHEDULED_PAYMENT_GUARD_ENABLED` | `true` | with scheduling: a booked time that has passed can no longer be paid |

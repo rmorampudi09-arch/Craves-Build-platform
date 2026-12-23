@@ -1,0 +1,6 @@
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(1d)
+| extend k=case(Log_s has "INTERNAL_CALL_UNSIGNED","internal-call monitor line", Log_s has "connection closed" or Log_s has "connection open" or Log_s has "connection rejected","voice probe connection lines", Log_s has "Cashfree did not pay","cashfree refused-transfer line", Log_s has "LEDGER_OUTBOX_BACKLOG","ledger placeholder alert", Log_s has "Attempted credential","azure identity info", "everything else")
+| summarize n=count(), kb=round(sum(strlen(Log_s))/1024.0,0) by app=ContainerAppName_s, k
+| order by n desc | take 14
+| project a_n=n, b_kb=kb, c_app=app, d_kind=k

@@ -105,6 +105,12 @@ s_x1(){
   az monitor activity-log list --offset 3d --status Succeeded --query "[?contains(operationName.value,'write') || contains(operationName.value,'delete') || contains(operationName.value,'action')].[caller,operationName.value]" -o tsv 2>/dev/null | sort | uniq -c | sort -rn | head -24 | cut -c1-$W
 }
 
+s_fin(){
+  for acc in stcravesmediacae6fb stcravesdocscae6fb; do echo "# $acc blob transactions 7d: api | response | count"; ID=$(az storage account show -n $acc -g $RG --query id -o tsv)
+  az monitor metrics list --resource $ID/blobServices/default --metric Transactions --interval P1D --offset 7d --aggregation Total --filter "ApiName eq '*' and ResponseType eq '*'" -o json 2>/dev/null | jq -r '.value[0].timeseries[] | [(.metadatavalues[] | select(.name.value=="apiname") | .value), (.metadatavalues[] | select(.name.value=="responsetype") | .value), ([.data[].total // 0] | add)] | @tsv' | sort -t$'\t' -k3 -n -r | head -8 | col; done
+  s_k x P14D usage; s_k x P1D noise
+}
+
 s_sb(){
   NS=sb-craves-cae6fb
   echo "# namespace: sku capacity status zr disableLocalAuth publicNet minTls"; az servicebus namespace show -g $RG -n $NS --query "[sku.name,sku.capacity,status,zoneRedundant,disableLocalAuth,publicNetworkAccess,minimumTlsVersion]" -o tsv | tr '\t' ' '

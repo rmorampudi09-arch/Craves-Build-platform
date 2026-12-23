@@ -1,0 +1,6 @@
+Usage
+| where TimeGenerated > ago(14d)
+| summarize mb=round(sum(Quantity),1) by d=bin(TimeGenerated,1d), DataType
+| order by d asc
+| summarize s=strcat_array(make_list(strcat(format_datetime(d,'MM-dd'), "=", tostring(mb))), "  "), total=round(sum(mb),0), peak=max(mb) by DataType
+| project a_table=DataType, b_totalMB=total, c_peakDayMB=peak, d_perDay=s

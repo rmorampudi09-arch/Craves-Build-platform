@@ -27,7 +27,7 @@ import java.util.function.BooleanSupplier;
 final class PromotionRules {
     private PromotionRules() { }
 
-    /** Whole paise, rounded down and never more than the cart, so a promotion never gives more than its terms say. 0: does not qualify. */
+    /** Whole paise, rounded down and never more than the dishes (or, for free delivery, the fee) it is on. 0: does not qualify. */
     static long discount(NewPromotion terms, long eligibleSubtotal) {
         return discount(terms, new Basket(eligibleSubtotal, List.of(), null));
     }
@@ -49,7 +49,8 @@ final class PromotionRules {
             case FREE_DELIVERY -> basket.deliveryFeePaise() == null ? 0 : basket.deliveryFeePaise();
         };
         if (terms.maxDiscountPaise() != null) off = Math.min(off, terms.maxDiscountPaise());
-        return Math.min(off, eligibleSubtotal);
+        // Free delivery takes off the delivery fee, not the food, so a small cart does not shrink it.
+        return terms.discountKind() == DiscountKind.FREE_DELIVERY ? off : Math.min(off, eligibleSubtotal);
     }
 
     /** For every buy + free units, the cheapest free ones: the free units are the cheapest of all, as Swiggy and Myntra do. */

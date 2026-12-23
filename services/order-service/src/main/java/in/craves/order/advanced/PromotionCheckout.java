@@ -32,7 +32,8 @@ import org.springframework.web.client.RestClientResponseException;
 /**
  * M24a slice 2: a checkout may carry {@code promotion: {"code"?}}. Order-service reserves it in M08 with the customer's own token
  * inside the checkout transaction (Idempotency-Key = checkout id), keeps it only if it is Craves-funded, priced on the same food
- * subtotal and within the person's limit counted from this service's own checkouts, and records it. Finance reads the discount
+ * subtotal, for this checkout's own delivery pincode and delivery fee, and within the person's limit counted from this service's own
+ * checkouts, and records it. Finance reads the discount
  * through {@link PromotionCheckoutController}; after the paid callback a worker confirms it in M08 with the internal secret, and a
  * checkout cancelled before payment releases it. Every answer other than 200 from those calls goes to REVIEW: never a second discount.
  */
@@ -107,6 +108,11 @@ public class PromotionCheckout {
         if (code != null) body.put("code", code);
         var items = body.putArray("items");
         quantities.forEach((dish, quantity) -> items.addObject().put("menuItemId", dish.toString()).put("quantity", quantity));
+        // M28a/M28d: this checkout's own address and fee, never values the app sent.
+        String pincode = pincode(checkout);
+        long deliveryFee = paise(checkout.deliveryFee());
+        if (pincode != null) body.put("deliveryPincode", pincode);
+        body.put("deliveryFeePaise", deliveryFee);
         JsonNode redemption;
         try {
             redemption = publicApi.post().uri("/api/v1/advanced/promotions/redemptions").header(HttpHeaders.AUTHORIZATION, authorization)
@@ -115,16 +121,15 @@ public class PromotionCheckout {
         } catch (HttpClientErrorException e) {
             int status = e.getStatusCode().value();
             if (status == 401 || status == 403 || status == 429) throw unavailable();
-            String problem = code(e);
-            throw OrderApiException.conflict(problem.isEmpty() ? "PROMOTION_REFUSED" : problem, "This offer cannot be used for this order");
+            throw refused(code(e));
         } catch (RestClientException e) {
             throw unavailable();
         }
         if (redemption == null || !redemption.path("id").isTextual()) throw unavailable();
         UUID redemptionId = uuid(redemption, "id");
         try {
-            JsonNode terms = internalApi.get().uri("/internal/v1/promotions/redemptions/{id}/checkout-terms?personId={person}", redemptionId, customer)
-                .header("X-Craves-Internal-Secret", secret).retrieve().body(JsonNode.class);
+            JsonNode terms = internalApi.get().uri("/internal/v1/promotions/redemptions/{id}/checkout-terms?personId={person}&checksPincode=true&deliveryFeePaise={fee}",
+                redemptionId, customer, deliveryFee).header("X-Craves-Internal-Secret", secret).retrieve().body(JsonNode.class);
             long discount = redemption.path("discountPaise").asLong(-1);
             long gross = paise(checkout.grandTotal());
             UUID promotion = uuid(redemption, "promotionId");
@@ -138,7 +143,11 @@ public class PromotionCheckout {
             if (redemption.path("subtotalPaise").asLong(-1) != paise(checkout.foodSubtotal())) {
                 throw OrderApiException.conflict("PROMOTION_PRICE_CHANGED", "Prices changed while applying the offer. Please try again.");
             }
-            if (discount <= 0 || discount > paise(checkout.foodSubtotal()) || discount > gross) {
+            JsonNode areas = terms.path("pincodePrefixes");
+            if (areas.isArray() && !inArea(areas, pincode)) throw refused("PROMO_NOT_IN_YOUR_AREA");
+            if (terms.path("paymentTerms").isObject()) throw refused("PROMO_PAYMENT_CHECK_NEEDED");
+            long reduces = "FREE_DELIVERY".equals(terms.path("discountKind").asText()) ? deliveryFee : paise(checkout.foodSubtotal());
+            if (discount <= 0 || discount > reduces || discount > gross) {
                 throw OrderApiException.conflict("PROMOTION_AMOUNT_INVALID", "This offer cannot be used for this order");
             }
             db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "promotion-checkout/" + customer);
@@ -161,8 +170,31 @@ public class PromotionCheckout {
         } catch (RuntimeException e) {
             releaseQuietly(redemptionId, customer); // otherwise the customer's retry meets PROMO_RESERVATION_EXISTS until it lapses
             if (e instanceof OrderApiException) throw e;
+            if (e instanceof HttpClientErrorException.Conflict terms) throw refused(code(terms));
             throw unavailable();
         }
+    }
+
+    private static boolean inArea(JsonNode prefixes, String pincode) {
+        if (pincode == null) return false;
+        for (JsonNode prefix : prefixes) if (!prefix.asText().isEmpty() && pincode.startsWith(prefix.asText())) return true;
+        return false;
+    }
+
+    /** The order's own delivery pincode, or null when the saved address has none that is valid (area offers are then refused). */
+    private static String pincode(CheckoutResponse checkout) {
+        String code = checkout.deliveryAddress() == null || checkout.deliveryAddress().postalCode() == null ? ""
+            : checkout.deliveryAddress().postalCode().replaceAll("\\s", "");
+        return code.matches("[1-9][0-9]{5}") ? code : null;
+    }
+
+    private static OrderApiException refused(String problem) {
+        // M28e: the customer picks UPI, card or bank inside Razorpay after the net amount is fixed, and it is captured before Craves
+        // learns which one was used, so an offer for one way to pay cannot be kept to it. Refused until payments are captured by us.
+        if (problem.equals("PROMO_PAYMENT_NEEDED") || problem.equals("PROMO_PAYMENT_CHECK_NEEDED")) {
+            return OrderApiException.conflict("PROMO_PAYMENT_NOT_SUPPORTED", "Offers for one way to pay cannot be used at checkout yet. Remove the offer or choose another.");
+        }
+        return OrderApiException.conflict(problem.isEmpty() ? "PROMOTION_REFUSED" : problem, "This offer cannot be used for this order");
     }
 
     /** Called by the paid callback in its own work: the worker then confirms in M08. Works while the runtime is off too. */

@@ -37,12 +37,16 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
  }
  @AfterEach void clearRequest(){RequestContextHolder.resetRequestAttributes();}
  String redemptionJson(long subtotal){return "{\"id\":\""+redemption+"\",\"promotionId\":\""+promotion+"\",\"personId\":\""+customer+"\",\"discountPaise\":5000,\"subtotalPaise\":"+subtotal+",\"status\":\"RESERVED\"}";}
- void expectReserve(String fundedBy,int limit){
+ /** The terms call carries the checkout's own delivery fee (39.00) and says the pincode is checked. */
+ String terms(UUID id){return "http://adv/internal/v1/promotions/redemptions/"+id+"/checkout-terms?personId="+customer+"&checksPincode=true&deliveryFeePaise=3900";}
+ void expectReserve(String fundedBy,int limit){expectReserve(5000,",\"fundedBy\":\""+fundedBy+"\",\"perPersonLimit\":"+limit);}
+ void expectReserve(long discount,String moreTerms){
   server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andExpect(method(HttpMethod.POST)).andExpect(header("Authorization","Bearer customer-token"))
    .andExpect(jsonPath("$.code").value("SAVE50")).andExpect(jsonPath("$.items[0].menuItemId").value(menu.toString())).andExpect(jsonPath("$.items[0].quantity").value(1))
-   .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900)));
-  server.expect(requestTo("http://adv/internal/v1/promotions/redemptions/"+redemption+"/checkout-terms?personId="+customer)).andExpect(header("X-Craves-Internal-Secret","s3cret"))
-   .andRespond(withSuccess("{\"id\":\""+redemption+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"status\":\"RESERVED\",\"fundedBy\":\""+fundedBy+"\",\"perPersonLimit\":"+limit+"}",MediaType.APPLICATION_JSON));
+   .andExpect(jsonPath("$.deliveryPincode").value("500001")).andExpect(jsonPath("$.deliveryFeePaise").value(3900)).andExpect(jsonPath("$.payment").doesNotExist())
+   .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900).replace("\"discountPaise\":5000","\"discountPaise\":"+discount)));
+  server.expect(requestTo(terms(redemption))).andExpect(header("X-Craves-Internal-Secret","s3cret"))
+   .andRespond(withSuccess("{\"id\":\""+redemption+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":"+discount+",\"status\":\"RESERVED\""+moreTerms+"}",MediaType.APPLICATION_JSON));
  }
  void expectFinish(String action,String status){server.expect(requestTo("http://adv/internal/v1/promotions/redemptions/"+redemption+"/"+action)).andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.personId").value(customer.toString()))
   .andRespond(withSuccess("{\"id\":\""+redemption+"\",\"status\":\""+status+"\"}",MediaType.APPLICATION_JSON));}
@@ -64,6 +68,33 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"NO_OFFER_APPLIES\"}"));
   assertEquals("NO_OFFER_APPLIES",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());assertEquals(0,count("checkout"));assertEquals(1,count("cart_item"));
  }
+ @Test void anAreaOfferIsKeptOnlyForTheOrdersOwnPincode()throws Exception{
+  expectReserve(5000,",\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1,\"pincodePrefixes\":[\"560\",\"500\"]");checkoutWithPromotion();server.verify();server.reset();
+  assertEquals(1,count("promotion_checkout_benefit"));
+  orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));jdbc.update("UPDATE order_schema.checkout SET status='PAID'");
+  expectReserve(5000,",\"fundedBy\":\"CRAVES\",\"perPersonLimit\":5,\"pincodePrefixes\":[\"560\"]");expectFinish("release","RELEASED");
+  assertEquals("PROMO_NOT_IN_YOUR_AREA",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();assertEquals(1,count("checkout"));
+ }
+ @Test void freeDeliveryTakesOffExactlyTheFeeAndNeverMore()throws Exception{
+  String free=",\"fundedBy\":\"CRAVES\",\"perPersonLimit\":5,\"discountKind\":\"FREE_DELIVERY\"";
+  expectReserve(3901,free);expectFinish("release","RELEASED");
+  assertEquals("PROMOTION_AMOUNT_INVALID",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();server.reset();assertEquals(0,count("checkout"));
+  expectReserve(3900,free);var value=checkoutWithPromotion();server.verify();
+  assertEquals(new BigDecimal("39.00"),value.deliveryFee());assertEquals("3900",PromotionCheckout.read(jdbc,json,value.id()).path("discountPaise").asText());
+  assertEquals("39447",PromotionCheckout.read(jdbc,json,value.id()).path("netPaise").asText()); // 433.47 - 39.00: tax stays on the full price
+ }
+ @Test void anOfferForOneWayToPayIsRefusedClearly()throws Exception{
+  server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"PROMO_PAYMENT_NEEDED\"}"));
+  assertEquals("PROMO_PAYMENT_NOT_SUPPORTED",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();server.reset();
+  // Even if the reservation got through, terms limited to some payments are never honoured.
+  expectReserve(5000,",\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1,\"paymentTerms\":{\"methods\":[\"UPI\"]}");expectFinish("release","RELEASED");
+  assertEquals("PROMO_PAYMENT_NOT_SUPPORTED",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();assertEquals(0,count("checkout"));assertEquals(1,count("cart_item"));
+ }
+ @Test void termsRefusedByM08PassItsReasonNotAnOutage()throws Exception{
+  server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900)));
+  server.expect(requestTo(terms(redemption))).andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body("{\"code\":\"PROMO_DELIVERY_FEE_CHANGED\"}"));expectFinish("release","RELEASED");
+  assertEquals("PROMO_DELIVERY_FEE_CHANGED",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();assertEquals(0,count("checkout"));
+ }
  @Test void personLimitIsCountedFromThisServicesOwnCheckouts()throws Exception{
   expectReserve("CRAVES",1);var first=checkoutWithPromotion();server.reset();jdbc.update("UPDATE order_schema.checkout SET status='PAID' WHERE id=?",first.id());
   orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));expectReserve("CRAVES",1);expectFinish("release","RELEASED");
@@ -75,7 +106,7 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   var other=UUID.randomUUID();
   expectFinish("release","RELEASED"); // the payment page was left: no waiting for the hold to lapse
   server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900).replace(redemption.toString(),other.toString())));
-  server.expect(requestTo("http://adv/internal/v1/promotions/redemptions/"+other+"/checkout-terms?personId="+customer)).andRespond(withSuccess("{\"id\":\""+other+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1}",MediaType.APPLICATION_JSON));
+  server.expect(requestTo(terms(other))).andRespond(withSuccess("{\"id\":\""+other+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1}",MediaType.APPLICATION_JSON));
   checkoutWithPromotion();server.verify();server.reset();assertEquals(2,count("promotion_checkout_benefit"));
   // The first one is paid late: the worker's sweep confirms it even though the paid hook never ran.
   jdbc.update("UPDATE order_schema.checkout SET status='PAID' WHERE id=?",first.id());expectFinish("confirm","CONFIRMED");
@@ -95,7 +126,7 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
  }
  @Test void priceDifferenceRefusesTheOffer()throws Exception{
   server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(30000)));
-  server.expect(requestTo("http://adv/internal/v1/promotions/redemptions/"+redemption+"/checkout-terms?personId="+customer)).andRespond(withSuccess("{\"id\":\""+redemption+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":3}",MediaType.APPLICATION_JSON));
+  server.expect(requestTo(terms(redemption))).andRespond(withSuccess("{\"id\":\""+redemption+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":3}",MediaType.APPLICATION_JSON));
   expectFinish("release","RELEASED");
   assertEquals("PROMOTION_PRICE_CHANGED",assertThrows(OrderApiException.class,this::checkoutWithPromotion).code());server.verify();assertEquals(0,count("checkout"));
  }
@@ -144,7 +175,7 @@ class PromotionCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
   // Released, so it no longer counts against the person's limit of 1.
   orders.addCartItem(actor,new in.craves.order.web.ApiDtos.AddCartItemRequest(menu,1));var other=UUID.randomUUID();
   server.reset();server.expect(requestTo("http://adv/api/v1/advanced/promotions/redemptions")).andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(redemptionJson(36900).replace(redemption.toString(),other.toString())));
-  server.expect(requestTo("http://adv/internal/v1/promotions/redemptions/"+other+"/checkout-terms?personId="+customer)).andRespond(withSuccess("{\"id\":\""+other+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1}",MediaType.APPLICATION_JSON));
+  server.expect(requestTo(terms(other))).andRespond(withSuccess("{\"id\":\""+other+"\",\"promotionId\":\""+promotion+"\",\"discountPaise\":5000,\"fundedBy\":\"CRAVES\",\"perPersonLimit\":1}",MediaType.APPLICATION_JSON));
   checkoutWithPromotion();server.verify();assertEquals(2,count("promotion_checkout_benefit"));
  }
  @Test void aConfirmationOlderThanThirtyDaysIsNotLookedAt()throws Exception{

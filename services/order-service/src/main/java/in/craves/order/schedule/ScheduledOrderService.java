@@ -44,15 +44,18 @@ public class ScheduledOrderService {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final DefaultSchedulePolicy defaults;
 
     public ScheduledOrderService(
         NamedParameterJdbcTemplate jdbc,
         ObjectMapper objectMapper,
-        Clock clock
+        Clock clock,
+        DefaultSchedulePolicy defaults
     ) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.defaults = defaults;
     }
 
     @Transactional(readOnly = true)
@@ -842,6 +845,11 @@ public class ScheduledOrderService {
             while (rs.next()) {
                 PolicyRow row = mapPolicy(rs, 0);
                 values.put(row.kitchenId(), row);
+            }
+            if (defaults.policy != null) {
+                ValidatedPolicy policy = defaults.policy;
+                kitchenIds.forEach(id -> values.putIfAbsent(id, new PolicyRow(id, true, policy.minLeadMinutes(),
+                    policy.maxHorizonMinutes(), policy.paymentGate(), 0, null)));
             }
             return Map.copyOf(values);
         });

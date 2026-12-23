@@ -39,6 +39,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.core.env.MapPropertySource;
@@ -47,6 +49,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
@@ -73,7 +76,8 @@ class PartyOrderCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
         context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("launch", Map.of("craves.launch-policy.enforcement-enabled", "true")));
         context.registerBean(LaunchPolicyService.class, () -> launch);
         context.registerBean(LaunchPolicyCheckoutAspect.class);
-        context.registerBean(ScheduledOrderService.class, () -> new ScheduledOrderService(new NamedParameterJdbcTemplate(jdbc), json, Clock.systemUTC()));
+        context.registerBean(ScheduledOrderService.class, () -> new ScheduledOrderService(new NamedParameterJdbcTemplate(jdbc), json, Clock.systemUTC(),
+            new in.craves.order.schedule.DefaultSchedulePolicy(false, "", "", "")));
     }
 
     void radius(int meters) {
@@ -166,6 +170,21 @@ class PartyOrderCheckoutDatabaseTest extends FinancialCheckoutDatabaseTest {
         assertEquals(event.minus(Duration.ofMinutes(30)), jdbc.queryForObject("SELECT ready_at FROM order_schema.customer_order", Timestamp.class).toInstant());
         assertTrue(jdbc.queryForObject("SELECT payload_json #>> '{data,readyAt}' FROM order_schema.domain_event_outbox WHERE event_type='CHEF_ACCEPTED_ORDER'", String.class)
             .startsWith(event.minus(Duration.ofMinutes(30)).toString().substring(0, 16)));
+    }
+
+    @Test
+    void twoTapsAtOnceMakeOneOrder() {
+        var builder = RestClient.builder().baseUrl("http://adv");
+        server = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
+        client = builder.build();
+        server.expect(ExpectedCount.manyTimes(), requestTo("http://adv/internal/v1/bulk-orders/" + party + "/order-terms?personId=" + customer))
+            .andRespond(withSuccess(quote(25, 825_000), MediaType.APPLICATION_JSON));
+        server.expect(ExpectedCount.manyTimes(), requestTo("http://adv/internal/v1/bulk-orders/" + party + "/ordered"))
+            .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        Set<UUID> checkouts = IntStream.range(0, 4).parallel().mapToObj(i -> place().id()).collect(Collectors.toSet());
+        assertEquals(1, checkouts.size());
+        assertEquals(1, count("checkout"));
+        assertEquals(1, count("scheduled_order_request"));
     }
 
     @Test

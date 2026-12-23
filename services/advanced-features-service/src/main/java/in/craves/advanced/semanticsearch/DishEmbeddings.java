@@ -56,10 +56,10 @@ class DishEmbeddings {
         return model;
     }
 
-    /** The vector of a person's search words; null when not configured or not answered in time. */
+    /** The vector of a person's search words; null when not configured or not answered in time. As a wish, one word is understood better. */
     float[] ofQuery(String words) {
         if (!configured() || System.nanoTime() - pausedUntil < 0) return null;
-        List<float[]> vectors = embed(forSearch, List.of(words));
+        List<float[]> vectors = embed(forSearch, List.of("I want to eat " + words));
         if (!vectors.isEmpty()) return vectors.getFirst();
         pausedUntil = System.nanoTime() + PAUSE_NANOS;
         return null;

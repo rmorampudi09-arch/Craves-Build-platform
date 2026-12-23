@@ -37,6 +37,7 @@ class DishIndex {
     private final DishIndexRepository rows;
     private final DishEmbeddings embeddings;
     private volatile Map<UUID, Entry> copy = Map.of();
+    private volatile float[] average;
 
     DishIndex(DishIndexRepository rows, DishEmbeddings embeddings) {
         this.rows = rows;
@@ -57,6 +58,7 @@ class DishIndex {
                 }
             }
             copy = next;
+            if (!changed.isEmpty() || average == null) average = DishRanking.average(next.values().stream().map(Entry::ranked).toList());
         } catch (RuntimeException failed) {
             log.warn("Dish index could not be read; searches keep the copy they have: {}", failed.getClass().getSimpleName());
         }
@@ -70,7 +72,7 @@ class DishIndex {
             List<DishRanking.Dish> here = copy.values().stream()
                     .filter(entry -> fits(entry.dish(), plan) && metersTo(entry.dish(), latitude.doubleValue(), longitude.doubleValue()) <= radiusMeters)
                     .map(Entry::ranked).toList();
-            return here.isEmpty() ? List.of() : DishRanking.best(here, words, embeddings.ofQuery(words));
+            return here.isEmpty() ? List.of() : DishRanking.best(here, words, embeddings.ofQuery(words), average);
         } catch (RuntimeException failed) {
             log.warn("Dish index search failed: {}", failed.getClass().getSimpleName());
             return List.of();

@@ -177,7 +177,7 @@ class DishIndexIT extends IntegrationTestBase {
             assertThat(call.maxPricePaise()).isEqualTo(20000L);
         });
         assertThat(EMBEDDINGS.keys).containsOnly("embed-key");
-        assertThat(EMBEDDINGS.requests.getLast().toString()).contains("\"input\":[\"paneer tikka\"]", "\"dimensions\":512");
+        assertThat(EMBEDDINGS.requests.getLast().toString()).contains("\"input\":[\"I want to eat paneer tikka\"]", "\"dimensions\":512");
     }
 
     @Test
@@ -307,7 +307,7 @@ class DishIndexIT extends IntegrationTestBase {
         assertThat(restarted.search("fever")).containsExactly(khichdi);
         MENU_SEARCH.down = false;
         restarted.filled();
-        assertThat(embedded()).containsExactly("fever"); // the search itself
+        assertThat(embedded()).containsExactly("I want to eat fever"); // the search itself
 
         assertThat(rows.stored()).hasSize(2);
         new Replica(rows, embeddings("other-model"), "http://catalog").filled();

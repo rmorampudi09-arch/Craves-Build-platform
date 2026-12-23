@@ -1,0 +1,7 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "notification"
+| where TimeGenerated > datetime(2026-12-23 09:00)
+| where Log_s has_any ("Retry attempts", "ACS_EMAIL", "auth-email")
+| extend k=case(Log_s has "Retry attempts", "sdk: retry attempts exhausted", Log_s has "ACS_EMAIL_REFUSED", "ACS_EMAIL_REFUSED", Log_s has "ACS_EMAIL_SEND_UNKNOWN", "ACS_EMAIL_SEND_UNKNOWN", Log_s has "auth-email", "call to auth-email", "other")
+| order by TimeGenerated asc | take 40
+| project a_t=format_datetime(TimeGenerated,"HH:mm:ss"), b_k=k, c_m=substring(replace_regex(Log_s, @"^.*(tryCount|status=|path=)", @"\1"), 0, 60)

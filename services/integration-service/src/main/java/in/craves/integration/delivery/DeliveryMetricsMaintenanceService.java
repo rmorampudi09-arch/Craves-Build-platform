@@ -76,8 +76,11 @@ public class DeliveryMetricsMaintenanceService {
         double oldWeight = Math.min(state.weight(), properties.getMaxStoredWeight());
         double fadedWeight = oldWeight * properties.getFadeFactor();
         double newWeightUncapped = fadedWeight + rows.size();
+        // Kept inside 0..100: a weighted mean of two scores of 100 can come out as 100.00000000000001, which the
+        // table's check rejects, failing this run and every later one.
         double newAverage = newWeightUncapped == 0.0 ? state.average()
-            : (fadedWeight * state.average() + rows.size() * dayAverage) / newWeightUncapped;
+            : Math.max(0.0, Math.min(100.0,
+                (fadedWeight * state.average() + rows.size() * dayAverage) / newWeightUncapped));
 
         Map<String, Double> newBreakdown = new LinkedHashMap<>();
         for (String parameter : TRACKED_PARAMETERS) {

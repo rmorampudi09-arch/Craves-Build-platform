@@ -1,0 +1,4 @@
+ApiManagementGatewayLogs
+| summarize n=count(), t1=max(TimeGenerated) by CallerIpAddress, Method, u=substring(tostring(split(Url,"?")[0]),0,80), ResponseCode, BackendResponseCode
+| order by n desc | take 25
+| project a_n=n, b_t1=format_datetime(t1,"MM-dd HH:mm"), c_ip=CallerIpAddress, d_m=Method, e_code=ResponseCode, f_b=BackendResponseCode, g_u=u

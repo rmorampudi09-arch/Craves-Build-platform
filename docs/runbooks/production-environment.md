@@ -22,7 +22,9 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Key Vault | `kv-craves-cae6fb` |
 | Managed identity | `id-craves-apps` (which apps use it: not checked) |
 | Service Bus | `sb-craves-cae6fb` |
-| Redis | none in the subscription |
+| Redis | none in the subscription. Seven apps still carry `REDIS_HOST=amr-craves-prod-34eefd…` (a Redis that no longer exists); the Redis features are off by default and no switch is set, so nothing uses it (checked 23 Dec 2026) |
+| Email (since 23 Dec 2026) | `acs-craves-prod-cae6fb` linked to `ecs-craves-prod` (data location India), custom domain `notify.craves.in` verified (Domain, SPF, DKIM, DKIM2), sender `DoNotReply@notify.craves.in`. Only the `notification` app uses it (secret `acs-email-connection-string`). Until 23 Dec the app still used `acs-craves-prod-34eefd` in subscription 34eefd95, which refused every send ("Denied by the resource provider"). Default limit 30 emails a minute and 100 an hour; support request 2612230030002558 asks for 500 an hour |
+| Voice AI (since 23 Dec 2026) | Foundry resource `ais-craves-voice-cae6fb` (Central India, S0) for Voice Live. The `voice` app's `VOICE_LIVE_ENDPOINT` and secret `voice-live-api-key` point at it. Until 23 Dec they pointed at `ais-craves-voice-prod-34eefd` in subscription 34eefd95, which answered the Voice Live handshake with 401 |
 | Storage accounts | `stcravesmediacae6fb`, `stcravesdocscae6fb`, `stcravesmigcae6fb` (contents not checked) |
 | Logs | Log Analytics `law-craves-prod` (what the apps send to it: not checked) |
 | Outbound address | NAT gateway `nat-craves-prod`, public address `pip-craves-nat` 20.219.4.48 (which subnets use it: not checked) |
@@ -42,11 +44,11 @@ What runs (11 Dec 2026). Every image tagged with a commit is on `main`.
 | `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
 | `catalog` | `craves/catalog-service:26a0c84ea0d8` | 30 Nov 2026 |
 | `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026 |
-| `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 |
+| `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 ; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
 | `order` | `craves/order-service:33fd23f6ec00` | 1 Dec 2026 |
 | `subscription` | `craves/subscription-service:33fd23f6ec00` | 1 Dec 2026 |
 | `integration` | `craves/integration-service:bb2a49bef69e` | 10 Dec 2026 (#796) |
-| `notification` | `craves/notification-service:a6771096f453` | 9 Dec 2026 |
+| `notification` | `craves/notification-service:a6a46c1f994b` | 23 Dec 2026 (#820); previous `a6771096f453`. The archived app definition still names the previous image and the old mail secret value: do not apply it without updating both |
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
 | `advanced` | `craves/advanced-features-service:2ddf9597b42d` | 12 Nov 2026 |
 | `delivery-intel` | `craves/delivery-intelligence-admin:d6e77ecfe4fe` | 30 Oct 2026 |

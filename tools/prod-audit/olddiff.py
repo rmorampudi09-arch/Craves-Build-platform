@@ -3,7 +3,7 @@
 Never prints a value that could be a secret: only names, and values that are plainly flags, numbers, short words or URLs."""
 import json, os, re, sys, glob
 
-SENS = re.compile(r"(KEY|SECRET|HMAC|TOKEN|PASSWORD|PASSWD|CREDENTIAL|BASE64|_PEM|PRIVATE|SIGNING|SALT|ENDPOINT_VALUE|CONNECTION_STRING|WHITELIST|TEST_CODE|AUTHKEY|DSN|SAS|_ID$|ACCOUNT)", re.I)
+SENS = re.compile(r"(KEY|SECRET|HMAC|TOKEN|PASS|PWD|CERT|SIGNATURE|CREDENTIAL|BASE64|_PEM|PRIVATE|SIGNING|SALT|ENDPOINT_VALUE|CONNECTION_STRING|WHITELIST|TEST_CODE|DSN|SAS|_ID$|ACCOUNT)", re.I)
 SAFEVAL = re.compile(r"^[A-Za-z0-9_.,:/|=;*+@ -]{0,110}$")
 LONGRUN = re.compile(r"[A-Za-z0-9+/=_-]{28,}")
 W = 196

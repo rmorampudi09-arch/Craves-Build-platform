@@ -69,6 +69,9 @@ s_gwimg(){
   echo "# files (lines name)"; find $D -type f -not -name '*.json' | head -40 | xargs wc -l 2>/dev/null
 }
 
+# old production settings (archived docker compose file) versus live apps; values are masked by olddiff.py
+s_old(){ mkdir -p ~/old; [ -s ~/old/compose.json ] || az storage blob download --account-name stcravesmigcae6fb -c xfer -n compose.json -f ~/old/compose.json --auth-mode key -o none 2>/dev/null; [ -d $O/env ] || s_env summary >/dev/null; python3 $HERE/olddiff.py ~/old/compose.json $O/env "$@"; }
+
 s_sb(){
   NS=sb-craves-cae6fb
   echo "# namespace: sku capacity status zr disableLocalAuth publicNet minTls"; az servicebus namespace show -g $RG -n $NS --query "[sku.name,sku.capacity,status,zoneRedundant,disableLocalAuth,publicNetworkAccess,minimumTlsVersion]" -o tsv | tr '\t' ' '

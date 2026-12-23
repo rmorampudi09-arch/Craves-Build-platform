@@ -13,11 +13,11 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Azure subscription | `cae6fb0e-2208-4485-abb7-df794a122536` ("Azure subscription 1") |
 | Tenant | `42d7f72a-51f9-48fd-8537-5353cf00b632` |
 | Resource group | `rg-craves-prod`, Central India; Azure OpenAI `aoai-craves-prod` is in South India. Container Apps also manages `ME_cae-craves-vnet_rg-craves-prod_centralindia`, which holds the environment's load balancer `capp-svc-lb` and its public address `capp-svc-lb-ip` (98.70.218.216) |
-| Compute | Container Apps environment `cae-craves-vnet`, in virtual network `vnet-craves-prod`; 17 apps, listed below. No virtual machines |
-| Public entry | The `gateway` app (Caddy: responses carry `server: Caddy` or `via: 1.1 Caddy`) holds the custom domains `craves.in`, `www`, `api`, `admin` and `voice.craves.in`, with managed certificates in the environment. No Front Door in this subscription, and DNS points straight at the environment, so `X-Azure-FDID` never arrives |
+| Compute | Container Apps environment `cae-craves-vnet`, in virtual network `vnet-craves-prod`; 17 apps, listed below. No virtual machines. Since 23 Dec 2026: planned maintenance window Tuesday 20:00 UTC for 8 hours (Wednesday 01:30 to 09:30 IST), and workload profile `d4` may grow from 1 to 3 nodes (was 2), so Azure can start a new node before it empties the old one. Before that, Azure maintenance stopped every app together on 10, 16 and 23 Dec |
+| Public entry | The `gateway` app (Caddy: responses carry `server: Caddy` or `via: 1.1 Caddy`) holds the custom domains `craves.in`, `www`, `api`, `admin` and `voice.craves.in`, each bound since 23 Dec 2026 to an Azure-managed certificate (`mc-craves-in`, `mc-www-craves-in`, `mc-api-craves-in`, `mc-admin-craves-in`, `mc-voice-craves-in`; issued by DigiCert, renewed by Azure). Until then they used uploaded Let's Encrypt certificates (`craves-in`, `www-craves-in`, `api-craves-in`, `admin-craves-in`, `voice-craves-in`) that expire on 14 and 15 Feb 2027 and that nothing renews; those are still in the environment, unused, as the way back. The new ones were issued with HTTP validation. Microsoft's documented setup for a subdomain is a CNAME straight to the app's generated name, and `www`, `api`, `admin` and `voice` point at `vm.craves.in` instead; issuance passed that way, so a renewal should too, but it is not the documented path. Azure renews by itself while each address stays reachable over HTTP and any CAA record on `craves.in` allows `digicert.com` (there is none today). If a certificate still ends on 23 Jun 2027 in late May 2027, its renewal failed: re-submit that managed certificate, or point the four CNAMEs at the `gateway` app's generated name. The archived `gateway` definition names the uploaded ones: do not apply it without updating `customDomains`. No Front Door in this subscription, and DNS points straight at the environment, so `X-Azure-FDID` never arrives |
 | API Management | `apim-craves-cae6fb` exists. Responses from `api.craves.in` show Caddy and no APIM headers; whether Caddy sends any route to APIM is not checked |
 | Container registry | `cravesacrcae6fb` (`cravesacrcae6fb.azurecr.io`); images are `craves/<repository>:<12-character commit>` |
-| PostgreSQL | `pg-craves-prod` (server type and databases not checked) |
+| PostgreSQL | `pg-craves-prod` (server type and databases not checked). Since 23 Dec 2026 the only firewall rule is `apps-nat` (20.219.4.48): the rule for the old VM (20.235.67.50) was removed. Maintenance window since 23 Dec: Tuesday 20:30 UTC (Wednesday 02:00 IST) |
 | Backups | Not checked. The VM's nightly dump job (section "Backups and recovery" under "Previous") ended with the VM; find out how `pg-craves-prod` is backed up and test a restore before relying on it |
 | Key Vault | `kv-craves-cae6fb` |
 | Managed identity | `id-craves-apps` (which apps use it: not checked) |
@@ -25,34 +25,45 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Redis | none in the subscription. Seven apps still carry `REDIS_HOST=amr-craves-prod-34eefd…` (a Redis that no longer exists); the Redis features are off by default and no switch is set, so nothing uses it (checked 23 Dec 2026) |
 | Email (since 23 Dec 2026) | `acs-craves-prod-cae6fb` linked to `ecs-craves-prod` (data location India), custom domain `notify.craves.in` verified (Domain, SPF, DKIM, DKIM2), sender `DoNotReply@notify.craves.in`. Only the `notification` app uses it (secret `acs-email-connection-string`). Until 23 Dec the app still used `acs-craves-prod-34eefd` in subscription 34eefd95, which refused every send ("Denied by the resource provider"). Default limit 30 emails a minute and 100 an hour; support request 2612230030002558 asks for 500 an hour |
 | Voice AI (since 23 Dec 2026) | Foundry resource `ais-craves-voice-cae6fb` (Central India, S0) for Voice Live. The `voice` app's `VOICE_LIVE_ENDPOINT` and secret `voice-live-api-key` point at it. Until 23 Dec they pointed at `ais-craves-voice-prod-34eefd` in subscription 34eefd95, which answered the Voice Live handshake with 401 |
-| Storage accounts | `stcravesmediacae6fb`, `stcravesdocscae6fb`, `stcravesmigcae6fb` (contents not checked) |
+| Storage accounts | `stcravesmediacae6fb` and `stcravesdocscae6fb`: blob and container soft delete for 7 days since 23 Dec 2026. `stcravesmigcae6fb`, container `xfer`, holds what is left of the 27 Nov move: `mig-work.tgz` (the app definitions and the gateway's build files; it holds secret values), `sb.tgz`, `caddy.tgz` and `craves.zone`. The old server's `compose.json`, `creds.env`, `certs.tgz`, `dstsas.txt` and `srcsas.txt` were deleted from it on 23 Dec 2026. It takes TLS 1.2 or newer since then and has no soft delete on purpose, so a deleted file is gone at once |
 | Logs | Log Analytics `law-craves-prod` (what the apps send to it: not checked) |
 | Outbound address | NAT gateway `nat-craves-prod`, public address `pip-craves-nat` 20.219.4.48 (which subnets use it: not checked) |
 | Network security group | `nsg-rehearsal` (what it is attached to: not checked) |
-| DNS | Zone `craves.in` in `rg-craves-prod`. The apex and `vm` are A records to 98.70.218.216; `www`, `api`, `admin` and `voice` are CNAMEs to `vm.craves.in`. `*.svc` is an A record to 20.235.67.50, which is not an address in this subscription (not checked). Mail records point at Microsoft 365 |
+| DNS | Zone `craves.in` in `rg-craves-prod`. The apex and `vm` are A records to 98.70.218.216; `www`, `api`, `admin` and `voice` are CNAMEs to `vm.craves.in`. `*.svc`, an A record to the old VM's 20.235.67.50, was removed on 23 Dec 2026. Mail records point at Microsoft 365 |
 | Releases | **Manual**, one app at a time: `docs/runbooks/deploy-container-apps.md`. That runbook (30 Nov 2026) says no pipeline deploys here; Azure DevOps was not checked on 11 Dec. The Azure DevOps org `ravitejamm6` and its `release-<feature>` pipelines deployed to subscription 34eefd95 until 17 Nov 2026 |
 | Subscription 34eefd95 | Not production since 28 Nov 2026. Do not deploy to it. What is left in it, and whether it still costs money, is not checked: the account that ran the inventory cannot see it |
 
-What runs (11 Dec 2026). Every image tagged with a commit is on `main`.
+What runs (11 Dec 2026; `web`, `admin`, `order`, `integration` and `advanced` re-read on 23 Dec 2026). Every image tagged with a commit is on `main`.
 
 | App | Image in `cravesacrcae6fb` | Commit |
 |---|---|---|
 | `gateway` | `gateway:v12` | not a commit tag; holds the custom domains |
 | `gw` | `gateway:v12` | same image as `gateway`; its role is not checked |
-| `web` | `craves/customer-web-next:be56c6b0b443` | 8 Dec 2026 |
-| `admin` | `craves/admin-web:df5a6bdfd75c` | 30 Nov 2026 (#700) |
+| `web` | `craves/customer-web-next:b2ae453bb394` | 23 Dec 2026, 10:10 IST (#816); nothing merged after it is live (#817, #819 and later) |
+| `admin` | `craves/admin-web:3a69559b01b2` | 14 Dec 2026 (#800) |
 | `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
 | `catalog` | `craves/catalog-service:26a0c84ea0d8` | 30 Nov 2026 |
-| `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026 |
+| `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 ; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
-| `order` | `craves/order-service:33fd23f6ec00` | 1 Dec 2026 |
-| `subscription` | `craves/subscription-service:33fd23f6ec00` | 1 Dec 2026 |
-| `integration` | `craves/integration-service:bb2a49bef69e` | 10 Dec 2026 (#796) |
+| `order` | `craves/order-service:d2f5d9e7f42c` | 14 Dec 2026 (#801); settings changed on 23 Dec 2026 (below), not in the archived definition |
+| `subscription` | `craves/subscription-service:33fd23f6ec00` | 1 Dec 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
+| `integration` | `craves/integration-service:e9b40cb51e6c` | 22 Dec 2026 (#809). Its 02:00 IST courier score job failed every night from 16 to 22 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix is on `main` and goes live with the next deploy of this app |
 | `notification` | `craves/notification-service:a6a46c1f994b` | 23 Dec 2026 (#820); previous `a6771096f453`. The archived app definition still names the previous image and the old mail secret value: do not apply it without updating both |
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
-| `advanced` | `craves/advanced-features-service:2ddf9597b42d` | 12 Nov 2026 |
+| `advanced` | `craves/advanced-features-service:b56289584150` | 15 Dec 2026 (#803) |
 | `delivery-intel` | `craves/delivery-intelligence-admin:d6e77ecfe4fe` | 30 Oct 2026 |
 | `valhalla` | `ghcr.io/valhalla/valhalla-scripted:latest` (not from this registry) | not built from this repo; added 7 Dec 2026 |
+
+Settings changed by hand on 23 Dec 2026. None is in the archived app definitions, so applying one of those puts the old value back:
+
+| App | Setting | Now | Before |
+|---|---|---|---|
+| `user-chef`, `order`, `subscription` | `CRAVES_NOTIFICATION_INTERNAL_BASE_URL` | the `notification` app's own internal address | the internal gateway's `/api/v1/notifications`, which answers 401 to a call without a user token, so every notice failed |
+| `user-chef`, `order`, `subscription` | `CRAVES_NOTIFICATION_INTERNAL_KEY` | secret `craves-internal-service-key` | set on `user-chef` only |
+| `user-chef`, `order` | `CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED` | `true` | not set, so queued notices never left. The queue went out that evening: 31 notices from `user-chef`, 69 from `order` |
+| `notification` | `CRAVES_AUTH_INTERNAL_SERVICE_SECRET` | secret `craves-internal-service-secret` | not set, so emailing a document could not look up the recipient |
+
+Still off on `notification`: `CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED`, with the email and push switches. Any email or push request made since 28 Nov waits as `PENDING` (`auth` asks for an email when a password or email changes and when an account is deleted; how many rows wait was not checked, the database is not reachable from outside the apps). The worker sends every waiting row, oldest first, 50 every 5 seconds, so clear or expire the old rows before switching it on, and mind the email limit (row "Email" above).
 
 ## Previous: subscription 34eefd95 (29 Oct – 27 Nov 2026)
 

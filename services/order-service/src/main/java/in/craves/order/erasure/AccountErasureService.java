@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Account deletion. An order that is still being paid for, cooked, delivered or refunded stops it; a checkout nobody paid
  * within {@link #PAYABLE_HOURS} hours is abandoned, not in progress. Otherwise CUSTOMER erase deletes the cart, reviews,
- * delivery codes and replay records, and replaces the delivery address, phone and note of every order and checkout with
+ * delivery codes and replay records, and replaces the delivery address, phone and notes of every order and checkout with
  * placeholders. The order rows stay with their ids, amounts and owner: once an order is bound to a financial snapshot the
  * database refuses any change to them. Copies of the address in the message tables go too, but only once the message is
  * finished (sent, published or processed): one still waiting to go out is left for the sender. CHEF erase replaces the
@@ -137,17 +137,17 @@ public class AccountErasureService {
         args.add(identityId);
         args.addAll(DROPOFF_VALUES);
         return db.update(
-            "UPDATE " + SCHEMA + table + " SET " + DROPOFF_SET + (withNote ? ", customer_note = NULL" : "")
+            "UPDATE " + SCHEMA + table + " SET " + DROPOFF_SET + (withNote ? ", customer_note = NULL, chef_note = NULL" : "")
                 + " WHERE customer_identity_id = ? AND dropoff_address_line1 IS NOT NULL AND ("
-                + DROPOFF_NOW + (withNote ? ", customer_note" : "") + ") IS DISTINCT FROM ("
-                + DROPOFF_ERASED + (withNote ? ", NULL" : "") + ")",
+                + DROPOFF_NOW + (withNote ? ", customer_note, chef_note" : "") + ") IS DISTINCT FROM ("
+                + DROPOFF_ERASED + (withNote ? ", NULL, NULL" : "") + ")",
             args.toArray());
     }
 
-    /** Orders older than the address snapshot have no drop-off, but may still carry the customer's note. */
+    /** Orders older than the address snapshot have no drop-off, but may still carry the customer's notes. */
     private int blankNoteWithoutDropoff(UUID identityId) {
-        return db.update("UPDATE " + SCHEMA + "customer_order SET customer_note = NULL "
-            + "WHERE customer_identity_id = ? AND dropoff_address_line1 IS NULL AND customer_note IS NOT NULL", identityId);
+        return db.update("UPDATE " + SCHEMA + "customer_order SET customer_note = NULL, chef_note = NULL "
+            + "WHERE customer_identity_id = ? AND dropoff_address_line1 IS NULL AND (customer_note IS NOT NULL OR chef_note IS NOT NULL)", identityId);
     }
 
     /** The kitchen's orders that are over (abandoned checkouts included); one still in progress blocks the erase anyway. */

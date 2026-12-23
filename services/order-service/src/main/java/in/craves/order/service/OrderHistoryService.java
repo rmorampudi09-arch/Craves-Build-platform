@@ -174,7 +174,7 @@ public class OrderHistoryService {
             List.of(),
             instant(rs, "created_at"),
             instant(rs, "updated_at")
-        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs));
+        ).withChefAcceptance(ChefAcceptanceView.fromRow(rs)).withChefNote(rs.getString("chef_note"));
     }
 
     private static OrderResponse attachItems(OrderResponse order, List<OrderItemResponse> items) {

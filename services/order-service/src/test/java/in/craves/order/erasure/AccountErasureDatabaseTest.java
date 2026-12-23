@@ -120,6 +120,7 @@ class AccountErasureDatabaseTest {
                 + "OR dropoff_state IS NULL OR dropoff_postal_code IS NULL OR dropoff_latitude IS NULL OR dropoff_longitude IS NULL)",
             Integer.class));
         assertNull(dropoff.get("customer_note"));
+        assertNull(dropoff.get("chef_note"));
     }
 
     @Test
@@ -330,7 +331,7 @@ class AccountErasureDatabaseTest {
 
         assertEquals(2, response.counts().get("customer_order"));
         for (UUID id : List.of(noAddress, withAddress)) {
-            assertNull(jdbc.queryForObject("SELECT customer_note FROM order_schema.customer_order WHERE id = ?", String.class, id));
+            assertNull(jdbc.queryForObject("SELECT coalesce(customer_note, chef_note) FROM order_schema.customer_order WHERE id = ?", String.class, id));
         }
         assertNull(jdbc.queryForObject("SELECT dropoff_address_line1 FROM order_schema.customer_order WHERE id = ?", String.class, noAddress),
             "no address is invented for an order that had none");
@@ -554,14 +555,14 @@ class AccountErasureDatabaseTest {
                 prep_time_minutes, accepted_at, ready_at, chef_acceptance_requested_at, chef_acceptance_expires_at,
                 food_subtotal, platform_fee, tax_amount, delivery_fee, grand_total, delivery_address_id, dropoff_recipient_name,
                 dropoff_contact_phone, dropoff_address_line1, dropoff_address_line2, dropoff_landmark, dropoff_area_name,
-                dropoff_city, dropoff_state, dropoff_postal_code, dropoff_latitude, dropoff_longitude, customer_note,
+                dropoff_city, dropoff_state, dropoff_postal_code, dropoff_latitude, dropoff_longitude, customer_note, chef_note,
                 pickup_phone_number, pickup_email, pickup_address_line1, pickup_address_line2, pickup_landmark, pickup_area_name,
                 pickup_city, pickup_state, pickup_postal_code, pickup_latitude, pickup_longitude)
             SELECT ?, c.id, c.customer_identity_id, ?, ?, ?, 20, now() - interval '1 hour', now() - interval '40 minutes',
                 now() - interval '2 hours', now() - interval '90 minutes', 100, 0, 0, 0, 100, c.delivery_address_id,
                 c.dropoff_recipient_name, c.dropoff_contact_phone, c.dropoff_address_line1, c.dropoff_address_line2,
                 c.dropoff_landmark, c.dropoff_area_name, c.dropoff_city, c.dropoff_state, c.dropoff_postal_code,
-                c.dropoff_latitude, c.dropoff_longitude, 'Leave it with the guard',
+                c.dropoff_latitude, c.dropoff_longitude, 'Leave it with the guard', 'Less salt for the guard',
                 ?, 'kitchen.owner@example.com', '5 Kitchen Lane', 'Floor 2', 'Opposite the park', 'Kondapur', 'Hyderabad',
                 'Telangana', '500084', 17.4612345, 78.3654321
             FROM order_schema.checkout c WHERE c.id = ?
@@ -690,7 +691,7 @@ class AccountErasureDatabaseTest {
     private String withoutPersonalColumns(UUID orderId) {
         return jdbc.queryForObject("SELECT (to_jsonb(o) - ARRAY['dropoff_recipient_name', 'dropoff_contact_phone', 'dropoff_address_line1', "
             + "'dropoff_address_line2', 'dropoff_landmark', 'dropoff_area_name', 'dropoff_city', 'dropoff_state', 'dropoff_postal_code', "
-            + "'dropoff_latitude', 'dropoff_longitude', 'customer_note'])::text FROM " + ORDER_TABLES + " WHERE id = ?", String.class, orderId);
+            + "'dropoff_latitude', 'dropoff_longitude', 'customer_note', 'chef_note'])::text FROM " + ORDER_TABLES + " WHERE id = ?", String.class, orderId);
     }
 
     /** Every column of the order except the kitchen's pickup contact, which a chef erase is allowed to change. */

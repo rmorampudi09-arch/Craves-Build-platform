@@ -49,6 +49,26 @@ s_kql(){ az config set extension.use_dynamic_install=yes_without_prompt 2>/dev/n
 # several queries in one file: a k <label> <timespan> q1 q2 ...
 s_k(){ az config set extension.use_dynamic_install=yes_without_prompt 2>/dev/null; WS=$(az monitor log-analytics workspace show -g $RG -n law-craves-prod --query customerId -o tsv); shift; T=$1; shift; for q in "$@"; do echo "# $q $T"; kq $q $T | cut -c1-$((W*3)) | fold -w $W; done; }
 
+# read the gateway image's config files straight from the registry (read-only; token stays in variables)
+s_gwimg(){
+  R=cravesacrcae6fb.azurecr.io; REPO=craves/gateway; TAG=${1:-v12}; D=~/gwimg; rm -rf $D; mkdir -p $D
+  RT=$(az acr login -n cravesacrcae6fb --expose-token --query accessToken -o tsv 2>/dev/null)
+  AT=$(curl -s -X POST "https://$R/oauth2/token" --data-urlencode "grant_type=refresh_token" --data-urlencode "service=$R" --data-urlencode "scope=repository:$REPO:pull" --data-urlencode "refresh_token=$RT" | jq -r .access_token)
+  [ -n "$AT" ] && [ "$AT" != null ] || { echo "no registry token"; return; }
+  ACC="Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
+  curl -s -H "Authorization: Bearer $AT" -H "$ACC" https://$R/v2/$REPO/manifests/$TAG > $D/m.json
+  if jq -e '.manifests' $D/m.json >/dev/null 2>&1; then DG=$(jq -r '.manifests[] | select(.platform.architecture=="amd64") | .digest' $D/m.json | head -1); curl -s -H "Authorization: Bearer $AT" -H "$ACC" https://$R/v2/$REPO/manifests/$DG > $D/m.json; fi
+  echo "# layers (size digest)"; jq -r '.layers[] | "\(.size) \(.digest)"' $D/m.json
+  CD=$(jq -r .config.digest $D/m.json); curl -sL -H "Authorization: Bearer $AT" https://$R/v2/$REPO/blobs/$CD > $D/config.json
+  echo "# build history"; jq -r '.history[] | .created_by' $D/config.json | cut -c1-190
+  echo "# env names | cmd | entrypoint"; jq -r '[((.config.Env // []) | map(split("=")[0]) | join(",")), ((.config.Cmd // []) | join(" ")), ((.config.Entrypoint // []) | join(" "))] | join(" | ")' $D/config.json
+  for dg in $(jq -r '.layers[] | select(.size < 2000000) | .digest' $D/m.json); do
+    curl -sL -H "Authorization: Bearer $AT" https://$R/v2/$REPO/blobs/$dg -o $D/l.tgz; tar -xzf $D/l.tgz -C $D 2>/dev/null; echo "layer ${dg:7:12}: $(tar -tzf $D/l.tgz 2>/dev/null | head -12 | paste -sd' ')"
+  done
+  rm -f $D/l.tgz
+  echo "# files (lines name)"; find $D -type f -not -name '*.json' | head -40 | xargs wc -l 2>/dev/null
+}
+
 s_sb(){
   NS=sb-craves-cae6fb
   echo "# namespace: sku capacity status zr disableLocalAuth publicNet minTls"; az servicebus namespace show -g $RG -n $NS --query "[sku.name,sku.capacity,status,zoneRedundant,disableLocalAuth,publicNetworkAccess,minimumTlsVersion]" -o tsv | tr '\t' ' '

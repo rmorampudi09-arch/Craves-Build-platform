@@ -73,7 +73,7 @@ public class SemanticSearchService {
 
     /**
      * Runs a plan made by {@link #plan} (or by AI search, M20, which starts from one): the best matches of the dish index that Catalog sells
-     * here now, or Catalog's own text search when the index is off, not answering or has nothing.
+     * here now, or Catalog's own text search when the index is empty, fails or finds nothing.
      */
     public SemanticSearchResult search(SearchPlan plan, BigDecimal latitude, BigDecimal longitude, int radiusMeters) {
         checkLocation(latitude, longitude, radiusMeters);

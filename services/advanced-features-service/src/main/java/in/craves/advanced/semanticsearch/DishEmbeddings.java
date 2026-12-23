@@ -24,6 +24,8 @@ import org.springframework.stereotype.Component;
 @Component
 class DishEmbeddings {
     static final int DIMENSIONS = 512;
+    /** After a failed search the embeddings are left alone this long, so an outage does not slow every search down. */
+    static final long PAUSE_NANOS = 30_000_000_000L;
     private static final Logger log = LoggerFactory.getLogger(DishEmbeddings.class);
 
     private final String model;
@@ -54,31 +56,31 @@ class DishEmbeddings {
         return model;
     }
 
-    /** The vector of a person's search words; null when not configured or not answered in time (then left alone for a while, like the index). */
-    JsonNode ofQuery(String words) {
+    /** The vector of a person's search words; null when not configured or not answered in time. */
+    float[] ofQuery(String words) {
         if (!configured() || System.nanoTime() - pausedUntil < 0) return null;
-        List<JsonNode> vectors = embed(forSearch, List.of(words));
+        List<float[]> vectors = embed(forSearch, List.of(words));
         if (!vectors.isEmpty()) return vectors.getFirst();
-        pausedUntil = System.nanoTime() + DishIndex.PAUSE_NANOS;
+        pausedUntil = System.nanoTime() + PAUSE_NANOS;
         return null;
     }
 
-    /** One vector per text, in their order; empty when any is missing. */
-    List<JsonNode> ofDishes(List<String> texts) {
+    /** One vector of length 1 per text, in their order; empty when any is missing. */
+    List<float[]> ofDishes(List<String> texts) {
         return embed(forFill, texts);
     }
 
-    private List<JsonNode> embed(GatewayHttp http, List<String> texts) {
+    private List<float[]> embed(GatewayHttp http, List<String> texts) {
         try {
             GatewayHttp.Reply reply = http.call("POST", "", Map.of("api-key", key), Map.of("model", model, "input", texts, "dimensions", DIMENSIONS));
             if (reply.status() != 200 || reply.body() == null) {
                 log.warn("Search embeddings answered HTTP {}", reply.status()); // status only: the body may echo the words
                 return List.of();
             }
-            JsonNode[] vectors = new JsonNode[texts.size()];
+            float[][] vectors = new float[texts.size()][];
             for (JsonNode one : reply.body().path("data")) {
                 int index = one.path("index").asInt(-1);
-                if (index >= 0 && index < vectors.length && one.path("embedding").size() == DIMENSIONS) vectors[index] = one.get("embedding");
+                if (index >= 0 && index < vectors.length) vectors[index] = unit(one.path("embedding"));
             }
             if (Arrays.asList(vectors).contains(null)) {
                 log.warn("Search embeddings answered without the {}-number vectors asked for", DIMENSIONS);
@@ -89,5 +91,15 @@ class DishEmbeddings {
             log.warn("Search embeddings did not answer in time");
             return List.of();
         }
+    }
+
+    /** Length 1, so comparing two vectors is one multiplication per number; null when these are not the numbers asked for. */
+    private static float[] unit(JsonNode numbers) {
+        double squares = 0;
+        for (JsonNode number : numbers) squares += number.asDouble() * number.asDouble();
+        if (numbers.size() != DIMENSIONS || !(squares > 0)) return null;
+        float[] out = new float[DIMENSIONS];
+        for (int i = 0; i < DIMENSIONS; i++) out[i] = (float) (numbers.get(i).asDouble() / Math.sqrt(squares));
+        return out;
     }
 }

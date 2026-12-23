@@ -34,6 +34,8 @@ Chef payouts need nothing new: a refund on a delivered order already holds the p
 
 ## Part B. AI search on Azure AI Search (items 8, 9)
 
+Changed later on 23 Dec 2026: Azure refused to create the search service on this subscription, so the index was built inside `advanced` instead (`docs/runbooks/dish-search.md`). The rest of this part describes the first plan.
+
 - Azure AI Search index `craves-dishes`: dish id (key), kitchen id and name, dish name, description, category, food type, spice level, price in paise, kitchen location (geography point), updated time and, when an embedding deployment is configured, a 512-dimension vector.
 - Advanced fills it on a schedule from Catalog's public data (Catalog stays the authority) and removes dishes that are gone.
 - Search asks the index for keyword + vector matches with filters and distance, then Catalog confirms each dish is sold and deliverable now, in index order. Index down or not configured: today's behaviour (staff phrases + Catalog text).

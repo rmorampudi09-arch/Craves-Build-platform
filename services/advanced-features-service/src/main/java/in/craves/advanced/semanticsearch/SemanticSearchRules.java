@@ -33,7 +33,7 @@ final class SemanticSearchRules {
     /** "no egg", "without egg", "not veg": the word after one of these is not that filter, so it stays as typed. */
     static final Set<String> NEGATIONS = Set.of("no", "not", "non", "without");
     /** Say nothing about the dish once a filter was understood: "veg food under 200" means any veg dish up to 200. */
-    private static final Set<String> FILLERS = Set.of("food", "foods", "dish", "dishes", "item", "items", "something", "anything", "some", "show",
+    static final Set<String> FILLERS = Set.of("food", "foods", "dish", "dishes", "item", "items", "something", "anything", "some", "show",
             "me", "i", "want", "please", "and", "or");
     /** "under 200", "below rs 1 000" (normalized "1,000"), "less than 150 rupees"; not "under 30 minutes" or "under 500 calories". */
     private static final Pattern MAX_PRICE = Pattern.compile("(?<![^ ])(?:under|below|within|upto|up to|less than|max|maximum)(?: (?:rs|inr|rupees))? "

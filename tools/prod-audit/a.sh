@@ -87,6 +87,24 @@ s_more(){
   for m in gpt-4.1-mini text-embedding-3-small; do az cognitiveservices account list-models -n aoai-craves-prod -g $RG --query "[?name=='$m'].[name,version,deprecation.inference,lifecycleStatus]" -o tsv 2>/dev/null | sort -u | col; done
 }
 
+# do two apps hold the same value under a secret name? prints same/different only, never the value
+same(){ a=$(az containerapp secret show -g $RG -n $1 --secret-name $2 --query value -o tsv 2>/dev/null | sha256sum | cut -c1-64); b=$(az containerapp secret show -g $RG -n $3 --secret-name $4 --query value -o tsv 2>/dev/null | sha256sum | cut -c1-64); e=$(printf '' | sha256sum | cut -c1-64); if [ "$a" = "$e" ] || [ "$b" = "$e" ]; then echo "$1/$2 vs $3/$4: one side is empty or missing"; elif [ "$a" = "$b" ]; then echo "$1/$2 vs $3/$4: same"; else echo "$1/$2 vs $3/$4: DIFFERENT"; fi; }
+s_x1(){
+  echo "# internal keys: does each caller hold the key the notification app checks?"
+  for app in user-chef order subscription integration catalog auth; do same $app craves-internal-service-key notification craves-internal-service-key; done
+  for app in user-chef order subscription; do same $app craves-internal-service-secret notification craves-internal-service-key; done
+  same notification craves-internal-service-secret auth craves-internal-service-secret
+  same user-chef craves-internal-service-secret auth craves-internal-service-secret
+  echo "# media storage: transactions 7d by API and response"; MID=$(az storage account show -n stcravesmediacae6fb -g $RG --query id -o tsv)
+  az monitor metrics list --resource $MID/blobServices/default --metric Transactions --interval P7D --offset 7d --aggregation Total --filter "ApiName eq '*' and ResponseType eq '*'" --query "value[0].timeseries[].[metadatavalues[?name.value=='apiname']|[0].value, metadatavalues[?name.value=='responsetype']|[0].value, data[0].total]" -o tsv 2>&1 | sort -k3 -n -r | head -12 | col
+  echo "# docs storage: same"; DID=$(az storage account show -n stcravesdocscae6fb -g $RG --query id -o tsv)
+  az monitor metrics list --resource $DID/blobServices/default --metric Transactions --interval P7D --offset 7d --aggregation Total --filter "ApiName eq '*' and ResponseType eq '*'" --query "value[0].timeseries[].[metadatavalues[?name.value=='apiname']|[0].value, metadatavalues[?name.value=='responsetype']|[0].value, data[0].total]" -o tsv 2>&1 | sort -k3 -n -r | head -8 | col
+  echo "# failed management operations, 14d: who | operation | resource | message"
+  az monitor activity-log list --offset 14d --status Failed --query "[].[caller,operationName.localizedValue,resourceId,properties.statusMessage]" -o tsv 2>/dev/null | awk -F'\t' '{n=split($3,a,"/"); m=$4; gsub(/[\r\n]/," ",m); print $1"\t"$2"\t"a[n]"\t"substr(m,1,230)}' | sort | uniq -c | sort -rn | head -8 | cut -c1-$((W*2)) | fold -w $W
+  echo "# who changed what, 3d (writes that succeeded): who | count | operations"
+  az monitor activity-log list --offset 3d --status Succeeded --query "[?contains(operationName.value,'write') || contains(operationName.value,'delete') || contains(operationName.value,'action')].[caller,operationName.value]" -o tsv 2>/dev/null | sort | uniq -c | sort -rn | head -24 | cut -c1-$W
+}
+
 s_sb(){
   NS=sb-craves-cae6fb
   echo "# namespace: sku capacity status zr disableLocalAuth publicNet minTls"; az servicebus namespace show -g $RG -n $NS --query "[sku.name,sku.capacity,status,zoneRedundant,disableLocalAuth,publicNetworkAccess,minimumTlsVersion]" -o tsv | tr '\t' ' '

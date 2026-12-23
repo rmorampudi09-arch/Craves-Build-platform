@@ -64,11 +64,16 @@ export interface CheckoutSession {
   createdAt: string;
   /** The coupon Craves took off this checkout (order-service), or null/absent when none. */
   promotionDiscount?: CheckoutMoney | null;
+  /** The part of this checkout the customer's company pays, or null/absent when none. */
+  companyShare?: CheckoutMoney | null;
+  /** The only way to pay that coupon allows; absent when any will do, or when it could not be read. */
+  paymentMethod?: PaymentMethod;
 }
 
-/** What the customer actually pays: the provider collects the total minus a Craves coupon. */
+/** What the customer actually pays: the provider collects the total minus a Craves coupon or the company's part. */
 export function checkoutPayableTotal(checkout: CheckoutSession): CheckoutMoney {
-  const discount = checkout.promotionDiscount;
+  // The server allows only one of the two on a checkout.
+  const discount = checkout.promotionDiscount ?? checkout.companyShare;
   if (!discount || discount.currency !== checkout.grandTotal.currency) return checkout.grandTotal;
   const toPaise = (amount: string) => {
     const [whole, fraction = ''] = amount.split('.');
@@ -79,15 +84,33 @@ export function checkoutPayableTotal(checkout: CheckoutSession): CheckoutMoney {
   return {amount: `${Math.floor(net / 100)}.${String(net % 100).padStart(2, '0')}`, currency: checkout.grandTotal.currency};
 }
 
-/** promotion: {code} sends a coupon code; {} lets Craves use the best offer that needs no code. */
+export const PAYMENT_METHODS = ['UPI', 'CARD', 'NETBANKING', 'WALLET'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/**
+ * promotion: {code} sends a coupon code; {} lets Craves use the best offer that needs no code.
+ * paymentMethod goes along only for an offer that is for some ways to pay.
+ */
 export interface CheckoutPromotionRequest {
   code?: string;
+  paymentMethod?: PaymentMethod;
 }
+
+/** The company pays a part: of the person's own meal, or of a manager's meal for the team. */
+export type CompanyCharge = {kind: 'MEAL'} | {kind: 'TEAM_MEAL'; headcount: number};
 
 export interface CheckoutCreateRequest {
   deliveryAddressId: string;
   note?: string | null;
   promotion?: CheckoutPromotionRequest;
+  /** Never together with a promotion or menuOptions: the server refuses that. */
+  companyCharge?: CompanyCharge;
+  /** The picked choices by dish id: every dish that has choices, once one dish has a pick. */
+  menuOptions?: Record<string, string[]>;
+  /** Portions kept from today's batches, one per dish. */
+  batchHolds?: {holdId: string; menuItemId: string}[];
+  /** The customer's words for the chef, at most 200 characters. */
+  chefNote?: string;
 }
 
 export interface CheckoutExpectedCartItem {

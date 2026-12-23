@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {httpClient} from '../../../core/http/httpClient';
+import {AppApiError} from '../../../core/http/apiError';
 
 export const PUBLIC_MENU_ITEM_DETAIL_PATH = '/api/v1/catalog/menu-items';
 export const PUBLIC_KITCHEN_DETAIL_PATH = '/api/v1/catalog/kitchens';
@@ -138,10 +139,13 @@ export function isCustomerDishMenuItemId(value: string): boolean {
   return menuItemIdSchema.safeParse(value.trim()).success;
 }
 
+/** The dish exists but cannot be ordered now, so trying again will not help. */
+export const DISH_UNAVAILABLE_CODE = 'DISH_UNAVAILABLE';
+
 function requireSellableMenuItem(value: unknown): PublicMenuItem {
   const item = publicMenuItemSchema.parse(value);
   if (!item.available || item.status !== 'ACTIVE') {
-    throw new Error('This dish is no longer available.');
+    throw new AppApiError(DISH_UNAVAILABLE_CODE, 'This dish is sold out or off the menu right now.');
   }
   return item;
 }
@@ -149,7 +153,7 @@ function requireSellableMenuItem(value: unknown): PublicMenuItem {
 function requireActiveKitchen(value: unknown): PublicKitchen {
   const kitchen = publicKitchenSchema.parse(value);
   if (kitchen.status !== 'ACTIVE') {
-    throw new Error('This kitchen is no longer available.');
+    throw new AppApiError(DISH_UNAVAILABLE_CODE, 'This kitchen is not taking orders right now.');
   }
   return kitchen;
 }

@@ -33,6 +33,9 @@ describe('customerProfileUiModel', () => {
     expect(CUSTOMER_PROFILE_MENU_ROWS.map(row => row.id)).toEqual([
       'favorites',
       'group-orders',
+      'party-requests',
+      'team-meals',
+      'taste',
       'meal-plans',
       'payments',
       'referral',
@@ -46,6 +49,9 @@ describe('customerProfileUiModel', () => {
     ).toEqual([
       ['favorites', 'route-favorites'],
       ['group-orders', 'open-group-orders'],
+      ['party-requests', 'open-party-requests'],
+      ['team-meals', 'open-team-meals'],
+      ['taste', 'route-taste'],
       ['meal-plans', 'route-meal-plans'],
       ['payments', 'route-payments'],
       ['referral', 'route-referral'],

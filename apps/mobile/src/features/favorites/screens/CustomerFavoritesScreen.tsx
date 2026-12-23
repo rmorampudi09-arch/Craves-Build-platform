@@ -589,6 +589,7 @@ export function CustomerFavoritesScreen() {
     if (homeFeed.isError) {
       return (
         <TerminalState
+          illustration="loadError"
           title="Your saved home chefs are safe"
           description="We could not check who is cooking today. Nothing was removed."
           actionLabel="Check again"
@@ -654,6 +655,7 @@ export function CustomerFavoritesScreen() {
     </View>
   ) : savedCatalog.isError ? (
     <TerminalState
+      illustration="loadError"
       title="Your saves are safe"
       description="We could not check what is cooking today. Nothing was removed."
       actionLabel="Check again"
@@ -696,7 +698,7 @@ export function CustomerFavoritesScreen() {
   );
 
   return (
-    <ScreenShell edges={['top']} keyboardAvoiding={false} testID="customer-favorites">
+    <ScreenShell edges={['top', 'bottom']} keyboardAvoiding={false} testID="customer-favorites">
       <View style={styles.root}>
         <View style={styles.header}>
           <IconButton accessibilityLabel="Back" icon="arrow-left" onPress={() => navigation.goBack()} />
@@ -713,16 +715,20 @@ export function CustomerFavoritesScreen() {
         />
         <ScrollView
           contentContainerStyle={styles.scrollContent}
+          // A sheet opened from this page is its child: without this, a first tap in the sheet only closes the keyboard.
+          keyboardShouldPersistTaps="handled"
           onScroll={bottomNavScroll.onScroll}
           refreshControl={
             favorites.sessionRequired ? undefined : (
               <RefreshControl
+                // The tab's own loading card already shows a first load; two spinners said the same thing.
                 refreshing={
-                  favorites.isRefetching ||
+                  !(savedCatalog.isPending || homeFeed.isPending) &&
+                  (favorites.isRefetching ||
                   savedCatalog.isRefetching ||
                   favoriteChefs.isRefetching ||
                   favoriteKitchens.isRefetching ||
-                  homeFeed.isRefetching
+                  homeFeed.isRefetching)
                 }
                 onRefresh={refresh}
                 colors={[colors.flameRed]}

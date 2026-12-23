@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
   mutedValue: {color: colors.placeholder},
   link: {flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, minHeight: 36, alignSelf: 'flex-start'},
   linkCenter: {alignSelf: 'center'},
-  linkText: {color: colors.flameRedAccessible, fontSize: typography.small + 1, fontWeight: fontWeight.semibold},
+  linkText: {flexShrink: 1, color: colors.flameRedAccessible, fontSize: typography.small + 1, fontWeight: fontWeight.semibold},
   backdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.4)'},
   sheet: {
     maxHeight: '85%',

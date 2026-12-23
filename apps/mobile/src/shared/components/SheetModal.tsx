@@ -1,7 +1,9 @@
 import React, {useEffect, useRef} from 'react';
-import {Animated, Easing, KeyboardAvoidingView, Modal, Pressable, StyleSheet, useWindowDimensions} from 'react-native';
+import {Animated, Easing, Modal, Pressable, StyleSheet, useWindowDimensions} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors} from '../../design/tokens';
 import {useReducedMotionPreference} from '../../design/reducedMotion';
+import {KeyboardSpace} from './KeyboardSpace';
 
 export interface SheetModalProps {
   visible: boolean;
@@ -11,7 +13,7 @@ export interface SheetModalProps {
   onScrimPress?: () => void;
   scrimOpacity?: number;
   scrimLabel?: string;
-  /** The card that rises from the bottom. */
+  /** The card that rises from the bottom. A card that scrolls needs `flexShrink: 1`, to fit above an open keyboard. */
   children: React.ReactNode;
 }
 
@@ -23,6 +25,7 @@ export interface SheetModalProps {
 export function SheetModal({visible, onRequestClose, onScrimPress, scrimOpacity = 0.42, scrimLabel = 'Close', children}: SheetModalProps) {
   const reduceMotion = useReducedMotionPreference();
   const {height} = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -50,11 +53,11 @@ export function SheetModal({visible, onRequestClose, onScrimPress, scrimOpacity 
         ]}>
         <Pressable accessibilityLabel={scrimLabel} accessibilityRole="button" onPress={onScrimPress ?? onRequestClose} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={styles.dock}>
-        <Animated.View style={{transform: [{translateY: progress.interpolate({inputRange: [0, 1], outputRange: [height, 0]})}]}}>
+      <KeyboardSpace pointerEvents="box-none" style={[styles.dock, {paddingTop: insets.top}]}>
+        <Animated.View style={{flexShrink: 1, transform: [{translateY: progress.interpolate({inputRange: [0, 1], outputRange: [height, 0]})}]}}>
           {children}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardSpace>
     </Modal>
   );
 }

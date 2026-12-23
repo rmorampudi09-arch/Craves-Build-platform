@@ -66,7 +66,7 @@ export const LEGAL_DOCUMENTS: Readonly<Record<LegalDocumentKey, LegalDocument>> 
         bullets: [
           'Phone number, name, email if you add one, and your sign-in session.',
           'Saved delivery addresses and the address used for each order.',
-          'Cart, order, meal plan, chef, delivery, notification and support details.',
+          'Cart, order, meal plan, chef, delivery, notification and support details, and the address your phone gets for notifications if you allow them.',
           'Payment and refund references, amounts and statuses.',
           'Security and diagnostic records needed to protect the service.',
         ],
@@ -77,7 +77,7 @@ export const LEGAL_DOCUMENTS: Readonly<Record<LegalDocumentKey, LegalDocument>> 
       },
       {
         heading: 'Service providers',
-        body: 'Only what each provider needs is shared: Firebase for phone sign-in, Razorpay for payments and refunds, delivery partners for fulfilment, Microsoft Azure for hosting, and messaging services for order updates.',
+        body: 'Only what each provider needs is shared: Firebase for phone sign-in and for notifications on your phone, Razorpay for payments and refunds, delivery partners for fulfilment, Microsoft Azure for hosting, and messaging services for order updates.',
       },
       {
         heading: 'Security',

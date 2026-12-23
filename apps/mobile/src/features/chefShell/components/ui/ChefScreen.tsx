@@ -1,8 +1,10 @@
 import React from 'react';
-import {KeyboardAvoidingView, RefreshControl, ScrollView, StatusBar, StyleSheet, View} from 'react-native';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {RefreshControl, ScrollView, StatusBar, StyleSheet, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {borderWidth, colors, spacing} from '../../../../design/tokens';
 import {getBottomActionPadding} from '../../../../design/responsive';
+import {KeyboardSpace} from '../../../../shared/components/KeyboardSpace';
+import {SafePage} from '../../../../shared/components/SafePage';
 
 /** Height of the floating tab bar the Chef navigator reserves at the bottom of the layout. */
 export const CHEF_TAB_BAR_HEIGHT = 80;
@@ -37,11 +39,11 @@ export function ChefScreen({
   const bottomInset = withTabBar ? 0 : insets.bottom;
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen} testID={testID}>
+    <SafePage edges={['top']} style={styles.screen} testID={testID}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.white} />
       {header}
       {/* Edge-to-edge Android no longer shrinks the window for the keyboard, so the screen makes room itself. */}
-      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
+      <KeyboardSpace style={styles.flex}>
         {scroll ? (
           <ScrollView
             contentContainerStyle={[
@@ -68,8 +70,8 @@ export function ChefScreen({
         {footer ? (
           <View style={[styles.dock, {paddingBottom: getBottomActionPadding(bottomInset)}]}>{footer}</View>
         ) : null}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </KeyboardSpace>
+    </SafePage>
   );
 }
 

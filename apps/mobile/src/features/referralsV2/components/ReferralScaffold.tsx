@@ -1,7 +1,6 @@
 import React, { type PropsWithChildren } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,7 +9,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
-import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import { fontWeight, spacing, typography } from '../../../design/tokens';
+import { IconButton } from '../../../shared/components/IconButton';
 import {
   referralColors,
   referralFontAssets,
@@ -37,18 +37,10 @@ export function ReferralScaffold({
       edges={['top', 'left', 'right', 'bottom']}
     >
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={onBack}
-          style={styles.back}
-        >
-          <ChevronLeft
-            size={28}
-            strokeWidth={2.3}
-            color={referralColors.muted}
-          />
-        </Pressable>
+        <IconButton accessibilityLabel="Back" icon="arrow-left" onPress={onBack} />
+        <Text accessibilityRole="header" style={styles.title}>
+          {title}
+        </Text>
       </View>
       {fontsLoaded || fontError ? (
         <ScrollView
@@ -56,12 +48,7 @@ export function ReferralScaffold({
           refreshControl={refreshControl}
           contentContainerStyle={styles.content}
         >
-          <View style={styles.heading}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {title}
-            </Text>
-            <Text style={styles.subtitle}>{subtitle}</Text>
-          </View>
+          <Text style={styles.subtitle}>{subtitle}</Text>
           {children}
         </ScrollView>
       ) : (
@@ -78,17 +65,12 @@ export function ReferralScaffold({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: referralColors.white },
   header: {
-    height: 56,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-  },
-  back: {
-    width: 48,
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
   },
   content: {
     paddingHorizontal: referralLayout.inset,
@@ -98,17 +80,16 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     alignSelf: 'center',
   },
-  heading: { marginTop: 8, marginBottom: 8, paddingHorizontal: 3, gap: 6 },
   title: {
-    fontFamily: referralFonts.bold,
-    fontSize: 30,
+    flex: 1,
+    fontWeight: fontWeight.bold,
+    fontSize: typography.hero,
     color: referralColors.ink,
-    letterSpacing: 0,
   },
   subtitle: {
     fontFamily: referralFonts.regular,
-    fontSize: 16,
-    lineHeight: 23,
+    marginBottom: spacing.xs,
+    fontSize: typography.small,
     color: referralColors.muted,
   },
   loader: { flex: 1 },

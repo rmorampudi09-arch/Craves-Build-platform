@@ -16,6 +16,7 @@ import {
 } from '../../../design/tokens';
 import {Icon, type IconName} from '../../../shared/components/Icon';
 import {LoadingIndicator} from '../../../shared/components/LoadingIndicator';
+import {ChefPartyOrdersModal} from '../../partyOrders/ChefPartyOrders';
 import type {ChefOperationalNotice} from '../api/chefOperationalApi';
 import {ChefActionButton, ChefScreen, ChefTopBar, EmptyState, useChefToast} from '../components/ui';
 import {formatRelativeTime, formatTimeOfDay} from '../domain/chefFormat';
@@ -65,6 +66,7 @@ export function ChefNotificationsScreen() {
   const toast = useChefToast();
   const state = useChefOperationalState();
   const [filter, setFilter] = React.useState<Filter>('all');
+  const [partyOpen, setPartyOpen] = React.useState(false);
   const now = new Date();
 
   const notices = React.useMemo(
@@ -91,6 +93,8 @@ export function ChefNotificationsScreen() {
       navigation.navigate('ChefTabs', {screen: 'Profile', params: {screen: 'ChefDeleteAccount', initial: false}});
     } else if (notice.targetType?.trim().toUpperCase() === 'PLAN_REQUEST' && isInboundResourceId(notice.targetId)) {
       navigation.navigate('ChefPlanRequest', {requestId: notice.targetId});
+    } else if (notice.targetType?.trim().toUpperCase() === 'PARTY_REQUEST') {
+      setPartyOpen(true);
     } else if (category === 'orders' && notice.targetId) {
       navigation.navigate('ChefOrderDetail', {orderId: notice.targetId});
     } else if (category === 'money') {
@@ -228,6 +232,7 @@ export function ChefNotificationsScreen() {
           </View>
         </View>
       ))}
+      {partyOpen ? <ChefPartyOrdersModal onClose={() => setPartyOpen(false)} visible /> : null}
     </ChefScreen>
   );
 }

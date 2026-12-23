@@ -1,4 +1,5 @@
 import type {CustomerDishDetail} from './api/dishDetailApi';
+import {formatPrice} from '../../shared/format/rupees';
 
 export type DishCartRevalidation =
   | {status: 'READY'}
@@ -6,11 +7,7 @@ export type DishCartRevalidation =
   | {status: 'BLOCKED'; message: string};
 
 export function formatDishDetailPrice(amount: number, currency: string): string {
-  const normalizedCurrency = currency.trim().toUpperCase();
-  if (normalizedCurrency === 'INR') {
-    return `₹${amount.toFixed(amount % 1 === 0 ? 0 : 2)}`;
-  }
-  return `${normalizedCurrency} ${amount.toFixed(2)}`;
+  return formatPrice(amount, currency);
 }
 
 /**

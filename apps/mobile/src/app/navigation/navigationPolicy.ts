@@ -60,12 +60,18 @@ const CURRENT_IMMERSIVE_ROUTES: ReadonlySet<RegisteredRouteName> = new Set([
   'ChefAccountStatus',
   'StartupError',
   'CustomerHomeSearch',
+  'CustomerAskCraves',
   'CustomerFilterSort',
   'CustomerDishDetail',
   'CustomerDishIngredients',
   'CustomerKitchenProfile',
   'CustomerOrderDetail',
   'CustomerOrderTracking',
+  'CustomerOrderReview',
+  'CustomerProfileEdit',
+  'CustomerTaste',
+  'CustomerFavorites',
+  'CustomerPaymentMethods',
   'CustomerCart',
   'CustomerNotifications',
   'CustomerAddresses',
@@ -86,6 +92,14 @@ const CURRENT_IMMERSIVE_ROUTES: ReadonlySet<RegisteredRouteName> = new Set([
   'CustomerSupportChat',
 ]);
 
+/** Tab pages whose rows run to the right edge: the floating cart would sit on their buttons, so it stays on the food pages. */
+const ROUTES_WITHOUT_CART: ReadonlySet<RegisteredRouteName> = new Set([
+  'Orders',
+  'CustomerOrdersRoot',
+  'Profile',
+  'CustomerProfileRoot',
+]);
+
 const IMMERSIVE_POLICY: RouteChromePolicy = {
   bottomNavigationVisible: false,
   viewCartEligible: false,
@@ -98,6 +112,10 @@ export function resolveRouteChromePolicy(
 ): RouteChromePolicy {
   if (routeName && CURRENT_IMMERSIVE_ROUTES.has(routeName)) {
     return IMMERSIVE_POLICY;
+  }
+
+  if (routeName && ROUTES_WITHOUT_CART.has(routeName)) {
+    return {...DOMAIN_DEFAULTS[domain], viewCartEligible: false};
   }
 
   return DOMAIN_DEFAULTS[domain];

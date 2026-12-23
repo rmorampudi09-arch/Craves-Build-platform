@@ -28,14 +28,22 @@ const TILE_HEIGHT = 92;
 
 /** One of the two photo tiles ("Your photo", "Kitchen photo"). Opens its sheet on tap, once photos are offered. */
 export function PhotoTile({label, icon, url, busy = false, onPress}: PhotoTileProps) {
+  const [failedUrl, setFailedUrl] = React.useState<string | null>(null);
+  const shown = url && url !== failedUrl ? url : null;
   const body = (
     <>
-      {url ? (
-        <Image accessibilityIgnoresInvertColors resizeMode="cover" source={{uri: url}} style={styles.photo} />
+      {shown ? (
+        <Image
+          accessibilityIgnoresInvertColors
+          onError={() => setFailedUrl(shown)}
+          resizeMode="cover"
+          source={{uri: shown}}
+          style={styles.photo}
+        />
       ) : (
         <Icon color={colors.textSecondary} name={icon} size={iconSize.xl} surface={false} />
       )}
-      <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={1} style={[styles.tileLabel, url ? styles.tileLabelOnPhoto : null]}>
+      <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={1} style={[styles.tileLabel, shown ? styles.tileLabelOnPhoto : null]}>
         {label}
       </Text>
       {url === undefined ? <StatusChip label="Coming soon" tone="soon" /> : null}

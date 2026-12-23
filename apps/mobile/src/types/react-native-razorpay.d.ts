@@ -17,6 +17,8 @@ declare module 'react-native-razorpay' {
       email?: string;
       contact?: string;
     };
+    /** Ways to pay on the payment page: false hides one. */
+    method?: Record<string, boolean>;
     retry?: {
       enabled: boolean;
       max_count?: number;

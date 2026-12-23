@@ -158,7 +158,7 @@ export function FoodListsTab({onOpenDish}: {onOpenDish: (menuItemId: string) => 
     return (
       <View style={styles.tab}>
         <Pressable accessibilityLabel="All lists" accessibilityRole="button" onPress={() => setOpen(null)} style={styles.backRow}>
-          <Icon color={colors.flameRedAccessible} name="arrow-left" size={iconSize.sm} surface={false} />
+          <Icon color={colors.espressoBrown} name="arrow-left" size={iconSize.md} surface={false} />
           <Text style={styles.link}>All lists</Text>
         </Pressable>
         <View style={styles.listHead}>

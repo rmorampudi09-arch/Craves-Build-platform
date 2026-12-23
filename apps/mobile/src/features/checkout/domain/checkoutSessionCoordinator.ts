@@ -48,6 +48,14 @@ function checkoutIntentKey(intent: CheckoutCreationIntent): string {
   ];
   // Appended only with a coupon, so checkouts without one keep their earlier operation ids.
   if (intent.promotion) key.push(intent.promotion.code ?? null);
+  // Same rule for the newer parts, each with its name so two of them can never look alike.
+  if (intent.promotion?.paymentMethod) key.push(['paymentMethod', intent.promotion.paymentMethod]);
+  if (intent.companyCharge) key.push(['companyCharge', intent.companyCharge]);
+  if (intent.menuOptions) {
+    key.push(['menuOptions', Object.entries(intent.menuOptions).sort(([left], [right]) => left.localeCompare(right))]);
+  }
+  if (intent.batchHolds) key.push(['batchHolds', intent.batchHolds.map(hold => hold.holdId)]);
+  if (intent.chefNote) key.push(['chefNote', intent.chefNote]);
   return JSON.stringify(key);
 }
 
@@ -108,6 +116,10 @@ function operationRequest(
     deliveryAddressId: intent.deliveryAddressId,
     note: intent.note,
     ...(intent.promotion ? {promotion: intent.promotion} : {}),
+    ...(intent.companyCharge ? {companyCharge: intent.companyCharge} : {}),
+    ...(intent.menuOptions ? {menuOptions: intent.menuOptions} : {}),
+    ...(intent.batchHolds ? {batchHolds: intent.batchHolds} : {}),
+    ...(intent.chefNote ? {chefNote: intent.chefNote} : {}),
     expectedCart: {
       cartId: intent.expectedCart.cartId,
       items: [...intent.expectedCart.items]

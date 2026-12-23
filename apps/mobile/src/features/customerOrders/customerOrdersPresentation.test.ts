@@ -95,7 +95,7 @@ describe('customer orders lifecycle tabs', () => {
     });
     expect(getCustomerOrderStatusPresentation('OUT_FOR_DELIVERY')).toEqual({
       label: 'Item picked up',
-      tone: 'accent',
+      tone: 'success',
     });
     expect(getCustomerOrderStatusPresentation('REFUND_PENDING')).toEqual({
       label: 'Refund pending',

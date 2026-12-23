@@ -74,7 +74,7 @@ export function getCustomerOrderJourney(
         ? timedOutClosed
         : {kind: 'CLOSED', tone: 'danger', title: 'Chef declined', detail: 'The chef could not take this order.', timedOut: false};
     case 'CANCELLED':
-      return {kind: 'CLOSED', tone: 'muted', title: 'Order cancelled', detail: 'This order will not be delivered.', timedOut: false};
+      return {kind: 'CLOSED', tone: 'danger', title: 'Order cancelled', detail: 'This order will not be delivered.', timedOut: false};
     case 'REFUND_PENDING':
       return timedOut
         ? timedOutClosed

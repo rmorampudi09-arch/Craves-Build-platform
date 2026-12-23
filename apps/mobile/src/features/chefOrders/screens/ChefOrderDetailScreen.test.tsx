@@ -338,7 +338,7 @@ describe('Order page: New', () => {
   it('has Reject and Accept in the dock, with the minutes it promises', async () => {
     await mount();
     expect(buttons('Reject order')).toHaveLength(1);
-    expect(hasText('Accept · ready in 20 min')).toBe(true);
+    expect(hasText('Accept · 20 min')).toBe(true);
   });
 
   it('accepts and returns to Orders', async () => {

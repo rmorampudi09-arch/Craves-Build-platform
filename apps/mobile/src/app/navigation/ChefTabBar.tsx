@@ -80,7 +80,7 @@ export function ChefTabBar({state, descriptors, navigation}: BottomTabBarProps) 
               <BottomMenuIcon color={color} glow={focused} name={tab.icon as MenuIconName} size={28} />
               <Text
                 allowFontScaling={textDefaults.allowFontScaling}
-                maxFontSizeMultiplier={1.3}
+                maxFontSizeMultiplier={1}
                 numberOfLines={1}
                 style={[styles.label, {color}, focused && styles.glow]}>
                 {tab.label}

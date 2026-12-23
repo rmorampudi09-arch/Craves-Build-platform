@@ -123,7 +123,7 @@ export function CustomerHelpSupportScreen() {
               hitSlop={spacing.xxs}
               onPress={() => navigation.goBack()}
               style={({pressed}) => [styles.backButton, pressed && styles.pressed]}>
-              <Icon name="arrow-left" size={iconSize.md} color={colors.flameRed} surface={false} />
+              <Icon name="arrow-left" size={iconSize.md} color={colors.espressoBrown} surface={false} />
             </Pressable>
             <Text accessibilityRole="header" style={styles.title}>Help & support</Text>
           </View>

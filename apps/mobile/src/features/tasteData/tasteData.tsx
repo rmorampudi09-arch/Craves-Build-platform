@@ -3,6 +3,7 @@ import {ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Switch
 import {useAdvancedFeature} from '../../core/advanced/advancedFeatures';
 import {apiClient} from '../../core/http/apiClient';
 import {borderWidth, colors, fontWeight, radius, spacing, touchTarget, typography} from '../../design/tokens';
+import {formatPrice} from '../../shared/format/rupees';
 
 const TASTE = '/api/v1/advanced/my-taste-data';
 const RANK = '/api/v1/advanced/personalized/rank';
@@ -301,7 +302,7 @@ export function PickedForYouRow({
         renderItem={({item: {pick, dish}}) => (
           <Pressable
             accessibilityHint="Opens the dish"
-            accessibilityLabel={`${dish.itemName}, ₹${dish.price}. ${pick.reason}`}
+            accessibilityLabel={`${dish.itemName}, ${formatPrice(dish.price)}. ${pick.reason}`}
             accessibilityRole="button"
             onPress={() => onOpenDish(dish.id)}
             style={({pressed}) => [styles.pickCard, pressed && styles.pressed]}>
@@ -315,7 +316,7 @@ export function PickedForYouRow({
             </View>
             <Text numberOfLines={1} style={styles.pickName}>{dish.itemName}</Text>
             <Text numberOfLines={1} style={styles.pickMeta}>
-              ₹{dish.price} · {dish.kitchenDisplayName ?? dish.kitchenName}
+              {formatPrice(dish.price)} · {dish.kitchenDisplayName ?? dish.kitchenName}
             </Text>
           </Pressable>
         )}

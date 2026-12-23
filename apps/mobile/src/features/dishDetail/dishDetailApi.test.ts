@@ -194,10 +194,10 @@ describe('P39 dish detail API contract', () => {
   it('fails closed instead of falling back to stale price or availability data', () => {
     expect(() =>
       mapCustomerDishDetail({...menuItem, available: false}, kitchen),
-    ).toThrow('This dish is no longer available.');
+    ).toThrow('This dish is sold out or off the menu right now.');
     expect(() =>
       mapCustomerDishDetail({...menuItem, status: 'INACTIVE'}, kitchen),
-    ).toThrow('This dish is no longer available.');
+    ).toThrow('This dish is sold out or off the menu right now.');
     expect(() =>
       mapCustomerDishDetail({...menuItem, price: 0}, kitchen),
     ).toThrow();

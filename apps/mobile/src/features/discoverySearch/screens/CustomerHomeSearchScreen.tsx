@@ -37,6 +37,8 @@ import {
   formatDistance,
 } from '../../home/homePresentation';
 import {useHomeNearbyDishesQuery} from '../../home/query/homeFeedQueries';
+import {FoundDishRow} from '../../smartSearch/FoundDishRow';
+import {useAskCravesOn, useSmartSearch, type FoundDish} from '../../smartSearch/smartSearch';
 import {DiscoverySearchInput} from '../components/DiscoverySearchInput';
 
 const SEARCH_RADIUS_METERS = 10_000;
@@ -45,6 +47,7 @@ const SEARCH_PAGE_SIZE = 50;
 type SearchRow =
   | {kind: 'section'; key: string; title: string}
   | {kind: 'dish'; key: string; dish: NearbyDish}
+  | {kind: 'found'; key: string; dish: FoundDish; first: boolean}
   | {kind: 'kitchen'; key: string; kitchen: NearbyKitchen};
 
 export function CustomerHomeSearchScreen() {
@@ -94,9 +97,15 @@ export function CustomerHomeSearchScreen() {
     return [...baseMatches, ...displayNameMatches].slice(0, 20);
   }, [kitchens, normalizedQuery]);
 
+  const smart = useSmartSearch(normalizedQuery, selectedLocation);
+  const askCravesOn = useAskCravesOn();
+  const askCraves = () => navigation.navigate('CustomerAskCraves', {text: normalizedQuery});
+
   const rows = useMemo<SearchRow[]>(() => {
     const next: SearchRow[] = [];
-    if (matchingDishes.length > 0) {
+    if (smart) {
+      next.push(...smart.dishes.map((dish, index) => ({kind: 'found' as const, key: `found:${dish.menuItemId}`, dish, first: index === 0})));
+    } else if (matchingDishes.length > 0) {
       next.push({kind: 'section', key: 'section:dishes', title: 'Dishes'});
       next.push(
         ...matchingDishes.map(dish => ({
@@ -117,7 +126,7 @@ export function CustomerHomeSearchScreen() {
       );
     }
     return next;
-  }, [matchingDishes, matchingKitchens]);
+  }, [matchingDishes, matchingKitchens, smart]);
 
   const loading =
     Boolean(selectedLocation) &&
@@ -167,11 +176,23 @@ export function CustomerHomeSearchScreen() {
               Start typing. Matching dishes and kitchens update with every character.
             </Text>
           </View>
+        ) : hasNoMatches && (dishesQuery.isError || kitchensQuery.isError) ? (
+          <TerminalState
+            illustration="loadError"
+            title="Search didn’t work"
+            description="Check your connection and try again."
+            actionLabel="Try again"
+            onAction={() => {
+              dishesQuery.refetch().catch(() => undefined);
+              kitchensQuery.refetch().catch(() => undefined);
+            }}
+          />
         ) : hasNoMatches ? (
           <TerminalState
             illustration="search"
             title={`No results for “${normalizedQuery}”`}
             description="Try another dish or kitchen name, or check the spelling."
+            {...(askCravesOn ? {actionLabel: 'Ask Craves instead', onAction: askCraves} : {})}
           />
         ) : (
           <FlatList
@@ -179,7 +200,46 @@ export function CustomerHomeSearchScreen() {
             keyExtractor={item => item.key}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.resultsContent}
+            ListHeaderComponent={
+              smart?.lookingFor.length ? (
+                <View style={styles.lookingFor}>
+                  <Text style={styles.sectionTitle}>Looking for</Text>
+                  <View style={styles.pills}>
+                    {smart.lookingFor.map(phrase => (
+                      <Text key={phrase} style={styles.pill}>
+                        {phrase.charAt(0).toUpperCase() + phrase.slice(1)}
+                      </Text>
+                    ))}
+                  </View>
+                </View>
+              ) : null
+            }
+            ListFooterComponent={
+              smart || askCravesOn ? (
+                <View style={styles.footer}>
+                  {smart ? (
+                    <Text style={styles.footerCopy}>
+                      Showing dishes that deliver to {selectedLocation.label || 'you'}. Not what you meant? Try fewer words.
+                    </Text>
+                  ) : null}
+                  {askCravesOn ? (
+                    <Pressable accessibilityRole="button" onPress={askCraves} style={styles.footerLink}>
+                      <Text style={styles.footerLinkText}>Ask Craves instead</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null
+            }
             renderItem={({item}) => {
+              if (item.kind === 'found') {
+                return (
+                  <FoundDishRow
+                    dish={item.dish}
+                    divider={!item.first}
+                    onOpen={() => navigation.navigate('CustomerDishDetail', {menuItemId: item.dish.menuItemId})}
+                  />
+                );
+              }
               if (item.kind === 'section') {
                 return <Text style={styles.sectionTitle}>{item.title}</Text>;
               }
@@ -289,6 +349,41 @@ const styles = StyleSheet.create({
     fontSize: typography.small,
     lineHeight: 20,
     textAlign: 'center',
+  },
+  lookingFor: {
+    paddingBottom: spacing.sm,
+  },
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  pill: {
+    overflow: 'hidden',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+    color: colors.textPrimary,
+    fontSize: typography.small,
+    fontWeight: fontWeight.semibold,
+  },
+  footer: {
+    paddingTop: spacing.md,
+  },
+  footerCopy: {
+    color: colors.textSecondary,
+    fontSize: typography.small,
+  },
+  footerLink: {
+    minHeight: touchTarget.minimum,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+  },
+  footerLinkText: {
+    color: colors.flameRedAccessible,
+    fontSize: typography.body,
+    fontWeight: fontWeight.semibold,
   },
   resultsContent: {
     paddingHorizontal: spacing.md,

@@ -118,6 +118,7 @@ import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 
 const HOME_RADIUS_METERS = 10_000;
 const HOME_PAGE_SIZE = 20;
+const LOCATION_WAIT_MS = 1500;
 /** Search pill and filter button height on the Home board. */
 const SEARCH_ROW_HEIGHT = 52;
 const HEADER_COLLAPSE_START = 10;
@@ -192,6 +193,7 @@ function DishCard({
   const quantity = cartLine?.quantity ?? 0;
   const lastQuantity = useRef(quantity);
   const flightAskedAt = useRef(0);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const spiceLabel = dish.spiceLevel
     ? `${dish.spiceLevel.charAt(0)}${dish.spiceLevel.slice(1).toLowerCase()}`
     : null;
@@ -232,9 +234,10 @@ function DishCard({
             accessibilityRole="button"
             onPress={() => onOpen(dish.id)}
             style={({pressed}) => pressed && styles.dishOpenPressed}>
-            {dish.primaryImageUrl ? (
+            {dish.primaryImageUrl && !photoFailed ? (
               <Image
                 accessibilityIgnoresInvertColors
+                onError={() => setPhotoFailed(true)}
                 source={{uri: dish.primaryImageUrl}}
                 resizeMode="cover"
                 style={styles.dishImage}
@@ -564,8 +567,10 @@ export function CustomerHomeScreen() {
   useEffect(() => {
     if (loadMoreForLabels) void fetchNextFeedPage();
   }, [loadMoreForLabels, fetchNextFeedPage]);
+  // With no meals at all there is nothing to browse: only the error and its Try again are useful.
+  const nothingLoaded = Boolean(feed.error) && dishes.length === 0;
   const listData = useMemo<HomeFeedListItem[]>(() => {
-    if (feed.locationRequired) {
+    if (feed.locationRequired || nothingLoaded) {
       return [{kind: 'empty', key: 'empty'}];
     }
 
@@ -585,7 +590,7 @@ export function CustomerHomeScreen() {
       );
     }
     return items;
-  }, [feed.locationRequired, visibleDishes]);
+  }, [feed.locationRequired, nothingLoaded, visibleDishes]);
   const activeDiscoveryFilterCount = getActiveDiscoveryFilterCount(appliedFilters);
   const cartLinesByMenuItemId = useMemo(() => {
     const lines = new Map<string, CartLine>();
@@ -604,6 +609,12 @@ export function CustomerHomeScreen() {
 
   const queryError = feed.error ? toAppApiError(feed.error) : null;
   const offline = queryError?.code === 'NETWORK_ERROR';
+  // The last address is read back just after Home opens: ask for one only when none has arrived by then.
+  const [locationWaitOver, setLocationWaitOver] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLocationWaitOver(true), LOCATION_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const initialLoading = feed.isPending && dishes.length === 0 && !feed.locationRequired;
   const searchActive = isDiscoverySearchActive(search.query);
   const draftSearchActive = isDiscoverySearchActive(search.draft);
@@ -800,6 +811,9 @@ export function CustomerHomeScreen() {
 
   const emptyState = (() => {
     if (feed.locationRequired) {
+      if (!locationWaitOver) {
+        return <HomeFeedSkeleton />;
+      }
       return (
         <View style={styles.noLocationCard}>
           <EmptyIllustration name="location" />
@@ -834,7 +848,7 @@ export function CustomerHomeScreen() {
     if (initialLoading) {
       return <HomeFeedSkeleton />;
     }
-    if (queryError && dishes.length === 0) {
+    if (queryError && nothingLoaded) {
       if (offline) {
         return (
           <CustomerEmptyState
@@ -1005,11 +1019,13 @@ export function CustomerHomeScreen() {
 
           <HomePromoAndKitchens diets={appliedFilters.diets} />
 
-          <View style={styles.mindHeadingRow}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
-              What's on your mind
-            </Text>
-          </View>
+          {nothingLoaded ? null : (
+            <View style={styles.mindHeadingRow}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                What's on your mind
+              </Text>
+            </View>
+          )}
         </>
       ) : null}
     </View>
@@ -1144,7 +1160,7 @@ export function CustomerHomeScreen() {
           onEndReachedThreshold={0.6}
           onMomentumScrollEnd={saveListOffset}
           onScroll={onFeedScroll}
-          stickyHeaderIndices={feed.locationRequired ? undefined : [1]}
+          stickyHeaderIndices={feed.locationRequired || nothingLoaded ? undefined : [1]}
           onScrollEndDrag={saveListOffset}
           refreshControl={
             <RefreshControl
@@ -1187,7 +1203,7 @@ export function CustomerHomeScreen() {
                   <View style={styles.sectionHeadingRow}>
                     <Text style={styles.sectionTitle}>Popular near you</Text>
                     <Text style={styles.sectionCaption}>
-                      Available meals using your current discovery filters
+                      From home kitchens close to you
                     </Text>
                   </View>
                   {mutationError ? (
@@ -1217,8 +1233,9 @@ export function CustomerHomeScreen() {
 
             if (item.kind === 'empty') {
               return (
-                <View style={[styles.emptyResultSpace, {minHeight: height}]}>
-                  {emptyState}
+                <View style={[styles.emptyResultSpace, {minHeight: height}, nothingLoaded && styles.nothingLoadedSpace]}>
+                  {/* Not stretched over the tall space, so the message sits near the top instead of below the screen. */}
+                  <View>{emptyState}</View>
                 </View>
               );
             }
@@ -1391,6 +1408,8 @@ const styles = StyleSheet.create({
     left: 0,
     backgroundColor: colors.surfaceBase,
   },
+  // The red top fades out behind the message instead of ending in a line.
+  nothingLoadedSpace: {paddingTop: spacing.xxl, backgroundColor: 'transparent'},
   emptyResultSpace: {
     backgroundColor: colors.surfaceBase,
   },
@@ -1436,10 +1455,11 @@ const styles = StyleSheet.create({
     aspectRatio: 16 / 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceMuted,
+    // Dark, so the white name, heart and pill over it stay readable.
+    backgroundColor: '#8A6F62',
   },
   imageFallbackText: {
-    color: colors.espressoBrown,
+    color: colors.white,
     fontSize: typography.body,
     fontWeight: fontWeight.semibold,
   },

@@ -28,7 +28,6 @@ const TONES: Record<CustomerOrderStatusTone, {text: string; fill: string}> = {
   success: {text: colors.successText, fill: colors.successSoft},
   warning: {text: colors.warningText, fill: colors.warningSoft},
   danger: {text: colors.flameRedAccessible, fill: colors.errorSoft},
-  accent: {text: colors.flameRedAccessible, fill: colors.errorSoft},
   muted: {text: colors.textSecondary, fill: colors.surfaceMuted},
 };
 

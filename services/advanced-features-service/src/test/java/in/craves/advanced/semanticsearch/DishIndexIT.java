@@ -96,7 +96,7 @@ class DishIndexIT extends IntegrationTestBase {
         final DishIndexer indexer;
 
         Replica(DishIndexRepository rows, DishEmbeddings embeddings, String catalogOrigin) {
-            index = new DishIndex(rows, embeddings);
+            index = new DishIndex(rows, embeddings, 1);
             indexer = new DishIndexer(MENU_SEARCH, rows, index, embeddings, runtime, json, jdbc, transactions, catalogOrigin);
         }
 

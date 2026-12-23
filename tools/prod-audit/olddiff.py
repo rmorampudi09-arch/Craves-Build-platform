@@ -62,6 +62,11 @@ def main():
     mode = sys.argv[3] if len(sys.argv) > 3 else "summary"
     only = sys.argv[4] if len(sys.argv) > 4 else None
     olds, lives = old_services(compose), live(env_dir)
+    if mode == "secretcount":
+        # counts only: how many secret-named settings in the archived file hold a literal value (never prints one)
+        n = sum(1 for v in olds.values() for k, val in v[0].items() if SENS.search(k) and len(val) > 12 and not val.startswith("${") and val.lower() not in ("true", "false"))
+        print(f"archived file: {n} secret-named settings hold a literal value, across {len(olds)} services")
+        return
     if mode == "names":
         print("old services: " + dense([f"{k} ({len(v[0])} settings, image {v[1].split('/')[-1][:50]})" for k, v in sorted(olds.items())]))
         print("live apps: " + dense(sorted(lives)))

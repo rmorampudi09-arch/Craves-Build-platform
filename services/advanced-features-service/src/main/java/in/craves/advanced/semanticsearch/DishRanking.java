@@ -6,17 +6,20 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 /** Which dishes fit a search best: by the words they have and, with embeddings, by what they mean. */
 final class DishRanking {
     /**
-     * A dish with none of the words is shown only from this cosine similarity on, so nonsense finds nothing. People who use
-     * text-embedding-3-small report about 0.2 for unrelated and about 0.4 for fitting texts; not yet measured on our own menu.
+     * When no dish has the words, a dish is found by meaning if it is this much closer to them than the average dish of the whole menu.
+     * One fixed similarity does not work: measured on 23 Dec 2026 with 38 searches on 20 dishes, right dishes had 0.22 to 0.61 and wrong
+     * ones up to 0.46, depending on the search. With this rule about 4 of 5 dishes shown were right.
      */
-    static final double MIN_SIMILARITY = 0.35;
-    /** Meaning alone adds at most this many dishes. */
+    static final double ABOVE_AVERAGE = 0.08;
+    static final double MIN_SIMILARITY = 0.2;
+    /** Meaning alone finds at most this many dishes. */
     static final int MAX_BY_MEANING = 10;
     static final int NAME = 4, CATEGORY = 2, OTHER = 1;
     /** English words that say nothing about a dish; "s" is what is left of "chef's". */
@@ -26,7 +29,7 @@ final class DishRanking {
     /** words: each word of the dish and the most important place it stands in. embedding has length 1, or is null. */
     record Dish(UUID id, int nameLength, Map<String, Integer> words, float[] embedding) { }
 
-    private record Hit(Dish dish, boolean byWords, double score) { }
+    private record Hit(Dish dish, double score) { }
 
     private DishRanking() { }
 
@@ -45,9 +48,9 @@ final class DishRanking {
 
     /**
      * Best first. Words give 0 to 1 (1 = every word is in the dish's name; a rare word counts more than a common one) and the similarity,
-     * also at most 1, is added. A dish needs only one of the words.
+     * also at most 1, is added. A dish needs only one of the words. Meaning alone counts only when no dish here has any of them.
      */
-    static List<UUID> best(List<Dish> dishes, String search, float[] meaning) {
+    static List<UUID> best(List<Dish> dishes, String search, float[] meaning, float[] average) {
         double[] points = new double[dishes.size()];
         double most = 0;
         for (String word : Arrays.stream(search.split(" ")).filter(w -> !IGNORED.contains(w) && !SemanticSearchRules.FILLERS.contains(w))
@@ -61,19 +64,25 @@ final class DishRanking {
             most += rarity;
             for (int i = 0; i < points.length; i++) points[i] += rarity * found[i] / NAME;
         }
+        double enough = Math.max(MIN_SIMILARITY, similarity(meaning, average) + ABOVE_AVERAGE);
         List<Hit> hits = new ArrayList<>();
         for (int i = 0; i < points.length; i++) {
             double similarity = similarity(meaning, dishes.get(i).embedding());
-            if (points[i] > 0) hits.add(new Hit(dishes.get(i), true, points[i] / most + similarity));
-            else if (similarity >= MIN_SIMILARITY) hits.add(new Hit(dishes.get(i), false, similarity));
+            if (points[i] > 0) hits.add(new Hit(dishes.get(i), points[i] / most + similarity));
+            else if (most == 0 && similarity >= enough) hits.add(new Hit(dishes.get(i), similarity));
         }
-        hits.sort(Comparator.comparingDouble(Hit::score).reversed().thenComparingInt(hit -> hit.dish().nameLength()).thenComparing(hit -> hit.dish().id()));
-        List<UUID> out = new ArrayList<>();
-        int byMeaning = 0;
-        for (Hit hit : hits) {
-            if (out.size() < SemanticSearchRules.MAX_RESULTS && (hit.byWords() || ++byMeaning <= MAX_BY_MEANING)) out.add(hit.dish().id());
-        }
-        return List.copyOf(out);
+        return hits.stream()
+                .sorted(Comparator.comparingDouble(Hit::score).reversed().thenComparingInt(hit -> hit.dish().nameLength()).thenComparing(hit -> hit.dish().id()))
+                .limit(most > 0 ? SemanticSearchRules.MAX_RESULTS : MAX_BY_MEANING).map(hit -> hit.dish().id()).toList();
+    }
+
+    /** The middle of the menu: how close a search is to it is how close it is to dishes on average. Null when no dish has an embedding. */
+    static float[] average(List<Dish> dishes) {
+        List<float[]> all = dishes.stream().map(Dish::embedding).filter(Objects::nonNull).toList();
+        if (all.isEmpty()) return null;
+        float[] out = new float[all.getFirst().length];
+        for (float[] one : all) for (int i = 0; i < out.length; i++) out[i] += one[i] / all.size();
+        return out;
     }
 
     /** Names and categories only: long descriptions have a near word for almost anything. Counts half. */
@@ -106,7 +115,7 @@ final class DishRanking {
         return one.length() > 3 && one.matches(".*(ch|sh|x|o)e") ? one.substring(0, one.length() - 1) : one;
     }
 
-    /** Cosine, because both have length 1. */
+    /** Cosine, because both have length 1; with the average dish, the average of the cosines. */
     private static double similarity(float[] a, float[] b) {
         if (a == null || b == null || a.length != b.length) return 0;
         double sum = 0;

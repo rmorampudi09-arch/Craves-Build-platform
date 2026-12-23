@@ -6,7 +6,7 @@ There is no search service to buy or run. (Azure refused to create Azure AI Sear
 
 - **Filling**: every 10 minutes one replica reads every dish on sale from Catalog, writes what changed to the table `adv_semantic_search.dish` and removes what is gone. Only new or changed texts are sent to the embedding model.
 - **Searching**: every replica keeps the whole table in memory and looks for changes every 30 seconds. After a restart it reads the table and pays for no embedding again.
-- **Order**: the words count first (dish name, then category, then description and kitchen name; one wrong letter is forgiven in names and categories), and closeness in meaning is added when embeddings are on.
+- **Order**: the words count first (dish name, then category, then description and kitchen name; one wrong letter is forgiven in names and categories), and closeness in meaning orders the dishes that have them when embeddings are on.
 
 The table can be emptied at any time: the next run fills it again.
 
@@ -74,7 +74,7 @@ az containerapp update -g $RG -n advanced -o none --set-env-vars \
 
    Expected: `plan.foodType` is `VEG`, `plan.maxPricePaise` is `20000`, and every dish has `foodType` `VEG`.
 4. A spelling mistake (`q=panner`) finds paneer dishes, even without embeddings. Catalog's own search finds none, so this shows that the index answers.
-5. With embeddings: `q=something%20light%20for%20a%20fever` finds a few light dishes, and `q=qwzx` finds none. A dish that has none of the words is shown only from a similarity of 0.35 on, and never more than 10 of them. That number is `MIN_SIMILARITY` in `DishRanking`; it comes from what users of this model report, not from our own menu. Raise it when odd dishes appear, lower it when good ones are missing.
+5. With embeddings: `q=something%20light%20for%20a%20fever` finds a few light dishes when the menu has any, and `q=qwzx` finds none. Meaning is used only when no dish has the words. A dish is then shown when it is at least 0.08 closer to the search than the average dish of the whole menu (`ABOVE_AVERAGE` in `DishRanking`), and never more than 10 of them. One fixed similarity did not work: on 23 Dec 2026, 38 searches on 20 dishes gave right dishes 0.22 to 0.61 and wrong ones up to 0.46. With this rule about 4 of 5 dishes shown were right, and about 4 of 10 right dishes were found. Raise the number when odd dishes appear, lower it when good ones are missing.
 
 | Log line | Meaning |
 |---|---|

@@ -27,7 +27,7 @@ class DishRankingTest {
     }
 
     List<String> best(String search) {
-        return DishRanking.best(dishes, search, QUERY).stream().map(names::get).toList();
+        return DishRanking.best(dishes, search, QUERY, DishRanking.average(dishes)).stream().map(names::get).toList();
     }
 
     @Test
@@ -88,29 +88,40 @@ class DishRankingTest {
     }
 
     @Test
-    void meaningAddsOnlyDishesThatAreCloseEnough() {
-        dish("Moong khichdi", "Mains", null, 0.6);
-        dish("Curd rice", "Mains", null, DishRanking.MIN_SIMILARITY + 0.01);
-        dish("Mutton biryani", "Mains", null, DishRanking.MIN_SIMILARITY - 0.01);
+    void meaningFindsOnlyDishesThatAreClearlyCloserThanTheRestOfTheMenu() {
+        dish("Moong khichdi", "Mains", null, 0.28); // measured: "something light for a fever" gives low numbers for right dishes
+        for (int i = 0; i < 4; i++) dish("Mutton biryani " + i, "Mains", null, 0.17);
         dish("Not embedded yet");
-        assertThat(best("light when ill")).containsExactly("Moong khichdi", "Curd rice");
-        assertThat(DishRanking.best(dishes, "light when ill", null)).isEmpty();
+        assertThat(best("light when ill")).containsExactly("Moong khichdi");
+        assertThat(DishRanking.best(dishes, "light when ill", null, null)).isEmpty();
     }
 
     @Test
-    void wordsAndMeaningCountTogether() {
+    void aMenuWithNothingThatFitsFindsNothing() {
+        dish("Chicken curry", "Curry", null, 0.46); // measured: "paneer" gives high numbers for wrong dishes
+        dish("Fresh carrot", "Vegetable", null, 0.43);
+        dish("Prawn masala", "Curry", null, 0.41);
+        assertThat(best("paneer")).isEmpty();
+        dishes.clear();
+        dish("Kheer", "Dessert", null, 0.19);
+        for (int i = 0; i < 4; i++) dish("Dal " + i, "Mains", null, 0.05);
+        assertThat(best("laptop")).isEmpty();
+    }
+
+    @Test
+    void aDishWithoutTheWordsIsNotAddedToThoseThatHaveThem() {
         dish("Paneer pizza", "Mains", null, 0.1);
         dish("Paneer tikka", "Mains", null, 0.5);
-        dish("Grilled cottage cheese", "Mains", null, 0.7);
+        dish("Chicken curry", "Mains", null, 0.7);
         dish("Plain rice", "Mains", "Good beside paneer", 0.2);
-        assertThat(best("paneer")).containsExactly("Paneer tikka", "Paneer pizza", "Grilled cottage cheese", "Plain rice");
+        assertThat(best("paneer")).containsExactly("Paneer tikka", "Paneer pizza", "Plain rice");
     }
 
     @Test
     void neverTheWholeMenu() {
+        for (int i = 0; i < 60; i++) dish("Dosa " + i, "Mains", null, 0.1);
         for (int i = 0; i < 60; i++) dish("Close " + i, "Mains", null, 0.9);
         assertThat(best("nothing alike")).hasSize(DishRanking.MAX_BY_MEANING);
-        for (int i = 0; i < 60; i++) dish("Dosa " + i, "Mains", null, 0.1);
         assertThat(best("dosa")).hasSize(SemanticSearchRules.MAX_RESULTS);
     }
 }

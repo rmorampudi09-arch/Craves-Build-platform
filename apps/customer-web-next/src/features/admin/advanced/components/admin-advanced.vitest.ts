@@ -51,10 +51,10 @@ it("shows a problem and refunds only after the amount is confirmed", async () =>
   type(/^Refund ₹/, "120.5");
   type(/^Note/, "Sorry, your money is on its way.");
   press("Continue");
-  expect(within(screen.getByRole("alertdialog")).getByText(/Refund ₹120.50 to the customer for order #7F3C21A9/)).toBeTruthy();
+  expect(within(screen.getByRole("alertdialog")).getByText(/Accept with a refund of ₹120.50 for order #7F3C21A9.*payments team must send it/)).toBeTruthy();
   expect(server.sent).toHaveLength(0);
-  press("Refund ₹120.50");
-  expect(await screen.findByText("Order #7F3C21A9: accepted, refund of ₹120.50 recorded. Check in Finance that the money was sent.")).toBeTruthy();
+  press("Record refund of ₹120.50");
+  expect(await screen.findByText("Order #7F3C21A9: accepted, refund of ₹120.50 recorded. The payments team must now send the money.")).toBeTruthy();
   expect(server.sent).toEqual([{ call: DECIDE, body: { outcome: "RESOLVED", refundPaise: 12050, note: "Sorry, your money is on its way.", expectedVersion: 2 } }]);
   expect(screen.queryByText("The rice was missing")).toBeNull();
 });

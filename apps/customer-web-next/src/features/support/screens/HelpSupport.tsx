@@ -9,6 +9,7 @@ import {
 import {
   CRAVES_SUPPORT_LINE,
   CRAVES_SUPPORT_LINE_LABEL,
+  CRAVES_VOICE_LINES,
   CRAVES_SUPPORT_PHONE,
   CRAVES_SUPPORT_PHONE_LABEL,
 } from "@/shared/lib/support-phone";
@@ -93,6 +94,18 @@ export function HelpSupport() {
             {CRAVES_SUPPORT_LINE_LABEL}
           </a>{" "}
           at any time in English, Telugu, Hindi or Kannada. Email {CRAVES_SUPPORT_EMAIL}.
+        </p>
+        <p className="mt-1.5 px-1 text-xs leading-5 text-[#6B6B6B]">
+          More lines at any time, in the same languages:
+          {CRAVES_VOICE_LINES.map((line, index) => (
+            <span key={line.phone}>
+              {index > 0 ? "," : ""} {line.who.toLowerCase()}{" "}
+              <a href={`tel:${line.phone}`} className={NUMBER}>
+                {line.label}
+              </a>
+            </span>
+          ))}
+          .
         </p>
 
         <h2 className="mb-2 mt-8 px-1 font-display text-lg font-black">Common questions</h2>

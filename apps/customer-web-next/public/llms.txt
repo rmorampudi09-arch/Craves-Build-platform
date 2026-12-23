@@ -64,6 +64,7 @@ Craves is not a restaurant or cloud-kitchen app. It is built only for home cooki
 
 - The Craves assistant on craves.in can check an order, open a support ticket or ask the team to call the customer back.
 - Phone: +91 83673 66787
+- Support lines answered at any time in English, Telugu, Hindi or Kannada: +91 80642 64506 (anyone), +91 80642 64507 (home chefs), +91 80642 64508 (customers), and 040 4590 3153
 - Email: support@craves.in
 - Contact page: https://craves.in/contact
 

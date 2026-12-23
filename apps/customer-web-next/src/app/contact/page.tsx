@@ -1,6 +1,6 @@
 import { PolicySection, PublicPolicyPage } from "@/features/legal/components/PublicPolicyPage";
 import { ContextualBackBoundary } from "@/shared/components/navigation/ContextualBackBoundary";
-import { CRAVES_SUPPORT_LINE, CRAVES_SUPPORT_LINE_LABEL } from "@/shared/lib/support-phone";
+import { CRAVES_SUPPORT_LINE, CRAVES_SUPPORT_LINE_LABEL, CRAVES_VOICE_LINES } from "@/shared/lib/support-phone";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +56,17 @@ export default function ContactPage() {
             {CRAVES_SUPPORT_LINE_LABEL}
           </a>
         </p>
+        <p>More support lines, answered at any time in the same four languages:</p>
+        <ul>
+          {CRAVES_VOICE_LINES.map((line) => (
+            <li key={line.phone}>
+              {line.who}:{" "}
+              <a className="font-semibold text-[#F62E18] underline" href={`tel:${line.phone}`}>
+                {line.label}
+              </a>
+            </li>
+          ))}
+        </ul>
         <p>Please include your Craves order reference when one is available. Never send a card number, CVV, UPI PIN, OTP, password, or API secret by email.</p>
       </PolicySection>
 

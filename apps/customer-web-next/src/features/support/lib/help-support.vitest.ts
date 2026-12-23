@@ -27,6 +27,11 @@ describe("Help & support", () => {
     expect(screen.getByRole("link", { name: "040 4590 3153" }).getAttribute("href")).toBe(
       "tel:+914045903153",
     );
+    for (const [label, tel] of [
+      ["+91 80642 64506", "tel:+918064264506"],
+      ["+91 80642 64507", "tel:+918064264507"],
+      ["+91 80642 64508", "tel:+918064264508"],
+    ]) expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(tel);
     expect(screen.getByRole("link", { name: /^Email/ }).getAttribute("href")).toBe(
       "mailto:support@craves.in?subject=Craves%20support",
     );

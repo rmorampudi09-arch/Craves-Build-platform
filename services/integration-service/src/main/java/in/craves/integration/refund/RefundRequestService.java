@@ -56,7 +56,9 @@ public class RefundRequestService {
 
         RefundRequestedData data = event.data();
         PaymentOrder paymentOrder = lockPaidPaymentOrder(data.checkoutId());
-        if (refundExists(data.chefSubOrderId())) {
+        // A part refund is one per request; the whole order's refund is one per order, whatever asked for it.
+        boolean part = RefundEventValidator.PART_REASONS.contains(data.reason());
+        if (!part && refundExists(data.chefSubOrderId())) {
             markInboxDuplicate(event.eventId());
             return false;
         }
@@ -66,8 +68,9 @@ public class RefundRequestService {
         if(promotionRefunds!=null)requestedAmount=promotionRefunds.allocate(data,requestedAmount);
         validateFinancialBounds(paymentOrder, data, requestedAmount);
 
-        String refundReference = refundReference(data.chefSubOrderId());
-        UUID idempotencyKey = deterministicIdempotencyKey(data.chefSubOrderId());
+        UUID source = part ? event.eventId() : data.chefSubOrderId();
+        String refundReference = refundReference(source);
+        UUID idempotencyKey = deterministicIdempotencyKey(source);
         UUID refundId = UUID.randomUUID();
 
         int inserted = jdbcTemplate.update(
@@ -121,7 +124,7 @@ public class RefundRequestService {
 
     private boolean refundExists(UUID chefSubOrderId) {
         Integer count = jdbcTemplate.queryForObject(
-            "SELECT COUNT(*) FROM payment_schema.refund WHERE chef_sub_order_id = ?",
+            "SELECT COUNT(*) FROM payment_schema.refund r WHERE r.chef_sub_order_id = ? AND " + RefundEventValidator.WHOLE_ORDER_REFUND,
             Integer.class,
             chefSubOrderId
         );
@@ -192,13 +195,14 @@ public class RefundRequestService {
         }
     }
 
-    static String refundReference(UUID chefSubOrderId) {
-        return "CRV" + chefSubOrderId.toString().replace("-", "");
+    /** source: the chef order, or for a part refund the event that asked for it. */
+    static String refundReference(UUID source) {
+        return "CRV" + source.toString().replace("-", "");
     }
 
-    static UUID deterministicIdempotencyKey(UUID chefSubOrderId) {
+    static UUID deterministicIdempotencyKey(UUID source) {
         return UUID.nameUUIDFromBytes(
-            ("craves-refund:" + chefSubOrderId).getBytes(StandardCharsets.UTF_8)
+            ("craves-refund:" + source).getBytes(StandardCharsets.UTF_8)
         );
     }
 

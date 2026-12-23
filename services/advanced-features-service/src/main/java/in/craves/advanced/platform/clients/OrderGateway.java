@@ -21,6 +21,9 @@ public interface OrderGateway {
     /** The signed-in customer's own order; empty when it does not exist or is not theirs. */
     Optional<Order> customerOrder(String customerBearerToken, UUID orderId);
 
+    /** What part refunds (agreed changes, earlier disputes) of the signed-in customer's own order already took off its total. */
+    long refundedPaise(String customerBearerToken, UUID orderId);
+
     /** An order of the signed-in chef's kitchen; empty when it does not exist or belongs to another kitchen. */
     Optional<Order> chefOrder(String chefBearerToken, UUID orderId);
 

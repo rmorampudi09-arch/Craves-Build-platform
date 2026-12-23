@@ -9,6 +9,7 @@ in.craves.order.advanced.CompanyShareCheckoutController
 in.craves.order.advanced.KitchenLoadController
 in.craves.order.advanced.MenuOptionCheckoutController
 in.craves.order.advanced.PromotionCheckoutController
+in.craves.order.change.InternalOrderChangeController
 in.craves.order.erasure.AccountErasureController
 in.craves.order.launchpolicy.LaunchPolicyController
 in.craves.order.referrals.ReferralBenefitPaymentController

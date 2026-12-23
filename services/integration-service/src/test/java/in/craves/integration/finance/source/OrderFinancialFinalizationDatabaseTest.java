@@ -161,6 +161,11 @@ class OrderFinancialFinalizationDatabaseTest {
     }
     @Test void lateBoundEventCannotRegressDeliveredEarning(){payment(quote.total(),"PAID",customer);accept(event(snapshot,"DELIVERED"));accept(event(snapshot,"BOUND"));assertEquals("DELIVERED",jdbc.queryForObject("SELECT state FROM payment_schema.finance_order_binding",String.class));assertEquals(2,count("ledger_transaction"));}
     @Test void aQuoteAloneIsNotCapturedFundsOrAnEarning(){assertEquals(1,count("finance_issued_snapshot"));assertEquals(0,count("finance_order_binding"));assertEquals(0,count("ledger_transaction"));}
+    @Test void anAgreedChangesPartRefundStillPaysTheChefAndHoldsTheirWithdrawals(){
+        UUID payment=payment(quote.total(),"PAID",customer);jdbc.update("INSERT INTO payment_schema.refund(id,payment_order_id,refund_ref,amount,currency,status,reason,chef_sub_order_id) VALUES (?,?,?,?,'INR','REQUESTED','ORDER_CHANGED',?)",UUID.randomUUID(),payment,"refund-part-"+order,new BigDecimal("1.00"),order);
+        assertEquals("POSTED",accept(event(snapshot,"DELIVERED")).result());assertEquals(1,count("finance_payable"));
+        assertTrue(jdbc.queryForObject("SELECT payment_schema.finance_manual_money_held(chef_identity_id) FROM payment_schema.finance_payable",Boolean.class));
+    }
     @Test void refundReservationBlocksNormalFinalization(){
         UUID payment=payment(quote.total(),"PAID",customer);jdbc.update("INSERT INTO payment_schema.refund(id,payment_order_id,refund_ref,amount,currency,status,chef_sub_order_id) VALUES (?,?,?,?,'INR','REQUESTED',?)",UUID.randomUUID(),payment,"refund-test",new BigDecimal(quote.total()),order);
         assertEquals("REFUND_REVIEW_REQUIRED",accept(event(snapshot,"DELIVERED")).result());assertEquals(0,count("finance_payable"));

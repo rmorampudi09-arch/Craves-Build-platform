@@ -18,6 +18,7 @@ public final class FakeOrders implements OrderGateway {
     public final Map<UUID, Order> orders = new ConcurrentHashMap<>();
     private final FakeCatalog catalog;
     private final Clock clock;
+    public final Map<UUID, Long> refunded = new ConcurrentHashMap<>();
     public volatile boolean down;
 
     public FakeOrders(FakeCatalog catalog, Clock clock) {
@@ -45,6 +46,7 @@ public final class FakeOrders implements OrderGateway {
 
     public void reset() {
         orders.clear();
+        refunded.clear();
         down = false;
         pageSize = 100;
     }
@@ -54,6 +56,12 @@ public final class FakeOrders implements OrderGateway {
         check();
         UUID caller = subject(customerBearerToken);
         return Optional.ofNullable(orders.get(orderId)).filter(order -> order.customerId().equals(caller));
+    }
+
+    @Override
+    public long refundedPaise(String customerBearerToken, UUID orderId) {
+        check();
+        return refunded.getOrDefault(orderId, 0L);
     }
 
     @Override

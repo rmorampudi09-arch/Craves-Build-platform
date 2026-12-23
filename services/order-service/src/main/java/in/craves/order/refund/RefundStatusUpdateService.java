@@ -1,5 +1,7 @@
 package in.craves.order.refund;
 
+import in.craves.order.change.OrderChangeService;
+import in.craves.order.event.RefundRequestedEventFactory;
 import in.craves.order.refund.RefundStatusEventValidator.RefundStatusValidationException;
 import in.craves.order.refund.RefundStatusModels.EventEnvelope;
 import in.craves.order.refund.RefundStatusModels.RefundStatusChangedData;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RefundStatusUpdateService {
     private static final Set<String> REFUND_ELIGIBLE_ORDER_STATUSES = Set.of(
         "CHEF_REJECTED",
+        "CANCELLED",
         "REFUND_PENDING",
         "REFUNDED",
         "REFUND_FAILED"
@@ -29,17 +32,20 @@ public class RefundStatusUpdateService {
     private final RefundStatusEventValidator validator;
     private final RefundStatusTransitionPolicy transitionPolicy;
     private final RefundStatusCustomerNotificationService customerNotificationService;
+    private final OrderChangeService orderChanges;
 
     public RefundStatusUpdateService(
         JdbcTemplate jdbcTemplate,
         RefundStatusEventValidator validator,
         RefundStatusTransitionPolicy transitionPolicy,
-        RefundStatusCustomerNotificationService customerNotificationService
+        RefundStatusCustomerNotificationService customerNotificationService,
+        OrderChangeService orderChanges
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.validator = validator;
         this.transitionPolicy = transitionPolicy;
         this.customerNotificationService = customerNotificationService;
+        this.orderChanges = orderChanges;
     }
 
     @Transactional
@@ -75,6 +81,11 @@ public class RefundStatusUpdateService {
         }
 
         RefundStatusChangedData data = event.data();
+        if (RefundRequestedEventFactory.PART_REASONS.contains(data.reason())) {
+            boolean applied = orderChanges.refundStatusChanged(event);
+            markInbox(event.eventId(), applied ? "PROCESSED" : "STALE");
+            return applied;
+        }
         LockedOrder order = lockOrder(data.chefSubOrderId());
         validateOrder(order, data);
 

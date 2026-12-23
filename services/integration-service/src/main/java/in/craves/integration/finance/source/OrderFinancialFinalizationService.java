@@ -8,6 +8,7 @@ import in.craves.integration.ledger.LedgerJournal;
 import in.craves.integration.ledger.LedgerMoney;
 import in.craves.integration.ledger.LedgerPostingService;
 import in.craves.integration.payout.ChefPayoutService;
+import in.craves.integration.refund.RefundEventValidator;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -94,7 +95,8 @@ public class OrderFinancialFinalizationService {
         var captured=capture(checkout,id(snapshot,"customerIdentityId"));
         if(captured==null)return result(order,"WAITING_VERIFIED_CAPTURE");
         if(!"DELIVERED".equals(binding.get("state")))return result(order,"CAPTURED_AWAITING_DELIVERY");
-        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.refund WHERE chef_sub_order_id=? AND status NOT IN ('FAILED','CANCELLED'))",Boolean.class,order))) {
+        // A part refund (an agreed change) does not stop the earning: it posts in full and V207 holds the chef's withdrawals until an admin decides who bears that part.
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM payment_schema.refund r WHERE r.chef_sub_order_id=? AND r.status NOT IN ('FAILED','CANCELLED') AND "+RefundEventValidator.WHOLE_ORDER_REFUND+")",Boolean.class,order))) {
             jdbc.update("UPDATE payment_schema.finance_order_binding SET state='REVIEW_REQUIRED',last_result='REFUND_RESERVATION_EXISTS',updated_at=now() WHERE chef_order_id=?",order);
             return new Receipt(order,"REFUND_REVIEW_REQUIRED",null);
         }

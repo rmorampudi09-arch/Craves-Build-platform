@@ -2,6 +2,7 @@ package in.craves.advanced.platform.clients;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import in.craves.advanced.platform.security.InternalSecret;
 import in.craves.advanced.platform.web.ApiProblem;
 import java.io.IOException;
 import java.net.URI;
@@ -36,6 +37,15 @@ final class GatewayHttp {
     }
 
     Reply send(String method, String path, String bearer, Object body) {
+        return send(method, path, bearer == null ? null : "Authorization", bearer == null ? null : "Bearer " + bearer, body);
+    }
+
+    /** A private call between Craves services. */
+    Reply sendInternal(String method, String path, String secret, Object body) {
+        return send(method, path, InternalSecret.HEADER, secret, body);
+    }
+
+    private Reply send(String method, String path, String authHeader, String authValue, Object body) {
         if (!permits.tryAcquire()) throw unavailable();
         CompletableFuture<HttpResponse<byte[]>> call = null;
         try {
@@ -43,7 +53,7 @@ final class GatewayHttp {
                     .header("Accept", "application/json");
             String correlation = MDC.get("correlationId");
             if (correlation != null) request.header("X-Correlation-ID", correlation);
-            if (bearer != null) request.header("Authorization", "Bearer " + bearer);
+            if (authHeader != null) request.header(authHeader, authValue);
             if (body != null) {
                 request.header("Content-Type", "application/json")
                         .method(method, HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)));

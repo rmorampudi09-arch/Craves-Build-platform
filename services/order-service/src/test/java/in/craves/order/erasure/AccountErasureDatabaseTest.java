@@ -217,6 +217,12 @@ class AccountErasureDatabaseTest {
             assertEquals(List.of("REFUND_IN_PROGRESS"), codes(service.blockers(customer, Scope.CUSTOMER)), status);
             jdbc.update("DELETE FROM order_schema.customer_order WHERE id = ?", id);
         }
+        // A delivered order whose dispute refund is still on its way.
+        UUID disputed = order(customer, chef, "DELIVERED");
+        jdbc.update("INSERT INTO order_schema.order_change (id, order_id, kind, lines, refund_amount, refund_status, request_event_id) "
+            + "VALUES (?, ?, 'DISPUTE_RESOLVED', '[]', 10, 'REFUND_PENDING', ?)", UUID.randomUUID(), disputed, UUID.randomUUID());
+        assertEquals(List.of("REFUND_IN_PROGRESS"), codes(service.blockers(customer, Scope.CUSTOMER)));
+        jdbc.update("UPDATE order_schema.order_change SET refund_status = 'REFUNDED'");
         for (String status : List.of("DELIVERED", "CHEF_REJECTED", "CANCELLED", "REFUNDED")) {
             order(customer, chef, status);
         }

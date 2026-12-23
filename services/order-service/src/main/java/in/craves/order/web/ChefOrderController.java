@@ -1,5 +1,7 @@
 package in.craves.order.web;
 
+import in.craves.order.change.OrderChangeDtos.OrderChangeView;
+import in.craves.order.change.OrderChangeService;
 import in.craves.order.security.CravesPrincipal;
 import in.craves.order.service.ChefAcceptanceResolutionService;
 import in.craves.order.service.ChefAcceptanceService;
@@ -27,17 +29,20 @@ public class ChefOrderController {
     private final ChefAcceptanceService chefAcceptanceService;
     private final ChefAcceptanceResolutionService chefAcceptanceResolutionService;
     private final ChefReadyForPickupService chefReadyForPickupService;
+    private final OrderChangeService orderChanges;
 
     public ChefOrderController(
         OrderService orderService,
         ChefAcceptanceService chefAcceptanceService,
         ChefAcceptanceResolutionService chefAcceptanceResolutionService,
-        ChefReadyForPickupService chefReadyForPickupService
+        ChefReadyForPickupService chefReadyForPickupService,
+        OrderChangeService orderChanges
     ) {
         this.orderService = orderService;
         this.chefAcceptanceService = chefAcceptanceService;
         this.chefAcceptanceResolutionService = chefAcceptanceResolutionService;
         this.chefReadyForPickupService = chefReadyForPickupService;
+        this.orderChanges = orderChanges;
     }
 
     @GetMapping
@@ -48,6 +53,12 @@ public class ChefOrderController {
     @GetMapping("/{orderId}")
     public OrderResponse getChefOrder(@AuthenticationPrincipal CravesPrincipal principal, @PathVariable UUID orderId) {
         return orderService.getChefOrderDetail(principal, orderId);
+    }
+
+    /** What was changed on this order after payment, oldest first, without the customer's refund amounts. */
+    @GetMapping("/{orderId}/changes")
+    public List<OrderChangeView> getChefOrderChanges(@AuthenticationPrincipal CravesPrincipal principal, @PathVariable UUID orderId) {
+        return orderChanges.forChef(principal, orderId);
     }
 
     @PostMapping("/{orderId}/accept")

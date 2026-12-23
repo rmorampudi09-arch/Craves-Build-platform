@@ -287,7 +287,7 @@ export function timeText(value?: string | null): string {
 }
 
 /** Live means ACTIVE and inside its dates; the server's status stays ACTIVE before the start and after the end. */
-export function statusLabel(coupon: AdminCoupon, now = Date.now()): { label: string; tone: "live" | "draft" | "paused" | "ended" | "waiting" } {
+export function statusLabel(coupon: { status: CouponStatus; promotion: { startsAt: string; endsAt: string } }, now = Date.now()): { label: string; tone: "live" | "draft" | "paused" | "ended" | "waiting" } {
   if (coupon.status === "DRAFT") return { label: "Draft", tone: "draft" };
   if (coupon.status === "PAUSED") return { label: "Paused", tone: "paused" };
   if (coupon.status === "ENDED") return { label: "Ended", tone: "ended" };

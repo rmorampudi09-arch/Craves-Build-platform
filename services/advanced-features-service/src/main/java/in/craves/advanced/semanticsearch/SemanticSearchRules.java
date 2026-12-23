@@ -18,6 +18,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class SemanticSearchRules {
     static final int MAX_QUERY = 120;
@@ -26,7 +28,32 @@ final class SemanticSearchRules {
     static final int MAX_SEARCHES = 3;
     static final int MAX_RESULTS = 50;
 
+    /** Words that mean a filter without any staff concept. A staff concept with the same phrase replaces the rule. */
+    private static final Map<String, SearchConceptView> EVERYDAY = new LinkedHashMap<>();
+    /** "no egg", "without egg", "not veg": the word after one of these is not that filter, so it stays as typed. */
+    static final Set<String> NEGATIONS = Set.of("no", "not", "non", "without");
+    /** Say nothing about the dish once a filter was understood: "veg food under 200" means any veg dish up to 200. */
+    private static final Set<String> FILLERS = Set.of("food", "foods", "dish", "dishes", "item", "items", "something", "anything", "some", "show",
+            "me", "i", "want", "please", "and", "or");
+    /** "under 200", "below rs 1 000" (normalized "1,000"), "less than 150 rupees"; not "under 30 minutes" or "under 500 calories". */
+    private static final Pattern MAX_PRICE = Pattern.compile("(?<![^ ])(?:under|below|within|upto|up to|less than|max|maximum)(?: (?:rs|inr|rupees))? "
+            + "((?>[1-9]\\d? \\d{3}|[1-9]\\d{0,4}))(?: ?(?:rs|inr|rupees?))?(?![^ ])"
+            + "(?! (?:k?cals?|calories?|min(?:ute)?s?|h(?:ou)?rs?|k?ms?|k?gs?|gms?|grams?|people|persons?)(?![^ ]))");
+
+    static {
+        everyday("VEG", null, "veg", "vegetarian", "veggie", "pure veg", "pure vegetarian");
+        everyday("NON_VEG", null, "non veg", "nonveg", "non vegetarian");
+        everyday("EGG", null, "egg", "eggs");
+        everyday(null, "MILD", "mild", "less spicy", "less spice", "not spicy", "not too spicy", "non spicy");
+        everyday(null, "MEDIUM", "medium spicy", "medium spice");
+        everyday(null, "SPICY", "spicy", "very spicy", "extra spicy");
+    }
+
     private SemanticSearchRules() { }
+
+    private static void everyday(String foodType, String spiceLevel, String... phrases) {
+        for (String phrase : phrases) EVERYDAY.put(phrase, new SearchConceptView(null, phrase, List.of(), foodType, spiceLevel, null, true, 0, null));
+    }
 
     /** NFKC, lower case, letters/digits (any script) kept, everything else a single space. */
     static String normalize(String text) {
@@ -49,16 +76,25 @@ final class SemanticSearchRules {
 
     /** Longest phrase first at each word; unmatched words stay as the person's own search, which always runs first. */
     static SearchPlan plan(String query, String normalized, List<SearchConceptView> concepts) {
-        Map<String, SearchConceptView> byPhrase = new LinkedHashMap<>();
+        Map<String, SearchConceptView> byPhrase = new LinkedHashMap<>(EVERYDAY);
         concepts.stream().filter(SearchConceptView::active).forEach(c -> byPhrase.put(c.phrase(), c));
-        String[] words = normalized.split(" ");
+        List<String> phrases = new ArrayList<>();
+        Long maxPricePaise = null;
+        String unpriced = normalized;
+        Matcher price = MAX_PRICE.matcher(normalized);
+        if (price.find()) {
+            maxPricePaise = Long.parseLong(price.group(1).replace(" ", "")) * 100;
+            phrases.add(price.group());
+            unpriced = (normalized.substring(0, price.start()) + normalized.substring(price.end())).strip().replace("  ", " ");
+        }
+        String[] words = unpriced.isEmpty() ? new String[0] : unpriced.split(" ");
         List<String> residual = new ArrayList<>();
         List<SearchConceptView> matched = new ArrayList<>();
         for (int i = 0; i < words.length; ) {
             int taken = 0;
             for (int n = Math.min(MAX_PHRASE_WORDS, words.length - i); n >= 1 && taken == 0; n--) {
                 SearchConceptView concept = byPhrase.get(String.join(" ", Arrays.copyOfRange(words, i, i + n)));
-                if (concept != null) {
+                if (concept != null && !(concept == EVERYDAY.get(concept.phrase()) && i > 0 && NEGATIONS.contains(words[i - 1]))) {
                     matched.add(concept);
                     taken = n;
                 }
@@ -68,6 +104,10 @@ final class SemanticSearchRules {
                 taken = 1;
             }
             i += taken;
+        }
+        phrases.addAll(0, matched.stream().map(SearchConceptView::phrase).toList());
+        if (maxPricePaise != null || matched.stream().anyMatch(c -> c.foodType() != null || c.spiceLevel() != null || c.category() != null)) {
+            residual.removeIf(FILLERS::contains);
         }
         Set<String> texts = new LinkedHashSet<>();
         List<PlannedSearch> searches = new ArrayList<>();
@@ -85,8 +125,7 @@ final class SemanticSearchRules {
         String spiceLevel = agreed(matched.stream().map(SearchConceptView::spiceLevel).toList());
         String category = agreed(matched.stream().map(SearchConceptView::category).toList());
         if (searches.isEmpty()) searches.add(new PlannedSearch(null, false)); // only filters were meant ("veg", "spicy")
-        return new SearchPlan(query, normalized, matched.stream().map(SearchConceptView::phrase).toList(), List.copyOf(searches), foodType,
-                spiceLevel, category);
+        return new SearchPlan(query, normalized, List.copyOf(phrases), List.copyOf(searches), foodType, spiceLevel, category, maxPricePaise);
     }
 
     /** One value when every concept that sets it agrees; none when they disagree ("veg" and "chicken" together). */
@@ -113,11 +152,24 @@ final class SemanticSearchRules {
             }
         }
         return hits.values().stream().sorted(Comparator.comparingInt(Hit::score).reversed().thenComparingInt(Hit::firstPosition))
-                .limit(MAX_RESULTS).map(h -> {
-                    FoundDish d = h.dish();
-                    return new SemanticDish(d.menuItemId(), d.kitchenId(), d.kitchenName(), d.itemName(), d.description(), d.category(),
-                            d.foodType(), d.spiceLevel(), d.pricePaise(), d.distanceMeters(), d.imageUrl(), h.score(), h.matchedBy());
-                }).toList();
+                .limit(MAX_RESULTS).map(h -> view(h.dish(), h.score(), h.matchedBy())).toList();
+    }
+
+    /** The index's order, but only the dishes Catalog sells here now, and as Catalog describes them. */
+    static List<SemanticDish> ranked(List<UUID> bestFirst, String words, List<FoundDish> sold) {
+        Map<UUID, FoundDish> byId = new LinkedHashMap<>();
+        sold.forEach(dish -> byId.put(dish.menuItemId(), dish));
+        List<SemanticDish> out = new ArrayList<>();
+        for (int i = 0; i < bestFirst.size(); i++) {
+            FoundDish dish = byId.get(bestFirst.get(i));
+            if (dish != null) out.add(view(dish, bestFirst.size() - i, List.of(words)));
+        }
+        return List.copyOf(out);
+    }
+
+    private static SemanticDish view(FoundDish d, int score, List<String> matchedBy) {
+        return new SemanticDish(d.menuItemId(), d.kitchenId(), d.kitchenName(), d.itemName(), d.description(), d.category(), d.foodType(),
+                d.spiceLevel(), d.pricePaise(), d.distanceMeters(), d.imageUrl(), score, matchedBy);
     }
 
     private static List<String> concat(List<String> list, String item) {

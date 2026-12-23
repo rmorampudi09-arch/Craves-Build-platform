@@ -9,6 +9,7 @@ import in.craves.advanced.semanticsearch.SemanticSearchDtos.PlannedSearch;
 import in.craves.advanced.semanticsearch.SemanticSearchDtos.SearchConceptDraft;
 import in.craves.advanced.semanticsearch.SemanticSearchDtos.SearchConceptView;
 import in.craves.advanced.semanticsearch.SemanticSearchDtos.SearchPlan;
+import in.craves.advanced.semanticsearch.SemanticSearchDtos.SemanticDish;
 import in.craves.advanced.semanticsearch.SemanticSearchDtos.SemanticSearchResult;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -32,12 +33,14 @@ public class SemanticSearchService {
     static final long BUDGET_NANOS = 3_000_000_000L;
     private final SemanticSearchRepository repository;
     private final MenuSearchGateway catalog;
+    private final DishIndex index;
     private final Audit audit;
     private final Clock clock;
 
-    public SemanticSearchService(SemanticSearchRepository repository, MenuSearchGateway catalog, Audit audit, Clock clock) {
+    public SemanticSearchService(SemanticSearchRepository repository, MenuSearchGateway catalog, DishIndex index, Audit audit, Clock clock) {
         this.repository = repository;
         this.catalog = catalog;
+        this.index = index;
         this.audit = audit;
         this.clock = clock;
     }
@@ -68,12 +71,17 @@ public class SemanticSearchService {
         return search(plan(query), latitude, longitude, radiusMeters);
     }
 
-    /** Runs a plan made by {@link #plan} (or by AI search, M20, which starts from one) against Catalog. */
+    /**
+     * Runs a plan made by {@link #plan} (or by AI search, M20, which starts from one): the best matches of the dish index that Catalog sells
+     * here now, or Catalog's own text search when the index is off, not answering or has nothing.
+     */
     public SemanticSearchResult search(SearchPlan plan, BigDecimal latitude, BigDecimal longitude, int radiusMeters) {
         checkLocation(latitude, longitude, radiusMeters);
         // Bounded scale: a value like 1e-999999999 would otherwise become a gigantic string in the Catalog URL.
         BigDecimal lat = latitude.setScale(6, RoundingMode.HALF_UP);
         BigDecimal lng = longitude.setScale(6, RoundingMode.HALF_UP);
+        List<SemanticDish> best = fromIndex(plan, lat, lng, radiusMeters);
+        if (!best.isEmpty()) return new SemanticSearchResult(plan, true, best);
         long deadline = System.nanoTime() + BUDGET_NANOS;
         List<List<FoundDish>> results = new ArrayList<>();
         boolean complete = true;
@@ -85,7 +93,7 @@ public class SemanticSearchService {
             }
             try {
                 results.add(catalog.nearbyDishes(new MenuSearch(lat, lng, radiusMeters, search.text(), plan.foodType(),
-                        plan.spiceLevel(), plan.category(), PER_SEARCH)));
+                        plan.spiceLevel(), plan.category(), plan.maxPricePaise(), null, PER_SEARCH)));
             } catch (ApiProblem problem) {
                 // The first search failing 400 is about the location or radius (every search would fail alike); a later one is a bad concept term.
                 if (problem.status() == 400 && results.isEmpty()) throw problem;
@@ -96,6 +104,17 @@ public class SemanticSearchService {
         }
         if (firstFailure != null && results.stream().allMatch(List::isEmpty)) throw firstFailure;
         return new SemanticSearchResult(plan, complete, SemanticSearchRules.merge(plan.searches(), results));
+    }
+
+    private List<SemanticDish> fromIndex(SearchPlan plan, BigDecimal lat, BigDecimal lng, int radiusMeters) {
+        List<UUID> bestFirst = index.search(plan, lat, lng, radiusMeters);
+        if (bestFirst.isEmpty()) return List.of();
+        try {
+            return SemanticSearchRules.ranked(bestFirst, DishIndex.words(plan), catalog.nearbyDishes(new MenuSearch(lat, lng, radiusMeters, null,
+                    plan.foodType(), plan.spiceLevel(), plan.category(), plan.maxPricePaise(), bestFirst, bestFirst.size())));
+        } catch (ApiProblem notConfirmed) {
+            return List.of(); // the text search answers, or fails, the way it does without an index
+        }
     }
 
     public static void checkLocation(BigDecimal latitude, BigDecimal longitude, int radiusMeters) {

@@ -26,11 +26,17 @@ public final class SemanticSearchDtos {
     /** One Catalog search; text null means filters only. */
     public record PlannedSearch(String text, boolean ownWords) { }
 
-    /** How a query was understood: matched phrases, the searches run and the filters applied to all of them (dropped when concepts disagree). */
+    /**
+     * How a query was understood: matched phrases, the searches run and the filters applied to all of them (dropped when concepts disagree).
+     * maxPricePaise: the most a dish may cost ("under 200").
+     */
     public record SearchPlan(String query, String normalized, List<String> matchedPhrases, List<PlannedSearch> searches, String foodType,
-                             String spiceLevel, String category) { }
+                             String spiceLevel, String category, Long maxPricePaise) { }
 
-    /** score: the person's own words count 2, each concept term 1; matchedBy names the searches that found it. */
+    /**
+     * score: higher is a better match. Catalog text search: the person's own words count 2, each concept term 1. Search index: the
+     * best match has the highest score. matchedBy names the searches that found it.
+     */
     public record SemanticDish(UUID menuItemId, UUID kitchenId, String kitchenName, String itemName, String description, String category,
                                String foodType, String spiceLevel, Long pricePaise, long distanceMeters, String imageUrl, int score,
                                List<String> matchedBy) { }

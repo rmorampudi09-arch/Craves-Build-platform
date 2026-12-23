@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import in.craves.advanced.aisearch.AiSearchDtos.AiChatMessage;
 import in.craves.advanced.platform.clients.CappedBody;
+import in.craves.advanced.platform.clients.GatewayHttp;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -69,9 +70,9 @@ public class HttpAiSearchProvider implements AiSearchProvider {
         this.tokenField = tokenField == null || tokenField.isBlank() ? "max_completion_tokens" : tokenField.strip();
         this.maxTokens = maxTokens;
         this.timeout = timeout;
-        URI parsed = endpoint(url);
-        boolean usable = parsed != null && !this.model.isEmpty() && !this.key.isEmpty() && this.keyHeader.matches("[A-Za-z0-9-]{1,40}")
-                && this.tokenField.matches("[a-z_]{1,40}") && this.key.chars().noneMatch(c -> c < 0x21 || c > 0x7e);
+        URI parsed = GatewayHttp.endpoint(url);
+        boolean usable = parsed != null && !this.model.isEmpty() && GatewayHttp.usableKey(this.key) && this.keyHeader.matches("[A-Za-z0-9-]{1,40}")
+                && this.tokenField.matches("[a-z_]{1,40}");
         if (!usable && url != null && !url.isBlank()) {
             log.warn("AI search provider settings are incomplete or invalid; ai-search answers AI_SEARCH_NOT_CONFIGURED");
         }
@@ -84,21 +85,6 @@ public class HttpAiSearchProvider implements AiSearchProvider {
             return Math.max(50, Math.min(8000, Integer.parseInt(value == null ? "" : value.strip())));
         } catch (NumberFormatException ex) {
             return 400;
-        }
-    }
-
-    /** HTTPS without credentials or fragment; plain http only for a local test server. */
-    static URI endpoint(String url) {
-        if (url == null || url.isBlank()) return null;
-        try {
-            URI uri = URI.create(url.strip());
-            boolean local = "http".equals(uri.getScheme()) && ("localhost".equals(uri.getHost()) || "127.0.0.1".equals(uri.getHost()));
-            if (!("https".equals(uri.getScheme()) || local) || uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null) {
-                return null;
-            }
-            return uri;
-        } catch (IllegalArgumentException ex) {
-            return null;
         }
     }
 

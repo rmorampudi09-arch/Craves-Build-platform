@@ -51,7 +51,7 @@ s_k(){ az config set extension.use_dynamic_install=yes_without_prompt 2>/dev/nul
 
 # read the gateway image's config files straight from the registry (read-only; token stays in variables)
 s_gwimg(){
-  R=cravesacrcae6fb.azurecr.io; REPO=craves/gateway; TAG=${1:-v12}; D=~/gwimg; rm -rf $D; mkdir -p $D
+  R=cravesacrcae6fb.azurecr.io; REPO=${2:-gateway}; TAG=${1:-v12}; D=~/gwimg; rm -rf $D; mkdir -p $D
   RT=$(az acr login -n cravesacrcae6fb --expose-token --query accessToken -o tsv 2>/dev/null)
   AT=$(curl -s -X POST "https://$R/oauth2/token" --data-urlencode "grant_type=refresh_token" --data-urlencode "service=$R" --data-urlencode "scope=repository:$REPO:pull" --data-urlencode "refresh_token=$RT" | jq -r .access_token)
   [ -n "$AT" ] && [ "$AT" != null ] || { echo "no registry token"; return; }

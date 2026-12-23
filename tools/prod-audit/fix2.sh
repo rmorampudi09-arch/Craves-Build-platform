@@ -19,5 +19,14 @@ cb(){ h=$1; st=$(az rest --method get --url "https://management.azure.com$(mcid 
   az containerapp hostname bind -g $RG -n gateway --hostname $h --environment $ENV --certificate "$(mcid $h)" -o none 2>&1 | q
   echo "bound now: $(az containerapp show -g $RG -n gateway --query "properties.configuration.ingress.customDomains[?name=='$h'].[name,bindingType,certificateId]" -o tsv | awk '{n=split($3,a,"/"); print $1, $2, a[n-1]"/"a[n]}')"
 }
+# switch the other four one at a time; stop at the first that does not serve the new certificate with its usual answer
+call(){ for p in admin.craves.in:307 api.craves.in:404 www.craves.in:301 craves.in:200; do h=${p%%:*}; want=${p##*:}
+    cb $h | tail -1
+    ok=0; for i in 1 2 3 4 5 6 7 8 9; do sleep 10
+      iss=$(echo | timeout 12 openssl s_client -connect $h:443 -servername $h 2>/dev/null | openssl x509 -noout -issuer 2>/dev/null)
+      code=$(curl -s -o /dev/null -w '%{http_code}' -m 12 https://$h/)
+      case "$iss" in *DigiCert*) [ "$code" = "$want" ] && { ok=1; break; };; esac; done
+    echo "$h: new certificate served=$([ $ok = 1 ] && echo yes || echo NO) answer=$code (usual $want)"
+    [ $ok = 1 ] || { echo "STOP at $h"; return 1; }; done; }
 
 "$@"

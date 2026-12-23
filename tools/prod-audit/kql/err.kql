@@ -1,0 +1,12 @@
+ContainerAppConsoleLogs_CL
+| extend L=Log_s
+| where L startswith "ERROR" or L startswith "WARN" or L has_any ("Exception","ERROR","Traceback","FATAL","panic:","Unhandled","ECONNREFUSED","ETIMEDOUT","WARN ")
+| extend app=ContainerAppName_s
+| extend sig=replace_regex(L, @"\[[^\]]{0,60}\]\s*", "")
+| extend sig=replace_regex(sig, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>")
+| extend sig=replace_regex(sig, @"\d+", "#")
+| extend sig=substring(sig, 0, 135)
+| summarize n=count(), last=max(TimeGenerated), first=min(TimeGenerated) by app, sig
+| partition hint.strategy=native by app (top 22 by n)
+| order by app asc, n desc
+| project app, n, first=format_datetime(first,'MM-dd HH:mm'), last=format_datetime(last,'MM-dd HH:mm'), sig

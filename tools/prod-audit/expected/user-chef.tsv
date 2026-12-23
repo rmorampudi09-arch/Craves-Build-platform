@@ -1,0 +1,108 @@
+E	ANTHROPIC_API_KEY	~GETENV~	java
+E	CRAVES_ADMIN_EXPLORER_ENABLED	false	java
+E	CRAVES_ADMIN_SESSION_AUTH_URL	https://api.craves.in/api/v1/auth/me	java
+E	CRAVES_AUTH_INTERNAL_BASE_URL		application.yml
+E	CRAVES_BANK_INTEGRATION_BASE_URL		java
+E	CRAVES_BANK_INTERNAL_KEY		java
+E	CRAVES_CHEF_ONBOARDING_BANK_REQUIRED	false	java
+E	CRAVES_CHEF_ONBOARDING_V2_ENABLED	false	java
+E	CRAVES_CHEF_SIGNUP_ALERTS_FIXED_DELAY_MS	300000	application.yml
+E	CRAVES_CHEF_SIGNUP_ALERT_EMAIL		application.yml
+E	CRAVES_DISCOVERY_BASE_URL		application.yml
+E	CRAVES_EMAIL_PROJECTION_INTERNAL_KEY		java
+E	CRAVES_ENVIRONMENT	~GETENV~	java
+E	CRAVES_HTTP_CLIENT_CONNECT_TIMEOUT	2s	application.yml
+E	CRAVES_HTTP_CLIENT_READ_TIMEOUT	30s	application.yml
+E	CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS	/internal/v1/customer-addresses/**=order;/internal/v1/chef-bank/**=integration;/internal/v1/chef-finance/**=integration;/internal/v1/auth-email/**=auth;/internal/v1/maps/**=integration;/internal/v1/support/voice/**=voice;/internal/v1/account-erasure/**=auth	application.yml
+E	CRAVES_INTERNAL_AUTH_CALLER_KEYS		application.yml
+E	CRAVES_INTERNAL_AUTH_ENFORCED_PATHS		application.yml
+E	CRAVES_INTERNAL_AUTH_SERVICE_NAME		application.yml
+E	CRAVES_INTERNAL_AUTH_SIGNING_KEY		application.yml
+E	CRAVES_INTERNAL_SERVICE_SECRET		application.yml
+E	CRAVES_JWT_AUDIENCE	craves-api	application.yml
+E	CRAVES_JWT_ISSUER	https://api.craves.in/auth	application.yml
+E	CRAVES_JWT_VERIFICATION_PEM_BASE64		application.yml
+E	CRAVES_KITCHEN_LAUNCH_ALERTS_ENABLED	false	application.yml
+E	CRAVES_KITCHEN_LAUNCH_ALERTS_FIXED_DELAY_MS	900000	application.yml
+E	CRAVES_KYC_MAX_FILE_SIZE	10MB	application.yml
+E	CRAVES_KYC_MAX_FILE_SIZE_BYTES	10485760	application.yml
+E	CRAVES_KYC_MAX_REQUEST_SIZE	12MB	application.yml
+E	CRAVES_LOCATION_SEARCH_CENTER	~GETENV~	java
+E	CRAVES_NOTIFICATION_DIRECT_DISPATCH_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_INTERNAL_BASE_URL		application.yml
+E	CRAVES_NOTIFICATION_INTERNAL_KEY		application.yml
+E	CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_BATCH_SIZE	25	application.yml
+E	CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_FIXED_DELAY_MS	30000	application.yml
+E	CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_MAX_ATTEMPTS	5	application.yml
+E	CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_RETRY_BASE_DELAY_SECONDS	60	application.yml
+E	CRAVES_ONBOARDING_SUPPORT_EMAIL	support@craves.in	java
+E	CRAVES_ONBOARDING_SUPPORT_PHONE	8367366787	java
+E	CRAVES_REDIS_HEALTH_ENABLED	${CRAVES_TOKEN_REVOCATION_ENABLED:false}	application.yml
+E	CRAVES_STORAGE_DOCUMENTS_CONTAINER	documents	application.yml
+E	CRAVES_STORAGE_ENDPOINT_VALUE		application.yml
+E	CRAVES_SUPPORT_CHAT_MODEL	~GETENV~	java
+E	CRAVES_SUPPORT_GUEST_FORWARDER_HEADER		java
+E	CRAVES_SUPPORT_GUEST_FORWARDER_IPS		java
+E	CRAVES_SUPPORT_ORDER_BASE_URL	~GETENV~	java
+E	CRAVES_TOKEN_REVOCATION_ENABLED	false	java
+E	CRAVES_TOKEN_REVOCATION_FAIL_CLOSED	true	java
+E	CRAVES_TOKEN_REVOCATION_KEY_PREFIX	craves:auth:revocation	java
+E	OLA_MAPS_API_KEY	~GETENV~	java
+E	SERVER_PORT	8080	application.yml
+E	SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE	2	application.yml
+E	SPRING_DATASOURCE_HIKARI_MIN_IDLE	1	application.yml
+E	SPRING_DATASOURCE_PASSWORD		application.yml
+E	SPRING_DATASOURCE_URL	jdbc:postgresql://localhost:5432/craves_business_db	application.yml
+E	SPRING_DATASOURCE_USERNAME	cravesadmin	application.yml
+K	PREFIX:cravesinternal
+K	PREFIX:cravesinternalnoticedispatcher
+K	PREFIX:cravesjwt
+K	PREFIX:craveskitchenlaunchalerts
+K	PREFIX:cravesstorage
+K	craveschefsignupalertsemail
+K	craveschefsignupalertsfixeddelayms
+K	craveschefsignupalertsinitialdelayms
+K	craveshttpclientconnecttimeout
+K	craveshttpclientreadtimeout
+K	cravesinternalauthallowedcallers
+K	cravesinternalauthcallerkeys
+K	cravesinternalauthenforcedpaths
+K	cravesinternalauthservicebaseurl
+K	cravesinternalauthservicename
+K	cravesinternalauthsigningkey
+K	cravesinternalnoticedispatcherbatchsize
+K	cravesinternalnoticedispatcherenabled
+K	cravesinternalnoticedispatcherfixeddelayms
+K	cravesinternalnoticedispatchermaxattempts
+K	cravesinternalnoticedispatcherretrybasedelayseconds
+K	cravesinternalnotificationdirectdispatchenabled
+K	cravesinternalnotificationservicebaseurl
+K	cravesinternalnotificationservicekey
+K	cravesinternalservicesecret
+K	cravesjwtaudience
+K	cravesjwtissuer
+K	cravesjwtverificationpembase64
+K	craveskitchenlaunchalertsdiscoverybaseurl
+K	craveskitchenlaunchalertsenabled
+K	craveskitchenlaunchalertsfixeddelayms
+K	craveskitchenlaunchalertsinitialdelayms
+K	cravesstoragedocumentscontainer
+K	cravesstorageendpointvalue
+K	cravesstoragekycmaxfilesizebytes
+K	loggingpatterncorrelation
+K	managementendpointhealthprobesenabled
+K	managementendpointswebexposureinclude
+K	managementhealthredisenabled
+K	serverport
+K	springapplicationname
+K	springdatasourcehikariconnectiontimeout
+K	springdatasourcehikarimaximumpoolsize
+K	springdatasourcehikariminimumidle
+K	springdatasourcepassword
+K	springdatasourceurl
+K	springdatasourceusername
+K	springflywaybaselineonmigrate
+K	springflywayenabled
+K	springservletmultipartmaxfilesize
+K	springservletmultipartmaxrequestsize

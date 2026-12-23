@@ -1,0 +1,3 @@
+E	CRAVES_API_BASE_URL	~NODE~	src
+E	NEXT_TELEMETRY_DISABLED	~DOCKER:1~	Dockerfile
+E	NODE_ENV	~DOCKER:production~	Dockerfile

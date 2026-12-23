@@ -1,0 +1,118 @@
+E	ACS_EMAIL_CONNECTION_STRING		application.yml
+E	ACS_EMAIL_REPLY_TO_ADDRESS	support@craves.in	application.yml
+E	ACS_EMAIL_SENDER_ADDRESS		application.yml
+E	CRAVES_ADMIN_SESSION_AUTH_URL	https://api.craves.in/api/v1/auth/me	java
+E	CRAVES_AUTH_INTERNAL_BASE_URL		application.yml
+E	CRAVES_AUTH_INTERNAL_SERVICE_SECRET		application.yml
+E	CRAVES_DOCUMENTS_ALLOW_LOCAL_HTTP	false	java
+E	CRAVES_DOCUMENTS_BLOB_CONTAINER		java
+E	CRAVES_DOCUMENTS_BLOB_ENDPOINT		java
+E	CRAVES_DOCUMENTS_EMAIL_ENABLED	false	java
+E	CRAVES_DOCUMENTS_ENABLED	false	java
+E	CRAVES_DOCUMENTS_FONT_PATH		java
+E	CRAVES_DOCUMENTS_INTEGRATION_BASE_URL		java
+E	CRAVES_DOCUMENTS_MANAGED_IDENTITY_CLIENT_ID		java
+E	CRAVES_DOCUMENTS_ORDER_BASE_URL		java
+E	CRAVES_DOCUMENTS_SUBSCRIPTION_BASE_URL		java
+E	CRAVES_DOCUMENTS_WORKER_ENABLED	false	java
+E	CRAVES_EMAIL_VERIFICATION_INTERNAL_KEY		java
+E	CRAVES_EMAIL_VERIFICATION_TRANSPORT_ENABLED	false	java
+E	CRAVES_ENVIRONMENT	~GETENV~	java
+E	CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS	/internal/v1/notifications=order|user-chef|auth;/internal/v1/auth-email/**=auth;/internal/v1/push/**=integration;/internal/v1/ops-alerts=integration;/internal/v1/account-erasure/**=auth	application.yml
+E	CRAVES_INTERNAL_AUTH_CALLER_KEYS		application.yml
+E	CRAVES_INTERNAL_AUTH_ENFORCED_PATHS		application.yml
+E	CRAVES_INTERNAL_AUTH_SERVICE_NAME		application.yml
+E	CRAVES_INTERNAL_AUTH_SIGNING_KEY		application.yml
+E	CRAVES_INTERNAL_SERVICE_KEY		application.yml
+E	CRAVES_JWT_AUDIENCE	craves-api	application.yml
+E	CRAVES_JWT_ISSUER	https://api.craves.in/auth	application.yml
+E	CRAVES_JWT_VERIFICATION_PEM_BASE64		application.yml
+E	CRAVES_NOTIFICATION_DELIVERY_BATCH_SIZE	50	application.yml
+E	CRAVES_NOTIFICATION_DELIVERY_FIXED_DELAY_MS	5000	application.yml
+E	CRAVES_NOTIFICATION_DELIVERY_MAX_ATTEMPTS	8	application.yml
+E	CRAVES_NOTIFICATION_DELIVERY_RETRY_BASE_SECONDS	30	application.yml
+E	CRAVES_NOTIFICATION_DELIVERY_STALE_LOCK_MINUTES	5	application.yml
+E	CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_EMAIL_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_IMPORTANT_EMAIL_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_IMPORTANT_EMAIL_EVENT_TYPES	ORDER_CREATED,PAYMENT_SUCCEEDED,CHEF_ACCEPTED_ORDER,CHEF_REJECTED,CHEF_ACCEPTANCE_TIMEOUT,REFUND_PENDING,REFUNDED,REFUND_FAILED,DELIVERY_COURIER_ASSIGNED,DELIVERY_PICKED_UP,DELIVERY_IN_TRANSIT,DELIVERY_DELIVERED,DELIVERY_DELAYED,DELIVERY_CANCELLED,DELIVERY_FAILED,DELIVERY_RETURNING,DELIVERY_RETURNED,CHEF_APPLICATION_SUBMITTED,CHEF_APPLICATION_APPROVED,CHEF_APPLICATION_REJECTED	application.yml
+E	CRAVES_NOTIFICATION_MSG91_AUTH_KEY		application.yml
+E	CRAVES_NOTIFICATION_PUSH_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_QUEUE_NAME	notification-command	application.yml
+E	CRAVES_NOTIFICATION_RECOVERY_API_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_RECOVERY_MAXIMUM_LIST_SIZE	100	application.yml
+E	CRAVES_NOTIFICATION_SMS_DELIVERY_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_SMS_ENABLED	false	application.yml
+E	CRAVES_NOTIFICATION_SMS_TEMPLATES		application.yml
+E	CRAVES_NOTIFICATION_TEAM_EMAIL_ADDRESSES		application.yml
+E	CRAVES_OPS_ALERT_EMAILS		application.yml
+E	CRAVES_OTP_TEST_WHITELIST_JSON		application.yml
+E	CRAVES_REALTIME_PUSH_ENABLED	false	application.yml
+E	CRAVES_SERVICEBUS_CONNECTION_STRING		application.yml
+E	CRAVES_SERVICEBUS_ENABLED	false	application.yml
+E	CRAVES_TOKEN_REVOCATION_ENABLED	false	java
+E	CRAVES_TOKEN_REVOCATION_FAIL_CLOSED	true	java
+E	CRAVES_TOKEN_REVOCATION_KEY_PREFIX	craves:auth:revocation	java
+E	FIREBASE_SERVICE_ACCOUNT_JSON_BASE64		application.yml
+E	SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE	2	application.yml
+E	SPRING_DATASOURCE_HIKARI_MIN_IDLE	1	application.yml
+E	SPRING_DATASOURCE_PASSWORD		application.yml
+E	SPRING_DATASOURCE_URL	jdbc:postgresql://localhost:5432/craves_business_db	application.yml
+E	SPRING_DATASOURCE_USERNAME	cravesadmin	application.yml
+K	PREFIX:cravesnotificationdelivery
+K	PREFIX:cravesnotificationimportantemail
+K	PREFIX:cravesnotificationrecovery
+K	PREFIX:cravesnotificationsms
+K	cravesinternalauthallowedcallers
+K	cravesinternalauthcallerkeys
+K	cravesinternalauthenforcedpaths
+K	cravesinternalauthservicename
+K	cravesinternalauthsigningkey
+K	cravesinternalservicekey
+K	cravesjwtaudience
+K	cravesjwtissuer
+K	cravesjwtverificationpembase64
+K	cravesmonitoringschedulerlagcheckms
+K	cravesnotificationdeliveryacsemailconnectionstring
+K	cravesnotificationdeliveryacsemailreplytoaddress
+K	cravesnotificationdeliveryacsemailsenderaddress
+K	cravesnotificationdeliveryauthinternalbaseurl
+K	cravesnotificationdeliveryauthinternalservicesecret
+K	cravesnotificationdeliverybatchsize
+K	cravesnotificationdeliveryemailenabled
+K	cravesnotificationdeliveryfirebaseserviceaccountjsonbase64
+K	cravesnotificationdeliveryfixeddelayms
+K	cravesnotificationdeliverymaxattempts
+K	cravesnotificationdeliverymsg91authkey
+K	cravesnotificationdeliverypushenabled
+K	cravesnotificationdeliveryrealtimepushenabled
+K	cravesnotificationdeliveryretrybaseseconds
+K	cravesnotificationdeliverysmsenabled
+K	cravesnotificationdeliverysmsskipnumbersjson
+K	cravesnotificationdeliverystalelockminutes
+K	cravesnotificationdeliveryteamemailaddresses
+K	cravesnotificationdeliveryworkerenabled
+K	cravesnotificationimportantemailenabled
+K	cravesnotificationimportantemaileventtypes
+K	cravesnotificationopsalertemails
+K	cravesnotificationrecoveryapienabled
+K	cravesnotificationrecoverymaximumlistsize
+K	cravesnotificationsmsenabled
+K	cravesnotificationsmstemplates
+K	cravesservicebusconnectionstring
+K	cravesservicebusenabled
+K	cravesservicebusnotificationqueuename
+K	loggingpatterncorrelation
+K	managementendpointhealthprobesenabled
+K	managementendpointswebexposureinclude
+K	serverport
+K	springapplicationname
+K	springdatasourcehikarimaximumpoolsize
+K	springdatasourcehikariminimumidle
+K	springdatasourcepassword
+K	springdatasourceurl
+K	springdatasourceusername
+K	springflywaydefaultschema
+K	springflywayenabled
+K	springflywaylocations
+K	springflywayschemas

@@ -1,0 +1,63 @@
+E	ADV_DB_PASSWORD		application.yml
+E	ADV_DB_POOL_SIZE	8	application.yml
+E	ADV_DB_URL	jdbc:postgresql://127.0.0.1:5432/advanced_unconfigured	application.yml
+E	ADV_DB_USER	advanced_unconfigured	application.yml
+E	CRAVES_ADMIN_SESSION_AUTH_URL	https://api.craves.in/api/v1/auth/me	application.yml
+E	CRAVES_ADMIN_SESSION_CHECK_ENABLED	true	application.yml
+E	CRAVES_ADVANCED_CHECKOUT_COMPANY_SHARE_ENABLED	false	java
+E	CRAVES_ADVANCED_CHECKOUT_PROMOTIONS_ENABLED	false	java
+E	CRAVES_ADV_AI_SEARCH_KEY		java
+E	CRAVES_ADV_AI_SEARCH_KEY_HEADER	Authorization	java
+E	CRAVES_ADV_AI_SEARCH_MAX_TOKENS	400	java
+E	CRAVES_ADV_AI_SEARCH_MODEL		java
+E	CRAVES_ADV_AI_SEARCH_TOKEN_FIELD	max_completion_tokens	java
+E	CRAVES_ADV_AI_SEARCH_URL		java
+E	CRAVES_ADV_AMENDMENT_ANSWER_MINUTES	10	java
+E	CRAVES_ADV_BATCH_HOLD_MINUTES	10	java
+E	CRAVES_ADV_MODULE_CONCURRENCY	64	application.yml
+E	CRAVES_ADV_PROMO_RESERVATION_MINUTES	10	java
+E	CRAVES_API_ORIGIN	https://api.craves.in	application.yml
+E	CRAVES_ENVIRONMENT	~GETENV~	java
+E	CRAVES_INTERNAL_SERVICE_SECRET		application.yml
+E	CRAVES_JWT_AUDIENCE	craves-api	application.yml
+E	CRAVES_JWT_ISSUER	https://api.craves.in/auth	application.yml
+E	CRAVES_JWT_VERIFICATION_PEM_BASE64		application.yml
+E	CRAVES_PUBLIC_WEB_ORIGIN	https://craves.in	application.yml
+E	PORT	8080	application.yml
+K	PREFIX:advanced
+K	advancedadminsessionauthurl
+K	advancedadminsessioncheckenabled
+K	advancedapidocsenabled
+K	advancedapiorigin
+K	advancedjwtaudience
+K	advancedjwtissuer
+K	advancedmoduleconcurrency
+K	advancedpublicweborigin
+K	advancedverificationpembase64
+K	cravesinternalservicesecret
+K	managementendpointhealthprobesenabled
+K	managementendpointhealthshowdetails
+K	managementendpointswebexposureinclude
+K	managementhealthdbenabled
+K	servererrorincludemessage
+K	servererrorincludestacktrace
+K	servermaxhttprequestheadersize
+K	serverport
+K	servershutdown
+K	servertomcatmaxswallowsize
+K	servertomcatthreadsmax
+K	springapplicationname
+K	springdatasourcehikariconnectioninitsql
+K	springdatasourcehikariconnectiontimeout
+K	springdatasourcehikariinitializationfailtimeout
+K	springdatasourcehikarimaximumpoolsize
+K	springdatasourcehikariminimumidle
+K	springdatasourcehikarivalidationtimeout
+K	springdatasourcepassword
+K	springdatasourceurl
+K	springdatasourceusername
+K	springflywayenabled
+K	springjacksondefaultpropertyinclusion
+K	springjacksondeserializationfailonunknownproperties
+K	springlifecycletimeoutpershutdownphase
+K	springmvcproblemdetailsenabled

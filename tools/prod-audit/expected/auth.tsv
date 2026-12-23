@@ -1,0 +1,185 @@
+E	CRAVES_ACCOUNT_DELETION_ADVANCED_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_ADVANCED_CREDENTIAL		application.yml
+E	CRAVES_ACCOUNT_DELETION_CALL_TIMEOUT	PT20S	application.yml
+E	CRAVES_ACCOUNT_DELETION_CATALOG_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_CATALOG_CREDENTIAL		application.yml
+E	CRAVES_ACCOUNT_DELETION_ENABLED	false	application.yml
+E	CRAVES_ACCOUNT_DELETION_INTEGRATION_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_INTEGRATION_CREDENTIAL		application.yml
+E	CRAVES_ACCOUNT_DELETION_NOTIFICATION_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_NOTIFICATION_CREDENTIAL		application.yml
+E	CRAVES_ACCOUNT_DELETION_ORDER_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_ORDER_CREDENTIAL		application.yml
+E	CRAVES_ACCOUNT_DELETION_REFERRAL_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_REFERRAL_HMAC_BASE64		application.yml
+E	CRAVES_ACCOUNT_DELETION_REMINDER_DAYS	7	application.yml
+E	CRAVES_ACCOUNT_DELETION_SUBSCRIPTION_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_SUBSCRIPTION_CREDENTIAL		application.yml
+E	CRAVES_ACCOUNT_DELETION_USER_CHEF_BASE_URL		application.yml
+E	CRAVES_ACCOUNT_DELETION_USER_CHEF_CREDENTIAL		application.yml
+E	CRAVES_ACCOUNT_DELETION_WAIT_DAYS	30	application.yml
+E	CRAVES_ACCOUNT_DELETION_WORKER_DELAY	PT1M	application.yml
+E	CRAVES_ACCOUNT_DELETION_WORKER_ENABLED	false	application.yml
+E	CRAVES_ADMIN_ACCOUNT_INTERVENTION_API_ENABLED	false	application.yml
+E	CRAVES_ADMIN_ACCOUNT_INTERVENTION_BATCH_SIZE	20	application.yml
+E	CRAVES_ADMIN_ACCOUNT_INTERVENTION_FIREBASE_WORKER_ENABLED	false	application.yml
+E	CRAVES_ADMIN_ACCOUNT_INTERVENTION_MAX_ATTEMPTS	8	application.yml
+E	CRAVES_ADMIN_ACCOUNT_INTERVENTION_RETRY_BASE_SECONDS	30	application.yml
+E	CRAVES_ADMIN_ACCOUNT_INTERVENTION_STALE_LOCK_MINUTES	5	application.yml
+E	CRAVES_ADMIN_ACCOUNT_INTERVENTION_WORKER_FIXED_DELAY_MS	5000	application.yml
+E	CRAVES_ADMIN_EXPLORER_ENABLED	false	java
+E	CRAVES_AUTH_RATE_LIMIT_CREDENTIAL_LIMIT	10	java
+E	CRAVES_AUTH_RATE_LIMIT_ENABLED	false	java
+E	CRAVES_AUTH_RATE_LIMIT_EXCHANGE_LIMIT	0	java
+E	CRAVES_AUTH_RATE_LIMIT_GLOBAL_EXCHANGE_LIMIT	120	java
+E	CRAVES_AUTH_RATE_LIMIT_GLOBAL_REFRESH_LIMIT	300	java
+E	CRAVES_AUTH_RATE_LIMIT_IDENTITY_REFRESH_LIMIT	30	java
+E	CRAVES_AUTH_RATE_LIMIT_KEY_PREFIX	craves:auth:rate	java
+E	CRAVES_AUTH_RATE_LIMIT_MAX_CONCURRENT	6	java
+E	CRAVES_AUTH_RATE_LIMIT_MODE	redis	java
+E	CRAVES_AUTH_RATE_LIMIT_REFRESH_LIMIT	0	java
+E	CRAVES_AUTH_RATE_LIMIT_TRUST_FORWARDED_FOR	false	java
+E	CRAVES_AUTH_RATE_LIMIT_WINDOW_SECONDS	60	java
+E	CRAVES_AUTH_REQUEST_BODY_TIMEOUT_MS	10000	java
+E	CRAVES_AUTH_REQUEST_IDLE_TIMEOUT_MS	5000	java
+E	CRAVES_CENTRAL_OTP_CLIENT_IP_HEADER		java
+E	CRAVES_CENTRAL_OTP_ENABLED	false	java
+E	CRAVES_CENTRAL_OTP_FORWARDING_IPS		java
+E	CRAVES_CHEF_ROLE_REVOKE_ENABLED	false	application.yml
+E	CRAVES_EMAIL_NOTIFICATION_BASE_URL		java
+E	CRAVES_EMAIL_PROJECTION_INTERNAL_KEY		java
+E	CRAVES_EMAIL_PROJECTION_WORKER_ENABLED	false	java
+E	CRAVES_EMAIL_TEST_ENABLED	false	java
+E	CRAVES_EMAIL_TEST_WHITELIST_JSON		java
+E	CRAVES_EMAIL_USER_CHEF_BASE_URL		java
+E	CRAVES_EMAIL_VERIFICATION_ALLOW_LOCAL_HTTP	false	java
+E	CRAVES_EMAIL_VERIFICATION_ENABLED	false	java
+E	CRAVES_EMAIL_VERIFICATION_HMAC_KEY		java
+E	CRAVES_EMAIL_VERIFICATION_INTERNAL_KEY		java
+E	CRAVES_ENVIRONMENT	~GETENV~	java
+E	CRAVES_INTERNAL_ADMIN_RBAC_API_ENABLED	false	application.yml
+E	CRAVES_INTERNAL_ADMIN_RBAC_MAXIMUM_LIST_SIZE	100	application.yml
+E	CRAVES_INTERNAL_AUTH_ALLOWED_CALLERS	/internal/v1/roles/chef/**=user-chef;/internal/v1/roles/rider/**=integration;/internal/v1/identities/**=user-chef|notification	application.yml
+E	CRAVES_INTERNAL_AUTH_CALLER_KEYS		application.yml
+E	CRAVES_INTERNAL_AUTH_ENFORCED_PATHS		application.yml
+E	CRAVES_INTERNAL_AUTH_SERVICE_NAME		application.yml
+E	CRAVES_INTERNAL_AUTH_SIGNING_KEY		application.yml
+E	CRAVES_INTERNAL_SERVICE_SECRET		application.yml
+E	CRAVES_JWT_ACCESS_TOKEN_TTL	15m	application.yml
+E	CRAVES_JWT_ALLOW_GENERATED_LOCAL_KEYS	false	application.yml
+E	CRAVES_JWT_AUDIENCE	craves-api	application.yml
+E	CRAVES_JWT_ISSUER	https://api.craves.in/auth	application.yml
+E	CRAVES_JWT_PRIVATE_KEY_PEM_BASE64		application.yml
+E	CRAVES_JWT_PUBLIC_KEY_PEM_BASE64		application.yml
+E	CRAVES_JWT_REFRESH_TOKEN_TTL	30d	application.yml
+E	CRAVES_MSG91_ENABLED	false	java
+E	CRAVES_MSG91_OTP_TEMPLATE_ID		java
+E	CRAVES_MSG91_RIDER_OTP_TEMPLATE_ID		java
+E	CRAVES_OTP_TEST_CODE		java
+E	CRAVES_OTP_TEST_ENABLED	false	java
+E	CRAVES_OTP_TEST_EXPIRES_AT		java
+E	CRAVES_OTP_TEST_WHITELIST_JSON		java
+E	CRAVES_REFERRAL_ATTRIBUTION_HMAC_BASE64		java
+E	CRAVES_REFERRAL_ATTRIBUTION_RETENTION_APPROVED	false	java
+E	CRAVES_REFERRAL_CHEF_POLL_MS	5000	java
+E	CRAVES_REFERRAL_CONTACT_HMAC_BASE64		java
+E	CRAVES_REFERRAL_MEMBER_READ_ENABLED	false	java
+E	CRAVES_REFERRAL_SERVICE_ORIGIN		java
+E	CRAVES_REFERRAL_SOURCE_ENABLED	false	java
+E	CRAVES_REFERRAL_SOURCE_HMAC_BASE64		java
+E	CRAVES_REFERRAL_SOURCE_POLL_MS	5000	java
+E	CRAVES_REFERRAL_TERMS_VERSION		java
+E	CRAVES_TOKEN_REVOCATION_BATCH_SIZE	50	java
+E	CRAVES_TOKEN_REVOCATION_ENABLED	false	java
+E	CRAVES_TOKEN_REVOCATION_FAIL_CLOSED	true	java
+E	CRAVES_TOKEN_REVOCATION_KEY_PREFIX	craves:auth:revocation	java
+E	CRAVES_TOKEN_REVOCATION_MAX_ATTEMPTS	10	java
+E	CRAVES_TOKEN_REVOCATION_PUBLISHER_FIXED_DELAY_MS	2000	java
+E	CRAVES_TOKEN_REVOCATION_RETRY_BASE_SECONDS	5	java
+E	CRAVES_TOKEN_REVOCATION_STALE_LOCK_MINUTES	5	java
+E	CRAVES_TOKEN_REVOCATION_TTL_GRACE_SECONDS	300	java
+E	FIREBASE_CHECK_REVOKED	true	application.yml
+E	FIREBASE_PROJECT_ID		application.yml
+E	FIREBASE_SERVICE_ACCOUNT_JSON_BASE64		application.yml
+E	MANAGEMENT_HEALTH_REDIS_ENABLED	false	application-prod.yml
+E	MSG91_AUTHKEY		java
+E	SERVER_PORT	8080	application.yml
+E	SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE	3	application.yml
+E	SPRING_DATASOURCE_HIKARI_MIN_IDLE	1	application.yml
+E	SPRING_DATASOURCE_PASSWORD		application.yml
+E	SPRING_DATASOURCE_URL	jdbc:postgresql://localhost:5432/craves_auth_db	application.yml
+E	SPRING_DATASOURCE_USERNAME	cravesadmin	application.yml
+K	PREFIX:cravesaccountdeletion
+K	PREFIX:cravesadminaccountintervention
+K	PREFIX:cravesfirebase
+K	PREFIX:cravesinternal
+K	PREFIX:cravesinternaladminrbac
+K	PREFIX:cravesjwt
+K	PREFIX:cravestokenrevocation
+K	cravesaccountdeletioncalltimeout
+K	cravesaccountdeletionenabled
+K	cravesaccountdeletionreferralhmackeybase64
+K	cravesaccountdeletionreminderdays
+K	cravesaccountdeletionservicesadvancedbaseurl
+K	cravesaccountdeletionservicesadvancedcredential
+K	cravesaccountdeletionservicescatalogbaseurl
+K	cravesaccountdeletionservicescatalogcredential
+K	cravesaccountdeletionservicesintegrationbaseurl
+K	cravesaccountdeletionservicesintegrationcredential
+K	cravesaccountdeletionservicesnotificationbaseurl
+K	cravesaccountdeletionservicesnotificationcredential
+K	cravesaccountdeletionservicesorderbaseurl
+K	cravesaccountdeletionservicesordercredential
+K	cravesaccountdeletionservicesreferralbaseurl
+K	cravesaccountdeletionservicessubscriptionbaseurl
+K	cravesaccountdeletionservicessubscriptioncredential
+K	cravesaccountdeletionservicesuserchefbaseurl
+K	cravesaccountdeletionservicesuserchefcredential
+K	cravesaccountdeletionwaitdays
+K	cravesaccountdeletionworkerdelay
+K	cravesaccountdeletionworkerenabled
+K	cravesadminaccountinterventionapienabled
+K	cravesadminaccountinterventionbatchsize
+K	cravesadminaccountinterventionfirebaseworkerenabled
+K	cravesadminaccountinterventionmaxattempts
+K	cravesadminaccountinterventionretrybaseseconds
+K	cravesadminaccountinterventionstalelockminutes
+K	cravesadminaccountinterventionworkerfixeddelayms
+K	cravesfirebasecheckrevoked
+K	cravesfirebasecredentialsjsonbase64
+K	cravesfirebaseprojectid
+K	cravesinternaladminrbacapienabled
+K	cravesinternaladminrbacchefrolerevokeenabled
+K	cravesinternaladminrbacmaximumlistsize
+K	cravesinternalauthallowedcallers
+K	cravesinternalauthcallerkeys
+K	cravesinternalauthenforcedpaths
+K	cravesinternalauthservicename
+K	cravesinternalauthsigningkey
+K	cravesinternalservicesecret
+K	cravesjwtaccesstokenttl
+K	cravesjwtallowgeneratedlocalkeys
+K	cravesjwtaudience
+K	cravesjwtissuer
+K	cravesjwtprivatekeypembase64
+K	cravesjwtpublickeypembase64
+K	cravesjwtrefreshtokenttl
+K	cravesmonitoringschedulerlagcheckms
+K	loggingpatterncorrelation
+K	managementendpointhealthprobesenabled
+K	managementendpointswebexposureinclude
+K	managementhealthredisenabled
+K	serverport
+K	springapplicationname
+K	springdatasourcehikariconnectiontimeout
+K	springdatasourcehikarimaximumpoolsize
+K	springdatasourcehikariminimumidle
+K	springdatasourcepassword
+K	springdatasourceurl
+K	springdatasourceusername
+K	springflywaybaselineonmigrate
+K	springflywayenabled
+K	springjpahibernateddlauto
+K	springjpaopeninview
+K	springjpapropertieshibernatejdbctimezone
+K	springjpashowsql

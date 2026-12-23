@@ -39,7 +39,7 @@ Ask Craves also needs its chat model, or it answers 503 `AI_SEARCH_NOT_CONFIGURE
 | `CRAVES_ADV_AI_SEARCH_KEY_HEADER` | `api-key` |
 | `CRAVES_ADV_AI_SEARCH_KEY` | secret reference: the same Azure OpenAI key |
 
-With the key stored as a secret named `openai-key` on the app:
+The key is stored as the secret `azure-openai-key` on the app (since 23 Dec 2026; the original is `craves-search-embeddings-key` in Key Vault `kv-craves-cae6fb`):
 
 ```bash
 RG=rg-craves-prod
@@ -47,11 +47,11 @@ CATALOG=$(az containerapp show -g $RG -n catalog --query properties.configuratio
 az containerapp update -g $RG -n advanced -o none --set-env-vars \
   CRAVES_ADV_CATALOG_INTERNAL_ORIGIN=https://$CATALOG \
   CRAVES_ADV_SEARCH_EMBEDDINGS_URL=https://aoai-craves-prod.openai.azure.com/openai/v1/embeddings \
-  CRAVES_ADV_SEARCH_EMBEDDINGS_KEY=secretref:openai-key \
+  CRAVES_ADV_SEARCH_EMBEDDINGS_KEY=secretref:azure-openai-key \
   CRAVES_ADV_AI_SEARCH_URL=https://aoai-craves-prod.openai.azure.com/openai/v1/chat/completions \
   CRAVES_ADV_AI_SEARCH_MODEL=vision \
   CRAVES_ADV_AI_SEARCH_KEY_HEADER=api-key \
-  CRAVES_ADV_AI_SEARCH_KEY=secretref:openai-key
+  CRAVES_ADV_AI_SEARCH_KEY=secretref:azure-openai-key
 ```
 
 `az containerapp update` makes a new revision with the same image. Write the new settings into the archived app definition too, or the next person who applies it removes them.

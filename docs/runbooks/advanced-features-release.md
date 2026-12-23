@@ -21,7 +21,8 @@ Take a database backup first. None of these can be undone by going back to the o
 3. `catalog`: the dish feed that the search index is filled from.
 4. `advanced`.
 5. `notification`.
-6. `web`: staff screens for order problems, party rules, partners, companies and coupons, and the texts of the refund and privacy pages.
+6. `web`: the texts of the refund and privacy pages.
+7. `admin` (same source, `Dockerfile.admin`): staff screens for order problems, party rules, partners, companies and coupons. `craves.in/admin` sends staff to this app, so without it nobody can save the rules below.
 
 ## Settings
 
@@ -45,7 +46,7 @@ Add settings with `az containerapp update --set-env-vars`, and write each one in
 
 On 23 Dec 2026 the whole refund chain was off in production: when a chef declines a paid order, nothing is sent back by itself and somebody has to refund it in Razorpay's dashboard. The app's cancel button must not be released before all four steps are done. The Service Bus subscriptions `integration-service-refund-requested` and `order-service-refund-status-changed` already exist.
 
-1. **Count what is waiting.** Order-service keeps `REFUND_REQUESTED` rows that it may not publish yet, and logs `OUTBOX_BLOCKED_EVENT_TYPE ... eventType=REFUND_REQUESTED count=<n>` every minute while there are any. All of them are refunded as soon as step 4 is done, so read that list with the owner first. Without such a line nothing is waiting. One request waited on 3 Dec 2026 until that evening; since then nothing waits (checked in the logs up to 23 Dec).
+1. **Count what is waiting.** Order-service keeps `REFUND_REQUESTED` rows that it may not publish yet, and logs `OUTBOX_BLOCKED_EVENT_TYPE ... eventType=REFUND_REQUESTED count=<n>` every minute while there are any. All of them are refunded as soon as step 4 is done, so read that list with the owner first. Without such a line nothing is waiting. One request waited from 27 Nov 2026 until the evening of 3 Dec; since then nothing waits (checked in the logs up to 23 Dec).
 2. **Listen, without paying.** `integration`: `CRAVES_REFUND_CONSUMER_ENABLED=true`, `CRAVES_REFUND_STATUS_PUBLISHER_ENABLED=true`. `order`: `CRAVES_REFUND_STATUS_CONSUMER_ENABLED=true`.
 3. **Look at the readiness report**: `GET /internal/v1/refund-production-readiness` on `integration`, from inside the environment, with the internal secret in `X-Craves-Internal-Secret`. Its `blockers` must be empty. It names old refunds with an unknown outcome, which have to be settled first.
 4. **Pay.** `integration`: `CRAVES_REFUND_PRODUCTION_RECONCILIATION_APPROVED=true`, `CRAVES_REFUND_RECONCILIATION_ENABLED=true`, `CRAVES_REFUND_PRODUCTION_PROVIDER_EXECUTION_APPROVED=true`, `CRAVES_REFUND_PROVIDER_EXECUTION_ENABLED=true`. Then `order`: `CRAVES_DOMAIN_EVENT_ENABLED_TYPES` = today's value plus `REFUND_REQUESTED,ORDER_CANCELLED`. The service refuses to start when an `ENABLED` is set without its `APPROVED`.

@@ -13,6 +13,17 @@ W = 196
 STD = re.compile(r"^(SPRING_|JAVA_|SERVER_|MANAGEMENT_|LOGGING_|APPLICATIONINSIGHTS_|OTEL_|AZURE_|TZ$|PORT$|HOSTNAME$|NODE_|NEXT_|HOME$|PATH$|LANG$|CONTAINER_APP_|WEBSITE_|PYTHON|CADDY|XDG_)")
 OLD = re.compile(r"34eefd|721906|prodlow|4f897b61|kmqgfy|l3ing6|82121|azurewebsites|localhost|127\.0\.0\.1|example\.|sandbox|staging|ngrok|robotapitest|test\.", re.I)
 
+SENS = re.compile(r"(KEY|SECRET|HMAC|TOKEN|PASSWORD|PASSWD|CREDENTIAL|JSON_BASE64|_PEM|PRIVATE|SIGNING|SALT|ENDPOINT_VALUE|CONNECTION_STRING|WHITELIST_JSON|TEST_CODE|AUTHKEY|DSN)", re.I)
+
+def mask(n, v):
+    """Never print a plain value whose name looks like a secret: say that it is plain, and how long."""
+    if v.startswith("<secret:") or v == "":
+        return v
+    if SENS.search(n):
+        extra = " has-AccountKey" if "AccountKey=" in v else ""
+        return f"<PLAIN-VALUE len={len(v)}{extra}>"
+    return v
+
 def canon(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
@@ -33,7 +44,7 @@ apps = sorted(f[:-4] for f in os.listdir(live_dir) if f.endswith(".tsv"))
 for app in apps:
     if only and app != only:
         continue
-    live = load(os.path.join(live_dir, app + ".tsv"))
+    live = {n: mask(n, v) for n, v in load(os.path.join(live_dir, app + ".tsv")).items()}
     exp, keys, prefixes = {}, set(), set()
     ep = os.path.join(exp_dir, app + ".tsv")
     have_exp = os.path.exists(ep)
@@ -75,5 +86,9 @@ for app in apps:
         if a or b:
             print(f"== {app} suspicious SET: " + dense(a))
             print(f"   {app} suspicious DEFAULTS in use: " + dense(b))
+    elif mode == "plain":
+        a = [f"{n}={v}" for n, v in sorted(live.items()) if v.startswith("<PLAIN-VALUE")]
+        if a:
+            print(f"== {app} secret-looking settings stored as plain values: " + dense(a))
     elif mode == "secrets":
         print(f"== {app} secrets: " + dense([f"{n}({k}){'' if n in used else ' UNUSED'}" for n, k in sorted(secrets.items())]) + (" || MISSING refs: " + ",".join(sorted(used - set(secrets))) if used - set(secrets) else ""))

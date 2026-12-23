@@ -9,8 +9,12 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,9 +34,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * M24a slice 2: a checkout may carry {@code promotion: {"code"?}}. Order-service reserves it in M08 with the customer's own token
+ * M24a slice 2: a checkout may carry {@code promotion: {"code"?, "paymentMethod"?}}. Order-service reserves it in M08 with the customer's own token
  * inside the checkout transaction (Idempotency-Key = checkout id), keeps it only if it is Craves-funded, priced on the same food
- * subtotal and within the person's limit counted from this service's own checkouts, and records it. Finance reads the discount
+ * subtotal, for this checkout's own delivery pincode and delivery fee, and within the person's limit counted from this service's own
+ * checkouts, and records it. Finance reads the discount
  * through {@link PromotionCheckoutController}; after the paid callback a worker confirms it in M08 with the internal secret, and a
  * checkout cancelled before payment releases it. Every answer other than 200 from those calls goes to REVIEW: never a second discount.
  */
@@ -40,7 +45,9 @@ import org.springframework.web.client.RestClientResponseException;
 @ConditionalOnProperty(name = "CRAVES_ADVANCED_CHECKOUT_PROMOTIONS_ENABLED", havingValue = "true")
 public class PromotionCheckout {
     static final int MAX_ATTEMPTS = 20;
+    private static final Logger LOGGER = LoggerFactory.getLogger(PromotionCheckout.class);
     private static final String CODE = "[A-Za-z0-9]{4,20}";
+    private static final Set<String> PAYMENT_METHODS = Set.of("UPI", "CARD", "NETBANKING", "WALLET");
     private final RestClient publicApi;
     private final RestClient internalApi;
     private final String secret;
@@ -74,19 +81,29 @@ public class PromotionCheckout {
         return factory;
     }
 
-    /** Request shape: {} (the best offer that applies by itself) or {"code": "<4-20 letters or digits>"}. Returns the code or null. */
-    public static String parse(JsonNode request) {
-        if (!request.isObject() || request.size() > 1 || (request.size() == 1 && !request.has("code"))) {
-            throw OrderApiException.badRequest("INVALID_PROMOTION", "promotion may only carry a code");
+    /** What the customer asked for; both null when absent. */
+    public record Choice(String code, String paymentMethod) { }
+
+    /**
+     * Request shape: {} (the best offer that applies by itself) or {"code": "<4-20 letters or digits>"}, with an optional
+     * "paymentMethod" (UPI, CARD, NETBANKING or WALLET) for offers kept to one way to pay (M28e).
+     */
+    public static Choice parse(JsonNode request) {
+        if (!request.isObject() || request.size() != (request.has("code") ? 1 : 0) + (request.has("paymentMethod") ? 1 : 0)) {
+            throw OrderApiException.badRequest("INVALID_PROMOTION", "promotion may only carry a code and a paymentMethod");
         }
-        JsonNode code = request.path("code");
-        if (code.isMissingNode() || code.isNull()) return null;
-        if (!code.isTextual() || !code.asText().matches(CODE)) throw OrderApiException.badRequest("INVALID_PROMOTION", "Invalid promotion code");
-        return code.asText();
+        JsonNode code = request.path("code"), method = request.path("paymentMethod");
+        if (request.hasNonNull("code") && (!code.isTextual() || !code.asText().matches(CODE))) {
+            throw OrderApiException.badRequest("INVALID_PROMOTION", "Invalid promotion code");
+        }
+        if (request.hasNonNull("paymentMethod") && (!method.isTextual() || !PAYMENT_METHODS.contains(method.asText()))) {
+            throw OrderApiException.badRequest("INVALID_PROMOTION", "Invalid promotion paymentMethod");
+        }
+        return new Choice(code.textValue(), method.textValue());
     }
 
     /** Runs inside the checkout transaction: any refusal rolls the checkout back and keeps the cart. */
-    public void reserve(CheckoutResponse checkout, String code, String authorization) {
+    public void reserve(CheckoutResponse checkout, Choice choice, String authorization) {
         if (authorization == null || authorization.isBlank()) {
             throw OrderApiException.conflict("PROMOTION_UNCONFIRMED", "A promotion needs the customer's own sign-in");
         }
@@ -104,9 +121,15 @@ public class PromotionCheckout {
             + "WHERE b.customer_id = ? AND b.state = 'RESERVED' AND c.status <> 'PAID' AND b.created_at > now() - interval '1 day'", UUID.class, customer)
             .forEach(earlier -> releaseQuietly(earlier, customer));
         ObjectNode body = json.createObjectNode();
-        if (code != null) body.put("code", code);
+        if (choice.code() != null) body.put("code", choice.code());
+        if (choice.paymentMethod() != null) body.putObject("payment").put("method", choice.paymentMethod());
         var items = body.putArray("items");
         quantities.forEach((dish, quantity) -> items.addObject().put("menuItemId", dish.toString()).put("quantity", quantity));
+        // M28a/M28d: this checkout's own address and fee, never values the app sent.
+        String pincode = pincode(checkout);
+        long deliveryFee = paise(checkout.deliveryFee());
+        if (pincode != null) body.put("deliveryPincode", pincode);
+        body.put("deliveryFeePaise", deliveryFee);
         JsonNode redemption;
         try {
             redemption = publicApi.post().uri("/api/v1/advanced/promotions/redemptions").header(HttpHeaders.AUTHORIZATION, authorization)
@@ -115,16 +138,15 @@ public class PromotionCheckout {
         } catch (HttpClientErrorException e) {
             int status = e.getStatusCode().value();
             if (status == 401 || status == 403 || status == 429) throw unavailable();
-            String problem = code(e);
-            throw OrderApiException.conflict(problem.isEmpty() ? "PROMOTION_REFUSED" : problem, "This offer cannot be used for this order");
+            throw refused(needsPaymentDetail(e) ? "PROMO_PAYMENT_NOT_SUPPORTED" : code(e));
         } catch (RestClientException e) {
             throw unavailable();
         }
         if (redemption == null || !redemption.path("id").isTextual()) throw unavailable();
         UUID redemptionId = uuid(redemption, "id");
         try {
-            JsonNode terms = internalApi.get().uri("/internal/v1/promotions/redemptions/{id}/checkout-terms?personId={person}", redemptionId, customer)
-                .header("X-Craves-Internal-Secret", secret).retrieve().body(JsonNode.class);
+            JsonNode terms = internalApi.get().uri("/internal/v1/promotions/redemptions/{id}/checkout-terms?personId={person}&checksPayment=true&checksPincode=true&deliveryFeePaise={fee}",
+                redemptionId, customer, deliveryFee).header("X-Craves-Internal-Secret", secret).retrieve().body(JsonNode.class);
             long discount = redemption.path("discountPaise").asLong(-1);
             long gross = paise(checkout.grandTotal());
             UUID promotion = uuid(redemption, "promotionId");
@@ -138,7 +160,12 @@ public class PromotionCheckout {
             if (redemption.path("subtotalPaise").asLong(-1) != paise(checkout.foodSubtotal())) {
                 throw OrderApiException.conflict("PROMOTION_PRICE_CHANGED", "Prices changed while applying the offer. Please try again.");
             }
-            if (discount <= 0 || discount > paise(checkout.foodSubtotal()) || discount > gross) {
+            JsonNode areas = terms.path("pincodePrefixes");
+            if (areas.isArray() && !inArea(areas, pincode)) throw refused("PROMO_NOT_IN_YOUR_AREA");
+            JsonNode payments = terms.path("paymentTerms");
+            if (payments.isObject()) checkPayment(payments, terms.path("chosenPayment"), choice.paymentMethod());
+            long reduces = "FREE_DELIVERY".equals(terms.path("discountKind").asText()) ? deliveryFee : paise(checkout.foodSubtotal());
+            if (discount <= 0 || discount > reduces || discount > gross) {
                 throw OrderApiException.conflict("PROMOTION_AMOUNT_INVALID", "This offer cannot be used for this order");
             }
             db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "promotion-checkout/" + customer);
@@ -148,8 +175,8 @@ public class PromotionCheckout {
                 Integer.class, customer, promotion);
             int limit = terms.path("perPersonLimit").asInt(0);
             if (limit < 1 || used >= limit) throw OrderApiException.conflict("PROMO_PERSON_LIMIT", "You have already used this offer");
-            db.update("INSERT INTO order_schema.promotion_checkout_benefit(checkout_id, customer_id, redemption_id, promotion_id, discount_paise, gross_paise) VALUES (?,?,?,?,?,?)",
-                checkout.id(), customer, redemptionId, promotion, discount, gross);
+            db.update("INSERT INTO order_schema.promotion_checkout_benefit(checkout_id, customer_id, redemption_id, promotion_id, discount_paise, gross_paise, payment_method) VALUES (?,?,?,?,?,?,?)",
+                checkout.id(), customer, redemptionId, promotion, discount, gross, payments.isObject() ? choice.paymentMethod() : null);
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 // A later step (batch holds, the commit) may still roll the checkout back: then give the reservation back too.
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -161,8 +188,43 @@ public class PromotionCheckout {
         } catch (RuntimeException e) {
             releaseQuietly(redemptionId, customer); // otherwise the customer's retry meets PROMO_RESERVATION_EXISTS until it lapses
             if (e instanceof OrderApiException) throw e;
+            if (e instanceof HttpClientErrorException.Conflict terms) throw refused(code(terms));
             throw unavailable();
         }
+    }
+
+    private static boolean inArea(JsonNode prefixes, String pincode) {
+        if (pincode == null) return false;
+        for (JsonNode prefix : prefixes) if (!prefix.asText().isEmpty() && pincode.startsWith(prefix.asText())) return true;
+        return false;
+    }
+
+    /** The order's own delivery pincode, or null when the saved address has none that is valid (area offers are then refused). */
+    private static String pincode(CheckoutResponse checkout) {
+        String code = checkout.deliveryAddress() == null || checkout.deliveryAddress().postalCode() == null ? ""
+            : checkout.deliveryAddress().postalCode().replaceAll("\\s", "");
+        return code.matches("[1-9][0-9]{5}") ? code : null;
+    }
+
+    /** M28e: keeps an offer limited to ways to pay only for the one this checkout names; Razorpay's page cannot be kept to an app, network or bank. */
+    private static void checkPayment(JsonNode limits, JsonNode chosen, String method) {
+        if (!limits.path("upiApps").isEmpty() || !limits.path("cardNetworks").isEmpty() || !limits.path("cardBinPrefixes").isEmpty()) {
+            throw refused("PROMO_PAYMENT_NOT_SUPPORTED");
+        }
+        if (method == null) throw refused("PROMO_PAYMENT_NEEDED");
+        for (JsonNode allowed : limits.path("methods")) {
+            if (method.equals(allowed.asText()) && method.equals(chosen.path("method").asText())) return;
+        }
+        throw refused("PROMO_NOT_FOR_THIS_PAYMENT");
+    }
+
+    private static OrderApiException refused(String problem) {
+        return OrderApiException.conflict(problem.isEmpty() ? "PROMOTION_REFUSED" : problem, switch (problem) {
+            case "PROMO_PAYMENT_NEEDED" -> "Choose how you will pay to use this offer";
+            case "PROMO_NOT_FOR_THIS_PAYMENT" -> "This offer is for another way to pay";
+            case "PROMO_PAYMENT_NOT_SUPPORTED" -> "Offers for one UPI app, card network or bank cannot be used at checkout yet. Remove the offer or choose another.";
+            default -> "This offer cannot be used for this order";
+        });
     }
 
     /** Called by the paid callback in its own work: the worker then confirms in M08. Works while the runtime is off too. */
@@ -171,15 +233,33 @@ public class PromotionCheckout {
             + "WHERE checkout_id = ? AND state = 'RESERVED' AND EXISTS (SELECT 1 FROM order_schema.checkout c WHERE c.id = ? AND c.status = 'PAID')", checkout, checkout);
     }
 
-    /** What Finance (and the customer) read: state NONE when the checkout carries no promotion. Money as exact paise strings. */
+    /**
+     * M28e: compares, once, the way Razorpay was really paid with the one the offer was kept for. Runs after the checkout is marked
+     * paid and never fails it.
+     * shortcut: a difference is only recorded and alerted, because the app (not Craves) keeps Razorpay's page to the method and the
+     * money is captured before the method is known; capture payments ourselves after this check when the alert shows misuse.
+     */
+    public static void comparePaidMethod(JdbcTemplate db, UUID checkout, String paidMethod) {
+        try {
+            String paid = paidMethod != null && paidMethod.matches("[A-Za-z_]{1,40}") ? paidMethod.toUpperCase(Locale.ROOT) : "UNKNOWN";
+            if (db.update("UPDATE order_schema.promotion_checkout_benefit SET paid_with_other_method = ?, updated_at = now() "
+                + "WHERE checkout_id = ? AND payment_method <> ? AND paid_with_other_method IS NULL AND state <> 'RELEASED'", paid, checkout, paid) > 0) {
+                LOGGER.warn("CRAVES_ALERT alert=PROMOTION_PAID_WITH_OTHER_METHOD checkoutId={} paid={}", checkout, paid);
+            }
+        } catch (RuntimeException e) {
+            LOGGER.warn("CRAVES_ALERT alert=PROMOTION_PAID_WITH_OTHER_METHOD checkoutId={} reason=not-compared error={}", checkout, e.getClass().getSimpleName());
+        }
+    }
+
+    /** What Finance (and the customer) read: state NONE when the checkout carries no promotion. Money as exact paise strings; paymentMethod null: any. */
     public static JsonNode read(JdbcTemplate db, ObjectMapper json, UUID checkout) {
         var rows = db.queryForList("SELECT * FROM order_schema.promotion_checkout_benefit WHERE checkout_id = ?", checkout);
-        if (rows.isEmpty()) return json.createObjectNode().put("state", "NONE");
+        if (rows.isEmpty()) return json.createObjectNode().put("state", "NONE").putNull("paymentMethod");
         var row = rows.getFirst();
         long gross = ((Number) row.get("gross_paise")).longValue(), discount = ((Number) row.get("discount_paise")).longValue();
         return json.createObjectNode().put("state", row.get("state").toString()).put("redemptionId", row.get("redemption_id").toString())
             .put("promotionId", row.get("promotion_id").toString()).put("fundedBy", "CRAVES").put("grossPaise", Long.toString(gross))
-            .put("discountPaise", Long.toString(discount)).put("netPaise", Long.toString(gross - discount));
+            .put("discountPaise", Long.toString(discount)).put("netPaise", Long.toString(gross - discount)).put("paymentMethod", (String) row.get("payment_method"));
     }
 
     @Scheduled(scheduler = in.craves.order.config.WorkerSchedulingConfiguration.PROMOTION_SCHEDULER, fixedDelayString = "${CRAVES_ADVANCED_CHECKOUT_PROMOTIONS_POLL_MS:5000}")
@@ -280,6 +360,15 @@ public class PromotionCheckout {
                 .contentType(MediaType.APPLICATION_JSON).body(json.createObjectNode().put("personId", customer.toString())).retrieve().toBodilessEntity();
         } catch (RuntimeException ignored) {
             // shortcut: an unreleased reservation lapses after M08's reservation time; retry here if customers report it.
+        }
+    }
+
+    /** M08 marks an offer that also limits the UPI app, card network or card numbers: naming a method can never be enough for it. */
+    private static boolean needsPaymentDetail(RestClientResponseException e) {
+        try {
+            return e.getResponseBodyAs(JsonNode.class) instanceof JsonNode problem && "PAYMENT_DETAIL_LIMIT".equals(problem.path("details").path(0).asText());
+        } catch (RuntimeException notJson) {
+            return false;
         }
     }
 

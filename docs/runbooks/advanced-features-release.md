@@ -33,17 +33,19 @@ Add settings with `az containerapp update --set-env-vars`, and write each one in
 | `advanced` | `CRAVES_INTERNAL_SERVICE_SECRET` | secret reference | the caller check on both sides; must equal `CRAVES_ADVANCED_INTERNAL_SECRET` on `order` |
 | `order` | `CRAVES_ADVANCED_CHECKOUT_OPTIONS_ENABLED` | `true` | dish choices in the bill |
 | `order` | `CRAVES_ADVANCED_CHECKOUT_BATCH_HOLDS_ENABLED` | `true` | small batches in the cart |
-| `order` | `CRAVES_ADVANCED_CHECKOUT_COMPANY_SHARE_ENABLED` | `true` | a company pays part |
+| `order` and `integration` | `CRAVES_ADVANCED_CHECKOUT_COMPANY_SHARE_ENABLED` | `true` | a company pays part. `integration` first: it splits the money |
 | `order` | `CRAVES_ADVANCED_CHECKOUT_PARTY_ORDERS_ENABLED` | `true` | paying for a party request |
 | `order` | `CRAVES_SCHEDULED_ORDER_DEFAULT_ENABLED` | `true` | "schedule this order" for kitchens without their own rule: 2 hours to 7 days ahead |
-| `notification` | `CRAVES_NOTIFICATION_PUSH_ENABLED` | `true` | a push copy of every in-app notice |
+| `integration` | `CRAVES_SCHEDULED_PAYMENT_GUARD_ENABLED` | `true` | with scheduling: a booked time that has passed can no longer be paid |
+| `order` | `CRAVES_KITCHEN_LOAD_MINUTES_PER_OPEN_ORDER` and `CRAVES_KITCHEN_LOAD_MAX_EXTRA_MINUTES` | `5` and `60` | "kitchen is busy": 5 extra minutes for each open order, at most 60 |
+| `notification` | `CRAVES_NOTIFICATION_PUSH_ENABLED` and `CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED` | `true` | a push copy of every in-app notice. The worker was off on 23 Dec 2026; messages that waited longer than a day are not sent when it is switched on |
 | `advanced` | search settings | `azure-ai-search.md` | smart search and Ask Craves |
 
 ## Refunds: real money, switched on in four steps
 
 On 23 Dec 2026 the whole refund chain was off in production: when a chef declines a paid order, nothing is sent back by itself and somebody has to refund it in Razorpay's dashboard. The app's cancel button must not be released before all four steps are done. The Service Bus subscriptions `integration-service-refund-requested` and `order-service-refund-status-changed` already exist.
 
-1. **Count what is waiting.** Order-service keeps `REFUND_REQUESTED` rows that it may not publish yet, and logs `OUTBOX_BLOCKED_EVENT_TYPE ... eventType=REFUND_REQUESTED count=<n>` every minute while there are any. All of them are refunded as soon as step 4 is done, so read that list with the owner first. Without such a line nothing is waiting.
+1. **Count what is waiting.** Order-service keeps `REFUND_REQUESTED` rows that it may not publish yet, and logs `OUTBOX_BLOCKED_EVENT_TYPE ... eventType=REFUND_REQUESTED count=<n>` every minute while there are any. All of them are refunded as soon as step 4 is done, so read that list with the owner first. Without such a line nothing is waiting. One request waited on 3 Dec 2026 until that evening; since then nothing waits (checked in the logs up to 23 Dec).
 2. **Listen, without paying.** `integration`: `CRAVES_REFUND_CONSUMER_ENABLED=true`, `CRAVES_REFUND_STATUS_PUBLISHER_ENABLED=true`. `order`: `CRAVES_REFUND_STATUS_CONSUMER_ENABLED=true`.
 3. **Look at the readiness report**: `GET /internal/v1/refund-production-readiness` on `integration`, from inside the environment, with the internal secret in `X-Craves-Internal-Secret`. Its `blockers` must be empty. It names old refunds with an unknown outcome, which have to be settled first.
 4. **Pay.** `integration`: `CRAVES_REFUND_PRODUCTION_RECONCILIATION_APPROVED=true`, `CRAVES_REFUND_RECONCILIATION_ENABLED=true`, `CRAVES_REFUND_PRODUCTION_PROVIDER_EXECUTION_APPROVED=true`, `CRAVES_REFUND_PROVIDER_EXECUTION_ENABLED=true`. Then `order`: `CRAVES_DOMAIN_EVENT_ENABLED_TYPES` = today's value plus `REFUND_REQUESTED,ORDER_CANCELLED`. The service refuses to start when an `ENABLED` is set without its `APPROVED`.

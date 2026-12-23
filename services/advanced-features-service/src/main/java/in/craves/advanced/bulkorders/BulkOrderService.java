@@ -11,6 +11,8 @@ import in.craves.advanced.bulkorders.BulkOrderDtos.NewBulkOrder;
 import in.craves.advanced.bulkorders.BulkOrderRepository.Row;
 import in.craves.advanced.platform.clients.CatalogGateway;
 import in.craves.advanced.platform.clients.CatalogGateway.MenuItem;
+import in.craves.advanced.platform.clients.OrderMessages;
+import in.craves.advanced.platform.clients.OrderMessages.PartyNotice;
 import in.craves.advanced.platform.data.Audit;
 import in.craves.advanced.platform.data.PersonalDataContributor;
 import in.craves.advanced.platform.web.ApiProblem;
@@ -38,12 +40,14 @@ public class BulkOrderService implements PersonalDataContributor {
     static final int LIST_LIMIT = 100;
     private final BulkOrderRepository repository;
     private final CatalogGateway catalog;
+    private final OrderMessages messages;
     private final Audit audit;
     private final Clock clock;
 
-    public BulkOrderService(BulkOrderRepository repository, CatalogGateway catalog, Audit audit, Clock clock) {
+    public BulkOrderService(BulkOrderRepository repository, CatalogGateway catalog, OrderMessages messages, Audit audit, Clock clock) {
         this.repository = repository;
         this.catalog = catalog;
+        this.messages = messages;
         this.audit = audit;
         this.clock = clock;
     }
@@ -108,8 +112,9 @@ public class BulkOrderService implements PersonalDataContributor {
             throw new ApiProblem(422, "NOT_THIS_KITCHENS_DISHES", "Every dish must be on this kitchen's menu today", foreign);
         }
         Row row = new Row(UUID.randomUUID(), customer, request.kitchenId(), request.eventAt().truncatedTo(ChronoUnit.MICROS), request.guests(),
-                blankToNull(request.notes()), lines, BulkOrderStatus.REQUESTED, null, null, null, null, null, null, 1, now);
+                blankToNull(request.notes()), lines, BulkOrderStatus.REQUESTED, null, null, null, null, null, null, 1, now, null);
         repository.insert(row, policy.version(), now);
+        messages.partyNotice(PartyNotice.PARTY_REQUEST_SENT, row.id(), row.kitchenId(), customer);
         return view(repository.find(row.id(), false).orElseThrow(), now);
     }
 
@@ -124,7 +129,7 @@ public class BulkOrderService implements PersonalDataContributor {
         return view(own(customer, id, false), clock.instant());
     }
 
-    /** Accepts the quote the customer saw (expectedVersion); placing and paying the order with its deposit is M24. */
+    /** Accepts the quote the customer saw (expectedVersion); order-service then places and charges the order (M24, orderTerms). */
     @Transactional
     public BulkOrderView accept(UUID customer, UUID id, long expectedVersion) {
         Row row = own(customer, id, true);
@@ -136,6 +141,34 @@ public class BulkOrderService implements PersonalDataContributor {
         }
         repository.setStatus(id, BulkOrderStatus.ACCEPTED, null, now);
         return view(repository.find(id, false).orElseThrow(), now);
+    }
+
+    /** M24: what order-service builds the order from. Only an accepted quote whose event is still ahead can become an order. */
+    @Transactional(readOnly = true)
+    public BulkOrderView orderTerms(UUID customer, UUID id) {
+        Row row = accepted(own(customer, id, false));
+        Instant now = clock.instant();
+        if (!now.isBefore(row.eventAt())) throw ApiProblem.conflict("BULK_ORDER_EVENT_PASSED", "The event time has passed");
+        return view(row, now);
+    }
+
+    /** M24: records the order placed from the quote. Repeating it changes nothing; one request never gets a second order. */
+    @Transactional
+    public BulkOrderView ordered(UUID customer, UUID id, UUID orderId) {
+        Row row = accepted(own(customer, id, true));
+        if (row.orderId() != null && !row.orderId().equals(orderId)) {
+            throw ApiProblem.conflict("BULK_ORDER_ALREADY_ORDERED", "This request already has an order");
+        }
+        Instant now = clock.instant();
+        if (row.orderId() == null) repository.setOrder(id, orderId, now);
+        return view(repository.find(id, false).orElseThrow(), now);
+    }
+
+    private static Row accepted(Row row) {
+        if (row.status() != BulkOrderStatus.ACCEPTED) {
+            throw ApiProblem.conflict("BULK_ORDER_NOT_ACCEPTED", "Only an accepted quote can become an order");
+        }
+        return row;
     }
 
     @Transactional
@@ -183,6 +216,7 @@ public class BulkOrderService implements PersonalDataContributor {
         if (total <= 0) throw ApiProblem.badRequest("QUOTE_TOTAL_ZERO", "A quote must cost something");
         long deposit = BulkOrderRules.deposit(total, policy.depositPercent());
         repository.quote(id, priced, total, deposit, policy.depositPercent(), policy.version(), request.validUntil(), blankToNull(request.note()), now);
+        messages.partyNotice(PartyNotice.PARTY_PRICE_READY, id, row.kitchenId(), row.customerId());
         audit.record(BulkOrdersModule.ID, chef, "QUOTED", "bulk_order", id,
                 Map.of("totalPaise", total, "depositPaise", deposit, "validUntil", request.validUntil().toString()));
         return view(repository.find(id, false).orElseThrow(), now);
@@ -198,6 +232,7 @@ public class BulkOrderService implements PersonalDataContributor {
         Instant now = clock.instant();
         if (row.status() == BulkOrderStatus.REQUESTED || row.status() == BulkOrderStatus.QUOTED) {
             repository.setStatus(id, BulkOrderStatus.DECLINED, reason.strip(), now);
+            messages.partyNotice(PartyNotice.PARTY_REQUEST_DECLINED, id, row.kitchenId(), row.customerId());
             audit.record(BulkOrdersModule.ID, chef, "DECLINED", "bulk_order", id, Map.of("reason", reason.strip()));
         }
         return view(repository.find(id, false).orElseThrow(), now);
@@ -239,7 +274,7 @@ public class BulkOrderService implements PersonalDataContributor {
         int portions = row.lines().stream().mapToInt(BulkOrderLine::quantity).sum();
         return new BulkOrderView(row.id(), row.kitchenId(), row.eventAt(), row.guests(), row.notes(), portions, row.lines(), row.status(),
                 BulkOrderRules.expired(row.status(), row.eventAt(), row.quoteValidUntil(), now), row.totalPaise(), row.depositPaise(),
-                row.depositPercent(), row.quoteValidUntil(), row.quoteNote(), row.declineReason(), row.version(), row.createdAt());
+                row.depositPercent(), row.quoteValidUntil(), row.quoteNote(), row.declineReason(), row.version(), row.createdAt(), row.orderId());
     }
 
     private static ApiProblem versionMismatch() {

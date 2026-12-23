@@ -47,7 +47,8 @@ public final class NotificationDeliveryModels {
         Map<String, String> payload,
         int priority,
         int attemptCount,
-        UUID lockToken
+        UUID lockToken,
+        String recipientRole
     ) {
     }
 

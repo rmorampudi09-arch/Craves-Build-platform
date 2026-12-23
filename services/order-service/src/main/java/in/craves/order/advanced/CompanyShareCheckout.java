@@ -102,6 +102,12 @@ public class CompanyShareCheckout {
         if (quantities.size() > 50 || quantities.values().stream().anyMatch(q -> q > 100)) {
             throw OrderApiException.conflict("COMPANY_SHARE_CART_TOO_LARGE", "Company payments apply to carts of up to 50 dishes, 100 of each");
         }
+        // As for coupons (PromotionCheckout): a new checkout means the earlier unpaid one was left, so its share is given back now instead
+        // of blocking the customer until it lapses. Its row stays RESERVED: a payment that still lands is confirmed if there is room.
+        UUID customer = checkout.customerIdentityId();
+        db.queryForList("SELECT b.charge_id FROM order_schema.company_share_checkout_benefit b JOIN order_schema.checkout c ON c.id = b.checkout_id "
+            + "WHERE b.customer_id = ? AND b.state = 'RESERVED' AND c.status <> 'PAID' AND b.created_at > now() - interval '1 day'", UUID.class, customer)
+            .forEach(earlier -> releaseQuietly(earlier, customer));
         ObjectNode body = charge.deepCopy();
         var items = body.putArray("items");
         quantities.forEach((dish, quantity) -> items.addObject().put("menuItemId", dish.toString()).put("quantity", quantity));
@@ -120,7 +126,6 @@ public class CompanyShareCheckout {
         }
         if (reserved == null || !reserved.path("id").isTextual()) throw unavailable();
         UUID chargeId = uuid(reserved, "id");
-        UUID customer = checkout.customerIdentityId();
         try {
             // The terms read proves the charge is this customer's (another person's answers 404) and is read from M10's own record.
             JsonNode terms = internalApi.get().uri("/internal/v1/corporate-meals/charges/{id}/checkout-terms?personId={person}", chargeId, customer)

@@ -7,6 +7,7 @@ import in.craves.order.event.SerializedDomainEvent;
 import in.craves.order.exception.OrderApiException;
 import in.craves.order.outbox.OrderCancelledEventWriter;
 import in.craves.order.outbox.OrderDomainOutboxRepository;
+import in.craves.order.schedule.ScheduledOrderAnswers;
 import in.craves.order.security.CravesPrincipal;
 import in.craves.order.subscription.SubscriptionOrderRepository;
 import in.craves.order.web.ApiDtos.ChefRejectRequest;
@@ -339,6 +340,7 @@ public class ChefAcceptanceResolutionService {
         );
         // The chef's decline or silence, or the customer's own cancel, ends the chef order; the refund below is a separate event.
         orderCancelled.write(order.orderId(), rejectionCode);
+        ScheduledOrderAnswers.record(jdbcTemplate, order.orderId(), false);
 
         // A meal-plan order has no checkout: the plan paid for it, so instead of a refund its day is added to the end.
         if (order.checkoutId() == null) {

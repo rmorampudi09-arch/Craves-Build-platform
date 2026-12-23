@@ -89,6 +89,30 @@ public class NotificationRepository {
             """, p);
     }
 
+    /**
+     * The same notice as a PUSH for the delivery worker, only for a person with a customer-app phone who has not turned push off.
+     * Two notices that share the key can arrive together, so the second is ignored instead of failing its own notice.
+     */
+    public void queuePushCopy(UUID noticeRequestId, String pushRequestKey) {
+        jdbc.update("""
+            INSERT INTO notification_schema.notification_request(
+                id, request_key, source_service, event_type, recipient_identity_id, recipient_role,
+                channel, template_code, title, body, target_type, target_id, payload, priority, status, created_at, updated_at)
+            SELECT gen_random_uuid(), :pushRequestKey, notice.source_service, notice.event_type, notice.recipient_identity_id,
+                   notice.recipient_role, 'PUSH', notice.template_code, notice.title, notice.body, notice.target_type,
+                   notice.target_id, notice.payload, notice.priority, 'PENDING', now(), now()
+              FROM notification_schema.notification_request notice
+             WHERE notice.id = :noticeRequestId
+               AND EXISTS (SELECT 1 FROM notification_schema.push_device_registration device
+                            WHERE device.recipient_identity_id = notice.recipient_identity_id
+                              AND device.active AND device.app = 'customer')
+               AND NOT EXISTS (SELECT 1 FROM notification_schema.notification_preference preference
+                                WHERE preference.recipient_identity_id = notice.recipient_identity_id
+                                  AND preference.channel = 'PUSH' AND NOT preference.enabled)
+            ON CONFLICT (request_key) DO NOTHING
+            """, new MapSqlParameterSource().addValue("noticeRequestId", noticeRequestId).addValue("pushRequestKey", pushRequestKey));
+    }
+
     public void insertAttempt(UUID requestId, NotificationChannel channel, String provider, int attemptNumber, NotificationStatus status, String error) {
         MapSqlParameterSource p = new MapSqlParameterSource()
             .addValue("id", UUID.randomUUID())

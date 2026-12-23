@@ -133,6 +133,50 @@ class ChefOrderDetailsDatabaseTest {
     }
 
     @Test
+    void theTasteNoteIsCleanedAndShownToBothTheChefAndTheCustomer() {
+        UUID id = tasteNoteOrder("  Less salt,\r\nno onion\u0007 please \t");
+
+        assertEquals("Less salt, no onion  please", jdbc.queryForObject(
+            "SELECT chef_note FROM order_schema.customer_order WHERE id = ?", String.class, id));
+        for (OrderResponse view : List.of(orders.getChefOrderDetail(chefActor, id), orders.listChefOrders(chefActor).getFirst(),
+            orders.getOrderForCustomer(customerActor, id), orders.listCustomerOrders(customerActor).getFirst(),
+            history().listCustomerOrders(customerActor, 20, null, null).orders().getFirst(),
+            history().listChefOrders(chefActor, 20, null, null).orders().getFirst())) {
+            assertEquals("Less salt, no onion  please", view.chefNote());
+        }
+        assertNull(orders.getOrderForCustomer(customerActor, id).customerNote());
+        // Kept when the chef's copy is stripped of the customer's contact after the order is over.
+        jdbc.update("UPDATE order_schema.customer_order SET status = 'CANCELLED' WHERE id = ?", id);
+        assertEquals("Less salt, no onion  please", orders.getChefOrderDetail(chefActor, id).chefNote());
+    }
+
+    @Test
+    void noTasteNoteStoresNullAndALongOneIsCutToTwoHundredCodePoints() {
+        assertNull(orders.getChefOrderDetail(chefActor, placeOrder("note")).chefNote());
+        assertNull(orders.getChefOrderDetail(chefActor, tasteNoteOrder(" \n\t ")).chefNote());
+
+        String chilli = new String(Character.toChars(0x1F336));
+        assertEquals("x".repeat(199) + chilli, orders.getChefOrderDetail(chefActor, tasteNoteOrder("x".repeat(199) + chilli + "tail")).chefNote());
+    }
+
+    @Test
+    void theCheckoutOperationCarriesTheTasteNoteAndItIsPartOfTheAttempt() {
+        orders.addCartItem(customerActor, new AddCartItemRequest(menu, 1));
+        var cart = orders.getCart(customerActor);
+        var snapshot = new CartSnapshotRequest(cart.id(), cart.items().stream()
+            .map(item -> new CartSnapshotItem(item.id(), item.quantity(), item.updatedAt())).toList());
+        var operations = new CheckoutOperationService(jdbc, orders);
+        UUID key = UUID.randomUUID();
+        var request = new Request(address, null, snapshot, null, null, null, null, "Less salt");
+
+        UUID checkout = operations.execute(customerActor, key, request).checkoutId();
+
+        assertEquals("Less salt", orders.getCheckout(customerActor, checkout).orders().getFirst().chefNote());
+        assertEquals("CHECKOUT_OPERATION_CONFLICT", assertThrows(OrderApiException.class,
+            () -> operations.execute(customerActor, key, new Request(address, null, snapshot))).code());
+    }
+
+    @Test
     void blankNoteIsStoredAsNullAndNoteOfExactlyFiveHundredCharactersIsAccepted() {
         UUID blank = placeOrder("   ");
         assertNull(orders.getChefOrderDetail(chefActor, blank).customerNote());
@@ -359,6 +403,15 @@ class ChefOrderDetailsDatabaseTest {
     private UUID placeOrder(String note) {
         orders.addCartItem(customerActor, new AddCartItemRequest(menu, 1));
         return orders.checkout(customerActor, new CheckoutRequest(address, note)).orders().getFirst().id();
+    }
+
+    private UUID tasteNoteOrder(String chefNote) {
+        orders.addCartItem(customerActor, new AddCartItemRequest(menu, 1));
+        return orders.checkout(customerActor, new CheckoutRequest(address, null, null, null, null, null, null, chefNote)).orders().getFirst().id();
+    }
+
+    private OrderHistoryService history() {
+        return new OrderHistoryService(jdbc);
     }
 
     private UUID prepareForDelivery(UUID orderId) {

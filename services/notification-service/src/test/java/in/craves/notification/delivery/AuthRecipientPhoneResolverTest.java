@@ -123,6 +123,6 @@ class AuthRecipientPhoneResolverTest {
 
     private static NotificationDeliveryModels.DeliveryWorkItem item(UUID owner) {
         return new NotificationDeliveryModels.DeliveryWorkItem(UUID.randomUUID(), owner, "SMS", "+911111111111", "Title", "Body", "ORDER",
-            null, Map.of(), 5, 0, UUID.randomUUID());
+            null, Map.of(), 5, 0, UUID.randomUUID(), null);
     }
 }

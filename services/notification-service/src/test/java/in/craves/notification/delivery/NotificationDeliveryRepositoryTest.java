@@ -34,7 +34,8 @@ class NotificationDeliveryRepositoryTest {
             Map.of(),
             1,
             3,
-            UUID.randomUUID()
+            UUID.randomUUID(),
+            "CUSTOMER"
         );
 
         repository.markFailure(item, 3, 30, "FCM", new IllegalStateException("second provider outage"));

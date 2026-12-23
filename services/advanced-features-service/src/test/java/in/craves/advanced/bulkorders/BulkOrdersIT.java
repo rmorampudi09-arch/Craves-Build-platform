@@ -24,10 +24,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
+@TestPropertySource(properties = {
+        "craves.internal.service-secret=" + BulkOrdersIT.SECRET,
+        "CRAVES_ADV_TASTE_MEMORY_ENABLED=false",
+        "CRAVES_ADV_PARTNER_OFFERS_ENABLED=false"})
 class BulkOrdersIT extends IntegrationTestBase {
     static final String BASE = "/api/v1/advanced/bulk-orders";
+    static final String INTERNAL = "/internal/v1/bulk-orders/";
+    static final String SECRET = "test-internal-secret-0123456789";
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
@@ -185,6 +192,55 @@ class BulkOrdersIT extends IntegrationTestBase {
         decline(chef, id).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BULK_ORDER_ACCEPTED"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM adv_platform.audit_event WHERE module = 'bulk-orders' AND action = 'QUOTED' AND entity_id = ?",
                 Integer.class, id)).isEqualTo(1);
+        // The chef hears of the request, the customer of the price; the refused attempts above told nobody.
+        assertThat(jdbc.queryForList("SELECT kind FROM adv_platform.order_message WHERE order_id = ?::uuid ORDER BY kind", String.class, id))
+                .containsExactly("PARTY_PRICE_READY", "PARTY_REQUEST_SENT");
+        assertThat(jdbc.queryForObject("SELECT payload ->> 'kitchenId' FROM adv_platform.order_message WHERE order_id = ?::uuid AND kind = 'PARTY_REQUEST_SENT'",
+                String.class, id)).isEqualTo(kitchen.toString());
+    }
+
+    ResultActions terms(String secret, String id, UUID person) throws Exception {
+        return mvc.perform(get(INTERNAL + id + "/order-terms").param("personId", person.toString()).header("X-Craves-Internal-Secret", secret));
+    }
+
+    ResultActions ordered(String secret, String id, UUID person, UUID order) throws Exception {
+        return mvc.perform(post(INTERNAL + id + "/ordered").header("X-Craves-Internal-Secret", secret).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"personId\":\"" + person + "\",\"orderId\":\"" + order + "\"}"));
+    }
+
+    @Test
+    void orderServiceReadsAnAcceptedQuoteAndReportsItsOneOrder() throws Exception {
+        setPolicy(admin, 10, 0, 30, 100).andExpect(status().isOk());
+        UUID person = UUID.randomUUID();
+        String customer = bearer(person, "CUSTOMER");
+        Instant event = CLOCK.instant().plus(Duration.ofDays(2));
+        String id = created(customer, request(event, biryani, 25));
+        quote(chef, id, 1, CLOCK.instant().plus(Duration.ofHours(1)), biryani, 30000).andExpect(status().isOk());
+        terms(SECRET, id, person).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BULK_ORDER_NOT_ACCEPTED"));
+        accept(customer, id, 2).andExpect(status().isOk()).andExpect(jsonPath("$.orderId").isEmpty());
+
+        // Only the shared secret opens it: not a missing or wrong one, and never the customer's own token.
+        terms("wrong-secret-0123456789012345", id, person).andExpect(status().isUnauthorized());
+        mvc.perform(get(INTERNAL + id + "/order-terms").param("personId", person.toString()).header("Authorization", customer)).andExpect(status().isUnauthorized());
+        ordered("wrong-secret-0123456789012345", id, person, UUID.randomUUID()).andExpect(status().isUnauthorized());
+        terms(SECRET, id, UUID.randomUUID()).andExpect(status().isNotFound());
+        ordered(SECRET, id, UUID.randomUUID(), UUID.randomUUID()).andExpect(status().isNotFound());
+
+        // The price stays agreed after the quote's validity: accepting stopped that clock.
+        CLOCK.advance(Duration.ofHours(3));
+        terms(SECRET, id, person).andExpect(status().isOk()).andExpect(jsonPath("$.kitchenId").value(kitchen.toString()))
+                .andExpect(jsonPath("$.totalPaise").value(750000)).andExpect(jsonPath("$.notes").value("Less spicy please"))
+                .andExpect(jsonPath("$.lines[0].unitPricePaise").value(30000)).andExpect(jsonPath("$.lines[0].quantity").value(25));
+
+        UUID order = UUID.randomUUID();
+        ordered(SECRET, id, person, order).andExpect(status().isOk()).andExpect(jsonPath("$.orderId").value(order.toString()));
+        ordered(SECRET, id, person, order).andExpect(status().isOk());
+        ordered(SECRET, id, person, UUID.randomUUID()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BULK_ORDER_ALREADY_ORDERED"));
+        mvc.perform(get(BASE + "/" + id).header("Authorization", customer)).andExpect(jsonPath("$.orderId").value(order.toString()));
+        mvc.perform(get(BASE + "/chef/requests").header("Authorization", chef)).andExpect(jsonPath("$[0].orderId").value(order.toString()));
+
+        CLOCK.advance(Duration.ofDays(2));
+        terms(SECRET, id, person).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BULK_ORDER_EVENT_PASSED"));
     }
 
     @Test

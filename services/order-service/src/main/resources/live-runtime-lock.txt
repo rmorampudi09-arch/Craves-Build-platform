@@ -8,6 +8,7 @@ in.craves.order.admin.explorer.AdminExplorerController
 in.craves.order.advanced.CompanyShareCheckoutController
 in.craves.order.advanced.KitchenLoadController
 in.craves.order.advanced.MenuOptionCheckoutController
+in.craves.order.advanced.PartyOrderCheckoutController
 in.craves.order.advanced.PromotionCheckoutController
 in.craves.order.change.InternalOrderChangeController
 in.craves.order.erasure.AccountErasureController

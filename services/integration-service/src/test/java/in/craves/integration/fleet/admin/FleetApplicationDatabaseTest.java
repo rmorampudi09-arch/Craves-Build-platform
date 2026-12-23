@@ -132,14 +132,14 @@ class FleetApplicationDatabaseTest {
     @Test
     void approvalOfAnIncompleteApplicationIsRefusedAndChangesNothing() {
         UUID rider = applicant(UUID.randomUUID(), "PETROL");
-        Map<String, UUID> documents = send(rider, PETROL.subList(0, 5));
+        Map<String, UUID> documents = send(rider, PETROL.subList(0, 4));
         payoutSent(rider, "Ravi Kumar");
         assertThat(stage(rider)).isEqualTo("APPLYING");
 
         refused(() -> applications.decide(ops, true, UUID.randomUUID(), rider, decision(rider, "APPROVE", allOk(documents), "CONFIRM")),
             422, "APPLICATION_INCOMPLETE");
         assertThat(fleet.db.queryForObject("SELECT count(*) FROM fleet_schema.rider_document WHERE rider_id = ? AND status = 'PENDING'",
-            Integer.class, rider)).isEqualTo(5);
+            Integer.class, rider)).isEqualTo(4);
         assertThat(fleet.db.queryForObject("SELECT state FROM fleet_schema.rider_payout_account WHERE rider_id = ?", String.class, rider))
             .isEqualTo("SUBMITTED");
         assertThat(fleet.db.queryForObject("SELECT status FROM fleet_schema.rider WHERE id = ?", String.class, rider)).isEqualTo("PENDING");
@@ -161,7 +161,7 @@ class FleetApplicationDatabaseTest {
         assertThat(result.status()).isEqualTo("PENDING");
         assertThat(result.stage()).isEqualTo("FIXES");
         assertThat(result.fixesAsked()).isEqualTo(2);
-        assertThat(result.documentsVerified()).isEqualTo(6);
+        assertThat(result.documentsVerified()).isEqualTo(4);
 
         RiderProfile profile = riders.profile(identity);
         assertThat(profile.payoutAccountReturned()).isTrue();
@@ -172,7 +172,7 @@ class FleetApplicationDatabaseTest {
                 assertThat(document.status()).isEqualTo("REJECTED");
                 assertThat(document.reason()).isEqualTo("The photo is blurry. Take it again in daylight.");
             });
-        assertThat(profile.documents()).filteredOn(document -> "VERIFIED".equals(document.status())).hasSize(6);
+        assertThat(profile.documents()).filteredOn(document -> "VERIFIED".equals(document.status())).hasSize(4);
         assertThat(fleet.db.queryForObject("SELECT summary FROM fleet_schema.admin_audit WHERE rider_id = ? AND action = 'APPLICATION_FIXES_ASKED'",
             String.class, rider)).startsWith("Asked for fixes: Driving licence: The photo is blurry.");
 

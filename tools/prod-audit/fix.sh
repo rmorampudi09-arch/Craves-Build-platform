@@ -12,7 +12,7 @@ az config set extension.use_dynamic_install=yes_without_prompt extension.dynamic
 wait_app(){
   local app=$1 latest ready
   for i in $(seq 1 36); do
-    read -r latest ready < <(az containerapp show -g $RG -n $app --query "[properties.latestRevisionName,properties.latestReadyRevisionName]" -o tsv | tr '\t' ' ')
+    read -r latest ready < <(az containerapp show -g $RG -n $app --query "[properties.latestRevisionName,properties.latestReadyRevisionName]" -o tsv 2>/dev/null | paste -sd' ')
     if [ -n "$latest" ] && [ "$latest" = "$ready" ]; then
       echo "$(date -u +%H:%M:%S) $app ready on $latest, replica $(az containerapp replica list -g $RG -n $app --revision $latest --query "[0].[properties.runningState,properties.containers[0].restartCount]" -o tsv 2>/dev/null | tr '\t' '/')"; return 0
     fi
@@ -20,7 +20,7 @@ wait_app(){
   done
   echo "$(date -u +%H:%M:%S) $app NOT READY after 6 min (latest=$latest ready=$ready); stopping here"; return 1
 }
-setenv(){ local app=$1; shift; echo "# $app: $(echo "$@" | sed -E 's/=[^ ]+//g')"; az containerapp update -g $RG -n $app --set-env-vars "$@" -o none 2>&1 | q; wait_app $app; }
+setenv(){ local app=$1; shift; echo "# $app: $(echo "$@" | sed -E 's/=[^ ]+//g')"; az containerapp update -g $RG -n $app --set-env-vars "$@" -o none 2>&1 | q; wait_app $app 2>/dev/null; }
 
 f1(){
   echo "# apps maintenance window: Tue 20:00 UTC for 8 h (Wed 1:30-9:30 AM IST)"
@@ -42,6 +42,14 @@ f2(){
   echo "f2 done $(date -u +%H:%M:%S)"
 }
 
+# the three apps left after notification (the first run stopped early on a bug in the wait check, not on the app)
+f2b(){
+  setenv user-chef CRAVES_NOTIFICATION_INTERNAL_BASE_URL=$NURL CRAVES_NOTIFICATION_INTERNAL_KEY=secretref:craves-internal-service-key CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED=true || return 1
+  setenv subscription CRAVES_NOTIFICATION_INTERNAL_BASE_URL=$NURL CRAVES_NOTIFICATION_INTERNAL_KEY=secretref:craves-internal-service-key || return 1
+  setenv order CRAVES_NOTIFICATION_INTERNAL_BASE_URL=$NURL CRAVES_NOTIFICATION_INTERNAL_KEY=secretref:craves-internal-service-key CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED=true || return 1
+  echo "f2b done $(date -u +%H:%M:%S)"
+}
+
 f3(){
   echo "# database firewall: remove the old server's rule"
   az rest --method delete --url "$B/Microsoft.DBforPostgreSQL/flexibleServers/pg-craves-prod/firewallRules/FirewallIPAddress_2026-11-27_17-45-0?api-version=$PGV" -o none 2>&1 | q; sleep 25
@@ -61,7 +69,7 @@ peek(){ for f in mig-work.tgz sb.tgz caddy.tgz; do az storage blob download --ac
 lg(){ az containerapp logs show -g $RG -n $1 --type console --tail 300 --format text 2>/dev/null | sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/<id>/g'; }
 f4(){
   echo "# apps: latest | ready | status | replicas state/restarts"
-  for a in notification user-chef subscription order; do echo "$a $(az containerapp show -g $RG -n $a --query "[properties.latestRevisionName,properties.latestReadyRevisionName,properties.runningStatus]" -o tsv | tr '\t' ' ') $(az containerapp replica list -g $RG -n $a --query "[].[properties.runningState,properties.containers[0].restartCount]" -o tsv | tr '\t' '/' | paste -sd' ')"; done
+  for a in notification user-chef subscription order; do echo "$a $(az containerapp show -g $RG -n $a --query "[properties.latestRevisionName,properties.latestReadyRevisionName,properties.runningStatus]" -o tsv 2>/dev/null | paste -sd' ') $(az containerapp replica list -g $RG -n $a --query "[].[properties.runningState,properties.containers[0].restartCount]" -o tsv 2>/dev/null | tr '\t' '/' | paste -sd' ')"; done
   echo "# user-chef"; lg user-chef | grep -oE "Kitchen launch alerts[a-z ]{0,30}[0-9]*[a-z ]{0,12}|Notification dispatched requestKey=[a-z-]{0,22}|Notification dispatch failed[^:]{0,60}: [0-9]{3} [A-Za-z ]{0,20}|Chef notice outbox event (sent|failed|reached max attempts) eventKey=[a-z-]{0,24}|notification configuration is incomplete" | sort | uniq -c | head -8
   echo "# order"; lg order | grep -oE "Notification outbox event (sent|failed|reached max attempts) eventKey=[a-z-]{0,26}|OUTBOX_DEAD_LETTERED outbox=[a-z_]+ [a-z_=]+ count=[0-9]+|notification configuration is incomplete" | sort | uniq -c | head -10
   echo "# subscription: 'not configured' warnings in the last 300 lines: $(lg subscription | grep -c 'custom plan notices are not configured')"

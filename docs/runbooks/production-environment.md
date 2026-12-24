@@ -83,7 +83,7 @@ Finance settings saved in admin on 24 Dec 2026, about 08:07 IST (version 3 to 4)
 | GST on delivery | 5% | 18% |
 | Delivery price, by straight line | ₹40.00 up to 2.308 km, then ₹9.10 a km | ₹40.00 up to 4 km, then ₹9.00 a km |
 
-Taking the road as 1.3 times the straight line, the delivery price is ₹40 up to 3 km by road and then ₹7 a km: the same as the rider's pay since V213. Change one and the other must follow. The farthest delivery is still 50 km; the website and the apps stop at 10 km.
+Taking the road as 1.3 times the straight line, the delivery price is ₹40 up to 3 km by road and then ₹7 a km: the same as the rider's pay since V213. Change one and the other must follow. The farthest delivery is 5 km in a straight line, about 6.5 km by road, since 24 Dec 2026, 17:44 IST (version 5; before: 50 km). The same 5 km is written in the website, the Craves app, meal plans (`subscription`) and the kitchen-opened alert (`user-chef`): change them together.
 
 The image tags of 24 Dec are not in the archived app definitions.
 

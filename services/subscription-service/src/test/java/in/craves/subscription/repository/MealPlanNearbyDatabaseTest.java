@@ -13,7 +13,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-/** Meal plans are listed, and can be booked, only within 10 km of the chef's active kitchen. */
+/** Meal plans are listed, and can be booked, only within 5 km of the chef's active kitchen. */
 @EnabledIfEnvironmentVariable(named = "SUBSCRIPTION_TEST_JDBC_URL", matches = ".+")
 @ResourceLock("disposable-subscription-migration-schema")
 class MealPlanNearbyDatabaseTest {
@@ -77,12 +77,12 @@ class MealPlanNearbyDatabaseTest {
     }
 
     List<UUID> nearby() {
-        return repository.listActivePlansNear(LAT, LNG, 10_000).stream().map(p -> p.id()).toList();
+        return repository.listActivePlansNear(LAT, LNG, 5_000).stream().map(p -> p.id()).toList();
     }
 
-    @Test void listsOnlyPlansWithAnActiveKitchenWithinTenKilometres() {
-        UUID inside = planFor(chefAt(9_900, "ACTIVE"));
-        planFor(chefAt(10_100, "ACTIVE"));
+    @Test void listsOnlyPlansWithAnActiveKitchenWithinFiveKilometres() {
+        UUID inside = planFor(chefAt(4_900, "ACTIVE"));
+        planFor(chefAt(5_100, "ACTIVE"));
         planFor(chefAt(500, "PAUSED"));
         planFor(UUID.randomUUID());
 
@@ -91,13 +91,13 @@ class MealPlanNearbyDatabaseTest {
     }
 
     @Test void bookingNeedsTheCustomersOwnActiveAddressNearTheChef() {
-        UUID near = chefAt(9_900, "ACTIVE"), far = chefAt(10_100, "ACTIVE");
+        UUID near = chefAt(4_900, "ACTIVE"), far = chefAt(5_100, "ACTIVE");
         UUID mine = addressFor(customer, true);
 
-        assertTrue(repository.isAddressNearChef(customer, mine, near, 10_000));
-        assertFalse(repository.isAddressNearChef(customer, mine, far, 10_000));
-        assertFalse(repository.isAddressNearChef(customer, addressFor(UUID.randomUUID(), true), near, 10_000));
-        assertFalse(repository.isAddressNearChef(customer, addressFor(customer, false), near, 10_000));
-        assertFalse(repository.isAddressNearChef(customer, UUID.randomUUID(), near, 10_000));
+        assertTrue(repository.isAddressNearChef(customer, mine, near, 5_000));
+        assertFalse(repository.isAddressNearChef(customer, mine, far, 5_000));
+        assertFalse(repository.isAddressNearChef(customer, addressFor(UUID.randomUUID(), true), near, 5_000));
+        assertFalse(repository.isAddressNearChef(customer, addressFor(customer, false), near, 5_000));
+        assertFalse(repository.isAddressNearChef(customer, UUID.randomUUID(), near, 5_000));
     }
 }

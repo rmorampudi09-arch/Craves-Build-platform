@@ -1,6 +1,6 @@
-// Matches the app: customers only see kitchens within 10 km.
-export const DEFAULT_DISCOVERY_RADIUS_METERS = 10_000;
-export const MAX_DISCOVERY_RADIUS_METERS = 10_000;
+// Customers only see kitchens within 5 km in a straight line: the farthest delivery in Finance settings.
+export const DEFAULT_DISCOVERY_RADIUS_METERS = 5_000;
+export const MAX_DISCOVERY_RADIUS_METERS = 5_000;
 
 export function candidateDiscoveryRadii(
   requestedRadiusMeters = DEFAULT_DISCOVERY_RADIUS_METERS,

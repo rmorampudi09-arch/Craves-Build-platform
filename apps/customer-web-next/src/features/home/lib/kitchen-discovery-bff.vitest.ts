@@ -15,12 +15,12 @@ const discover = () => GET(new NextRequest("https://craves.in/api/discovery/kitc
 beforeEach(() => { catalog.mockReset(); });
 
 describe("GET /api/discovery/kitchens", () => {
-  it("asks Catalog for the 10 km radius and passes the chef and kitchen photos through, https only", async () => {
-    catalog.mockResolvedValue(Response.json({ latitude: 17.4, longitude: 78.4, radiusMeters: 10_000, page, kitchens: [{
+  it("asks Catalog for the 5 km radius and passes the chef and kitchen photos through, https only", async () => {
+    catalog.mockResolvedValue(Response.json({ latitude: 17.4, longitude: 78.4, radiusMeters: 5_000, page, kitchens: [{
       ...KITCHEN, chefPhotoUrl: "https://img.craves.test/chef.webp", kitchenPhotoUrls: ["https://img.craves.test/k1.webp", "http://img.craves.test/k2.webp"],
     }] }));
     const response = await discover();
-    expect(catalog).toHaveBeenCalledWith("/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=20");
+    expect(catalog).toHaveBeenCalledWith("/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=20");
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const body = await response.json();
@@ -28,17 +28,17 @@ describe("GET /api/discovery/kitchens", () => {
   });
 
   it("answers 502 when the photos are not a list", async () => {
-    catalog.mockResolvedValue(Response.json({ latitude: 17.4, longitude: 78.4, radiusMeters: 10_000, page, kitchens: [{ ...KITCHEN, kitchenPhotoUrls: "https://img.craves.test/k1.webp" }] }));
+    catalog.mockResolvedValue(Response.json({ latitude: 17.4, longitude: 78.4, radiusMeters: 5_000, page, kitchens: [{ ...KITCHEN, kitchenPhotoUrls: "https://img.craves.test/k1.webp" }] }));
     const response = await discover();
     expect(response.status).toBe(502);
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("passes veg mode's food type on to Catalog, and refuses any other value", async () => {
-    catalog.mockResolvedValue(Response.json({ latitude: 17.4, longitude: 78.4, radiusMeters: 10_000, page, kitchens: [KITCHEN] }));
+    catalog.mockResolvedValue(Response.json({ latitude: 17.4, longitude: 78.4, radiusMeters: 5_000, page, kitchens: [KITCHEN] }));
     const veg = await GET(new NextRequest("https://craves.in/api/discovery/kitchens?latitude=17.4&longitude=78.4&foodType=VEG"));
     expect(veg.status).toBe(200);
-    expect(catalog).toHaveBeenCalledWith("/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=20&foodType=VEG");
+    expect(catalog).toHaveBeenCalledWith("/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=20&foodType=VEG");
     const odd = await GET(new NextRequest("https://craves.in/api/discovery/kitchens?latitude=17.4&longitude=78.4&foodType=VEGAN"));
     expect(odd.status).toBe(400);
     expect(catalog).toHaveBeenCalledOnce();
@@ -54,8 +54,8 @@ describe("GET /api/discovery/kitchens", () => {
 });
 
 describe("search words for the catalog (as the app sends them)", () => {
-  const emptyKitchens = { latitude: 17.4, longitude: 78.4, radiusMeters: 10_000, page, kitchens: [] };
-  const emptyDishes = { latitude: 17.4, longitude: 78.4, radiusMeters: 10_000, page, menuItems: [] };
+  const emptyKitchens = { latitude: 17.4, longitude: 78.4, radiusMeters: 5_000, page, kitchens: [] };
+  const emptyDishes = { latitude: 17.4, longitude: 78.4, radiusMeters: 5_000, page, menuItems: [] };
   const kitchens = (query: string) => GET(new NextRequest(`https://craves.in/api/discovery/kitchens?latitude=17.4&longitude=78.4&${query}`));
   const dishes = (query: string) => getMenuItems(new NextRequest(`https://craves.in/api/discovery/menu-items?latitude=17.4&longitude=78.4&${query}`));
 
@@ -64,8 +64,8 @@ describe("search words for the catalog (as the app sends them)", () => {
     expect((await kitchens("query=%20chicken%20biryani%20")).status).toBe(200);
     expect((await dishes("query=%20chicken%20biryani%20")).status).toBe(200);
     expect(catalog.mock.calls.map(([path]) => path)).toEqual([
-      "/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=20&query=chicken+biryani",
-      "/discovery/menu-items?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=20&query=chicken+biryani",
+      "/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=20&query=chicken+biryani",
+      "/discovery/menu-items?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=20&query=chicken+biryani",
     ]);
   });
 
@@ -74,7 +74,7 @@ describe("search words for the catalog (as the app sends them)", () => {
     const telugu = encodeURIComponent("బిర్యానీ".repeat(15));
     expect((await kitchens(`query=${telugu}`)).status).toBe(200);
     expect((await dishes("query=%20%20")).status).toBe(200);
-    expect(catalog).toHaveBeenLastCalledWith("/discovery/menu-items?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=20");
+    expect(catalog).toHaveBeenLastCalledWith("/discovery/menu-items?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=20");
   });
 
   it.each(["query=" + "a".repeat(121), "query=chicken%0Abiryani", "query=%00"])("refuses %s before calling the catalog", async (query) => {

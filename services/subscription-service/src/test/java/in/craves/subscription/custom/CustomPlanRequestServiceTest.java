@@ -72,7 +72,7 @@ class CustomPlanRequestServiceTest {
         when(repository.findByEnrollmentKey(any(), anyString())).thenReturn(Optional.empty());
         when(eligibility.customerNameAndArea(CUSTOMER_ID, ADDRESS)).thenReturn(Optional.of(new String[] {"Asha", "Indiranagar"}));
         when(eligibility.kitchenOf(CHEF)).thenReturn(Optional.of(new KitchenRef(KITCHEN, "Amma's Kitchen", CHEF)));
-        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, CHEF, 10000)).thenReturn(true);
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, CHEF, 5000)).thenReturn(true);
         when(eligibility.hasRoom(any(), any(), anyInt(), anyString(), anyInt())).thenReturn(true);
         when(catalog.requireSellableOwnedItem(DISH, CHEF)).thenReturn(new MenuItem(DISH, KITCHEN,
             "Paneer Butter Masala", "MAIN", "VEG", new BigDecimal("160.00"), "INR", true, "ACTIVE"));
@@ -138,7 +138,7 @@ class CustomPlanRequestServiceTest {
 
     @Test
     void chefOutOfRangeIsRefused() {
-        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, CHEF, 10000)).thenReturn(false);
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, CHEF, 5000)).thenReturn(false);
         assertCode(() -> service.create(request(meal(1, "LUNCH")), KEY, USER), 400, "CHEF_OUT_OF_RANGE");
     }
 
@@ -328,7 +328,7 @@ class CustomPlanRequestServiceTest {
         MealRow meal = mealRow(MealStatus.REJECTED, false);
         RequestRow r = waiting(meal);
         when(eligibility.kitchenOf(OTHER_CHEF)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "Other", OTHER_CHEF)));
-        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(true);
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 5000)).thenReturn(true);
         when(catalog.requireSellableOwnedItem(OTHER_DISH, OTHER_CHEF)).thenReturn(item(OTHER_DISH, "Dosa", "90.00"));
 
         service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER);
@@ -352,7 +352,7 @@ class CustomPlanRequestServiceTest {
             "Dosa", 1, new BigDecimal("90.00"), MealStatus.ACCEPTED, null, false, false);
         when(repository.liveMeals(r.id())).thenReturn(List.of(meal, theirs));
         when(eligibility.kitchenOf(OTHER_CHEF)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "Other", OTHER_CHEF)));
-        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(true);
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 5000)).thenReturn(true);
         when(catalog.requireSellableOwnedItem(OTHER_DISH, OTHER_CHEF)).thenReturn(item(OTHER_DISH, "Dosa", "90.00"));
         UUID newMeal = UUID.randomUUID();
         when(repository.insertMeal(eq(r.id()), any(), any(), eq(true), eq(meal.id()))).thenReturn(newMeal);
@@ -452,11 +452,11 @@ class CustomPlanRequestServiceTest {
         MealRow meal = mealRow(MealStatus.REJECTED, false);
         RequestRow r = waiting(meal);
         when(eligibility.kitchenOf(OTHER_CHEF)).thenReturn(Optional.of(new KitchenRef(UUID.randomUUID(), "Other", OTHER_CHEF)));
-        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(false);
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 5000)).thenReturn(false);
         assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),
             400, "CHEF_OUT_OF_RANGE");
 
-        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 10000)).thenReturn(true);
+        when(subscriptions.isAddressNearChef(CUSTOMER_ID, ADDRESS, OTHER_CHEF, 5000)).thenReturn(true);
         when(catalog.requireSellableOwnedItem(OTHER_DISH, OTHER_CHEF)).thenReturn(item(OTHER_DISH, "Dosa", "90.00"));
         when(eligibility.hasRoom(eq(OTHER_CHEF), any(), anyInt(), anyString(), anyInt())).thenReturn(false);
         assertCode(() -> service.replaceChef(r.id(), meal.id(), new ReplaceChefRequest(OTHER_CHEF, OTHER_DISH, null), USER),

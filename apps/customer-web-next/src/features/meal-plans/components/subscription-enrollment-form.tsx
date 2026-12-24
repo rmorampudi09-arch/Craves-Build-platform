@@ -143,7 +143,7 @@ export function SubscriptionEnrollmentForm({ planId }: { planId: string }) {
       const body = await response.json().catch(() => null);
       if (response.status === 401) throw new Error("Your session expired. Sign in again.");
       if ((body as { code?: unknown } | null)?.code === "DELIVERY_ADDRESS_OUT_OF_RANGE") {
-        throw new Error("This chef delivers meal plans within 10 km of their kitchen. Choose a saved address closer to the chef.");
+        throw new Error("This chef delivers meal plans within 5 km of their kitchen. Choose a saved address closer to the chef.");
       }
       if (response.status === 409 && isDeletionPaused((body as { code?: string } | null)?.code)) {
         setPaused(true);

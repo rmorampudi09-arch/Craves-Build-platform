@@ -47,7 +47,7 @@ interface KitchensGridProps {
   limit?: number;
   /** The Kitchens page draws its cards (KitchenCard) in a grid; Home's row of cards is the default. Each must be an <li>. */
   renderKitchen?: (kitchen: NearbyKitchen, summary: KitchenDishSummary | undefined, open: () => void) => ReactNode;
-  /** How many kitchens cook within 10 km in all (more pages may still be to load): Home's "See all 24 kitchens". */
+  /** How many kitchens cook within 5 km in all (more pages may still be to load): Home's "See all 24 kitchens". */
   totalNearby?: number;
 }
 
@@ -411,7 +411,7 @@ function ChefsGrid({ kitchens, searchTerm, state, message, onSelectKitchen, onRe
     >
       <div className="mb-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          {/* The app's words (1.31): "Nearby kitchens" and how many cook within 10 km. */}
+          {/* The app's words (1.31): "Nearby kitchens" and how many cook within 5 km. */}
           <h2
             id="nearby-kitchens-heading"
             className="mt-1.5 font-display text-2xl font-black tracking-[-0.035em] text-[#1A1A1A] lg:text-[1.75rem]"
@@ -423,7 +423,7 @@ function ChefsGrid({ kitchens, searchTerm, state, message, onSelectKitchen, onRe
           <span className="rounded-full bg-[#F6F7F8] px-3.5 py-2 text-sm font-semibold text-[#6B6B6B]">
             {searchTerm.trim()
               ? `${kitchens.length} ${kitchens.length === 1 ? "match" : "matches"}`
-              : `${Math.max(totalNearby ?? 0, kitchens.length)} within 10 km`}
+              : `${Math.max(totalNearby ?? 0, kitchens.length)} within 5 km`}
           </span>
         ) : null}
       </div>

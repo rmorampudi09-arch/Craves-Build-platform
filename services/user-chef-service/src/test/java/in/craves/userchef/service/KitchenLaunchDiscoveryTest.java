@@ -17,7 +17,7 @@ import org.springframework.web.client.RestClient;
 
 class KitchenLaunchDiscoveryTest {
     private static final String URL =
-        "https://api.example.test/api/v1/discovery/kitchens?latitude=17.465&longitude=78.357&radiusMeters=10000&page=0&size=1";
+        "https://api.example.test/api/v1/discovery/kitchens?latitude=17.465&longitude=78.357&radiusMeters=5000&page=0&size=1";
 
     private KitchenLaunchAlertProperties properties;
     private MockRestServiceServer server;

@@ -35,7 +35,7 @@ interface HomeSearchOverlayProps {
   foodPreference: HomeFoodPreference;
   /** Veg mode: only these kitchens (pure veg, or cooking veg) and their dishes, also among what the catalog search finds. */
   onlyKitchenIds?: ReadonlySet<string> | null;
-  /** The delivery spot: the catalog search looks 10 km around it. */
+  /** The delivery spot: the catalog search looks 5 km around it. */
   latitude: number | null;
   longitude: number | null;
   onSearchTermChange: (value: string) => void;

@@ -398,7 +398,7 @@ class CustomPlanSwapServiceTest {
         UUID dish = UUID.randomUUID();
         when(catalog.requireSellableOwnedItem(dish, CHEF_A)).thenReturn(new MenuItem(dish, UUID.randomUUID(), "Dosa", "MAIN",
             "VEG", new BigDecimal("90.00"), "INR", true, "ACTIVE"));
-        when(subscriptions.isAddressNearChef(CUSTOMER, ROW.deliveryAddressId(), CHEF_A, 10000)).thenReturn(true);
+        when(subscriptions.isAddressNearChef(CUSTOMER, ROW.deliveryAddressId(), CHEF_A, 5000)).thenReturn(true);
 
         requests.replaceChef(REQUEST, target.id(), new CustomPlanModels.ReplaceChefRequest(CHEF_A, dish, null), CUST);
 

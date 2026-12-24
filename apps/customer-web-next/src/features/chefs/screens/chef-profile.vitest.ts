@@ -40,7 +40,7 @@ const biryani = {
   id: "11111111-2222-4333-8444-555555555555", kitchenId: KITCHEN, name: "Mutton biryani", chef: "Ammi's Dastarkhwan", category: "Biryani",
   price: 240, currency: "INR", img: "/brand/craves-logo.svg", imageIsPlaceholder: true, time: "40 min", prepMinutes: 40, veg: false, foodType: "NON_VEG", desc: "",
 };
-const nearby = (ids: string[], hasNext = false) => ({ kitchens: ids.map((id) => ({ id })), radiusMeters: 10_000, hasNext, totalElements: ids.length });
+const nearby = (ids: string[], hasNext = false) => ({ kitchens: ids.map((id) => ({ id })), radiusMeters: 5_000, hasNext, totalElements: ids.length });
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: [], nextCursor: null })));
@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 describe("Kitchen page", () => {
-  it("opens a kitchen beyond 10 km by its id, says it doesn't deliver here and leaves Add out", async () => {
+  it("opens a kitchen beyond 5 km by its id, says it doesn't deliver here and leaves Add out", async () => {
     api.discoverKitchens.mockResolvedValue(nearby(["4b1c0000-0000-4000-8000-000000000002"]));
     render(createElement(ChefProfilePage));
     expect(await screen.findByRole("heading", { level: 1, name: "Ammi's Dastarkhwan" })).toBeTruthy();

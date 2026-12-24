@@ -156,7 +156,7 @@ export function SubscriptionPlanBrowser() {
     const near = typeof address?.lat === "number" && typeof address.lng === "number" ? `?latitude=${address.lat}&longitude=${address.lng}` : "";
     setNearby(Boolean(near));
     try {
-      // With an address only chefs within 10 km of it are listed; without one, every plan, as the app lists them.
+      // With an address only chefs within 5 km of it are listed; without one, every plan, as the app lists them.
       const response = await fetch(`/api/subscriptions/plans${near}`, { cache: "no-store" });
       const items = response.ok
         ? parsePublicSubscriptionPlans(await response.json().catch(() => null))
@@ -240,7 +240,7 @@ export function SubscriptionPlanBrowser() {
           </label>
           {!nearby ? (
             <p className="mb-5 rounded-2xl bg-[#F1F3F5] p-4 text-sm text-[#1A1A1A]" role="status">
-              Showing plans from every kitchen. Chefs deliver meal plans within 10 km.{" "}
+              Showing plans from every kitchen. Chefs deliver meal plans within 5 km.{" "}
               <Link href="/addresses" className="font-bold underline underline-offset-2">
                 Set your delivery address
               </Link>{" "}

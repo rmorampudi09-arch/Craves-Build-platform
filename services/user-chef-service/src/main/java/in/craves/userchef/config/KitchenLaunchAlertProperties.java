@@ -9,7 +9,7 @@ public class KitchenLaunchAlertProperties {
     /** Origin that serves the public catalog discovery route, such as https://api.craves.in. */
     private String discoveryBaseUrl = "";
     /** Same radius as the customer Home "Kitchens near you" query. */
-    private int radiusMeters = 10_000;
+    private int radiusMeters = 5_000;
     private int batchSize = 100;
 
     public boolean isEnabled() {

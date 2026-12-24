@@ -35,7 +35,8 @@ describe("dish filters", () => {
     expect(matchesDishFilters(cheap, { ...DEFAULT_DISH_FILTERS, ready: "30" })).toBe(true);
     expect(matchesDishFilters(mid, { ...DEFAULT_DISH_FILTERS, ready: "30" })).toBe(false);
     expect(matchesDishFilters(unknown, { ...DEFAULT_DISH_FILTERS, ready: "45" })).toBe(false);
-    expect(matchesDishFilters(mid, { ...DEFAULT_DISH_FILTERS, distance: "5" })).toBe(true);
+    expect(matchesDishFilters(cheap, { ...DEFAULT_DISH_FILTERS, distance: "3" })).toBe(true);
+    expect(matchesDishFilters(mid, { ...DEFAULT_DISH_FILTERS, distance: "3" })).toBe(false);
     expect(matchesDishFilters(unknown, { ...DEFAULT_DISH_FILTERS, distance: "3" })).toBe(false);
     expect(matchesFoodPreference(dish({ foodType: "EGG", veg: false }), "egg")).toBe(true);
     expect(matchesFoodPreference(dish({ foodType: "EGG", veg: false }), "non-veg")).toBe(false);

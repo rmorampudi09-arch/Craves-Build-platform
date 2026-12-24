@@ -79,8 +79,8 @@ class CustomPlanEligibilityDatabaseTest {
 
     List<EligibleChef> lunch() { return eligibility.chefsFor(customer, address, 2, "LUNCH"); }
 
-    @Test void chefInsideTenKmWithARuleIsListed() {
-        UUID near = chefAt(1_000, "ACTIVE", 3), far = chefAt(5_000, "ACTIVE", 3);
+    @Test void chefInsideFiveKmWithARuleIsListed() {
+        UUID near = chefAt(1_000, "ACTIVE", 3), far = chefAt(4_900, "ACTIVE", 3);
         List<EligibleChef> found = lunch();
         assertEquals(List.of(near, far), found.stream().map(EligibleChef::chefIdentityId).toList());
         assertTrue(Math.abs(found.get(0).distanceMeters() - 1_000) < 30);
@@ -94,8 +94,8 @@ class CustomPlanEligibilityDatabaseTest {
         assertTrue(lunch().isEmpty());
     }
 
-    @Test void chefBeyondTenKmIsNotListed() {
-        chefAt(10_100, "ACTIVE", 3);
+    @Test void chefBeyondFiveKmIsNotListed() {
+        chefAt(5_100, "ACTIVE", 3);
         assertTrue(lunch().isEmpty());
     }
 

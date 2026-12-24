@@ -33,20 +33,7 @@ import { chosenOptionsText } from "@/shared/lib/order-options";
 import { returnToListPath } from "@/shared/lib/return-scroll";
 import { sessionFetch } from "@/shared/lib/session-fetch";
 import { ChefFace } from "@/shared/ui/data-display/ChefFace";
-
-/** Exact money: whole rupees stay whole, paise are never rounded away. */
-function money(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch {
-    return "₹" + amount.toFixed(2);
-  }
-}
+import { billMoney, OrderBill } from "@/shared/ui/data-display/OrderBill";
 
 const clock = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
 const dayAndTime = new Intl.DateTimeFormat("en-IN", {
@@ -318,20 +305,13 @@ export function CustomerOrderStatus({
   const payment = paymentStatus(order.status, { abandoned, confirming: unpaid && justPaid });
   // A paid order on its way shows as the Kitchen Calendar's day sheet; unpaid and closed orders keep their card.
   const sheet = orderCalendar(order, delivery) !== null;
-  const bill: [string, number][] = [
-    ["Item total", order.foodSubtotal],
-    ["Platform fee", order.platformFee],
-    ["Taxes", order.taxAmount],
-    ["Delivery fee", order.deliveryFee],
-  ];
-
   return (
     // While unpaid, checkout's pay bar (up to ~150px with a payment message) sits where the tab bar was.
     <div
       className={`${calendarCondensed.variable} min-h-screen ${sheet ? "bg-[#FFFEFA]" : "bg-white"} pb-[calc(6.5rem+env(safe-area-inset-bottom))] has-[[data-craves-action-bar]]:pb-[calc(10rem+env(safe-area-inset-bottom))] text-[#1A1A1A] md:pb-12`}
     >
       {parcelDue && !reduceMotion && !problem ? (
-        <PaidParcel order={order} amount={money(order.grandTotal, order.currency)} photos={photos} onDone={endParcel} />
+        <PaidParcel order={order} amount={billMoney(order.grandTotal, order.currency)} photos={photos} onDone={endParcel} />
       ) : null}
       {header}
 
@@ -487,27 +467,16 @@ export function CustomerOrderStatus({
                       {item.chosenOptions ? <span className="block text-[0.8125rem] text-[#4A4A4A]">{chosenOptionsText(item.chosenOptions)}</span> : null}
                       {/* Like the app: "2 × ₹120 · Main course". */}
                       <span className="block text-[0.8125rem] tabular-nums text-[#6B6B6B]">
-                        {item.quantity} × {money(item.unitPrice, order.currency)} · {categoryLabel(item.category)}
+                        {item.quantity} × {billMoney(item.unitPrice, order.currency)} · {categoryLabel(item.category)}
                       </span>
                     </span>
-                    <span className="shrink-0 tabular-nums">{money(item.lineTotal, order.currency)}</span>
+                    <span className="shrink-0 tabular-nums">{billMoney(item.lineTotal, order.currency)}</span>
                   </li>
                 ))}
               </ul>
-              <dl className="mt-4 space-y-1.5 border-t border-[#E5E7EB] pt-4 text-sm text-[#4A4A4A]">
-                {bill.map(([label, amount]) =>
-                  amount > 0 || label === "Item total" ? (
-                    <div key={label} className="flex justify-between gap-3">
-                      <dt>{label}</dt>
-                      <dd className="tabular-nums">{money(amount, order.currency)}</dd>
-                    </div>
-                  ) : null,
-                )}
-                <div className="flex justify-between gap-3 border-t border-[#E5E7EB] pt-3 text-base font-bold text-[#1A1A1A]">
-                  <dt>{abandoned ? "Order total" : awaitingPayment ? "To pay" : "Total paid"}</dt>
-                  <dd className="tabular-nums">{money(order.grandTotal, order.currency)}</dd>
-                </div>
-              </dl>
+              <div className="mt-4 border-t border-[#E5E7EB] pt-4">
+                <OrderBill bill={order} label={abandoned ? "Order total" : awaitingPayment ? "To pay" : "Total paid"} />
+              </div>
             </section>
 
             {awaitingPayment && PaymentStep ? <PaymentStep order={order} onSettled={() => void refresh(true)} /> : null}

@@ -36,7 +36,6 @@ const TEXT = messages({
     emptyText: "When you withdraw, the money sent to your bank is listed here.",
     goToBalance: "Go to Balance & payouts",
     requested: "Requested {when}",
-    bankRef: "Bank ref {ref}",
     details: "Payout details",
     amount: "Amount",
     status: "Status",
@@ -53,7 +52,6 @@ const TEXT = messages({
     emptyText: "మీరు డబ్బు తీసుకున్నప్పుడు, మీ బ్యాంక్‌కు పంపిన డబ్బు ఇక్కడ కనిపిస్తుంది.",
     goToBalance: "మీ డబ్బు, చెల్లింపులు చూడండి",
     requested: "{when} అడిగారు",
-    bankRef: "బ్యాంక్ రిఫరెన్స్ {ref}",
     details: "చెల్లింపు వివరాలు",
     amount: "మొత్తం",
     status: "స్థితి",
@@ -70,7 +68,6 @@ const TEXT = messages({
     emptyText: "ನೀವು ಹಣ ತೆಗೆದುಕೊಂಡಾಗ, ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ ಕಳುಹಿಸಿದ ಹಣ ಇಲ್ಲಿ ಕಾಣುತ್ತದೆ.",
     goToBalance: "ನಿಮ್ಮ ಹಣ, ಪಾವತಿಗಳು ನೋಡಿ",
     requested: "{when} ಕೇಳಿದ್ದೀರಿ",
-    bankRef: "ಬ್ಯಾಂಕ್ ರೆಫರೆನ್ಸ್ {ref}",
     details: "ಪಾವತಿ ವಿವರಗಳು",
     amount: "ಮೊತ್ತ",
     status: "ಸ್ಥಿತಿ",
@@ -185,11 +182,6 @@ export function ChefPayoutHistory() {
                       <span className="chef-row-meta block">
                         {format(text.requested, { when: requested(payout.createdAt, now, language) })}
                       </span>
-                      {payout.transferReference ? (
-                        <span className="chef-row-meta block break-all">
-                          {format(text.bankRef, { ref: payout.transferReference })}
-                        </span>
-                      ) : null}
                     </span>
                     <ChefPill tone={status.tone}>{status.label}</ChefPill>
                     <ChevronRight className="chef-chevron h-5 w-5" aria-hidden="true" />

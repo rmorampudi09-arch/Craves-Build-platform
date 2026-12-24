@@ -144,9 +144,23 @@ it("creates the checkout only when Review total is tapped, then shows the fees a
 
   fireEvent.click(review);
   expect(await screen.findByRole("button", { name: "Pay ₹460" })).toBeTruthy();
-  expect(screen.getByText("Delivery fee")).toBeTruthy();
+  expect(screen.getByText("Food ₹400 + delivery ₹30 + fees and taxes ₹30")).toBeTruthy();
   expect(created()).toHaveLength(1);
   expect(JSON.parse(String(created()[0][1]?.body))).toMatchObject({ deliveryAddressId: ADDRESS });
+});
+
+it("counts the dishes of an unpaid checkout the customer comes back to, when the cart is already empty", async () => {
+  const at = new Date().toISOString();
+  const line = (id: string, itemName: string) => ({ id, menuItemId: id, itemName, category: null, foodType: null, unitPrice: 200, quantity: 1, lineTotal: 200 });
+  const order = {
+    id: "88888888-8888-4888-8888-888888888888", checkoutId: CHECKOUT_ID, kitchenId: KITCHEN, kitchenName: "Fixture kitchen",
+    status: "PAYMENT_PENDING", currency: "INR", foodSubtotal: 400, platformFee: 10, taxAmount: 20, deliveryFee: 30, grandTotal: 460,
+    items: [line(BIRYANI, "Hyderabadi biryani"), line(RAITA, "Raita")], createdAt: at, updatedAt: at,
+  };
+  window.sessionStorage.setItem("craves.checkout.id", CHECKOUT_ID);
+  serve([KITCHEN], (url) => (url === `/api/checkout/${CHECKOUT_ID}` ? Response.json({ ...checkout, orders: [order] }) : undefined));
+  render(createElement(CheckoutPage));
+  expect(await screen.findByText("2 items in this order")).toBeTruthy();
 });
 
 it("Back rebuilds the cart from the checkout and drops it, so the cart is never lost", async () => {

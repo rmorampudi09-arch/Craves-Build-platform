@@ -18,7 +18,8 @@ export function formatInr(
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency,
-      minimumFractionDigits: decimals,
+      // Whole rupees stay whole; paise are never rounded away.
+      minimumFractionDigits: Number.isInteger(amount) ? 0 : decimals,
       maximumFractionDigits: decimals,
     }).format(amount);
   } catch {
@@ -43,6 +44,14 @@ export function dateTime(iso: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "";
   const day = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).format(at);
+  return `${day} · ${clockTime(iso)}`;
+}
+
+/** 10 Oct · 1:31 pm in India time: for narrow rows, where the weekday would wrap. */
+export function shortDateTime(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).format(at);
   return `${day} · ${clockTime(iso)}`;
 }
 

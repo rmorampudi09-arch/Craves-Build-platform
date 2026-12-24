@@ -143,16 +143,13 @@ export const createRiderSchema = z.object({
   phone: z.string().regex(/^\+91[6-9][0-9]{9}$/, "Enter the phone as +91 and 10 digits."),
   language: z.enum(["en", "te", "hi"]),
 });
+/** A bank account only: riders are not paid to UPI, and the server refuses a UPI ID. */
 export const payoutAccountInputSchema = z.object({
-  method: z.enum(["UPI", "BANK"]),
-  upiId: z.string().regex(/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/, "Enter a UPI ID like name@bank.").optional(),
-  accountNumber: z.string().regex(/^[0-9]{9,18}$/, "Enter the account number: 9 to 18 digits.").optional(),
-  ifsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter an IFSC like SBIN0001234.").optional(),
+  method: z.literal("BANK"),
+  accountNumber: z.string().regex(/^[0-9]{9,18}$/, "Enter the account number: 9 to 18 digits."),
+  ifsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter an IFSC like SBIN0001234."),
   holderName: z.string().trim().min(2, "Enter the account holder's name.").max(120),
   verifiedInPerson: z.literal(true, { errorMap: () => ({ message: "Tick that you saw the rider and their ID in person." }) }),
-}).superRefine((value, context) => {
-  if (value.method === "UPI" && !value.upiId) context.addIssue({ code: "custom", path: ["upiId"], message: "Enter a UPI ID like name@bank." });
-  if (value.method === "BANK" && (!value.accountNumber || !value.ifsc)) context.addIssue({ code: "custom", path: ["accountNumber"], message: "Enter the account number and IFSC." });
 });
 export const statusEventInputSchema = z.object({
   kind: z.enum(STATUS_EVENT_KINDS), reason: reasonText,

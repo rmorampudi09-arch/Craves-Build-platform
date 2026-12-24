@@ -188,6 +188,13 @@ describe("payment pending after a reload", () => {
 });
 
 describe("the 15 minutes to pay", () => {
+  it("says the exact amount Razorpay charges, paise included, once", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderButton(vi.fn(), undefined, { checkout: { ...checkout, grandTotal: 261.99 } });
+    expect(screen.getByRole("button", { name: "Pay ₹261.99" })).toBeTruthy();
+    expect(screen.queryByText("₹261.99")).toBeNull();
+  });
+
   it("gives Razorpay the time left, on the server's clock", async () => {
     // The device clock is 10 minutes slow; the server created the checkout 5 minutes ago, so 10 minutes are left.
     const serverNow = Date.now() + 10 * 60_000;

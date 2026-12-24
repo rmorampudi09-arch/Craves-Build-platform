@@ -315,10 +315,9 @@ export function ChefOrderDetails({ orderId }: { orderId: string }) {
             <ChevronDown className="h-5 w-5 text-[#6B6B6B] transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <dl className="space-y-2.5 border-t border-[#E3E6EA] px-4 py-4 text-[0.9375rem] md:px-5">
-            <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.food}</dt><dd className="chef-amount font-semibold">{formatInr(order.foodSubtotal, currency)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.platformFee}</dt><dd className="chef-amount font-semibold">{formatInr(order.platformFee, currency)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.tax}</dt><dd className="chef-amount font-semibold">{formatInr(order.taxAmount, currency)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.delivery}</dt><dd className="chef-amount font-semibold">{formatInr(order.deliveryFee, currency)}</dd></div>
+            {([[text.food, order.foodSubtotal], [text.delivery, order.deliveryFee], [text.platformFee, order.platformFee], [text.tax, order.taxAmount]] as const).map(([label, amount]) =>
+              amount > 0 ? <div key={label} className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{label}</dt><dd className="chef-amount">{formatInr(amount, currency)}</dd></div> : null,
+            )}
             <div className="flex justify-between gap-3 border-t border-[#E3E6EA] pt-2.5"><dt className="font-semibold">{isUnpaidOrder(order.status) ? text.orderTotal : text.customerPaid}</dt><dd className="chef-amount font-bold">{formatInr(order.grandTotal, currency)}</dd></div>
             <p className="pt-1 text-[0.8125rem] leading-5 text-[#6B6B6B]">{text.billNote}</p>
           </dl>

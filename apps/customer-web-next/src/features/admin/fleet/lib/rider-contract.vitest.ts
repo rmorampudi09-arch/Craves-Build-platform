@@ -119,12 +119,15 @@ describe("status event rules", () => {
 });
 
 describe("payout account input", () => {
-  const upi = { method: "UPI", upiId: "ravi@okaxis", holderName: "RAVI KUMAR", verifiedInPerson: true };
-  it("needs the in-person tick and the method's details", () => {
-    expect(payoutAccountInputSchema.safeParse(upi).success).toBe(true);
-    expect(payoutAccountInputSchema.safeParse({ ...upi, verifiedInPerson: false }).error?.issues[0]?.message).toBe("Tick that you saw the rider and their ID in person.");
-    expect(payoutAccountInputSchema.safeParse({ ...upi, upiId: undefined }).success).toBe(false);
-    expect(payoutAccountInputSchema.safeParse({ method: "BANK", accountNumber: "123456789012", ifsc: "SBIN0001234", holderName: "RAVI KUMAR", verifiedInPerson: true }).success).toBe(true);
-    expect(payoutAccountInputSchema.safeParse({ method: "BANK", accountNumber: "1234", ifsc: "SBIN0001234", holderName: "RAVI KUMAR", verifiedInPerson: true }).success).toBe(false);
+  const bank = { method: "BANK", accountNumber: "123456789012", ifsc: "SBIN0001234", holderName: "RAVI KUMAR", verifiedInPerson: true };
+  it("needs the in-person tick, the account number and the IFSC", () => {
+    expect(payoutAccountInputSchema.safeParse(bank).success).toBe(true);
+    expect(payoutAccountInputSchema.safeParse({ ...bank, verifiedInPerson: false }).error?.issues[0]?.message).toBe("Tick that you saw the rider and their ID in person.");
+    expect(payoutAccountInputSchema.safeParse({ ...bank, accountNumber: "1234" }).success).toBe(false);
+    expect(payoutAccountInputSchema.safeParse({ ...bank, accountNumber: undefined }).success).toBe(false);
+    expect(payoutAccountInputSchema.safeParse({ ...bank, ifsc: undefined }).success).toBe(false);
+  });
+  it("takes a bank account only, never a UPI ID", () => {
+    expect(payoutAccountInputSchema.safeParse({ method: "UPI", upiId: "ravi@okaxis", holderName: "RAVI KUMAR", verifiedInPerson: true }).success).toBe(false);
   });
 });

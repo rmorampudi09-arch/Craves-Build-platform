@@ -65,4 +65,10 @@ describe('referral refusal helpers', () => {
     expect(isReferralNotEnrolled(new AppApiError('REFERRAL_ACCOUNT_NOT_ENROLLED_OR_INACTIVE', 'x', 500))).toBe(false);
     expect(isReferralNotEnrolled(undefined)).toBe(false);
   });
+
+  it('counts the code read finding no member row (409 SOURCE_DEPENDENCY_MISSING) as not joined yet, as the website does', () => {
+    expect(isReferralNotEnrolled(new AppApiError('SOURCE_DEPENDENCY_MISSING', 'x', 409))).toBe(true);
+    expect(isReferralNotEnrolled(new AppApiError('HTTP_409', 'x', 409))).toBe(false);
+    expect(isReferralNotEnrolled(new AppApiError('SOURCE_DEPENDENCY_MISSING', 'x', 500))).toBe(false);
+  });
 });

@@ -11,6 +11,12 @@ export function emailVerificationErrorMessage(
   if (failure.code === 'EMAIL_VERIFICATION_RATE_LIMITED' || failure.status === 429) {
     return 'Too many verification attempts. Wait a moment and check your email status before trying again.';
   }
+  if (failure.code === 'EMAIL_IN_USE') {
+    return 'This email is already used by another Craves account. Use a different email.';
+  }
+  if (failure.code === 'RECENT_SIGN_IN_REQUIRED') {
+    return 'To change your email, log out, log in again and then try once more.';
+  }
   if (failure.code === 'EMAIL_REQUEST_CONFLICT' || failure.status === 409) {
     return 'Your email verification changed. Refresh its status before trying again.';
   }

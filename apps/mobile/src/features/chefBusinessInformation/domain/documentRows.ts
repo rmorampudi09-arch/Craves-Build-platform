@@ -33,6 +33,10 @@ function titleOf(document: ChefEvidence, details: OnboardingState['details']): s
       return `${proofName(details)} · front`;
     case 'SELECTED_PROOF_BACK':
       return `${proofName(details)} · back`;
+    case 'GOVERNMENT_ID_FRONT':
+      return 'Government ID · front';
+    case 'GOVERNMENT_ID_BACK':
+      return 'Government ID · back';
     case 'KITCHEN_PHOTO_1':
       return 'Kitchen photo';
     case 'KITCHEN_PHOTO_2':

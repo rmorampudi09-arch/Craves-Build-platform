@@ -69,6 +69,22 @@ describe('production Razorpay native gateway adapter', () => {
     );
   });
 
+  it('opens with only the way to pay a coupon allows, and with every way otherwise', async () => {
+    mockRazorpayOpen.mockResolvedValue({
+      razorpay_payment_id: 'pay_Razorpay456',
+      razorpay_order_id: handoff.providerOrderId,
+      razorpay_signature: 'signed_payload_proof',
+    });
+
+    await openRazorpayCheckout(handoff, {}, 'CARD');
+    await openRazorpayCheckout(handoff);
+
+    const [limited, open] = mockRazorpayOpen.mock.calls.map(([options]) => options);
+    expect(Object.keys(limited.method).filter(way => limited.method[way])).toEqual(['card']);
+    expect(limited.method).toMatchObject({upi: false, netbanking: false, wallet: false, emi: false, paylater: false});
+    expect(open).not.toHaveProperty('method');
+  });
+
   it('rejects payment amounts with more than two INR decimal places', async () => {
     await expect(
       openRazorpayCheckout({

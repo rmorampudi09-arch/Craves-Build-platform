@@ -1,5 +1,6 @@
 import React, {useCallback, useState} from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   RefreshControl,
@@ -11,6 +12,7 @@ import {
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useQueryClient} from '@tanstack/react-query';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useCustomerBottomNavScroll} from '../../../app/navigation/CustomerBottomNavController';
 import type {CustomerProfileStackParamList} from '../../../app/navigation/types';
 import {useAppDispatch, useAppSelector} from '../../../app/store/hooks';
@@ -18,7 +20,6 @@ import {toAppApiError} from '../../../core/http/apiError';
 import {
   borderWidth,
   colors,
-  elevation,
   fontWeight,
   iconSize,
   radius,
@@ -26,10 +27,10 @@ import {
   touchTarget,
   typography,
 } from '../../../design/tokens';
-import {Button} from '../../../shared/components/Button';
 import {Icon} from '../../../shared/components/Icon';
 import {TerminalState} from '../../../shared/components/LifecycleStates';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
+import {SheetModal} from '../../../shared/components/SheetModal';
 import {resolveCartAddressSelection} from '../../cart/domain/cartAddressSelection';
 import {CART_DELIVERY_QUOTE_CONTRACT_BLOCKER} from '../../cart/domain/cartDeliveryQuote';
 import {
@@ -91,91 +92,142 @@ function AddressesSkeleton() {
   );
 }
 
-function AddressCard({
+function addressIconName(address: CustomerAddress): 'home' | 'work' | 'location' {
+  if (address.addressLabel === 'HOME') {
+    return 'home';
+  }
+  return address.addressLabel === 'WORK' ? 'work' : 'location';
+}
+
+/** One saved address: tap the row to deliver there (or to fix it when it cannot be used); ⋮ opens Edit / Delete. */
+function AddressRow({
   address,
   selected,
-  deleting,
-  delivering,
-  onDelete,
-  onDeliver,
-  onEdit,
+  busy,
+  last,
+  onPress,
+  onMore,
 }: {
   address: CustomerAddress;
   selected: boolean;
-  deleting: boolean;
-  delivering: boolean;
-  onDelete: () => void;
-  onDeliver: () => void;
-  onEdit: () => void;
+  busy: boolean;
+  last: boolean;
+  onPress: () => void;
+  onMore: () => void;
 }) {
-  const busy = deleting || delivering;
   const deliveryReady = isCustomerAddressDeliveryReady(address);
+  const label = customerAddressLabel(address);
+  const contact = [address.recipientName, address.contactPhoneNumber]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <View style={[styles.addressCard, selected && styles.addressCardSelected]}>
-      <View style={styles.addressHeading}>
-        <View style={styles.addressIcon}>
-          <Icon name="location" size={iconSize.md} color={colors.flameRed} />
+    <View style={[styles.row, !last && styles.rowDivider]}>
+      <Pressable
+        accessibilityHint={
+          deliveryReady
+            ? 'Delivers your order to this address'
+            : 'Opens the address so you can add its map pin'
+        }
+        accessibilityLabel={`${label}, ${customerAddressDisplayLine(address)}`}
+        accessibilityRole="radio"
+        accessibilityState={{checked: selected, disabled: busy, busy}}
+        disabled={busy}
+        onPress={onPress}
+        style={({pressed}) => [styles.rowMain, pressed && styles.pressed]}>
+        <View style={styles.rowIcon}>
+          <Icon
+            color={selected ? colors.flameRedAccessible : colors.espressoBrown}
+            name={addressIconName(address)}
+            size={iconSize.md}
+            surface={false}
+          />
         </View>
-        <View style={styles.addressHeadingCopy}>
+        <View style={styles.rowCopy}>
           <View style={styles.labelRow}>
-            <Text style={styles.addressLabel}>{customerAddressLabel(address)}</Text>
+            <Text style={styles.addressLabel}>{label}</Text>
             {selected ? (
-              <View style={styles.selectedBadge}>
-                <Icon name="check" size={iconSize.xs} color={colors.flameRed} />
-                <Text style={styles.selectedBadgeText}>Selected</Text>
+              <View style={styles.selectedPill}>
+                <Text style={styles.selectedPillText}>Delivering here</Text>
               </View>
             ) : null}
           </View>
-          <Text style={styles.recipientName}>
-            {address.recipientName || 'Address details need an update'}
-          </Text>
-          <Text style={styles.phone}>{address.contactPhoneNumber}</Text>
+          <Text style={styles.fullAddress}>{customerAddressDisplayLine(address)}</Text>
+          {contact ? <Text style={styles.contact}>{contact}</Text> : null}
+          {!deliveryReady ? (
+            <Text style={styles.updateNotice}>Map pin missing. Edit to deliver here.</Text>
+          ) : null}
         </View>
-      </View>
+        <View style={styles.radioSlot}>
+          {busy ? (
+            <ActivityIndicator color={colors.flameRedAccessible} size="small" />
+          ) : (
+            <View
+              style={[
+                styles.radio,
+                selected && styles.radioSelected,
+                !deliveryReady && styles.radioDisabled,
+              ]}>
+              {selected ? <View style={styles.radioDot} /> : null}
+            </View>
+          )}
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityLabel={`More options for ${label}`}
+        accessibilityRole="button"
+        disabled={busy}
+        hitSlop={spacing.xs}
+        onPress={onMore}
+        style={({pressed}) => [styles.moreButton, pressed && styles.pressed]}>
+        <Icon color={colors.textSecondary} name="more" size={iconSize.sm} surface={false} />
+      </Pressable>
+    </View>
+  );
+}
 
-      <Text style={styles.fullAddress}>{customerAddressDisplayLine(address)}</Text>
-
-      {!deliveryReady ? (
-        <View style={styles.updateNotice}>
-          <Text style={styles.updateNoticeText}>
-            Update this saved address before using it for delivery. Older saved
-            addresses may be missing the mapped location or locality details.
+/** The ⋮ sheet for one address. Closing is instant, so the editor or the delete dialog can open straight after. */
+function AddressMenuSheet({
+  address,
+  onClose,
+  onEdit,
+  onDelete,
+}: {
+  address: CustomerAddress | null;
+  onClose: () => void;
+  onEdit: (address: CustomerAddress) => void;
+  onDelete: (address: CustomerAddress) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <SheetModal onRequestClose={onClose} visible={address !== null}>
+      {address ? (
+        <View
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          style={[styles.sheet, {paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.xs}]}>
+          <View style={styles.sheetGrab} />
+          <Text accessibilityRole="header" style={styles.sheetTitle}>
+            {customerAddressLabel(address)}
           </Text>
+          <Text style={styles.sheetAddress}>{customerAddressDisplayLine(address)}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onEdit(address)}
+            style={({pressed}) => [styles.sheetAction, pressed && styles.pressed]}>
+            <Icon color={colors.espressoBrown} name="edit" size={iconSize.md} surface={false} />
+            <Text style={styles.sheetActionText}>Edit address</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onDelete(address)}
+            style={({pressed}) => [styles.sheetAction, pressed && styles.pressed]}>
+            <Icon color={colors.flameRedAccessible} name="trash" size={iconSize.md} surface={false} />
+            <Text style={[styles.sheetActionText, styles.sheetDeleteText]}>Delete address</Text>
+          </Pressable>
         </View>
       ) : null}
-
-      <View style={styles.actions}>
-        <Button
-          disabled={busy}
-          label="Edit"
-          onPress={onEdit}
-          style={styles.actionButton}
-          variant="outline"
-        />
-        <Button
-          disabled={busy}
-          label="Delete"
-          loading={deleting}
-          onPress={onDelete}
-          style={styles.actionButton}
-          variant="ghost"
-        />
-      </View>
-      <Button
-        disabled={busy || !deliveryReady}
-        label={
-          !deliveryReady
-            ? 'Update address to deliver'
-            : selected
-              ? 'Deliver Here · Selected'
-              : 'Deliver Here'
-        }
-        loading={delivering}
-        onPress={onDeliver}
-        style={styles.deliverButton}
-      />
-    </View>
+    </SheetModal>
   );
 }
 
@@ -193,6 +245,7 @@ export function CustomerAddressesScreen() {
   const [deliveringId, setDeliveringId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [editorTarget, setEditorTarget] = useState<EditorTarget>(null);
+  const [menuAddress, setMenuAddress] = useState<CustomerAddress | null>(null);
 
   const performDelete = useCallback(
     async (address: CustomerAddress) => {
@@ -392,28 +445,30 @@ export function CustomerAddressesScreen() {
     }
 
     return (
-      <View style={styles.list}>
-        {addressesQuery.addresses.map(address => {
+      <View accessibilityRole="radiogroup" style={styles.list}>
+        <Text style={styles.sectionLabel}>SAVED ADDRESSES</Text>
+        {addressesQuery.addresses.map((address, index) => {
           const selected =
             selectedLocation?.addressId === address.id ||
             cartDependencies.address.addressId === address.id;
           return (
-            <AddressCard
+            <AddressRow
               address={address}
-              deleting={deletingId === address.id}
-              delivering={deliveringId === address.id}
+              busy={deletingId === address.id || deliveringId === address.id}
               key={address.id}
-              onDelete={() => confirmDelete(address)}
-              onDeliver={() => {
+              last={index === addressesQuery.addresses.length - 1}
+              onMore={() => setMenuAddress(address)}
+              onPress={() => {
+                if (!isCustomerAddressDeliveryReady(address)) {
+                  setFeedback(null);
+                  setEditorTarget({mode: 'edit', address});
+                  return;
+                }
                 handleDeliverHere(address).catch(caught => {
                   const error = toAppApiError(caught);
                   setFeedback({tone: 'error', message: error.message});
                   setDeliveringId(null);
                 });
-              }}
-              onEdit={() => {
-                setFeedback(null);
-                setEditorTarget({mode: 'edit', address});
               }}
               selected={selected}
             />
@@ -464,23 +519,21 @@ export function CustomerAddressesScreen() {
             }
             scrollEventThrottle={bottomNavScroll.scrollEventThrottle}
             showsVerticalScrollIndicator={false}>
-            <View style={styles.intro}>
-              <Text style={styles.introTitle}>Saved delivery addresses</Text>
-              <Text style={styles.introCopy}>
-                Add, edit or remove saved addresses. Craves uses your current
-                browsing location when the app opens; choose Deliver Here only
-                when you want a saved address for the current order.
-              </Text>
-              {!addressesQuery.sessionRequired ? (
-                <Button
-                  label="Add new address"
-                  leftIcon="location"
+            {!addressesQuery.sessionRequired ? (
+              <View style={styles.intro}>
+                <Text style={styles.introCopy}>
+                  Tap an address to deliver your order there.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
                   onPress={openAdd}
-                  style={styles.addButton}
-                  variant="outline"
-                />
-              ) : null}
-            </View>
+                  style={({pressed}) => [styles.addRow, pressed && styles.pressed]}>
+                  <Icon color={colors.flameRedAccessible} name="plus" size={iconSize.md} surface={false} />
+                  <Text style={styles.addRowText}>Add new address</Text>
+                  <Icon color={colors.textSecondary} name="chevron-right" size={iconSize.sm} surface={false} />
+                </Pressable>
+              </View>
+            ) : null}
 
             {feedback ? (
               <View
@@ -503,6 +556,20 @@ export function CustomerAddressesScreen() {
           </ScrollView>
         </View>
       </ScreenShell>
+
+      <AddressMenuSheet
+        address={menuAddress}
+        onClose={() => setMenuAddress(null)}
+        onDelete={address => {
+          setMenuAddress(null);
+          confirmDelete(address);
+        }}
+        onEdit={address => {
+          setMenuAddress(null);
+          setFeedback(null);
+          setEditorTarget({mode: 'edit', address});
+        }}
+      />
 
       {editorTarget ? (
         <CustomerAddressEditorModal
@@ -554,18 +621,30 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     alignSelf: 'center',
     marginBottom: spacing.md,
-  },
-  introTitle: {
-    color: colors.espressoBrown,
-    fontSize: typography.heading,
-    fontWeight: fontWeight.bold,
+    gap: spacing.md,
   },
   introCopy: {
     color: colors.textSecondary,
     fontSize: typography.small,
-    marginTop: spacing.xs,
+    lineHeight: 20,
   },
-  addButton: {marginTop: spacing.md, alignSelf: 'stretch'},
+  addRow: {
+    minHeight: touchTarget.comfortable,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: borderWidth.standard,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  addRowText: {
+    flex: 1,
+    color: colors.flameRedAccessible,
+    fontSize: typography.body,
+    fontWeight: fontWeight.semibold,
+  },
   feedback: {
     width: '100%',
     maxWidth: 640,
@@ -589,30 +668,29 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 640,
     alignSelf: 'center',
-    gap: spacing.md,
   },
-  addressCard: {
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: borderWidth.standard,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    ...elevation.card,
+  sectionLabel: {
+    color: colors.textSecondary,
+    fontSize: typography.tiny,
+    fontWeight: fontWeight.semibold,
+    letterSpacing: 1,
+    marginTop: spacing.xs,
   },
-  addressCardSelected: {borderColor: colors.flameRed},
-  addressHeading: {
+  row: {flexDirection: 'row', alignItems: 'flex-start'},
+  rowDivider: {
+    borderBottomWidth: borderWidth.standard,
+    borderBottomColor: colors.border,
+  },
+  rowMain: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
+    paddingVertical: spacing.md,
   },
-  addressIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addressHeadingCopy: {flex: 1, minWidth: 0},
+  rowIcon: {paddingTop: 1},
+  rowCopy: {flex: 1, minWidth: 0},
   labelRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -624,57 +702,109 @@ const styles = StyleSheet.create({
     fontSize: typography.body,
     fontWeight: fontWeight.bold,
   },
-  selectedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
+  selectedPill: {
     paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.xxs,
+    paddingVertical: 2,
     borderRadius: radius.pill,
-    backgroundColor: colors.white,
+    backgroundColor: colors.errorSoft,
   },
-  selectedBadgeText: {
-    color: colors.flameRed,
+  selectedPillText: {
+    color: colors.flameRedAccessible,
     fontSize: typography.tiny,
     fontWeight: fontWeight.semibold,
   },
-  recipientName: {
+  fullAddress: {
     color: colors.textPrimary,
     fontSize: typography.small,
-    fontWeight: fontWeight.semibold,
-    marginTop: spacing.xs,
-  },
-  phone: {
-    color: colors.textSecondary,
-    fontSize: typography.small,
+    lineHeight: 20,
     marginTop: spacing.xxs,
   },
-  fullAddress: {
+  contact: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: spacing.xxs,
+  },
+  updateNotice: {
+    color: colors.warningText,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: fontWeight.medium,
+    marginTop: spacing.xs,
+  },
+  radioSlot: {
+    width: 24,
+    height: 24,
+    marginTop: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioSelected: {borderColor: colors.flameRedAccessible},
+  radioDisabled: {borderColor: colors.border, backgroundColor: colors.surfaceMuted},
+  radioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.flameRedAccessible,
+  },
+  moreButton: {
+    width: 40,
+    height: touchTarget.minimum,
+    marginTop: spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheet: {
+    paddingTop: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    backgroundColor: colors.white,
+  },
+  sheetGrab: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    marginBottom: spacing.md,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+  },
+  sheetTitle: {
+    color: colors.textPrimary,
+    fontSize: 18,
+    fontWeight: fontWeight.bold,
+  },
+  sheetAddress: {
     color: colors.textSecondary,
     fontSize: typography.small,
     lineHeight: 20,
-    marginTop: spacing.md,
+    marginTop: spacing.xxs,
+    marginBottom: spacing.sm,
   },
-  updateNotice: {
-    marginTop: spacing.md,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: borderWidth.standard,
-    borderColor: colors.warning,
-    backgroundColor: colors.white,
-  },
-  updateNoticeText: {
-    color: colors.textSecondary,
-    fontSize: typography.small,
-    lineHeight: 19,
-  },
-  actions: {
+  sheetAction: {
+    minHeight: touchTarget.comfortable,
     flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.md,
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xxs,
+    borderTopWidth: borderWidth.standard,
+    borderTopColor: colors.border,
   },
-  actionButton: {flex: 1},
-  deliverButton: {marginTop: spacing.sm},
+  sheetActionText: {
+    color: colors.textPrimary,
+    fontSize: typography.body,
+    fontWeight: fontWeight.semibold,
+  },
+  sheetDeleteText: {color: colors.flameRedAccessible},
   skeletonWrap: {
     width: '100%',
     maxWidth: 640,

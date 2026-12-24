@@ -100,8 +100,8 @@ android {
         applicationId "com.cravesapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 143
-        versionName "1.36.43"
+        versionCode 158
+        versionName "1.36.58"
     }
     signingConfigs {
         debug {
@@ -138,6 +138,8 @@ dependencies {
     implementation("com.facebook.react:react-android")
     // SMS User Consent for one-tap OTP autofill (CravesSmsConsentModule).
     implementation("com.google.android.gms:play-services-auth-api-phone:18.0.2")
+    // "Update available" message and Google Play's own update screen (CravesAppUpdateModule).
+    implementation("com.google.android.play:app-update:2.1.0")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

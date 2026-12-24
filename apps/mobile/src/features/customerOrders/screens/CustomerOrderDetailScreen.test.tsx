@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text} from 'react-native';
+import {Alert, Text} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {CustomerOrderDetailScreen} from './CustomerOrderDetailScreen';
 import type {CustomerOrder} from '../domain/customerOrderTypes';
@@ -63,12 +63,33 @@ jest.mock('../query/customerOrdersQueries', () => ({
   useCustomerOrderDetailQuery: () => ({data: mockOrderNow, refetch: mockRefetch}),
   useCustomerOrderTrackingQuery: () => ({data: mockTrackingNow, refetch: mockTrackingRefetch}),
 }));
-jest.mock('../../checkout/api/checkoutApi', () => ({checkoutApi: {}}));
-jest.mock('../../payment/domain/paymentHandoffCoordinator', () => ({paymentHandoffCoordinator: {}}));
-jest.mock('../../payment/domain/persistedPaymentRecovery', () => ({}));
-jest.mock('../../payment/domain/paymentRecoveryCoordinator', () => ({paymentRecoveryCoordinator: {}}));
-jest.mock('../../payment/gateway/razorpayGateway', () => ({razorpayGateway: {}}));
-jest.mock('../../payment/storage/pendingPaymentAttemptStore', () => ({pendingPaymentAttemptStore: {}}));
+const mockPaymentMethod = jest.fn();
+const mockOpenPayment = jest.fn(async (..._args: unknown[]) => ({}));
+jest.mock('../../checkout/api/checkoutApi', () => ({checkoutApi: {
+  getSession: jest.fn(async (id: string) => ({checkoutId: id, status: 'PAYMENT_PENDING', orders: [{orderId: '11111111-1111-4111-8111-111111111111'}]})),
+  getPaymentMethod: (id: string) => mockPaymentMethod(id),
+}}));
+jest.mock('../../payment/domain/paymentHandoffCoordinator', () => ({paymentHandoffCoordinator: {prepare: jest.fn(async () => ({}))}}));
+jest.mock('../../payment/domain/persistedPaymentRecovery', () => ({clearPersistedPaymentIfTerminal: jest.fn(async () => undefined)}));
+jest.mock('../../payment/domain/paymentRecoveryCoordinator', () => ({paymentRecoveryCoordinator: {recover: jest.fn(async () => ({outcome: 'SUCCEEDED'}))}}));
+jest.mock('../../payment/gateway/razorpayGateway', () => ({razorpayGateway: {open: (...args: unknown[]) => mockOpenPayment(...args)}}));
+jest.mock('../../payment/storage/pendingPaymentAttemptStore', () => ({pendingPaymentAttemptStore: {
+  load: jest.fn(async () => null), save: jest.fn(async () => undefined),
+}}));
+jest.mock('../../notifications/push/pushNotices', () => ({askForPushNotices: jest.fn(async () => undefined)}));
+jest.mock('../../orderChanges/OrderChanges', () => ({OrderChangesCard: () => null}));
+jest.mock('../../scheduledOrders/components/ScheduleCard', () => ({BookedTimeCard: 'BookedTimeCard'}));
+jest.mock('../../orderProblems/OrderProblems', () => ({OrderProblemCard: () => null}));
+let mockAftercare: {canCancel: boolean; cancelUntil: null; changes: []} | null = null;
+const mockAftercareRefetch = jest.fn();
+jest.mock('../../orderChanges/useOrderChanges', () => ({
+  useOrderAftercare: () => ({aftercare: mockAftercare, refetch: mockAftercareRefetch}),
+}));
+const mockCancel = jest.fn();
+jest.mock('../../orderChanges/orderChangesApi', () => ({
+  orderChangesApi: {cancel: (id: string) => mockCancel(id)},
+  changeFailureText: (_failure: unknown, fallback: string) => fallback,
+}));
 jest.mock('../../../shared/components/Button', () => ({Button: 'Button'}));
 jest.mock('../../../shared/sound/appSounds', () => ({appSounds: {orderStatusSeen: jest.fn()}}));
 
@@ -99,6 +120,61 @@ describe('Customer order details, delivery code', () => {
     mockOrderNow = {...mockOrder, status: 'DELIVERED'};
     render();
     expect(texts().some(text => text.startsWith('Delivery code'))).toBe(false);
+  });
+
+  it('shows the booked time, picked choices and the note for the chef when the order has them', () => {
+    const line = {id: 'i1', menuItemId: 'm1', itemName: 'Biryani', category: null, foodType: null, unitPrice: money('180'), quantity: 1, lineTotal: money('180')};
+    mockOrderNow = {...mockOrder, items: [{...line, choicesText: 'Size: Full'}], chefNote: 'Less salt'};
+    render();
+    const booked = () => tree.root.findAll(node => (node.type as unknown) === 'BookedTimeCard').map(node => node.props.checkoutId);
+    expect(booked()).toEqual([mockOrder.checkoutId]);
+    expect(texts()).toEqual(expect.arrayContaining(['Size: Full', 'Less salt']));
+    act(() => tree.unmount());
+    mockOrderNow = {...mockOrder, status: 'DELIVERED'};
+    render();
+    expect(booked()).toEqual([]);
+  });
+
+  it('pays again only the way the coupon allows, and never opens the payment page without knowing it', async () => {
+    mockOrderNow = {...mockOrder, status: 'PAYMENT_PENDING'};
+    render();
+    const pay = () => {
+      let button = tree.root.findAllByType(Text).find(node => node.props.children === 'Continue payment')!.parent!;
+      while (!button.props.onPress) button = button.parent!;
+      return act(async () => button.props.onPress());
+    };
+    mockPaymentMethod.mockRejectedValueOnce(new Error('No connection. Please try again.'));
+    await pay();
+    expect(mockOpenPayment).not.toHaveBeenCalled();
+    expect(texts()).toContain('No connection. Please try again.');
+    mockPaymentMethod.mockResolvedValueOnce('UPI');
+    await pay();
+    expect(mockPaymentMethod).toHaveBeenLastCalledWith(mockOrder.checkoutId);
+    expect(mockOpenPayment).toHaveBeenCalledTimes(1);
+    expect(mockOpenPayment.mock.calls[0][2]).toBe('UPI');
+  });
+
+  it('cancels only while the server allows it, and after a yes', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const press = () => act(() => tree.root.findAll(node => node.props.accessibilityLabel === 'Cancel order' && node.props.onPress)[0]!.props.onPress());
+    mockOrderNow = {...mockOrder, status: 'CHEF_ACCEPTED'};
+    mockAftercare = {canCancel: false, cancelUntil: null, changes: []};
+    render();
+    press();
+    expect(alert.mock.calls[0]![1]).toContain('already started');
+    act(() => tree.unmount());
+
+    mockOrderNow = {...mockOrder, status: 'CHEF_ACCEPTANCE_PENDING'};
+    mockAftercare = {canCancel: true, cancelUntil: null, changes: []};
+    mockCancel.mockResolvedValue(undefined);
+    render();
+    press();
+    expect(mockCancel).not.toHaveBeenCalled();
+    await act(async () => alert.mock.calls[1]![2]!.find(button => button.text === 'Cancel order')!.onPress!());
+    expect(mockCancel).toHaveBeenCalledWith(mockOrder.id);
+    expect(mockAftercareRefetch).toHaveBeenCalled();
+    mockAftercare = null;
+    alert.mockRestore();
   });
 
   describe('chef accept countdown', () => {

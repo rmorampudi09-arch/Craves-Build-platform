@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -49,6 +49,7 @@ import {useKitchenStatusControl} from '../components/useKitchenStatusControl';
 import {HowMuchToCookCard} from '../../chefInsights/chefInsights';
 import {acceptReadyMinutes, latestMissedOrder} from '../domain/chefDashboardPresentation';
 import {useChefDashboardModel} from '../state/useChefDashboardModel';
+import {CustomerChefFace} from '../../customerShell/components/CustomerChefFace';
 
 type HomeNavigation = CompositeNavigationProp<
   BottomTabNavigationProp<ChefTabParamList, 'Dashboard'>,
@@ -136,15 +137,16 @@ function HomeHeader({
   const locked = (kitchen.status === 'unknown' && !kitchen.unavailable) || kitchen.status === 'suspended';
   return (
     <View style={styles.header}>
-      {kitchen.kitchen?.chefPhotoUrl ? (
-        <Image accessibilityIgnoresInvertColors source={{uri: kitchen.kitchen.chefPhotoUrl}} style={styles.avatar} />
-      ) : (
-        <View importantForAccessibility="no-hide-descendants" style={styles.avatar}>
-          <Text allowFontScaling={false} style={styles.avatarText}>
-            {name.charAt(0).toUpperCase()}
-          </Text>
-        </View>
-      )}
+      <View importantForAccessibility="no-hide-descendants" style={styles.avatar}>
+        <CustomerChefFace
+          fallback={
+            <Text allowFontScaling={false} style={styles.avatarText}>
+              {name.charAt(0).toUpperCase()}
+            </Text>
+          }
+          url={kitchen.kitchen?.chefPhotoUrl}
+        />
+      </View>
       <View style={styles.headerText}>
         <Text
           accessibilityRole="header"
@@ -162,7 +164,7 @@ function HomeHeader({
           onPress={retry ? onRetry : onOpenStatus}
           style={[styles.pill, {backgroundColor: pill.background}, pill.background === colors.white && styles.pillOutline]}>
           <View style={[styles.dot, {backgroundColor: pill.dot}]} />
-          <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={1} style={[styles.pillText, {color: pill.foreground}]}>
+          <Text allowFontScaling={textDefaults.allowFontScaling} maxFontSizeMultiplier={1.1} numberOfLines={1} style={[styles.pillText, {color: pill.foreground}]}>
             {text}
           </Text>
           {locked ? null : <Icon color={pill.foreground} name={retry ? 'renew' : 'chevron-down'} size={iconSize.xs} surface={false} />}
@@ -339,7 +341,7 @@ export function ChefDashboardScreen() {
   const menuCard = menuKnown ? (
     <ChefCard
       accessibilityLabel={
-        menu.activeItems === 0 ? 'Add your first dish' : `${menu.sellableItems} of ${menu.activeItems} dishes available, open menu`
+        menu.activeItems === 0 ? 'Add your first dish' : `${menu.sellableItems} of ${menu.totalItems} dishes available, open menu`
       }
       onPress={() => navigation.navigate('Menu')}>
       <View style={styles.menuRow}>
@@ -357,7 +359,7 @@ export function ChefDashboardScreen() {
           ) : (
             <>
               <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.cardTitle}>
-                {`${menu.sellableItems} of ${menu.activeItems} dishes available`}
+                {`${menu.sellableItems} of ${menu.totalItems} dishes available`}
               </Text>
               <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.cardMessage}>
                 {menu.activeItems === menu.sellableItems
@@ -510,7 +512,7 @@ export function ChefDashboardScreen() {
                   />
                   <ChefActionButton
                     busy={newActions.actionStateByOrder[firstPending.id] === 'accepting'}
-                    label={`Accept · ready in ${acceptReadyMinutes(firstPending, model.menuItems)} min`}
+                    label={`Accept · ${acceptReadyMinutes(firstPending, model.menuItems)} min`}
                     onPress={() => {
                       newActions.accept(firstPending.id).catch(() => undefined);
                     }}
@@ -605,7 +607,7 @@ export function ChefDashboardScreen() {
             tone="inverse"
           />
         ) : (
-          <ChefActionButton label="Withdraw" onPress={() => navigation.navigate('Earnings', {openWithdraw: true})} tone="inverse" />
+          <ChefActionButton disabled={!model.balance} label="Withdraw" onPress={() => navigation.navigate('Earnings', {openWithdraw: true})} tone="inverse" />
         )}
       </View>
 
@@ -657,6 +659,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     backgroundColor: colors.flameRedAccessible,
   },
   avatarText: {color: colors.white, fontSize: typography.heading, fontWeight: fontWeight.bold},

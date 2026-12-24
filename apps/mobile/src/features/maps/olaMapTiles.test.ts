@@ -53,3 +53,12 @@ describe('Ola map tiles through the CRAVES proxy', () => {
     );
   });
 });
+
+describe("Craves' own map", () => {
+  it('covers Hyderabad and nothing far from it', () => {
+    const {insideOwnMap} = require('./olaMapTiles');
+    expect(insideOwnMap({latitude: 17.385, longitude: 78.4867})).toBe(true);
+    expect(insideOwnMap({latitude: 12.97, longitude: 77.59})).toBe(false); // Bengaluru
+    expect(insideOwnMap({latitude: 17.76, longitude: 78.4867})).toBe(false);
+  });
+});

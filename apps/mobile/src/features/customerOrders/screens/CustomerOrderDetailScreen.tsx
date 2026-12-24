@@ -22,6 +22,7 @@ import type {
   CustomerTabParamList,
 } from '../../../app/navigation/types';
 import {useAppSelector} from '../../../app/store/hooks';
+import {useAdvancedFeature} from '../../../core/advanced/advancedFeatures';
 import {toAppApiError} from '../../../core/http/apiError';
 import {colors, radius, spacing, iconSize} from '../../../design/tokens';
 import {iosType, iosWeight} from '../../../design/iosType';
@@ -31,6 +32,7 @@ import {
   RecoverableErrorBanner,
   TerminalState,
 } from '../../../shared/components/LifecycleStates';
+import {OrderBill} from '../../../shared/components/OrderBill';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
 import {checkoutApi} from '../../checkout/api/checkoutApi';
 import {CustomerChefAvatar} from '../../customerShell/components/CustomerChefAvatar';
@@ -43,14 +45,16 @@ import {paymentRecoveryCoordinator} from '../../payment/domain/paymentRecoveryCo
 import type {RazorpayVerificationProof} from '../../payment/domain/paymentTypes';
 import {razorpayGateway} from '../../payment/gateway/razorpayGateway';
 import {pendingPaymentAttemptStore} from '../../payment/storage/pendingPaymentAttemptStore';
+import {BookedTimeCard} from '../../scheduledOrders/components/ScheduleCard';
 import {CUSTOMER_REVIEWS_AVAILABLE} from '../../reviews/api/customerReviewsApi';
 import {CustomerOrderMenuItemImage} from '../components/CustomerOrderMenuItemImage';
 import {AcceptanceCountdownRow} from '../components/AcceptanceCountdownRow';
 import {OrderMap} from '../components/OrderMap';
 import {TimedOutPanel} from '../components/TimedOutPanel';
 import {decodePolyline} from '../presentation/orderRoute';
+import {askForPushNotices} from '../../notifications/push/pushNotices';
 import {getProductionCustomerOrderMutationDecision} from '../domain/customerOrderActionEligibility';
-import type {CustomerOrder, CustomerOrderMoney} from '../domain/customerOrderTypes';
+import type {CustomerOrder} from '../domain/customerOrderTypes';
 import {
   getCustomerOrderJourney,
   KITCHEN_STEPS,
@@ -70,7 +74,12 @@ import {
   useCustomerOrderDetailQuery,
   useCustomerOrderTrackingQuery,
 } from '../query/customerOrdersQueries';
-import {fetchOrderReceiptPdf, shareOrderReceipt} from '../api/customerOrderReceiptApi';
+import {emailOrderReceipt, fetchOrderReceiptPdf, shareOrderReceipt} from '../api/customerOrderReceiptApi';
+import {OrderChangesCard} from '../../orderChanges/OrderChanges';
+import {changeFailureText, orderChangesApi} from '../../orderChanges/orderChangesApi';
+import {useOrderAftercare} from '../../orderChanges/useOrderChanges';
+import {OrderProblemCard} from '../../orderProblems/OrderProblems';
+import {PartnerOffersCard} from '../../partnerOffers/PartnerOffersCard';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 import {withinPollGrace, type AcceptanceCountdown} from '../../../shared/chefAcceptance/chefAcceptance';
 import {appSounds} from '../../../shared/sound/appSounds';
@@ -98,17 +107,6 @@ const IN_KITCHEN_STATUSES: ReadonlySet<CustomerOrder['status']> = new Set([
   'PREPARING',
   'READY_FOR_PICKUP',
 ]);
-
-function AmountRow({label, money}: {label: string; money: CustomerOrderMoney}) {
-  return (
-    <View style={styles.amountRow}>
-      <Text style={[iosType.subheadline, styles.secondaryText]}>{label}</Text>
-      <Text style={[iosType.subheadline, styles.primaryText]}>
-        {formatCustomerOrderMoney(money)}
-      </Text>
-    </View>
-  );
-}
 
 function DetailSkeleton() {
   return (
@@ -142,7 +140,7 @@ function paymentStatusForOrder(order: CustomerOrder): {label: string; color: str
     case 'DELIVERED':
       return {label: 'Paid', color: colors.success};
     default:
-      return {label: 'See order status', color: colors.textSecondary};
+      return {label: 'Order cancelled', color: colors.textSecondary};
   }
 }
 
@@ -252,12 +250,15 @@ export function CustomerOrderDetailScreen() {
   const authPhone = useAppSelector(state => state.auth.identity?.phoneNumber ?? null);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState<'download' | 'email' | null>(null);
+  const [receiptEmailed, setReceiptEmailed] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const queryError = detail.error ? toAppApiError(detail.error) : null;
   const offline = queryError?.code === 'NETWORK_ERROR';
   const live = order ? LIVE_STATUSES.has(order.status) : false;
   const refetchDetail = detail.refetch;
+  const {aftercare, refetch: refetchAftercare} = useOrderAftercare(route.params.orderId, live);
+  const partnerOffersOn = useAdvancedFeature('partner-offers');
   const refetchTracking = tracking.refetch;
   const [, setTick] = useState(0); // re-renders each second so the journey reads a fresh clock
   const journey: CustomerOrderJourney | null = order
@@ -274,6 +275,11 @@ export function CustomerOrderDetailScreen() {
     if (orderStatus) void appSounds.orderStatusSeen(`order:${route.params.orderId}`, orderStatus);
     if (deliveryStatus) void appSounds.orderStatusSeen(`delivery:${route.params.orderId}`, deliveryStatus);
   }, [deliveryStatus, orderStatus, route.params.orderId]);
+
+  // An order on its way is the moment news on the phone is worth asking for.
+  useEffect(() => {
+    if (live) void askForPushNotices();
+  }, [live]);
 
   // The steps and the map follow the order while it is on screen, like the tracking screen.
   useEffect(() => {
@@ -400,7 +406,7 @@ export function CustomerOrderDetailScreen() {
 
   const downloadReceipt = async () => {
     if (receiptBusy) return;
-    setReceiptBusy(true);
+    setReceiptBusy('download');
     setReceiptError(null);
     try {
       const pdf = await fetchOrderReceiptPdf(order.id);
@@ -409,7 +415,24 @@ export function CustomerOrderDetailScreen() {
       const apiError = toAppApiError(error);
       setReceiptError(apiError.code.startsWith('DOCUMENT_') ? apiError.message : "Couldn't make the receipt. Try again.");
     } finally {
-      setReceiptBusy(false);
+      setReceiptBusy(null);
+    }
+  };
+
+  const emailReceipt = async () => {
+    if (receiptBusy) return;
+    setReceiptBusy('email');
+    setReceiptError(null);
+    try {
+      await emailOrderReceipt(order.id);
+      setReceiptEmailed(true);
+    } catch (error) {
+      const apiError = toAppApiError(error);
+      setReceiptError(
+        apiError.code.startsWith('DOCUMENT_') && apiError.status === undefined ? apiError.message : "Couldn't send the email. Try again later.",
+      );
+    } finally {
+      setReceiptBusy(null);
     }
   };
 
@@ -420,11 +443,39 @@ export function CustomerOrderDetailScreen() {
     );
   };
 
-  const showCancelUnavailable = () => {
-    const decision = getProductionCustomerOrderMutationDecision('CANCEL');
-    if (decision.kind === 'BLOCKED') {
-      Alert.alert('Cancellation unavailable', decision.message);
+  const readOrderAgain = () => {
+    void detail.refetch();
+    void refetchAftercare();
+  };
+
+  const cancelOrder = () => {
+    if (!aftercare?.canCancel) {
+      const decision = getProductionCustomerOrderMutationDecision('CANCEL');
+      Alert.alert(
+        "This order can't be cancelled here",
+        // No answer from the server yet: the old message, which points to Help.
+        aftercare || decision.kind !== 'BLOCKED'
+          ? 'The chef has already started on it. Tap Help and our team will see what they can do.'
+          : decision.message,
+      );
+      return;
     }
+    Alert.alert('Cancel this order?', `You get ${formatCustomerOrderMoney(order.grandTotal)} back, or what you paid if you used a coupon.`, [
+      {text: 'Keep order', style: 'cancel'},
+      {
+        text: 'Cancel order',
+        style: 'destructive',
+        onPress: () => {
+          orderChangesApi.cancel(order.id).then(
+            readOrderAgain,
+            failure => {
+              readOrderAgain();
+              Alert.alert('Order not cancelled', changeFailureText(failure, 'Check your connection and try again.'));
+            },
+          );
+        },
+      },
+    ]);
   };
 
   const openReview = () => {
@@ -458,12 +509,13 @@ export function CustomerOrderDetailScreen() {
         }
       }
 
+      const onlyMethod = await checkoutApi.getPaymentMethod(checkout.checkoutId);
       const handoff = await paymentHandoffCoordinator.prepare(checkout);
       await pendingPaymentAttemptStore.save(handoff);
 
       let proof: RazorpayVerificationProof | null = null;
       try {
-        proof = await razorpayGateway.open(handoff, {phone: authPhone});
+        proof = await razorpayGateway.open(handoff, {phone: authPhone}, onlyMethod);
       } catch {
         // A closed gateway is not proof of failure; ask Craves for the order status.
       }
@@ -522,6 +574,8 @@ export function CustomerOrderDetailScreen() {
 
       <ScrollView
         contentContainerStyle={styles.content}
+        // A sheet opened from this page is its child: without this, a first tap in the sheet only closes the keyboard.
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             colors={[colors.flameRed]}
@@ -603,6 +657,8 @@ export function CustomerOrderDetailScreen() {
               courier={courier}
               routePath={routePath}
               home={home}
+              // Keeps the pins above the chip in the corner.
+              bottomInset={journey.kind === 'KITCHEN' ? 0 : spacing.xl}
               style={[styles.map, journey.kind === 'KITCHEN' ? styles.mapKitchen : styles.mapDelivery]}>
               {journey.kind === 'KITCHEN' ? (
                 <KitchenSteps step={journey.step} countdown={journey.countdown} />
@@ -618,6 +674,7 @@ export function CustomerOrderDetailScreen() {
             </OrderMap>
           </Pressable>
         )}
+        {journey.kind !== 'CLOSED' && order.status !== 'DELIVERED' ? <BookedTimeCard checkoutId={order.checkoutId} /> : null}
 
         <View style={styles.card}>
           <View style={styles.kitchenRow}>
@@ -647,6 +704,9 @@ export function CustomerOrderDetailScreen() {
                   {'  ·  '}
                   {menuCategoryLabel(item.category ?? '') || item.foodType || 'Home-cooked'}
                 </Text>
+                {item.choicesText ? (
+                  <Text style={[iosType.footnote, styles.secondaryText]}>{item.choicesText}</Text>
+                ) : null}
               </View>
               <Text style={[iosType.subheadline, styles.primaryText]}>
                 {formatCustomerOrderMoney(item.lineTotal)}
@@ -655,36 +715,58 @@ export function CustomerOrderDetailScreen() {
           ))}
 
           <View style={styles.cardDivider} />
-          <AmountRow label="Item total" money={order.foodSubtotal} />
-          <AmountRow label="Delivery fee" money={order.deliveryFee} />
-          <AmountRow label="Platform fee" money={order.platformFee} />
-          <AmountRow label="Taxes" money={order.taxAmount} />
-          <View style={styles.totalRow}>
-            <Text style={[iosType.headline, styles.primaryText]}>Total</Text>
-            <Text style={[iosType.title3, iosWeight.bold, styles.primaryText]}>
-              {formatCustomerOrderMoney(order.grandTotal)}
-            </Text>
-          </View>
+          <OrderBill
+            label="Total"
+            total={order.grandTotal}
+            food={order.foodSubtotal}
+            delivery={order.deliveryFee}
+            platformFee={order.platformFee}
+            tax={order.taxAmount}
+          />
           {order.status === 'DELIVERED' ? (
             <>
               <Pressable
                 accessibilityLabel="Download receipt as PDF"
                 accessibilityRole="button"
-                accessibilityState={{busy: receiptBusy, disabled: receiptBusy}}
-                disabled={receiptBusy}
+                accessibilityState={{busy: receiptBusy === 'download', disabled: receiptBusy !== null}}
+                disabled={receiptBusy !== null}
                 onPress={() => {
                   void downloadReceipt();
                 }}
                 style={({pressed}) => [styles.receiptLink, pressed && styles.pressed]}>
-                {receiptBusy ? (
+                {receiptBusy === 'download' ? (
                   <ActivityIndicator color={colors.flameRed} size="small" />
                 ) : (
                   <Icon name="download" size={iconSize.sm} color={colors.flameRedAccessible} surface={false} />
                 )}
                 <Text style={[iosType.subheadline, iosWeight.semibold, styles.redText]}>
-                  {receiptBusy ? 'Preparing your receipt…' : 'Download receipt (PDF)'}
+                  {receiptBusy === 'download' ? 'Preparing your receipt…' : 'Download receipt (PDF)'}
                 </Text>
               </Pressable>
+              {receiptEmailed ? (
+                <Text accessibilityLiveRegion="polite" style={[iosType.footnote, styles.secondaryText, styles.receiptError]}>
+                  Receipt sent to your email.
+                </Text>
+              ) : (
+                <Pressable
+                  accessibilityLabel="Email the receipt"
+                  accessibilityRole="button"
+                  accessibilityState={{busy: receiptBusy === 'email', disabled: receiptBusy !== null}}
+                  disabled={receiptBusy !== null}
+                  onPress={() => {
+                    void emailReceipt();
+                  }}
+                  style={({pressed}) => [styles.receiptLink, pressed && styles.pressed]}>
+                  {receiptBusy === 'email' ? (
+                    <ActivityIndicator color={colors.flameRed} size="small" />
+                  ) : (
+                    <Icon name="mail" size={iconSize.sm} color={colors.flameRedAccessible} surface={false} />
+                  )}
+                  <Text style={[iosType.subheadline, iosWeight.semibold, styles.redText]}>
+                    {receiptBusy === 'email' ? 'Sending…' : 'Email it'}
+                  </Text>
+                </Pressable>
+              )}
               {receiptError ? (
                 <Text accessibilityLiveRegion="polite" style={[iosType.footnote, styles.redText, styles.receiptError]}>
                   {receiptError}
@@ -700,7 +782,7 @@ export function CustomerOrderDetailScreen() {
               <Icon name="location" size={iconSize.md} color={colors.textPrimary} surface={false} />
             </View>
             <View style={styles.flexCopy}>
-              <Text style={[iosType.footnote, styles.secondaryText]}>Delivering to</Text>
+              <Text style={[iosType.footnote, styles.secondaryText]}>{order.status === 'DELIVERED' ? 'Delivered to' : 'Delivery address'}</Text>
               <Text numberOfLines={3} style={[iosType.subheadline, styles.primaryText]}>
                 {addressLine}
               </Text>
@@ -720,6 +802,13 @@ export function CustomerOrderDetailScreen() {
           </View>
         </View>
 
+        {order.chefNote ? (
+          <View style={styles.card}>
+            <Text style={[iosType.footnote, styles.secondaryText]}>Your note for the chef</Text>
+            <Text style={[iosType.subheadline, styles.primaryText, styles.noteText]}>{order.chefNote}</Text>
+          </View>
+        ) : null}
+
         {order.chefResponseNote && !(journey.kind === 'CLOSED' && journey.timedOut) ? (
           <View style={styles.card}>
             <Text style={[iosType.footnote, styles.secondaryText]}>Note from the chef</Text>
@@ -728,6 +817,25 @@ export function CustomerOrderDetailScreen() {
             </Text>
           </View>
         ) : null}
+
+        <OrderChangesCard
+          applied={aftercare?.changes}
+          onAnswered={readOrderAgain}
+          order={{
+            id: order.id,
+            kitchenId: order.kitchenId,
+            status: order.status,
+            items: order.items.map(item => ({...item, unitPrice: item.unitPrice.amount})),
+          }}
+          otherName={order.kitchenName}
+          who="CUSTOMER"
+        />
+        <OrderProblemCard
+          order={order}
+          title={`#${getCustomerOrderDisplayReference(order.id)} from ${order.kitchenName}`}
+          total={formatCustomerOrderMoney(order.grandTotal)}
+        />
+        {order.status === 'DELIVERED' && partnerOffersOn ? <PartnerOffersCard orderId={order.id} /> : null}
 
         {CUSTOMER_REVIEWS_AVAILABLE && order.status === 'DELIVERED' ? (
           <View style={styles.card}>
@@ -765,7 +873,7 @@ export function CustomerOrderDetailScreen() {
         {inKitchen ? (
           <View style={[styles.card, styles.actionsCard]}>
             <ActionRow icon="phone" label="Contact chef" onPress={showContactChefUnavailable} />
-            <ActionRow destructive icon="trash" label="Cancel order" last onPress={showCancelUnavailable} />
+            <ActionRow destructive icon="trash" label="Cancel order" last onPress={cancelOrder} />
           </View>
         ) : null}
       </ScrollView>
@@ -814,7 +922,8 @@ const styles = StyleSheet.create({
   statusBlock: {gap: spacing.xxs},
   codeBlock: {marginTop: spacing.xs, gap: 2},
   statusTitleRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
-  statusTitle: {flexShrink: 1, color: colors.textPrimary},
+  // Full width: a shrink-to-fit Text keeps its old width when the words change and drops the last one.
+  statusTitle: {flex: 1, color: colors.textPrimary},
   map: {borderRadius: radius.lg},
   mapKitchen: {height: 248},
   mapDelivery: {height: 280},
@@ -895,7 +1004,7 @@ const styles = StyleSheet.create({
     shadowOffset: {width: 0, height: 2},
     elevation: 3,
   },
-  stepLabel: {textAlign: 'center', paddingHorizontal: spacing.xxs},
+  stepLabel: {alignSelf: 'stretch', textAlign: 'center', paddingHorizontal: spacing.xxs},
   lockedNote: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -923,21 +1032,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     paddingVertical: spacing.xxs,
-  },
-  amountRow: {
-    minHeight: 28,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  totalRow: {
-    marginTop: spacing.xs,
-    paddingTop: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: HAIRLINE,
-    borderTopColor: colors.borderStrong,
   },
   receiptLink: {
     minHeight: 44,

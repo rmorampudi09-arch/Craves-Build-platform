@@ -205,3 +205,13 @@ jest.mock('react-native-reanimated', () => {
   Reanimated.default.call = () => {};
   return Reanimated;
 });
+
+// The native Firebase part does not exist in Jest; tests that need push replace these.
+jest.mock('@react-native-firebase/messaging', () => ({
+  getMessaging: () => ({}),
+  getToken: jest.fn(async () => 'test-token'),
+  deleteToken: jest.fn(async () => undefined),
+  getInitialNotification: jest.fn(async () => null),
+  onNotificationOpenedApp: jest.fn(() => () => undefined),
+  onTokenRefresh: jest.fn(() => () => undefined),
+}));

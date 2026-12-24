@@ -1,4 +1,4 @@
-import React, {type ReactNode} from 'react';
+import React, {createContext, useContext, useEffect, useRef, type ReactNode} from 'react';
 import {Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, fontWeight, radius, spacing, touchTarget, typography, iconSize} from '../../../design/tokens';
@@ -44,9 +44,20 @@ export function DoneTick({label}: {label: string}) {
   );
 }
 
+/**
+ * Set by a scrolling form: each error row reports itself when a step is refused (`raised` counts those), and the form
+ * scrolls to the first one, so nobody has to hunt for the field to fix.
+ */
+export const ErrorReveal = createContext<{raised: number; reveal: (row: View | null) => void} | null>(null);
+
 export function FieldError({children}: {children: ReactNode}) {
+  const form = useContext(ErrorReveal);
+  const row = useRef<View>(null);
+  useEffect(() => {
+    if (form && form.raised > 0) form.reveal(row.current);
+  }, [form]);
   return (
-    <View accessibilityRole="alert" style={styles.errorRow}>
+    <View accessibilityRole="alert" ref={row} style={styles.errorRow}>
       <Icon color={colors.error} name="alert" size={iconSize.xs} surface={false} />
       <Text style={styles.errorText}>{children}</Text>
     </View>
@@ -358,7 +369,7 @@ const styles = StyleSheet.create({
   mutedValue: {color: colors.placeholder},
   link: {flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, minHeight: 36, alignSelf: 'flex-start'},
   linkCenter: {alignSelf: 'center'},
-  linkText: {color: colors.flameRedAccessible, fontSize: typography.small + 1, fontWeight: fontWeight.semibold},
+  linkText: {flexShrink: 1, color: colors.flameRedAccessible, fontSize: typography.small + 1, fontWeight: fontWeight.semibold},
   backdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.4)'},
   sheet: {
     maxHeight: '85%',

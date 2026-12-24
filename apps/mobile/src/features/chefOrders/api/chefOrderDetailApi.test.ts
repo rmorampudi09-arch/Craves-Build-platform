@@ -202,6 +202,15 @@ describe('chefOrderDetailApi contract', () => {
       {signal: undefined},
     );
   });
+  it('reads the picked choices and the customer’s note', () => {
+    const {items} = order();
+    const chosen = parseChefOrderDetail(order({chefNote: 'Less salt', items: [{...items[0], chosenOptions: [{group: 'Size', choice: 'Full'}]}]}));
+    expect(chosen).toMatchObject({customerNote: 'Less salt', items: [{choicesText: 'Size: Full'}]});
+    const odd = parseChefOrderDetail(order({chefNote: 7, items: [{...items[0], chosenOptions: {}}]}));
+    expect(odd?.id).toBe(ORDER_ID);
+    expect(odd).not.toHaveProperty('customerNote');
+    expect(odd?.items[0]).not.toHaveProperty('choicesText');
+  });
   it('keeps the optional fields the server adds (deadline, note, history, courier, hand-over) and leaves them out otherwise', () => {
     const plain = parseChefOrderDetail(order());
     for (const key of ['chefAcceptanceExpiresAt', 'customerNote', 'statusHistory', 'deliveryPartner', 'chefHandedOverAt']) {

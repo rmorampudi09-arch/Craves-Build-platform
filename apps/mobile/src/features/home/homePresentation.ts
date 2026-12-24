@@ -1,5 +1,6 @@
 import type {NearbyDish, NearbyDishPage} from './api/homeFeedApi';
 import {menuCategoryLabel} from '../../shared/catalog/menuCategories';
+import {formatPrice} from '../../shared/format/rupees';
 
 function normalizeCategory(value: string): string {
   const normalized = value.trim().toLocaleLowerCase();
@@ -80,9 +81,5 @@ export function formatDistance(distanceMeters: number): string {
 }
 
 export function formatDishPrice(price: number, currency: string): string {
-  const normalizedCurrency = currency.trim().toUpperCase();
-  if (normalizedCurrency === 'INR') {
-    return `₹${price.toFixed(price % 1 === 0 ? 0 : 2)}`;
-  }
-  return `${normalizedCurrency} ${price.toFixed(2)}`;
+  return formatPrice(price, currency);
 }

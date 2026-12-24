@@ -2,7 +2,6 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   Share,
@@ -36,6 +35,7 @@ import {YourDataCard} from '../../tasteData/tasteData';
 import {useLatestDeletion} from '../../accountDeletion/query/useLatestDeletion';
 import {firebaseAuth} from '../../auth/firebase/firebaseAuth';
 import {toAppApiError} from '../../../core/http/apiError';
+import {PushNoticesRow} from '../../notifications/push/PushNoticesRow';
 import {EmailVerificationPanel} from '../../customerProfile/components/EmailVerificationPanel';
 import {loginPasswordApi, useLoginPassword, validateNewPassword, type LoginPasswordState} from '../../loginPassword/loginPassword';
 import {completeLogout} from '../../auth/state/logoutCoordinator';
@@ -98,27 +98,23 @@ export function ChildScaffold({title, subtitle, children, footer}: ChildScaffold
     <ScreenShell
       backgroundColor={colors.white}
       edges={['top']}
-      keyboardAvoiding={false}
       testID={`customer-settings-${title.toLowerCase().replace(/\s+/g, '-')}`}>
-      {/* Edge-to-edge Android no longer shrinks the window for the keyboard, so the screen makes room itself. */}
-      <KeyboardAvoidingView behavior="padding" style={styles.root}>
-        <View style={styles.header}>
-          <IconButton accessibilityLabel="Back" icon="arrow-left" onPress={() => navigation.goBack()} />
-          <Text accessibilityRole="header" style={styles.headerTitle}>
-            {title}
-          </Text>
+      <View style={styles.header}>
+        <IconButton accessibilityLabel="Back" icon="arrow-left" onPress={() => navigation.goBack()} />
+        <Text accessibilityRole="header" style={styles.headerTitle}>
+          {title}
+        </Text>
+      </View>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
+          {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
+          {children}
         </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}>
-          <View style={styles.content}>
-            {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
-            {children}
-          </View>
-        </ScrollView>
-        {footer ? <FooterDock>{footer}</FooterDock> : null}
-      </KeyboardAvoidingView>
+      </ScrollView>
+      {footer ? <FooterDock>{footer}</FooterDock> : null}
     </ScreenShell>
   );
 }
@@ -177,12 +173,8 @@ function ComingSoonOption({label}: {label: string}) {
 export function CustomerSettingsNotificationsScreen() {
   return (
     <ChildScaffold title="Notifications" subtitle="Order and meal plan alerts">
-      <Notice
-        title="Choosing your alerts is coming soon"
-        body="Updates about your orders show under Notifications in the app. Soon you can pick how else we reach you."
-      />
       <View style={styles.card}>
-        <ComingSoonOption label="Push notifications" />
+        <PushNoticesRow />
         <View style={styles.divider} />
         <ComingSoonOption label="Email" />
         <View style={styles.divider} />
@@ -320,8 +312,12 @@ function SetPasswordForm({state, reload}: {state: LoginPasswordState; reload: ()
       Alert.alert('Password saved', 'You can now log in with your email.', [{text: 'Done', onPress: () => navigation.goBack()}]);
     } catch (failure) {
       const problem = toAppApiError(failure);
-      // 409: the email belongs to another login, or a password was set meanwhile, in the server's own words.
-      setFormError((problem.status === 409 && problem.backendMessage) || 'We could not save your password. Try again.');
+      // In the server's own words: 409 the email belongs to another login or a password was set meanwhile,
+      // 400 the password is too easy to guess, 403 the person must sign in again first.
+      setFormError(
+        ((problem.status === 409 || problem.status === 400 || problem.status === 403) && problem.backendMessage) ||
+          'We could not save your password. Try again.',
+      );
       if (problem.status === 409) reload().catch(() => undefined);
     } finally {
       setSubmitting(false);
@@ -423,6 +419,8 @@ function ChangePasswordForm() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // As on Set a password: nothing is marked wrong before the first try.
+  const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const validation = useMemo(
@@ -430,6 +428,7 @@ function ChangePasswordForm() {
     [confirmPassword, currentPassword, newPassword],
   );
   const submit = useCallback(async () => {
+    setTouched(true);
     if (submitting || hasPasswordChangeErrors(validation)) {
       return;
     }
@@ -464,7 +463,7 @@ function ChangePasswordForm() {
           onChangeText={setCurrentPassword}
           style={styles.input}
         />
-        {validation.currentPassword ? <Text style={styles.fieldError}>{validation.currentPassword}</Text> : null}
+        {touched && validation.currentPassword ? <Text style={styles.fieldError}>{validation.currentPassword}</Text> : null}
         <Text style={styles.fieldLabel}>New password</Text>
         <TextInput
           accessibilityLabel="New password"
@@ -475,7 +474,9 @@ function ChangePasswordForm() {
           onChangeText={setNewPassword}
           style={styles.input}
         />
-        {validation.newPassword ? <Text style={styles.fieldError}>{validation.newPassword}</Text> : null}
+        <Text style={touched && validation.newPassword ? styles.fieldError : styles.fieldHint}>
+          {(touched && validation.newPassword) || 'Use at least 8 characters.'}
+        </Text>
         <Text style={styles.fieldLabel}>Confirm new password</Text>
         <TextInput
           accessibilityLabel="Confirm new password"
@@ -486,16 +487,17 @@ function ChangePasswordForm() {
           onChangeText={setConfirmPassword}
           style={styles.input}
         />
-        {validation.confirmPassword ? <Text style={styles.fieldError}>{validation.confirmPassword}</Text> : null}
+        {touched && validation.confirmPassword ? <Text style={styles.fieldError}>{validation.confirmPassword}</Text> : null}
         {formError ? <Text style={styles.formError}>{formError}</Text> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Update password"
-          disabled={submitting || hasPasswordChangeErrors(validation)}
+          accessibilityState={{disabled: submitting}}
+          disabled={submitting}
           onPress={submit}
           style={({pressed}) => [
             styles.primaryButton,
-            (submitting || hasPasswordChangeErrors(validation)) && styles.primaryButtonDisabled,
+            submitting && styles.primaryButtonDisabled,
             pressed ? styles.primaryButtonPressed : null,
           ]}>
           {submitting ? (

@@ -69,6 +69,19 @@ describe('P55 customer order detail API', () => {
     jest.resetAllMocks();
   });
 
+  it('reads the picked choices and the note for the chef, and survives odd ones', () => {
+    const [item] = order().items;
+    const chosen = {...item, chosenOptions: [{group: 'Size', choice: 'Full'}, {group: 'Extras', choice: 'Raita'}]};
+    expect(parseCustomerOrderResponse(order({items: [chosen], chefNote: ' Less salt '}))).toMatchObject({
+      chefNote: 'Less salt',
+      items: [{choicesText: 'Size: Full · Extras: Raita'}],
+    });
+    const odd = parseCustomerOrderResponse(order({items: [{...item, chosenOptions: 'x'}], chefNote: 7}));
+    expect(odd?.id).toBe(ORDER_ID);
+    expect(odd?.chefNote).toBeUndefined();
+    expect(odd?.items[0]).not.toHaveProperty('choicesText');
+  });
+
   it('calls the exact customer-owned detail route with a private dedupe key', async () => {
     getMock.mockResolvedValueOnce(order());
 

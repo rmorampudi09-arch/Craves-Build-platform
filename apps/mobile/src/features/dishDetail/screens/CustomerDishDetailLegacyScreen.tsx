@@ -76,6 +76,12 @@ import {AddToListSheet, useFoodListsOn} from '../../foodLists/FoodListsUi';
 import {ReportLink} from '../../trustReports/ReportLink';
 import {useCustomerDishDetailQuery} from '../query/dishDetailQueries';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
+import {DISH_UNAVAILABLE_CODE} from '../api/dishDetailApi';
+import {useDishBatch} from '../../dishBatches/dishBatches';
+import {ChoiceGroups, ChoiceMark, MealHoursNote} from '../../menuOptions/components/ChoiceGroups';
+import {MEAL_NAMES, rememberText} from '../../menuOptions/domain/menuOptions';
+import {dishPicks} from '../../menuOptions/state/dishPicks';
+import {useDishChoices} from '../../menuOptions/state/useDishChoices';
 
 type DishDetailRoute = RouteProp<
   CustomerDishDetailStackParamList,
@@ -88,8 +94,6 @@ type DishDetailNavigation = NavigationProp<
 >;
 
 const HERO_HEIGHT = 250;
-// Show the slim header once the photo has mostly scrolled away.
-const COMPACT_HEADER_OFFSET = HERO_HEIGHT - 60;
 
 interface DishFact {
   icon: React.ComponentProps<typeof MaterialDesignIcons>['name'];
@@ -137,28 +141,6 @@ export function CustomerDishDetailScreen() {
   const galleryRef = useRef<FlatList<CustomerDishDetailImage>>(null);
   const heroTarget = useRef<View | null>(null);
   const scrollRef = useRef<ScrollView>(null);
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const compactHeaderRef = useRef(false);
-  const [compactHeader, setCompactHeader] = useState(false);
-  const compactHeaderOpacity = scrollY.interpolate({
-    inputRange: [COMPACT_HEADER_OFFSET - 40, COMPACT_HEADER_OFFSET],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-  const handleScroll = useMemo(
-    () =>
-      Animated.event([{nativeEvent: {contentOffset: {y: scrollY}}}], {
-        useNativeDriver: true,
-        listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          const next = event.nativeEvent.contentOffset.y > COMPACT_HEADER_OFFSET - 20;
-          if (next !== compactHeaderRef.current) {
-            compactHeaderRef.current = next;
-            setCompactHeader(next);
-          }
-        },
-      }),
-    [scrollY],
-  );
   const galleryWidth = Math.max(1, width);
   const stackPurchaseActions = shouldStackCriticalActions(width, fontScale);
 
@@ -171,6 +153,19 @@ export function CustomerDishDetailScreen() {
       null,
     [cartSnapshot?.lines, route.params.menuItemId],
   );
+  const basePaise = Math.round((dish?.price.amount ?? 0) * 100);
+  const choices = useDishChoices({
+    menuItemId: route.params.menuItemId,
+    kitchenId: dish?.kitchen.id ?? null,
+    basePaise,
+    inCart: cartLine !== null,
+  });
+  const batch = useDishBatch(route.params.menuItemId);
+  // How many the first Add puts in the cart; a dish with choices picks this in the bottom bar.
+  const [firstQuantity, setFirstQuantity] = useState(1);
+  const shownQuantity = cartLine?.quantity ?? firstQuantity;
+  const sellable = choices.served && (batch?.canOrder ?? true);
+  const canAddMore = sellable && (!batch || shownQuantity < batch.remaining);
   const queryError = detail.error ? toAppApiError(detail.error) : null;
   const offline = queryError?.code === 'NETWORK_ERROR';
   const addPending =
@@ -185,6 +180,7 @@ export function CustomerDishDetailScreen() {
     setGalleryIndex(0);
     setPurchaseMessage(null);
     setInteractionNotice(null);
+    setFirstQuantity(1);
     galleryRef.current?.scrollToOffset({offset: 0, animated: false});
     scrollRef.current?.scrollTo({y: 0, animated: false});
   }, [route.params.menuItemId]);
@@ -242,6 +238,7 @@ export function CustomerDishDetailScreen() {
       return;
     }
     if (outcome.status !== 'APPLIED') return;
+    if (closeWhenAdded) choices.save();
 
     const line = outcome.snapshot.lines.find(
       item => item.menuItemId === route.params.menuItemId,
@@ -297,7 +294,7 @@ export function CustomerDishDetailScreen() {
               switchCartKitchen({
                 expectedSnapshot,
                 menuItemId: latestDish.id,
-                quantity: 1,
+                quantity: firstQuantity,
                 expectedKitchenId: latestDish.kitchen.id,
               }),
             )
@@ -322,7 +319,7 @@ export function CustomerDishDetailScreen() {
             }),
           )
         : await dispatch(
-            addCartItem({menuItemId: latestDish.id, quantity: 1}),
+            addCartItem({menuItemId: latestDish.id, quantity: firstQuantity}),
           );
       handleCartOutcome(outcome, latestDish.price.amount, cartLine == null);
     } finally {
@@ -342,7 +339,11 @@ export function CustomerDishDetailScreen() {
               quantity: cartLine.quantity - 1,
             }),
           );
-    if (outcome.status === 'FAILED') setPurchaseMessage(outcome.error.message);
+    if (outcome.status === 'FAILED') {
+      setPurchaseMessage(outcome.error.message);
+    } else if (outcome.status === 'APPLIED' && cartLine.quantity <= 1) {
+      dishPicks.forget([cartLine.menuItemId]).catch(() => undefined);
+    }
   };
 
   if (detail.invalidMenuItemId) {
@@ -379,10 +380,24 @@ export function CustomerDishDetailScreen() {
     );
   }
 
+  if (!dish && queryError?.code === DISH_UNAVAILABLE_CODE) {
+    return (
+      <ScreenShell keyboardAvoiding={false} testID="customer-dish-detail-unavailable">
+        <TerminalState
+          title="Not available right now"
+          description={queryError.message}
+          actionLabel="Go back"
+          onAction={() => navigation.goBack()}
+        />
+      </ScreenShell>
+    );
+  }
+
   if (!dish) {
     return (
       <ScreenShell keyboardAvoiding={false} testID="customer-dish-detail-error">
         <TerminalState
+          illustration="loadError"
           title={offline ? 'You appear to be offline' : 'Dish details could not be loaded'}
           description={queryError?.message ?? 'Try again to load this dish.'}
           actionLabel="Try again"
@@ -428,47 +443,64 @@ export function CustomerDishDetailScreen() {
     );
   };
 
-  const renderPurchaseControl = (compact: boolean) =>
-    cartLine ? (
+  const renderStepper = () => {
+    const lessOff = purchaseBusy || (!cartLine && firstQuantity <= 1);
+    const moreOff = purchaseBusy || !canAddMore;
+    return (
       <View
-        accessibilityLabel={`${dish.itemName} quantity ${cartLine.quantity}`}
-        style={[styles.quantitySelector, compact && styles.quantitySelectorCompact]}>
+        accessibilityLabel={`${dish.itemName} quantity ${shownQuantity}`}
+        style={styles.quantitySelector}>
         <Pressable
           accessibilityLabel={`Decrease ${dish.itemName} quantity`}
           accessibilityRole="button"
-          accessibilityState={{disabled: purchaseBusy}}
-          disabled={purchaseBusy}
-          onPress={decreaseQuantity}
+          accessibilityState={{disabled: lessOff}}
+          disabled={lessOff}
+          hitSlop={spacing.xxs}
+          onPress={cartLine ? decreaseQuantity : () => setFirstQuantity(value => Math.max(1, value - 1))}
           style={({pressed}) => [
             styles.quantityButton,
-            pressed && !purchaseBusy && styles.quantityButtonPressed,
+            pressed && styles.quantityButtonPressed,
+            !purchaseBusy && lessOff && styles.disabled,
           ]}>
           <Text style={styles.quantityButtonText}>−</Text>
         </Pressable>
         <Text accessibilityLiveRegion="polite" style={styles.quantityText}>
-          {cartLine.quantity}
+          {shownQuantity}
         </Text>
         <Pressable
           accessibilityLabel={`Increase ${dish.itemName} quantity`}
           accessibilityRole="button"
-          accessibilityState={{disabled: purchaseBusy}}
-          disabled={purchaseBusy}
-          onPress={revalidateAndIncrease}
+          accessibilityState={{disabled: moreOff}}
+          disabled={moreOff}
+          hitSlop={spacing.xxs}
+          onPress={cartLine ? revalidateAndIncrease : () => setFirstQuantity(value => value + 1)}
           style={({pressed}) => [
             styles.quantityButton,
-            pressed && !purchaseBusy && styles.quantityButtonPressed,
+            pressed && styles.quantityButtonPressed,
+            !purchaseBusy && moreOff && styles.disabled,
           ]}>
           <Text style={styles.quantityButtonText}>+</Text>
         </Pressable>
       </View>
+    );
+  };
+
+  // The dish's price with its picks, for the number of portions shown.
+  const totalLabel = formatDishDetailPrice((choices.unitPaise * shownQuantity) / 100, dish.price.currency);
+
+  const renderPurchaseControl = () =>
+    // A dish with choices is added from the bar at the bottom, after the choices.
+    choices.options ? null : cartLine ? (
+      renderStepper()
     ) : (
       <Button
+        disabled={!sellable}
         label="Add"
         accessibilityLabel={`Add ${dish.itemName} to cart`}
         accessibilityHint="Checks the latest availability and price before adding"
         loading={purchaseBusy}
         onPress={revalidateAndIncrease}
-        style={[styles.addButton, compact && styles.addButtonCompact]}
+        style={styles.addButton}
       />
     );
 
@@ -481,7 +513,10 @@ export function CustomerDishDetailScreen() {
         <Animated.ScrollView
           ref={scrollRef}
           keyboardDismissMode="on-drag"
-          onScroll={handleScroll}
+          // A sheet opened from this page is its child: without this, a first tap in the sheet only closes the keyboard.
+          keyboardShouldPersistTaps="handled"
+          // Android's stretch on a pull past the top stays frozen when the sheet's own drag takes the touch: a white strip above the photo.
+          overScrollMode="never"
           scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
@@ -647,6 +682,13 @@ export function CustomerDishDetailScreen() {
                   {menuCategoryLabel(dish.category)}
                 </Text>
               </View>
+              {choices.meal ? (
+                <View style={[styles.categoryChip, styles.servingChip]}>
+                  <Text numberOfLines={1} style={[styles.categoryChipText, styles.servingChipText]}>
+                    Serving now · {MEAL_NAMES[choices.meal]}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             <View style={[styles.titleRow, stackPurchaseActions && styles.titleRowStacked]}>
@@ -658,7 +700,7 @@ export function CustomerDishDetailScreen() {
                   {formatDishDetailPrice(dish.price.amount, dish.price.currency)}
                 </Text>
               </View>
-              {renderPurchaseControl(false)}
+              {renderPurchaseControl()}
             </View>
 
             {purchaseMessage ? (
@@ -670,6 +712,61 @@ export function CustomerDishDetailScreen() {
               <View style={styles.revalidatingRow}>
                 <ActivityIndicator color={colors.flameRed} size="small" />
                 <Text style={styles.revalidatingText}>Checking latest details…</Text>
+              </View>
+            ) : null}
+            {batch ? (
+              <View
+                accessibilityLabel={[batch.text, batch.orderBy].filter(Boolean).join('. ')}
+                accessible
+                style={styles.batchRow}
+                testID="dish-batch">
+                <View style={[styles.categoryChip, batch.canOrder ? styles.servingChip : styles.closedChip]}>
+                  <Text style={[styles.categoryChipText, batch.canOrder ? styles.servingChipText : styles.closedChipText]}>
+                    {batch.text}
+                  </Text>
+                </View>
+                {batch.orderBy ? <Text style={styles.batchOrderBy}>{batch.orderBy}</Text> : null}
+              </View>
+            ) : null}
+
+            {choices.failed ? (
+              <RecoverableErrorBanner
+                message="We couldn’t check this dish’s choices and meal hours."
+                onRetry={choices.reload}
+                style={styles.choiceNotice}
+              />
+            ) : null}
+            {choices.options || choices.hoursText ? (
+              <View style={styles.choices}>
+                {choices.options ? (
+                  <ChoiceGroups
+                    basePaise={basePaise}
+                    disabled={purchaseBusy}
+                    onChange={choices.setPicks}
+                    options={choices.options}
+                    picks={choices.picks}
+                  />
+                ) : null}
+                {choices.refusal ? (
+                  <Text accessibilityLiveRegion="polite" style={styles.choiceRefusal}>
+                    {choices.refusal}
+                  </Text>
+                ) : null}
+                {choices.hoursText ? <MealHoursNote text={choices.hoursText} /> : null}
+                {choices.options && choices.remember.available ? (
+                  <Pressable
+                    accessibilityLabel="Remember my choices"
+                    accessibilityRole="checkbox"
+                    accessibilityState={{checked: choices.remember.on}}
+                    onPress={choices.remember.toggle}
+                    style={({pressed}) => [styles.rememberRow, pressed && styles.pressed]}>
+                    <ChoiceMark on={choices.remember.on} />
+                    <View style={styles.rememberCopy}>
+                      <Text style={styles.rememberTitle}>Remember my choices</Text>
+                      <Text style={styles.rememberHint}>{rememberText(choices.options, choices.picks)}</Text>
+                    </View>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
 
@@ -804,24 +901,26 @@ export function CustomerDishDetailScreen() {
             ) : null}
           </View>
         </Animated.ScrollView>
-
-        <Animated.View
-          accessibilityElementsHidden={!compactHeader}
-          importantForAccessibility={compactHeader ? 'auto' : 'no-hide-descendants'}
-          pointerEvents={compactHeader ? 'auto' : 'none'}
-          style={[styles.compactHeader, {opacity: compactHeaderOpacity}]}>
-          <Pressable
-            accessibilityLabel="Close dish details"
-            accessibilityRole="button"
-            onPress={() => navigation.goBack()}
-            style={({pressed}) => [styles.compactClose, pressed && styles.pressed]}>
-            <MaterialDesignIcons name="chevron-down" size={iconSize.sm} color={colors.espressoBrown} />
-          </Pressable>
-          <Text numberOfLines={1} style={styles.compactTitle}>
-            {dish.itemName}
-          </Text>
-          {renderPurchaseControl(true)}
-        </Animated.View>
+        {choices.options ? (
+          <View style={styles.choiceBar} testID="dish-choice-bar">
+            {renderStepper()}
+            <Button
+              accessibilityHint={cartLine ? 'Closes this dish' : 'Checks the latest availability and price before adding'}
+              disabled={Boolean(choices.missing) || (!cartLine && !sellable)}
+              label={choices.missing ? `Choose ${choices.missing}` : `${cartLine ? 'Done' : 'Add'} · ${totalLabel}`}
+              loading={purchaseBusy}
+              onPress={
+                cartLine
+                  ? () => {
+                      choices.save();
+                      navigation.goBack();
+                    }
+                  : revalidateAndIncrease
+              }
+              style={styles.choiceBarButton}
+            />
+          </View>
+        ) : null}
       </View>
       {listsOn ? (
         <AddToListSheet menuItemId={route.params.menuItemId} onClose={() => setAddingToList(false)} visible={addingToList} />
@@ -892,7 +991,7 @@ const styles = StyleSheet.create({
   },
   content: {paddingHorizontal: spacing.md, paddingTop: spacing.md},
   notice: {marginBottom: spacing.sm},
-  tagRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+  tagRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs},
   categoryChip: {
     flexShrink: 1,
     minHeight: 26,
@@ -906,6 +1005,30 @@ const styles = StyleSheet.create({
     fontSize: typography.small,
     fontWeight: fontWeight.medium,
   },
+  servingChip: {backgroundColor: colors.successSoft},
+  servingChipText: {color: colors.successText},
+  closedChip: {backgroundColor: colors.warningSoft},
+  closedChipText: {color: colors.warningText},
+  batchRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm},
+  batchOrderBy: {color: colors.textSecondary, fontSize: typography.small},
+  choices: {gap: spacing.lg, marginTop: spacing.lg},
+  choiceNotice: {marginTop: spacing.sm},
+  choiceRefusal: {color: colors.error, fontSize: typography.small},
+  rememberRow: {minHeight: touchTarget.minimum, flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+  rememberCopy: {flex: 1, gap: spacing.xxs},
+  rememberTitle: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.semibold},
+  rememberHint: {color: colors.textSecondary, fontSize: typography.small},
+  choiceBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: borderWidth.standard,
+    borderTopColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  choiceBarButton: {flex: 1},
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -930,7 +1053,6 @@ const styles = StyleSheet.create({
     minWidth: 96,
     paddingHorizontal: spacing.md,
   },
-  addButtonCompact: {minHeight: 40, minWidth: 84},
   quantitySelector: {
     width: 116,
     minHeight: touchTarget.minimum,
@@ -943,7 +1065,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.white,
   },
-  quantitySelectorCompact: {width: 104, minHeight: 40},
   quantityButton: {
     width: 38,
     minHeight: 40,
@@ -1116,36 +1237,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
   },
   noteText: {flex: 1, color: colors.textSecondary, fontSize: typography.small},
-  compactHeader: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    borderBottomWidth: borderWidth.standard,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.white,
-  },
-  compactClose: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceMuted,
-  },
-  compactTitle: {
-    flex: 1,
-    color: colors.espressoBrown,
-    fontSize: typography.button,
-    fontWeight: fontWeight.bold,
-  },
   skeletonWrap: {flex: 1, padding: spacing.md, gap: spacing.md},
   skeletonMedia: {
     height: 280,

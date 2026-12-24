@@ -47,6 +47,8 @@ import {CustomerFilterSortScreen} from '../../features/discoveryFilters/screens/
 import {CustomerHomeSearchScreen} from '../../features/discoverySearch/screens/CustomerHomeSearchScreen';
 import {CustomerFavoritesRouteScreen} from '../../features/favorites/screens/CustomerFavoritesRouteScreen';
 import {CustomerHomeRouteScreen} from '../../features/home/screens/CustomerHomeRouteScreen';
+import {CustomerAskCravesScreen} from '../../features/smartSearch/CustomerAskCravesScreen';
+import {CustomerTasteScreen} from '../../features/tasteMemory/CustomerTasteScreen';
 import {CustomerShareInvitationScreen} from '../../features/referralsV2/screens/CustomerReferralScreens';
 import {CustomerKitchenProfileScreen} from '../../features/kitchenProfile/screens/CustomerKitchenProfileScreen';
 import {CustomerNotificationsRouteScreen} from '../../features/notifications/screens/CustomerNotificationsRouteScreen';
@@ -118,7 +120,7 @@ function ChefsTabIcon({color, focused}: TabIconProps) {
     <BottomMenuIcon
       color={color}
       glow={focused}
-      name="chef"
+      name="meal"
       size={CUSTOMER_TAB_ICON_SIZE}
     />
   );
@@ -149,6 +151,7 @@ function glowingTabLabel(label: string) {
   return function TabLabel({focused, color}: {focused: boolean; color: string}) {
     return (
       <Text
+        maxFontSizeMultiplier={1.1}
         numberOfLines={1}
         style={[tabLabelStyles.label, {color}, focused && tabLabelStyles.glow]}>
         {label}
@@ -396,6 +399,7 @@ function CustomerHomeStackNavigator() {
     <HomeStack.Navigator screenOptions={stackScreenOptions}>
       <HomeStack.Screen name="CustomerHomeRoot" component={CustomerHomeRouteScreen} listeners={rootListeners} />
       <HomeStack.Screen name="CustomerHomeSearch" component={CustomerHomeSearchScreen} />
+      <HomeStack.Screen name="CustomerAskCraves" component={CustomerAskCravesScreen} />
       <HomeStack.Screen name="CustomerNotifications" component={CustomerNotificationsRouteScreen} />
       <HomeStack.Screen name="CustomerSettingsSubscription" component={CustomerSettingsSubscriptionScreen} />
       <HomeStack.Screen name="CustomerFilterSort" component={CustomerFilterSortScreen} />
@@ -458,6 +462,7 @@ function CustomerProfileStackNavigator() {
     <ProfileStack.Navigator screenOptions={stackScreenOptions}>
       <ProfileStack.Screen name="CustomerProfileRoot" component={CustomerProfileRouteScreen} listeners={rootListeners} />
       <ProfileStack.Screen name="CustomerProfileEdit" component={CustomerProfileEditRouteScreen} />
+      <ProfileStack.Screen name="CustomerTaste" component={CustomerTasteScreen} />
       <ProfileStack.Screen name="CustomerAddresses" component={CustomerAddressesRouteScreen} />
       <ProfileStack.Screen name="CustomerFavorites" component={CustomerFavoritesRouteScreen} />
       <ProfileStack.Screen name="CustomerNotifications" component={CustomerNotificationsRouteScreen} />

@@ -58,7 +58,7 @@ import {formatDishPrice} from '../homePresentation';
 import {useHomeBannersQuery} from '../query/homeBannerQueries';
 import type {HomeBanner} from '../api/homeBannerApi';
 
-const HOME_RADIUS_METERS = 10_000;
+const HOME_RADIUS_METERS = 5_000;
 export const TOP_KITCHENS_PAGE_SIZE = 12;
 const TOP_KITCHEN_DISH_PAGE_SIZE = 100;
 const MAX_TOP_KITCHENS = 8;
@@ -336,7 +336,7 @@ function TopKitchenCard({
         </LiquidGlassSurface>
 
         <View pointerEvents="none" style={styles.kitchenOverlay}>
-          <Text numberOfLines={1} style={styles.kitchenName}>
+          <Text maxFontSizeMultiplier={1} numberOfLines={2} style={styles.kitchenName}>
             {kitchen.kitchenName}
           </Text>
           <View style={styles.kitchenFacts}>

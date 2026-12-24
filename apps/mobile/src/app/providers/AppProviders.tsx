@@ -3,7 +3,7 @@ import {StyleSheet} from 'react-native';
 import {Provider} from 'react-redux';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
-import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {initialWindowMetrics, SafeAreaProvider} from 'react-native-safe-area-context';
 import {CustomerFavoritesSyncCoordinator} from '../../features/favorites/offline/CustomerFavoritesSyncCoordinator';
 import {appQueryClient} from '../query';
 import {store} from '../store/store';
@@ -11,7 +11,7 @@ import {store} from '../store/store';
 export function AppProviders({children}: PropsWithChildren) {
   return (
     <GestureHandlerRootView style={styles.root}>
-      <SafeAreaProvider>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <Provider store={store}>
           <QueryClientProvider client={appQueryClient}>
             <CustomerFavoritesSyncCoordinator />

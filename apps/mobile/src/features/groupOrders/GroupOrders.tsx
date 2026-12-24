@@ -143,7 +143,7 @@ export function GroupOrdersModal({visible, onClose, startKitchen, onCheckedOut}:
       <View style={[styles.root, {paddingTop: insets.top}]}>
         <View style={styles.header}>
           <Pressable accessibilityLabel={group ? 'Back' : 'Close'} accessibilityRole="button" onPress={back} style={styles.iconButton}>
-            <Icon color={colors.flameRed} name={group ? 'arrow-left' : 'close'} size={iconSize.md} surface={false} />
+            <Icon color={colors.espressoBrown} name={group ? 'arrow-left' : 'close'} size={iconSize.md} surface={false} />
           </Pressable>
           <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</Text>
         </View>
@@ -361,6 +361,7 @@ export function GroupOrdersModal({visible, onClose, startKitchen, onCheckedOut}:
                 placeholder="Code from your friend"
                 placeholderTextColor={colors.placeholder}
                 style={[styles.input, styles.flex, styles.codeInput]}
+                underlineColorAndroid="transparent"
                 value={code}
               />
               <View style={styles.joinButton}>

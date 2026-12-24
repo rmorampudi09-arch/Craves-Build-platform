@@ -50,6 +50,9 @@ import {useChefFoodFacts} from '../state/useChefFoodFacts';
 import {useChefEditMenuItemModel} from '../state/useChefEditMenuItemModel';
 import {useChefMenuModel, type ChefMenuModel} from '../state/useChefMenuModel';
 import {useDishSwitch} from '../state/useDishSwitch';
+import {ChefBatchSection} from '../../dishBatches/ChefBatchSection';
+import {ChefChoicesSection} from '../../menuOptions/components/ChefChoicesSection';
+import {useChefDishChoices} from '../../menuOptions/state/useChefDishChoices';
 import {useFssaiAsk} from '../../chefOnboarding/components/ChefFssaiSheet';
 import {SELLING_NOT_READY} from '../../chefShell/domain/sellingNotReady';
 
@@ -95,7 +98,8 @@ export function ChefDishFormScreen(props: ChefDishFormScreenProps) {
   if (wantedId && !dish && (mode === 'edit' || waiting)) {
     return <DishUnavailable mode={mode} navigation={navigation} menu={menu} waiting={waiting} />;
   }
-  return <DishForm dish={dish} menu={menu} mode={mode} navigation={navigation} />;
+  const prefill = props.mode === 'add' ? props.route.params?.prefill : undefined;
+  return <DishForm dish={dish} menu={menu} mode={mode} navigation={navigation} prefill={prefill} />;
 }
 
 function DishUnavailable({
@@ -151,7 +155,10 @@ function DishForm({
   menu,
   mode,
   navigation,
+  prefill,
 }: {
+  /** Add only: a dish read from a menu photo. */
+  prefill?: Partial<ChefMenuFormValues>;
   /** Edit: the dish being edited. Add: the dish being copied, if any. */
   dish: ChefMenuItem | undefined;
   menu: ChefMenuModel;
@@ -167,6 +174,7 @@ function DishForm({
   // The labels sit at the bottom of a long form, so their messages also show as a toast the chef sees from the Save button.
   const labels = useChefDishLabels(editing ? dish.id : null, toast.show);
   const foodFacts = useChefFoodFacts(editing ? dish.id : null, toast.show);
+  const choices = useChefDishChoices(editing ? dish.id : null, toast.show);
 
   const [photo, setPhoto] = React.useState<DishPhoto | null>(null);
   const [photoBusy, setPhotoBusy] = React.useState(false);
@@ -178,7 +186,7 @@ function DishForm({
 
   const initialValues = React.useMemo<ChefMenuFormValues>(() => {
     if (!dish) {
-      return EMPTY_CHEF_MENU_FORM;
+      return {...EMPTY_CHEF_MENU_FORM, ...prefill};
     }
     const values = chefMenuItemToFormValues(dish);
     return editing ? values : {...values, itemName: `Copy of ${dish.itemName}`, available: false};
@@ -212,7 +220,7 @@ function DishForm({
   const busy = model.submitState === 'submitting' || photoBusy || saving;
   // The switch saves by itself; a Save sent while it is still being saved could undo it.
   const switchBusy = Boolean(dish && menu.availabilityStateByItem[dish.id]);
-  const changed = isDirty || photo !== null || labels.changed || foodFacts.changed;
+  const changed = isDirty || photo !== null || labels.changed || foodFacts.changed || choices.changed;
 
   // Leaving with something typed asks first; every way out (X, Back, the system back) goes through here.
   usePreventRemove(changed && !leaving, ({data}) => setPendingLeave(data.action));
@@ -314,6 +322,7 @@ function DishForm({
       }
       const labelled = await labels.save(created.id);
       const factsSaved = await foodFacts.save(created.id);
+      const choicesSaved = await choices.save(created.id);
       finish(
         uploaded !== true
           ? `${created.itemName} is saved, but the photo didn't upload. Open the dish to add it again.`
@@ -321,6 +330,8 @@ function DishForm({
             ? `${created.itemName} ${intent === 'ADD_ITEM' ? 'is live' : 'is saved'}, but its labels didn't save. Open the dish to add them again.`
             : !factsSaved
               ? `${created.itemName} ${intent === 'ADD_ITEM' ? 'is live' : 'is saved'}, but its ingredients and allergens didn't save. Open the dish to add them again.`
+              : !choicesSaved
+                ? `${created.itemName} ${intent === 'ADD_ITEM' ? 'is live' : 'is saved'}, but its choices didn't save. Open the dish to add them again.`
             : intent === 'ADD_ITEM'
               ? `${created.itemName} is live`
               : 'Draft saved',
@@ -349,8 +360,8 @@ function DishForm({
         reset(chefMenuItemToFormValues(saved));
         return;
       }
-      // Same rule for ingredients and allergens: a miss (no allergen answer, or a failed save) stays on the form.
-      if (!(await foodFacts.save(dish.id))) {
+      // Same rule for ingredients and allergens, and for choices: a miss (such as no allergen answer) stays on the form.
+      if (!(await foodFacts.save(dish.id)) || !(await choices.save(dish.id))) {
         reset(chefMenuItemToFormValues(saved));
         return;
       }
@@ -721,6 +732,23 @@ function DishForm({
             onChange={foodFacts.setDraft}
           />
         ) : null}
+        {choices.enabled ? (
+          <Controller
+            control={control}
+            name="price"
+            render={({field}) => (
+              <ChefChoicesSection
+                disabled={busy}
+                draft={choices.draft}
+                error={choices.error}
+                onChange={choices.setDraft}
+                onMealHours={() => navigation.navigate('ChefMealHours')}
+                price={field.value}
+              />
+            )}
+          />
+        ) : null}
+        {editing && dish && !isDraft ? <ChefBatchSection disabled={busy} menuItemId={dish.id} /> : null}
       </View>
 
       <ChefSheet onClose={() => setSheet(null)} title="Dish photo" visible={sheet === 'photo'}>

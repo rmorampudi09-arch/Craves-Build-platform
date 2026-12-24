@@ -154,7 +154,7 @@ export function ChefAppPreferencesScreen() {
       <SectionHeader title="App" />
       <ListGroup>
         <ListRow right={comingSoonChip} title="Language" value="English" />
-        <ListRow right={comingSoonChip} title="Theme" value="Same as phone" />
+        <ListRow right={comingSoonChip} title="Theme" value="Light" />
       </ListGroup>
 
       <ConfirmDialog

@@ -1,3 +1,5 @@
+import {groupIndian} from '../../../shared/format/rupees';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -12,12 +14,6 @@ export function shortCaseNumber(caseNumber: string): string {
 }
 
 /** en-IN grouping (12,34,567) done by hand: Hermes does not always ship the en-IN locale. */
-function groupIndian(digits: string): string {
-  const last3 = digits.slice(-3);
-  const rest = digits.slice(0, -3);
-  return rest ? `${rest.replace(/\B(?=(\d{2})+$)/g, ',')},${last3}` : last3;
-}
-
 /** `₹1,240` for whole rupees, `₹3,450.00` with `{paise: true}` (balances and withdrawals). */
 export function formatRupees(amount: number, opts: {paise?: boolean} = {}): string {
   const safe = Number.isFinite(amount) ? amount : 0;

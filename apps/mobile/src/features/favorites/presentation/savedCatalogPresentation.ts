@@ -54,25 +54,25 @@ export function availabilityCopyForState(
     case 'KITCHEN_NOT_ACCEPTING':
       return {
         title: 'Not taking orders',
-        detail: 'We will not guess when this kitchen will reopen.',
+        detail: 'This kitchen has not said when it will reopen.',
         tone: 'muted',
       };
     case 'ITEM_UNAVAILABLE':
       return {
         title: 'Not available right now',
-        detail: 'The dish is still saved. The catalog does not say why it is unavailable.',
+        detail: 'The dish is still saved for when it comes back.',
         tone: 'muted',
       };
     case 'RETIRED':
       return {
         title: 'No longer on the menu',
-        detail: 'Kept here so your saved-food history does not disappear silently.',
+        detail: 'It stays here until you remove it.',
         tone: 'muted',
       };
     case 'KITCHEN_INACTIVE':
       return {
         title: 'Kitchen unavailable',
-        detail: 'This saved dish remains remembered until you remove it.',
+        detail: 'The dish stays saved until you remove it.',
         tone: 'muted',
       };
     case 'MISSING':

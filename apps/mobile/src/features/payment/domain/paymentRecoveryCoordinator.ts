@@ -1,6 +1,6 @@
 import {AppApiError} from '../../../core/http/apiError';
 import {checkoutApi} from '../../checkout/api/checkoutApi';
-import type {CheckoutSession} from '../../checkout/domain/checkoutTypes';
+import {checkoutPayableTotal, type CheckoutSession} from '../../checkout/domain/checkoutTypes';
 import {paymentApi} from '../api/paymentApi';
 import {samePaymentMoney} from './paymentHandoffCoordinator';
 import type {
@@ -93,7 +93,7 @@ function deriveOutcome(
   if (
     verification.paymentOrderId !== handoff.paymentOrderId ||
     checkout.checkoutId !== handoff.checkoutId ||
-    !samePaymentMoney(handoff.amount, checkout.grandTotal)
+    !samePaymentMoney(handoff.amount, checkoutPayableTotal(checkout))
   ) {
     return 'RECONCILING';
   }

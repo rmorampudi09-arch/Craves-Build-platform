@@ -31,16 +31,14 @@ import {
   EmptyState,
   ListGroup,
   ListRow,
-  StatTile,
   useChefToast,
 } from '../../chefShell/components/ui';
 import {formatDayLabel, formatRupees} from '../../chefShell/domain/chefFormat';
-import {useChefReviewPreview} from '../../reviews/query/useChefReviewPreview';
 import {DateRangeSheet} from '../components/DateRangeSheet';
 import {DayOrdersSheet} from '../components/DayOrdersSheet';
 import {EarningsBalanceCard} from '../components/EarningsBalanceCard';
 import {EarningsBanner} from '../components/EarningsBanner';
-import {EarnedEachDayCard, OrdersSplitCard, TopDishesCard} from '../components/EarningsCards';
+import {EarnedCard, OrdersSplitCard, TopDishesCard} from '../components/EarningsCards';
 import {WithdrawSheet} from '../components/WithdrawSheet';
 import {
   MAX_HISTORY_ORDERS,
@@ -125,7 +123,6 @@ export function ChefEarningsScreen() {
   const bounds = earningsRangeBounds(range, now);
   // Orders are read back to the start of the period before the range too, so the order change has something to compare with.
   const data = useChefEarningsData({historyFrom: earningsPreviousBounds(range, now).from});
-  const reviews = useChefReviewPreview();
   const withdrawal = useChefWithdrawal({onSettled: data.afterWithdrawal});
   const {balance, balanceStatus, bank} = data;
   const block = balance ? withdrawBlockedReason(balance, bank) : null;
@@ -208,17 +205,7 @@ export function ChefEarningsScreen() {
   const trend =
     change === null || change === 0
       ? undefined
-      : {
-          text: `${change > 0 ? '▲' : '▼'} ${Math.abs(change)}% vs ${words.previous}`,
-          direction: change > 0 ? ('up' as const) : ('down' as const),
-        };
-  const moved = summary.deliveredChange;
-  const deliveredTrend =
-    moved === null || moved === 0
-      ? undefined
-      : {text: `${moved > 0 ? '▲' : '▼'} ${Math.abs(moved)}`, direction: moved > 0 ? ('up' as const) : ('down' as const)};
-  const reviewCount = reviews.summary?.reviewCount ?? 0;
-  const average = reviews.summary?.overallAverage;
+      : {text: `${change > 0 ? '▲' : '▼'} ${Math.abs(change)}% vs ${words.previous}`, up: change > 0};
 
   return (
     <>
@@ -308,23 +295,18 @@ export function ChefEarningsScreen() {
           </ChefCard>
         ) : (
           <>
-            <View style={styles.row}>
-              <StatTile label="You earned" trend={trend} value={formatRupees(summary.earned)} />
-              <StatTile label="Orders delivered" trend={deliveredTrend} value={summary.delivered} />
-            </View>
-            <View style={styles.row}>
-              <StatTile label="Average order" value={formatRupees(summary.averageOrder)} />
-              {reviews.available && !reviews.isPending ? (
-                <StatTile
-                  label={reviewCount > 0 ? `Rating · ${reviewCount} ${reviewCount === 1 ? 'review' : 'reviews'}` : 'No ratings yet'}
-                  value={average != null ? `${average.toFixed(1)} ★` : '—'}
-                />
-              ) : (
-                <View style={styles.spacer} />
-              )}
-            </View>
-            <InsightTiles from={bounds.from} now={now} to={bounds.to} />
-            <HowMuchToCookCard day={1} now={now} />
+            {empty ? null : (
+              <EarnedCard
+                key={`${bounds.from.getTime()}-${bounds.to.getTime()}`}
+                caption={periodText}
+                onSelectDay={index => {
+                  setDayIndex(index);
+                  setSheet('day');
+                }}
+                summary={summary}
+                trend={trend}
+              />
+            )}
             {cutOff ? (
               <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.muted}>
                 {`Based on your latest ${data.ledgerLimit} earnings.`}
@@ -363,21 +345,12 @@ export function ChefEarningsScreen() {
               </EmptyState>
             ) : (
               <>
-                {summary.byDay.length > 1 ? (
-                  <EarnedEachDayCard
-                    key={`${bounds.from.getTime()}-${bounds.to.getTime()}`}
-                    byDay={summary.byDay}
-                    caption={periodText}
-                    onSelectDay={index => {
-                      setDayIndex(index);
-                      setSheet('day');
-                    }}
-                  />
-                ) : null}
                 {summary.topDishes.length > 0 ? <TopDishesCard dishes={summary.topDishes} photos={data.dishPhotos} /> : null}
                 <OrdersSplitCard split={summary.split} title={words.orders} />
               </>
             )}
+            <InsightTiles from={bounds.from} now={now} to={bounds.to} />
+            <HowMuchToCookCard day={1} now={now} />
           </>
         )}
 
@@ -445,8 +418,6 @@ const styles = StyleSheet.create({
   chipOn: {borderColor: colors.flameRedAccessible, backgroundColor: colors.errorSoft},
   chipText: {color: colors.textPrimary, fontSize: typography.small, fontWeight: fontWeight.semibold},
   chipTextOn: {color: colors.flameRedAccessible},
-  row: {flexDirection: 'row', gap: spacing.sm},
-  spacer: {flex: 1},
   gap: {gap: spacing.sm},
   cardTitle: {color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.bold},
   muted: {color: colors.textSecondary, fontSize: typography.small},

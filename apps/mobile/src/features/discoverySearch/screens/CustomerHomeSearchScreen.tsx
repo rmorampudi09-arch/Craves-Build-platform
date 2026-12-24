@@ -41,7 +41,7 @@ import {FoundDishRow} from '../../smartSearch/FoundDishRow';
 import {useAskCravesOn, useSmartSearch, type FoundDish} from '../../smartSearch/smartSearch';
 import {DiscoverySearchInput} from '../components/DiscoverySearchInput';
 
-const SEARCH_RADIUS_METERS = 10_000;
+const SEARCH_RADIUS_METERS = 5_000;
 const SEARCH_PAGE_SIZE = 50;
 
 type SearchRow =

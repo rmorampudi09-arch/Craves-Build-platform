@@ -147,7 +147,7 @@ beforeEach(() => {
 afterEach(() => act(() => tree.unmount()));
 
 describe('ChefPayoutHistoryScreen', () => {
-  it('lists payouts by month with plain status words and the bank reference', () => {
+  it('lists payouts by month with plain status words, and keeps the bank reference for the details', async () => {
     mount();
     expect(allText()).toEqual(
       expect.arrayContaining([
@@ -157,7 +157,7 @@ describe('ChefPayoutHistoryScreen', () => {
         'October',
         'September',
         '₹1,450.00',
-        'Requested today, 10:12 AM',
+        'Today, 10:12 AM',
         'With the bank',
         '₹2,000.00',
         'Paid',
@@ -166,10 +166,12 @@ describe('ChefPayoutHistoryScreen', () => {
         '₹4,780.00',
       ]),
     );
-    expect(allText().some(text => text.includes('Bank ref UTR 4521 8890 1123'))).toBe(true);
+    expect(allText().some(text => text.includes('UTR 4521 8890 1123'))).toBe(false);
     // A payout still waiting for approval reads as Craves checking, never as the raw code.
     expect(hasText('Craves is checking')).toBe(true);
     expect(allText().some(text => /PENDING|APPROVAL|PROCESSING|REVERSED|_/.test(text))).toBe(false);
+    await press('₹2,000.00, Paid, Requested today, 8:12 AM');
+    expect(allText()).toEqual(expect.arrayContaining(['Bank reference', 'UTR 4521 8890 1123']));
   });
 
   it('drops the accounting wall of text, the boundary card and the dead trend chart', () => {

@@ -103,7 +103,7 @@ export function usePublicMealPlansQuery() {
   );
 }
 
-/** Browse list: only chefs within 10 km of the selected location. Other screens look plans up in the full list. */
+/** Browse list: only chefs within 5 km of the selected location. Other screens look plans up in the full list. */
 export function useNearbyMealPlansQuery() {
   const location = useAppSelector(state => state.customerShell.selectedLocation);
   return useMealPlanQuery(

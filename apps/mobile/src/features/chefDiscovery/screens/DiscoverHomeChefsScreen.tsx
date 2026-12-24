@@ -65,7 +65,7 @@ import {
 import {useNearbyChefDiscoveryQuery} from '../query/nearbyChefDiscoveryQueries';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-const DISCOVERY_RADIUS_METERS = 10_000;
+const DISCOVERY_RADIUS_METERS = 5_000;
 const DISCOVERY_PAGE_SIZE = 20;
 /** The floating menu (80), the cart button over it (60) and the gaps between them. */
 const LIST_END_CLEARANCE = 172;
@@ -470,7 +470,7 @@ export function DiscoverHomeChefsScreen() {
           </Text>
         </View>
         <Text style={styles.radiusPillText}>
-          {nearbyKitchenCount ? `${nearbyKitchenCount} within 10 km` : 'Within 10 km'}
+          {nearbyKitchenCount ? `${nearbyKitchenCount} within 5 km` : 'Within 5 km'}
         </Text>
       </View>
 

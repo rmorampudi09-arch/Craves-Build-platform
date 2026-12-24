@@ -58,7 +58,7 @@ import {formatDishPrice} from '../homePresentation';
 import {useHomeBannersQuery} from '../query/homeBannerQueries';
 import type {HomeBanner} from '../api/homeBannerApi';
 
-const HOME_RADIUS_METERS = 10_000;
+const HOME_RADIUS_METERS = 5_000;
 export const TOP_KITCHENS_PAGE_SIZE = 12;
 const TOP_KITCHEN_DISH_PAGE_SIZE = 100;
 const MAX_TOP_KITCHENS = 8;

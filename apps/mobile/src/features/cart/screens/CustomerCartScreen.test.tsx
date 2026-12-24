@@ -141,7 +141,8 @@ describe('Cart, then Checkout, then Razorpay', () => {
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
     expect(razorpayGateway.open).not.toHaveBeenCalled();
     expect(shows('To pay')).toBe(true);
-    await press('Continue to Payment');
+    expect(shows('Food ₹80 + delivery ₹40 + taxes ₹11.20')).toBe(true);
+    await press('Pay ₹131.20');
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
     expect(razorpayGateway.open).toHaveBeenCalledTimes(1);
   });
@@ -156,7 +157,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
     // Trying again clears the notice, so Keep my account then Proceed works.
     await press('Proceed to Checkout');
     expect(tree.root.findAllByType(DeletionPausedNotice)).toHaveLength(0);
-    expect(button('Continue to Payment')).toBeDefined();
+    expect(button('Pay ₹131.20')).toBeDefined();
   });
   describe('when payment is refused on Checkout because a delete request is open', () => {
     const refuse = () => jest.mocked(paymentHandoffCoordinator.prepare).mockRejectedValueOnce(
@@ -172,7 +173,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
       refuse();
       await render();
       await press('Proceed to Checkout');
-      await press('Continue to Payment');
+      await press('Pay ₹131.20');
       expect(noticeShown()).toBe(true);
     };
 
@@ -208,7 +209,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
     await act(async () => { first = proceed(); await proceed(); });
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
     await act(async () => { release(mockCheckout); await first; });
-    expect(button('Continue to Payment')).toBeDefined();
+    expect(button('Pay ₹131.20')).toBeDefined();
   });
   it('stays on the cart when server catalog pricing changed', async () => {
     jest.mocked(cartApi.validate).mockResolvedValueOnce({...mockSnapshot, totals: {foodSubtotal: money('90.00')}});
@@ -231,7 +232,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
     await press('Proceed to Checkout');
     expect(pendingPaymentAttemptStore.clear).toHaveBeenCalled();
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
-    await press('Continue to Payment');
+    await press('Pay ₹131.20');
     expect(razorpayGateway.open).toHaveBeenCalledTimes(1);
   });
   it('going back from Checkout puts the dishes back in the cart', async () => {
@@ -318,10 +319,17 @@ describe('Cart, then Checkout, then Razorpay', () => {
       await press('Proceed to Checkout');
       expect(jest.mocked(checkoutSessionCoordinator.create).mock.calls[0][0].promotion).toEqual({code: 'PAYSAVE', paymentMethod: 'CARD'});
       jest.mocked(checkoutApi.getPaymentMethod).mockRejectedValueOnce(new Error('No connection. Try again.'));
-      await press('Continue to Payment');
+      await press('Pay ₹131.20');
       expect(razorpayGateway.open).not.toHaveBeenCalled();
-      await press('Continue to Payment');
+      await press('Pay ₹131.20');
       expect(razorpayGateway.open).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'CARD');
+    });
+
+    it('says on the bill page which way to pay the coupon needs', async () => {
+      jest.mocked(checkoutSessionCoordinator.create).mockResolvedValue({...mockCheckout, paymentMethod: 'CARD'});
+      await render();
+      await press('Proceed to Checkout');
+      expect(tree.root.findAllByType(Text).some(node => [node.props.children].flat(9).join('').includes('Card only, for your coupon'))).toBe(true);
     });
 
     it('looks and works as before for a coupon without such a limit', async () => {
@@ -375,7 +383,10 @@ describe('Cart, then Checkout, then Razorpay', () => {
       await turn(true);
       await press('Proceed to Checkout');
       expect(intent().companyCharge).toEqual({kind: 'MEAL'});
-      expect(texts()).toEqual(expect.arrayContaining(['Acme pays', '−₹40', '₹91.20']));
+      expect(texts()).toEqual(expect.arrayContaining(['₹91.20', 'Food ₹80 + delivery ₹40 + taxes ₹11.20 − company ₹40']));
+      const bill = tree.root.findAll(node => /^To pay/.test(node.props.accessibilityLabel ?? '') && node.props.onPress)[0];
+      await act(async () => { bill.props.onPress(); });
+      expect(texts()).toEqual(expect.arrayContaining(['Acme pays', '−₹40']));
       expect(scheduledOrdersApi.getCapability).not.toHaveBeenCalled();
       // The server keeps the part for the bill that was left, so the customer is told why it is off.
       await act(async () => { mockBeforeRemove!({preventDefault: jest.fn()}); });
@@ -508,7 +519,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
       const unpaid = {outcome: 'PENDING', checkout: mockCheckout, verification: {status: 'PENDING'}} as never;
       jest.mocked(paymentRecoveryCoordinator.recover).mockResolvedValueOnce(unpaid);
       jest.mocked(recoverPersistedPaymentAttempt).mockImplementation(async () => jest.mocked(pendingPaymentAttemptStore.save).mock.calls.length ? unpaid : null);
-      await press('Continue to Payment');
+      await press('Pay ₹131.20');
       expect(razorpayGateway.open).toHaveBeenCalledTimes(1);
       jest.mocked(pendingPaymentAttemptStore.clear).mockImplementationOnce(async () => { jest.mocked(recoverPersistedPaymentAttempt).mockResolvedValue(null); });
       mockDispatch.mockImplementation(async (action: {type?: string}) => {
@@ -605,7 +616,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
       await press('Proceed to Checkout');
       expect(created()).toHaveLength(3);
       expect(created()[2]).not.toHaveProperty('batchHolds');
-      expect(button('Continue to Payment')).toBeDefined();
+      expect(button('Pay ₹131.20')).toBeDefined();
     });
     it('sends the note kept in Your taste', async () => {
       mockFeaturesOn = ['taste-memory'];

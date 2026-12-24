@@ -121,6 +121,12 @@ export function onHoldAmount(balance: ChefFinanceBalance): number {
   return held > 0 ? held : 0;
 }
 
+/** Earned, but not in `available` yet: still in its waiting time, or already on its way to the bank. */
+export function comingAmount(balance: ChefFinanceBalance): number {
+  const coming = Math.round((Number(balance.outstanding) - Number(balance.available)) * 100) / 100;
+  return !balance.onHold && coming > 0 ? coming : 0;
+}
+
 /** Newest-first rows under `October`-style headings (the year is added only for another year). */
 export function groupByMonth<T>(
   rows: readonly T[],

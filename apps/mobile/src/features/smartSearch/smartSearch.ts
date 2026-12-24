@@ -5,7 +5,7 @@ import {toAppApiError} from '../../core/http/apiError';
 import {publicApiClient} from '../../core/http/transport';
 
 const BASE = '/api/v1/advanced';
-const RADIUS_METERS = 10_000;
+const RADIUS_METERS = 5_000;
 const TYPING_MS = 350;
 /** One or two letters say too little for a search by meaning. */
 const QUERY_MIN = 3;

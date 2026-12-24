@@ -405,6 +405,7 @@ export function CustomerOrdersScreen() {
                 pressed && !selected && styles.tabPressed,
               ]}>
               <Text
+                maxFontSizeMultiplier={1}
                 numberOfLines={1}
                 style={[styles.tabText, selected && styles.tabTextSelected]}>
                 {tab.label}
@@ -603,7 +604,9 @@ const styles = StyleSheet.create({
   },
   tab: {
     minHeight: 40,
-    flex: 1,
+    // Room by word length, so "Completed" fits on narrow phones.
+    flexGrow: 1,
+    flexShrink: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xxs,

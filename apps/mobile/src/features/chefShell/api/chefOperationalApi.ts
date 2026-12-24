@@ -1,4 +1,5 @@
 import {httpClient} from '../../../core/http/httpClient';
+import {orderChoicesText} from '../../menuOptions/domain/menuOptions';
 import {shortCustomerName} from '../domain/chefFormat';
 import {type ChefAcceptance, parseChefAcceptance} from '../../../shared/chefAcceptance/chefAcceptance';
 
@@ -45,6 +46,8 @@ export interface ChefOperationalOrderItemSummary {
   menuItemId?: string;
   /** VEG, NON_VEG or EGG when the server sends it. */
   foodType?: string;
+  /** "Spice: Hot": what the customer picked for this dish. */
+  choicesText?: string;
 }
 
 /** The courier the delivery provider assigned; the whole object is absent until the server sends it. */
@@ -153,10 +156,12 @@ function parseOrderItemSummary(
   }
   const menuItemId = boundedString(raw.menuItemId, 64);
   const foodType = boundedString(raw.foodType, 40);
+  const choicesText = orderChoicesText(raw.chosenOptions);
   return {
     id,
     itemName,
     quantity,
+    ...(choicesText ? {choicesText} : {}),
     ...(menuItemId && UUID_PATTERN.test(menuItemId) ? {menuItemId} : {}),
     ...(foodType ? {foodType} : {}),
   };
@@ -223,7 +228,7 @@ export function parseOptionalOrderFields(order: Record<string, unknown>): Partia
   const foodSubtotal = optionalMoney(order.foodSubtotal);
   const chefAcceptanceExpiresAt = validTimestamp(order.chefAcceptanceExpiresAt, true);
   const chefAcceptance = parseChefAcceptance(order.chefAcceptance, Date.now());
-  const customerNote = optionalString(order.customerNote, 500);
+  const customerNote = optionalString(order.chefNote, 500) ?? optionalString(order.customerNote, 500);
   const deliveryPartner = parseDeliveryPartner(order.deliveryPartner);
   const customerName = shortCustomerName(boundedString(asRecord(order.deliveryAddress)?.recipientName, 160));
   const checkoutId = boundedString(order.checkoutId, 64);

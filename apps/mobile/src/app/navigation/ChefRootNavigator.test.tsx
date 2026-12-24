@@ -70,6 +70,7 @@ jest.mock('../../features/chefReferrals/screens/ChefReferralScreen', () => mockS
 jest.mock('../../features/chefSchedule/screens/ChefKitchenScheduleScreen', () => mockScreenModule('ChefKitchenScheduleScreen'));
 jest.mock('../../features/chefSubscription/screens/ChefMealPlanEditorScreen', () => mockScreenModule('ChefMealPlanEditorScreen'));
 jest.mock('../../features/chefSubscription/screens/ChefDailyLimitsScreen', () => mockScreenModule('ChefDailyLimitsScreen'));
+jest.mock('../../features/menuOptions/screens/ChefMealHoursScreen', () => mockScreenModule('ChefMealHoursScreen'));
 jest.mock('../../features/chefSupport/screens/ChefSupportScreen', () => mockScreenModule('ChefSupportScreen'));
 jest.mock('../../features/chefSupport/screens/ChefSupportTicketScreen', () => mockScreenModule('ChefSupportTicketScreen'));
 jest.mock('../../features/reviews/screens/ChefReviewsScreen', () => mockScreenModule('ChefReviewsScreen'));
@@ -219,6 +220,8 @@ describe('ChefRootNavigator', () => {
     expect(allText()).toContain('SCREEN:ChefPayoutHistoryScreen');
     navigate('ChefDailyLimits', {planId: 'p1'});
     expect(allText()).toContain('SCREEN:ChefDailyLimitsScreen');
+    navigate('ChefMealHours');
+    expect(allText()).toContain('SCREEN:ChefMealHoursScreen');
     navigate('ChefSupportTicket', {topic: 'payout'});
     expect(allText()).toContain('SCREEN:ChefSupportTicketScreen');
   });

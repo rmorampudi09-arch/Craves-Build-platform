@@ -7,6 +7,9 @@ export const CUSTOMER_PROFILE_ROUTE_BLOCKER_REASON =
 export type CustomerProfileMenuAction =
   | 'route-favorites'
   | 'open-group-orders'
+  | 'open-party-requests'
+  | 'open-team-meals'
+  | 'route-taste'
   | 'route-meal-plans'
   | 'route-payments'
   | 'route-referral'
@@ -18,6 +21,9 @@ export interface CustomerProfileMenuRowModel {
   id:
     | 'favorites'
     | 'group-orders'
+    | 'party-requests'
+    | 'team-meals'
+    | 'taste'
     | 'meal-plans'
     | 'payments'
     | 'referral'
@@ -45,6 +51,29 @@ export const CUSTOMER_PROFILE_MENU_ROWS: readonly CustomerProfileMenuRowModel[] 
     subtitle: 'Order from one kitchen with friends',
     icon: 'account',
     action: 'open-group-orders',
+  },
+  // The next two are shown only while the server offers them (the screen leaves them out otherwise).
+  {
+    id: 'party-requests',
+    title: 'Party requests',
+    subtitle: 'Prices from chefs for your events',
+    icon: 'calendar',
+    action: 'open-party-requests',
+  },
+  {
+    id: 'team-meals',
+    title: 'Team meals',
+    subtitle: 'Meals your company helps pay for',
+    icon: 'work',
+    action: 'open-team-meals',
+  },
+  // Shown only while the server keeps taste (the screen leaves it out otherwise).
+  {
+    id: 'taste',
+    title: 'Your taste',
+    subtitle: 'Spice, oil and a note for the chef',
+    icon: 'meal',
+    action: 'route-taste',
   },
   {
     id: 'meal-plans',

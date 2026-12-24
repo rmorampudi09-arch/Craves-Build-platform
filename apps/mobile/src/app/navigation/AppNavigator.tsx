@@ -26,13 +26,17 @@ import {
 import {processRestorationStorage} from './processRestorationStorage';
 import {CustomerRootNavigator} from './CustomerRootNavigator';
 import {ChefRootNavigator} from './ChefRootNavigator';
-import {useAppSelector} from '../store/hooks';
+import {useAppDispatch, useAppSelector} from '../store/hooks';
 import {trackAction, trackScreen} from '../../core/observability/observability';
 import {resolveReducedMotionAnimation} from '../../design/motion';
 import {useReducedMotionPreference} from '../../design/reducedMotion';
 import {useBootstrap} from '../../features/auth/hooks/useBootstrap';
 import {useSessionLifecycle} from '../../features/auth/hooks/useSessionLifecycle';
 import {AccountDeletionProvider} from '../../features/accountDeletion/state/AccountDeletionProvider';
+import {switchChefToCustomerRole} from '../../features/chefProfile/state/chefProfileRoleSwitch';
+import {switchCustomerToChefRole} from '../../features/customerProfile/state/customerProfileRoleSwitch';
+import {initialPushNotice, onPushNoticeOpened, usePushRegistration, type PushNotice} from '../../features/notifications/push/pushNotices';
+import {AppUpdatePrompt} from '../../features/appUpdate/AppUpdatePrompt';
 import {KeepItGate} from '../../features/accountDeletion/components/KeepItGate';
 import {AccountUnavailableScreen} from '../../features/accountDeletion/screens/AccountUnavailableScreen';
 import {useIdentitySync} from '../../features/accountDeletion/state/useIdentitySync';
@@ -272,6 +276,10 @@ function currentRouteMatches(destination: InboundRouteDestination): boolean {
         currentRoute.name === 'CustomerKitchenProfile' &&
         params?.kitchenId === destination.kitchenId
       );
+    case 'CUSTOMER_NOTICES':
+      return currentRoute.name === 'CustomerNotifications';
+    case 'CHEF_NOTICES':
+      return currentRoute.name === 'ChefNotifications';
   }
 }
 
@@ -328,6 +336,14 @@ function dispatchInboundDestination(destination: InboundRouteDestination) {
           },
         }),
       );
+      return;
+    case 'CUSTOMER_NOTICES':
+      navigationRef.dispatch(
+        CommonActions.navigate({name: 'Home', params: {screen: 'CustomerNotifications', initial: false}}),
+      );
+      return;
+    case 'CHEF_NOTICES':
+      navigationRef.dispatch(CommonActions.navigate({name: 'ChefNotifications'}));
   }
 }
 
@@ -336,9 +352,12 @@ export function AppNavigator({restoreLastScreen = false}: {restoreLastScreen?: b
   useSessionLifecycle();
   useIdentitySync();
   const auth = useAppSelector(state => state.auth);
+  const dispatch = useAppDispatch();
+  usePushRegistration(auth.bootstrapStatus === 'anonymous', productRoleFromAuth(auth));
   const [splashDismissed, setSplashDismissed] = React.useState(false);
   const authRef = React.useRef(auth);
   const pendingInboundRef = React.useRef<InboundRouteCandidate | null>(null);
+  const pendingNoticeRef = React.useRef<PushNotice | null>(null);
   const pendingRestorationRef = React.useRef<ProcessRestorationSnapshot | null>(null);
   const restorationLoadedRef = React.useRef(false);
   const restorationSettledRef = React.useRef(false);
@@ -386,12 +405,38 @@ export function AppNavigator({restoreLastScreen = false}: {restoreLastScreen?: b
     }
   }, []);
 
+  /** One phone gets both the customer's and the chef's notices, so the app first changes to the side the notice is for. */
+  const openNotice = React.useCallback(
+    (notice: PushNotice) => {
+      const role = productRoleFromAuth(authRef.current);
+      if (!role) {
+        pendingNoticeRef.current = notice;
+        return;
+      }
+      pendingNoticeRef.current = null;
+      if (!notice.role || notice.role === role) {
+        attemptInboundRoute(notice.open);
+        return;
+      }
+      const changeRole = role === 'CUSTOMER' ? switchCustomerToChefRole : switchChefToCustomerRole;
+      changeRole(dispatch).then(
+        () => attemptInboundRoute(notice.open),
+        () => undefined,
+      );
+    },
+    [attemptInboundRoute, dispatch],
+  );
+
   const flushPendingInboundRoute = React.useCallback(() => {
+    if (pendingNoticeRef.current) {
+      openNotice(pendingNoticeRef.current);
+      return;
+    }
     const pending = pendingInboundRef.current;
     if (pending) {
       attemptInboundRoute(pending);
     }
-  }, [attemptInboundRoute]);
+  }, [attemptInboundRoute, openNotice]);
 
   const flushPendingRestoration = React.useCallback(() => {
     if (
@@ -496,6 +541,7 @@ export function AppNavigator({restoreLastScreen = false}: {restoreLastScreen?: b
     flushPendingInboundRoute();
 
     if (auth.bootstrapStatus === 'anonymous') {
+      pendingNoticeRef.current = null;
       pendingRestorationRef.current = null;
       restorationSettledRef.current = true;
       inboundRouteDedupe.reset();
@@ -530,11 +576,15 @@ export function AppNavigator({restoreLastScreen = false}: {restoreLastScreen?: b
       attemptInboundRoute(candidate);
     };
 
-    Linking.getInitialURL()
-      .then(url => {
+    Promise.all([Linking.getInitialURL(), initialPushNotice()])
+      .then(([url, notice]) => {
         if (!active) return;
         if (url) {
           handleUrl(url, true);
+        }
+        if (notice) {
+          initialInboundWinsRef.current = true;
+          openNotice(notice);
         }
         initialLinkCheckedRef.current = true;
         flushPendingRestoration();
@@ -546,11 +596,13 @@ export function AppNavigator({restoreLastScreen = false}: {restoreLastScreen?: b
       });
 
     const subscription = Linking.addEventListener('url', event => handleUrl(event.url, false));
+    const stopNotices = onPushNoticeOpened(openNotice);
     return () => {
       active = false;
       subscription.remove();
+      stopNotices();
     };
-  }, [attemptInboundRoute, flushPendingRestoration]);
+  }, [attemptInboundRoute, flushPendingRestoration, openNotice]);
 
   const bootstrapReady = status !== 'idle' && status !== 'restoring';
   const canRenderNavigator = bootstrapReady && status !== 'error';
@@ -590,7 +642,9 @@ export function AppNavigator({restoreLastScreen = false}: {restoreLastScreen?: b
           }
           onFinish={() => setSplashDismissed(true)}
         />
-      ) : null}
+      ) : (
+        <AppUpdatePrompt />
+      )}
     </View>
   );
 }

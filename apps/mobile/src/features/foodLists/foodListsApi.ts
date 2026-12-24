@@ -1,5 +1,6 @@
 import {apiClient} from '../../core/http/apiClient';
 import {toAppApiError} from '../../core/http/apiError';
+import {formatPrice} from '../../shared/format/rupees';
 
 const BASE = '/api/v1/advanced/food-lists';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -108,4 +109,4 @@ export const foodListsApi = {
 };
 
 export const dishCountText = (count: number) => (count === 1 ? '1 dish' : `${count} dishes`);
-export const listPrice = (paise: number) => `₹${Number.isInteger(paise / 100) ? paise / 100 : (paise / 100).toFixed(2)}`;
+export const listPrice = (paise: number) => formatPrice(paise / 100);

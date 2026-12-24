@@ -66,7 +66,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   pressed: {opacity: 0.85},
-  value: {color: colors.textPrimary, fontSize: typography.hero, fontWeight: fontWeight.extrabold},
+  // A long amount shrinks to fit; the fixed line keeps the labels of neighbouring tiles level.
+  value: {minHeight: Math.ceil(typography.hero * 1.45), color: colors.textPrimary, fontSize: typography.hero, fontWeight: fontWeight.extrabold},
   label: {color: colors.textSecondary, fontSize: typography.small},
   trend: {marginTop: spacing.xxs, fontSize: typography.small, fontWeight: fontWeight.bold},
   up: {color: colors.successText},

@@ -38,6 +38,9 @@ import {
   shortCustomerName,
   shortOrderNumber,
 } from '../../chefShell/domain/chefFormat';
+import {OrderChangesCard} from '../../orderChanges/OrderChanges';
+import {toPaise} from '../../orderChanges/orderChangesApi';
+import {ChefOrderProblemCard} from '../../orderProblems/OrderProblems';
 import type {ChefOrderDetail} from '../api/chefOrderDetailApi';
 import {NotPickedUpSheet} from '../components/NotPickedUpSheet';
 import {CallButton} from '../components/OrderCardParts';
@@ -127,7 +130,8 @@ function StatusTimeline({steps}: {steps: ChefOrderTimelineStep[]}) {
   return (
     <View>
       {steps.map((step, index) => {
-        const color = step.state === 'done' ? colors.success : colors.warning;
+        const color =
+          step.state === 'done' ? colors.success : step.state === 'stopped' ? colors.flameRedAccessible : colors.warning;
         return (
           <View key={`${step.label}-${index}`} style={styles.step}>
             <View style={styles.rail}>
@@ -338,7 +342,7 @@ export function ChefOrderDetailScreen({navigation, route}: Props) {
           accessibilityLabel="Accept order"
           busy={decision.action === 'accept'}
           disabled={deciding}
-          label={`Accept · ready in ${minutes} min`}
+          label={`Accept · ${minutes} min`}
           onPress={() => {
             accept().catch(() => undefined);
           }}
@@ -429,9 +433,16 @@ export function ChefOrderDetailScreen({navigation, route}: Props) {
                 {`${item.quantity}×`}
               </Text>
               {item.foodType ? <VegMark type={item.foodType as VegMarkType} /> : null}
-              <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={2} style={styles.itemName}>
-                {item.itemName}
-              </Text>
+              <View style={styles.itemCopy}>
+                <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={2} style={styles.itemName}>
+                  {item.itemName}
+                </Text>
+                {item.choicesText ? (
+                  <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.itemChoices}>
+                    {item.choicesText}
+                  </Text>
+                ) : null}
+              </View>
               <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.itemPrice}>
                 {formatRupeesExact(item.lineTotal)}
               </Text>
@@ -447,6 +458,17 @@ export function ChefOrderDetailScreen({navigation, route}: Props) {
           </View>
         ) : null}
       </Card>
+
+      <OrderChangesCard
+        chefDishes={menuItems.filter(dish => dish.available).map(dish => ({id: dish.id, name: dish.itemName, paise: toPaise(dish.price)}))}
+        onAnswered={() => {
+          refreshDetail().catch(() => undefined);
+        }}
+        order={order}
+        otherName="the customer"
+        who="CHEF"
+      />
+      <ChefOrderProblemCard orderId={order.id} status={order.status} />
 
       {finished ? null : (
         <Card title="Customer">
@@ -557,7 +579,9 @@ const styles = StyleSheet.create({
   items: {gap: spacing.xs},
   item: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   quantity: {minWidth: 26, color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.extrabold},
-  itemName: {flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: typography.body},
+  itemCopy: {flex: 1, minWidth: 0},
+  itemName: {color: colors.textPrimary, fontSize: typography.body},
+  itemChoices: {color: colors.textSecondary, fontSize: typography.small},
   itemPrice: {color: colors.textPrimary, fontSize: typography.body},
   note: {
     flexDirection: 'row',

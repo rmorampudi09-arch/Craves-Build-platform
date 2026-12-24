@@ -97,19 +97,31 @@ import {appSounds} from '../../../shared/sound/appSounds';
 import {customerHaptics} from '../../../shared/haptics/customerHaptics';
 import {formatCartMoney} from '../viewCartOverlayModel';
 import {AppApiError} from '../../../core/http/apiError';
+import {checkoutApi} from '../../checkout/api/checkoutApi';
 import {checkoutPayableTotal} from '../../checkout/domain/checkoutTypes';
 import {CouponCard} from '../../promotions/components/CouponCard';
 import {CouponAppliedDialog, CouponsScreen} from '../../promotions/components/CouponsScreen';
 import {
   checkoutCouponRefusal,
+  couponRefusalIsTemporary,
   checkoutPromotion,
   droppedText,
   groupCoupons,
+  PAY_LABELS,
   type CartCoupon,
 } from '../../promotions/domain/couponModel';
 import {useCartCoupons} from '../../promotions/useCartCoupons';
+import {batchHoldKeeper} from '../../dishBatches/dishBatches';
+import type {CartChoiceLine} from '../../menuOptions/domain/cartChoices';
+import {dishPicks, markCheckoutRefusesOptions} from '../../menuOptions/state/dishPicks';
+import {useCartChoices} from '../../menuOptions/state/useCartChoices';
+import {OfficeMealCard} from '../../officeMeal/OfficeMealCard';
+import {HELD_NOTE, officeMealRefusal, ONE_OF_TWO, useOfficeMeal} from '../../officeMeal/officeMeal';
+import {ScheduleCard} from '../../scheduledOrders/components/ScheduleCard';
+import {bookTime, useCheckoutSchedule} from '../../scheduledOrders/state/useCheckoutSchedule';
+import {ChefNoteCard, useChefNote} from '../../tasteMemory/ChefNoteCard';
 
-const DELIVERY_RADIUS_KM = 10;
+const DELIVERY_RADIUS_KM = 5;
 type ServiceabilityState =
   | 'IDLE'
   | 'CHECKING'
@@ -141,15 +153,24 @@ function addressLabel(label: string | null | undefined): string | null {
   return label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label;
 }
 
+/** The dish's price with what its picks add. */
+function withExtra(money: CartScreenItem['unitPrice'], extraPaise = 0): CartScreenItem['unitPrice'] {
+  return extraPaise ? {...money, amount: ((Math.round(Number(money.amount) * 100) + extraPaise) / 100).toFixed(2)} : money;
+}
+
 function CartLineRow({
   item,
+  choice,
   discovery,
+  onEditChoices,
   pending,
   onDecrease,
   onIncrease,
 }: {
   item: CartScreenItem;
+  choice?: CartChoiceLine;
   discovery?: CartDiscoveryDish;
+  onEditChoices: (item: CartScreenItem) => void;
   pending: boolean;
   onDecrease: (item: CartScreenItem) => void;
   onIncrease: (item: CartScreenItem) => void;
@@ -170,7 +191,7 @@ function CartLineRow({
       )}
 
       <View style={styles.lineBody}>
-        <Text numberOfLines={2} style={styles.lineName}>
+        <Text maxFontSizeMultiplier={1.1} numberOfLines={2} style={styles.lineName}>
           {item.itemName}
         </Text>
         <View style={styles.lineMetaRow}>
@@ -181,7 +202,19 @@ function CartLineRow({
             </Text>
           ) : null}
         </View>
-        <Text style={styles.linePrice}>{formatCartMoney(item.unitPrice)}</Text>
+        {choice?.text ? <Text style={styles.lineChoices}>{choice.text}</Text> : null}
+        {choice?.hasChoices ? (
+          <Pressable
+            accessibilityLabel={`${choice.text ? 'Change' : 'Pick'} choices for ${item.itemName}`}
+            accessibilityRole="button"
+            disabled={pending}
+            hitSlop={spacing.xs}
+            onPress={() => onEditChoices(item)}
+            style={styles.lineChoicesLink}>
+            <Text style={styles.changeText}>{choice.text ? 'Change choices' : 'Pick choices'}</Text>
+          </Pressable>
+        ) : null}
+        <Text style={styles.linePrice}>{formatCartMoney(withExtra(item.unitPrice, choice?.extraPaise))}</Text>
       </View>
 
       <View style={styles.quantityControl}>
@@ -325,7 +358,15 @@ function DeliveryCard({
   );
 }
 
-function OrderSummary({items, onEdit}: {items: CartScreenItem[]; onEdit: () => void}) {
+function OrderSummary({
+  items,
+  choices,
+  onEdit,
+}: {
+  items: CartScreenItem[];
+  choices: ReadonlyMap<string, CartChoiceLine>;
+  onEdit: () => void;
+}) {
   return (
     <View style={[styles.card, styles.orderCard]}>
       <View style={styles.orderHead}>
@@ -339,17 +380,22 @@ function OrderSummary({items, onEdit}: {items: CartScreenItem[]; onEdit: () => v
           <View style={styles.orderQuantity}>
             <Text style={styles.orderQuantityText}>{item.quantity}×</Text>
           </View>
-          <Text numberOfLines={1} style={styles.orderName}>
-            {item.itemName}
+          <View style={styles.deliveryCopy}>
+            <Text style={styles.orderName}>{item.itemName}</Text>
+            {choices.get(item.menuItemId)?.text ? (
+              <Text style={styles.lineMeta}>{choices.get(item.menuItemId)?.text}</Text>
+            ) : null}
+          </View>
+          <Text style={styles.orderPrice}>
+            {formatCartMoney(withExtra(item.lineTotal, (choices.get(item.menuItemId)?.extraPaise ?? 0) * item.quantity))}
           </Text>
-          <Text style={styles.orderPrice}>{formatCartMoney(item.lineTotal)}</Text>
         </View>
       ))}
     </View>
   );
 }
 
-function CheckoutBill({checkout, couponLabel}: {checkout: CheckoutSession; couponLabel: string | null}) {
+function CheckoutBill({checkout, couponLabel, companyName}: {checkout: CheckoutSession; couponLabel: string | null; companyName: string | null}) {
   return (
     <View style={styles.card}>
       <OrderBill
@@ -359,10 +405,12 @@ function CheckoutBill({checkout, couponLabel}: {checkout: CheckoutSession; coupo
         delivery={checkout.deliveryFee}
         platformFee={checkout.platformFee}
         tax={checkout.taxAmount}
-        coupon={
+        off={
           checkout.promotionDiscount
-            ? {label: couponLabel ? `Coupon ${couponLabel}` : 'Coupon', saving: checkout.promotionDiscount}
-            : null
+            ? {word: 'coupon', label: couponLabel ? `Coupon ${couponLabel}` : 'Coupon', saving: checkout.promotionDiscount}
+            : checkout.companyShare
+              ? {word: 'company', label: `${companyName ?? 'Your company'} pays`, saving: checkout.companyShare}
+              : null
         }
       />
     </View>
@@ -408,6 +456,14 @@ export function CustomerCartScreen() {
   const [interactionError, setInteractionError] = useState<string | null>(null);
   const [deletionPaused, setDeletionPaused] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
+  const cartListRef = useRef<SectionList<CartScreenItem, CartKitchenSectionModel>>(null);
+  const checkoutPageRef = useRef<ScrollView>(null);
+  // Messages sit at the top of the page, the button that causes them at the bottom: bring them into view.
+  useEffect(() => {
+    if (!interactionError && !paymentNotice) return;
+    cartListRef.current?.getScrollResponder()?.scrollTo({y: 0, animated: true});
+    checkoutPageRef.current?.scrollTo({y: 0, animated: true});
+  }, [interactionError, paymentNotice]);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [serviceability, setServiceability] = useState<ServiceabilityState>('IDLE');
   const [estimatedMinutes, setEstimatedMinutes] = useState<number | null>(null);
@@ -424,23 +480,38 @@ export function CustomerCartScreen() {
     () => (cartSnapshot?.lines ?? []).map(line => ({menuItemId: line.menuItemId, quantity: line.quantity})),
     [cartSnapshot?.lines],
   );
-  const cartCoupons = useCartCoupons(couponItems, !checkoutReview);
   const [couponsOpen, setCouponsOpen] = useState(false);
   const [justApplied, setJustApplied] = useState<CartCoupon | null>(null);
   /** Code (or title) of the coupon sent with the checkout on screen, for the bill line. */
   const [checkoutCouponLabel, setCheckoutCouponLabel] = useState<string | null>(null);
+  /** The coupon sent with the checkout on screen: Back puts it on the cart again, without waiting for the list. */
+  const checkoutCouponRef = useRef<{coupon: CartCoupon; payWith: ReturnType<typeof useCartCoupons>['payWith']} | null>(null);
   const checkoutInFlightRef = useRef(false);
   const persistedRecoveryRef = useRef<
     ReturnType<typeof recoverPersistedPaymentAttempt> | null
   >(null);
   const skipNextAutomaticPaymentRecoveryRef = useRef(false);
 
+  const chefNote = useChefNote();
+  const choices = useCartChoices((checkoutReview && reviewCartModel ? reviewCartModel : model)?.items ?? []);
+  const {forget: forgetPicks, reload: reloadChoices} = choices;
   const staleRecoveredCheckout = Boolean(
     paymentRecoveryActive &&
       checkoutReview &&
-      !recoveredCheckoutMatchesCurrentCart(checkoutReview, cartSnapshot),
+      !recoveredCheckoutMatchesCurrentCart(checkoutReview, cartSnapshot, choices.extraPaise),
   );
   const visibleCheckoutReview = staleRecoveredCheckout ? null : checkoutReview;
+  // An older unpaid bill that is not on screen must not take the coupon off the cart.
+  const cartCoupons = useCartCoupons(couponItems, !visibleCheckoutReview, header.selectedLocation?.addressId ?? null);
+  const {pick: pickCoupon, payWith} = cartCoupons;
+  // Dish choices cannot share an order with a coupon (or a referral discount or company share): the choices win.
+  const office = useOfficeMeal(couponItems, !visibleCheckoutReview && !choices.menuOptions);
+  const {charge: companyCharge, turnOff: turnOfficeOff} = office;
+  // While the company pays, the coupon waits: it is back on the cart when the office meal goes off.
+  const coupon = choices.menuOptions || companyCharge ? null : cartCoupons.applied;
+
+  // A company pays for meals ordered now, so its bill has no "Pick a time". The server does not check this.
+  const schedule = useCheckoutSchedule(visibleCheckoutReview?.companyShare ? null : visibleCheckoutReview?.checkoutId ?? null);
   const visibleModel = visibleCheckoutReview && reviewCartModel ? reviewCartModel : model;
   const sections = useMemo(
     () => groupCartItemsByKitchen(visibleModel?.items ?? []),
@@ -462,6 +533,7 @@ export function CustomerCartScreen() {
       // Only called once Craves has verified the payment.
       void appSounds.play('orderPlaced');
       void customerHaptics.orderPlaced();
+      forgetPicks();
       const tabs = navigation.getParent<BottomTabNavigationProp<CustomerTabParamList>>();
       if (!tabs) return false;
 
@@ -477,7 +549,7 @@ export function CustomerCartScreen() {
       }
       return true;
     },
-    [navigation],
+    [forgetPicks, navigation],
   );
 
   const reconcileInterruptedPayment = useCallback(
@@ -654,10 +726,12 @@ export function CustomerCartScreen() {
             {
               text: 'Remove',
               style: 'destructive',
-              onPress: () =>
+              onPress: () => {
+                dishPicks.forget([item.menuItemId]).catch(() => undefined);
                 dispatch(removeCartItem({lineId: item.lineId})).then(
                   handleMutationOutcome,
-                ),
+                );
+              },
             },
           ],
         );
@@ -722,7 +796,7 @@ export function CustomerCartScreen() {
       let recoveredPendingCheckout: CheckoutSession | null = null;
       if (interrupted?.outcome === 'PENDING') {
         const recoveredCheckoutStillMatches =
-          recoveredCheckoutMatchesCurrentCart(interrupted.checkout, cartSnapshot) &&
+          recoveredCheckoutMatchesCurrentCart(interrupted.checkout, cartSnapshot, choices.extraPaise) &&
           interrupted.checkout.deliveryAddressId === addressId;
 
         if (recoveredCheckoutStillMatches) {
@@ -807,16 +881,29 @@ export function CustomerCartScreen() {
           return;
         }
 
-        const coupon = cartCoupons.applied;
-        const promotion = checkoutPromotion(coupon);
-        checkout = await checkoutSessionCoordinator.create({
+        const promotion = checkoutPromotion(coupon, payWith);
+        const batchHolds = await batchHoldKeeper.take(validatedCart.lines);
+        const intent = {
           cartId: validatedCart.cartId,
           cartClientRevision: cartClientRevision + 1,
           deliveryAddressId: addressId,
           expectedCart: buildCartSnapshotRequest(validatedCart),
           ...(promotion ? {promotion} : {}),
-        });
+          ...(companyCharge ? {companyCharge} : {}),
+          ...(choices.menuOptions ? {menuOptions: choices.menuOptions} : {}),
+          ...(chefNote.note ? {chefNote: chefNote.note} : {}),
+        };
+        checkout = await checkoutSessionCoordinator
+          .create(batchHolds.length ? {...intent, batchHolds} : intent)
+          .catch(error => {
+            // Kept portions are not used by orders yet: the dishes sell as they always did.
+            if (!(error instanceof AppApiError) || error.code !== 'BATCH_HOLDS_NOT_ENABLED') throw error;
+            batchHoldKeeper.stop();
+            return checkoutSessionCoordinator.create(intent);
+          });
+        batchHoldKeeper.used();
         setCheckoutCouponLabel(coupon ? coupon.offer.code ?? coupon.offer.title : null);
+        checkoutCouponRef.current = coupon && {coupon, payWith};
         activeCheckoutRef.current = checkout;
         setReviewCartModel(model);
         preparedForReview = true;
@@ -826,12 +913,13 @@ export function CustomerCartScreen() {
       // Razorpay only ever opens for a bill the customer has already seen on Checkout.
       if (!pay || preparedForReview) return;
 
+      const onlyMethod = await checkoutApi.getPaymentMethod(checkout.checkoutId);
       const handoff = await paymentHandoffCoordinator.prepare(checkout);
       await pendingPaymentAttemptStore.save(handoff);
       setPaymentRecoveryActive(true);
 
       try {
-        const proof = await razorpayGateway.open(handoff, {phone: authPhone});
+        const proof = await razorpayGateway.open(handoff, {phone: authPhone}, onlyMethod);
         const recovery = await paymentRecoveryCoordinator.recover(handoff, {
           kind: 'RAZORPAY_SUCCESS',
           proof,
@@ -915,14 +1003,26 @@ export function CustomerCartScreen() {
         throw paymentError;
       }
     } catch (error) {
+      const refusal = error instanceof AppApiError && error.status && error.status < 500 ? error : null;
+      // Refused for good: the kept portions go back. With no clear answer they stay, so trying again sends the same order.
+      if (refusal) batchHoldKeeper.release();
+      // A choice sold out or changed its price: show the menu as it is now.
+      if (refusal?.code.startsWith('MENU_OPTIONS')) reloadChoices();
       const couponRefusal =
         error instanceof AppApiError ? checkoutCouponRefusal(error.code) : null;
+      const companyRefusal = companyCharge ? officeMealRefusal(error) : null;
       if (isDeletionPaused(error)) {
         setDeletionPaused(true);
       } else if (couponRefusal) {
-        // The checkout was rolled back with the cart kept; drop the coupon so the next try goes through.
-        if (error instanceof AppApiError && error.code !== 'PROMOTIONS_BUSY') cartCoupons.remove();
+        // The checkout was rolled back with the cart kept; drop a refused coupon so the next try goes through.
+        if (error instanceof AppApiError && !couponRefusalIsTemporary(error.code)) cartCoupons.remove();
         setInteractionError(couponRefusal);
+      } else if (companyRefusal) {
+        turnOfficeOff();
+        setInteractionError(companyRefusal);
+      } else if (refusal?.code === 'MENU_OPTIONS_NOT_ENABLED') {
+        markCheckoutRefusesOptions();
+        setInteractionError(`${refusal.message}. Your cart is kept without the choices. Check the total and try again.`);
       } else {
         setInteractionError(
           error instanceof Error ? error.message : 'Checkout could not be started.',
@@ -937,12 +1037,20 @@ export function CustomerCartScreen() {
     cartClientRevision,
     cartCoupons,
     cartSnapshot,
+    chefNote.note,
+    choices.extraPaise,
+    choices.menuOptions,
+    companyCharge,
+    coupon,
     dispatch,
     header.selectedLocation,
     model,
     openOrderConfirmation,
+    payWith,
     reconcileInterruptedPayment,
     refreshCart,
+    reloadChoices,
+    turnOfficeOff,
     verifyServiceability,
   ]);
 
@@ -961,6 +1069,8 @@ export function CustomerCartScreen() {
       setPaymentRecoveryActive(false);
     }
     const checkoutItems = reviewCartModel?.items ?? [];
+    // This bill is dropped: take its booked time off the chef's list too.
+    if (schedule.time && checkoutReview) bookTime(checkoutReview.checkoutId, null).catch(() => undefined);
     activeCheckoutRef.current = null;
     setCheckoutReview(null);
     setReviewCartModel(null);
@@ -979,8 +1089,11 @@ export function CustomerCartScreen() {
     if (failed) {
       setInteractionError('Some dishes could not be put back in your cart. Add them again from the kitchen.');
     }
+    if (checkoutCouponRef.current) pickCoupon(checkoutCouponRef.current.coupon, checkoutCouponRef.current.payWith);
+    checkoutCouponRef.current = null;
+    if (checkoutReview?.companyShare) turnOfficeOff(HELD_NOTE);
     return true;
-  }, [cartSnapshot, dispatch, paymentRecoveryActive, reconcileInterruptedPayment, reviewCartModel]);
+  }, [cartSnapshot, checkoutReview, dispatch, paymentRecoveryActive, pickCoupon, reconcileInterruptedPayment, reviewCartModel, schedule.time, turnOfficeOff]);
 
   // Hardware back and the header arrow return from Checkout to the cart instead of leaving.
   useEffect(
@@ -1002,8 +1115,8 @@ export function CustomerCartScreen() {
     refreshError ??
     (snapshotStatus === 'ERROR'
       ? snapshotErrorCode === 'NETWORK_ERROR'
-        ? 'You appear to be offline. Your last valid cart is still shown when available.'
-        : 'The cart could not be refreshed. Your last valid cart is still shown when available.'
+        ? 'You appear to be offline. This is your cart as we last saw it.'
+        : 'We could not refresh your cart. This is your cart as we last saw it.'
       : null);
 
   const deliveryCard = (onChange: () => void) => (
@@ -1029,12 +1142,17 @@ export function CustomerCartScreen() {
       ) : null}
       {deletionPaused ? <DeletionPausedNotice kind="orders" onKept={() => setDeletionPaused(false)} /> : null}
       {interactionError ? <RecoverableErrorBanner message={interactionError} /> : null}
+      {choices.problem && !onCheckoutPage ? (
+        <RecoverableErrorBanner message={choices.problem} onRetry={choices.failed ? choices.reload : undefined} />
+      ) : null}
     </>
   );
 
   const renderItem = ({item}: {item: CartScreenItem}) => (
     <CartLineRow
       item={item}
+      choice={choices.lines.get(item.menuItemId)}
+      onEditChoices={line => navigation.navigate('CustomerDishDetail', {menuItemId: line.menuItemId})}
       discovery={discoveryByMenuItem[item.menuItemId]}
       pending={isCartLineInteractionDisabled({
         checkoutBusy,
@@ -1068,8 +1186,10 @@ export function CustomerCartScreen() {
     }
     return (
       <SectionList<CartScreenItem, CartKitchenSectionModel>
+        ref={cartListRef}
         sections={sections}
         keyExtractor={item => item.lineId}
+        keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={<View style={styles.noticeStack}>{notices}</View>}
         renderSectionHeader={({section}) => (
@@ -1086,14 +1206,31 @@ export function CustomerCartScreen() {
                 if (checkoutInFlightRef.current) return;
                 setLocationSelectorVisible(true);
               })}
-              {cartCoupons.coupons ? (
+              {chefNote.available ? <ChefNoteCard note={chefNote.note} onChange={chefNote.setNote} /> : null}
+              {choices.menuOptions ? (
+                <View style={[styles.card, styles.payCard]} testID="cart-choices-no-coupon">
+                  <Icon name="info" size={iconSize.md} color={colors.textSecondary} surface={false} />
+                  <Text style={styles.estimateText}>
+                    Coupons, referral discounts and office meals can’t be used with dish choices.
+                    {cartCoupons.applied ? ' Take the choices off to use your coupon.' : ''}
+                  </Text>
+                </View>
+              ) : cartCoupons.coupons ? (
                 <CouponCard
-                  applied={cartCoupons.applied}
+                  applied={coupon}
                   workingCount={groupCoupons(cartCoupons.coupons).best.length}
                   dropped={cartCoupons.dropped ? droppedText(cartCoupons.dropped) : null}
                   onOpen={() => setCouponsOpen(true)}
+                  payWith={payWith}
+                  onPayWith={cartCoupons.choosePayWith}
                 />
               ) : null}
+              <OfficeMealCard
+                office={office}
+                note={companyCharge && cartCoupons.applied
+                  ? `${cartCoupons.applied.offer.code ?? cartCoupons.applied.offer.title} is off: ${ONE_OF_TWO}`
+                  : office.note}
+              />
             </View>
           ) : null
         }
@@ -1118,21 +1255,23 @@ export function CustomerCartScreen() {
         onScroll={bottomNavScroll.onScroll}
         scrollEventThrottle={bottomNavScroll.scrollEventThrottle}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, !model.items.length && styles.emptyContent]}
       />
     );
   })();
 
   const checkoutPage = visibleCheckoutReview ? (
     <ScrollView
+      ref={checkoutPageRef}
       contentContainerStyle={[styles.listContent, styles.checkoutContent]}
       showsVerticalScrollIndicator={false}>
       {notices}
       {deliveryCard(() => {
         void leaveCheckout().then(left => left && setLocationSelectorVisible(true));
       })}
+      <ScheduleCard disabled={checkoutBusy || paymentRecoveryActive} schedule={schedule} />
       {reviewCartModel?.items.length ? (
-        <OrderSummary items={reviewCartModel.items} onEdit={() => {
+        <OrderSummary choices={choices.lines} items={reviewCartModel.items} onEdit={() => {
           void leaveCheckout();
         }} />
       ) : null}
@@ -1147,10 +1286,12 @@ export function CustomerCartScreen() {
           }}
         />
       ) : null}
-      <CheckoutBill checkout={visibleCheckoutReview} couponLabel={checkoutCouponLabel} />
+      <CheckoutBill checkout={visibleCheckoutReview} couponLabel={checkoutCouponLabel} companyName={office.companyName} />
       <Text style={styles.finePrint}>
-        Pay securely with Razorpay by UPI, card, net banking or wallet. The kitchen gets your order as soon as the
-        payment is confirmed.
+        {visibleCheckoutReview.paymentMethod
+          ? `Pay securely with Razorpay: ${PAY_LABELS[visibleCheckoutReview.paymentMethod]} only, for your coupon.`
+          : 'Pay securely with Razorpay by UPI, card, net banking or wallet.'}{' '}
+        The kitchen gets your order as soon as the payment is confirmed.
       </Text>
     </ScrollView>
   ) : null;
@@ -1163,18 +1304,21 @@ export function CustomerCartScreen() {
       }`;
   const showBar = onCheckoutPage || Boolean(model && model.items.length > 0);
   const checkoutEnabled = onCheckoutPage
-    ? Boolean(header.selectedLocation?.addressId && !checkoutBusy)
+    ? Boolean(header.selectedLocation?.addressId && !checkoutBusy && !schedule.busy)
     : Boolean(
         model?.items.length &&
           header.selectedLocation?.addressId &&
           serviceability === 'SERVICEABLE' &&
           !checkoutBusy &&
+          !choices.problem &&
+          !choices.checking &&
+          (choices.menuOptions || !cartCoupons.waiting) &&
           !Object.values(mutations).some(entry => entry.status === 'PENDING'),
       );
   const foodSubtotal = model?.billSummary.foodSubtotal.amount;
 
   return (
-    <ScreenShell edges={['top']} keyboardAvoiding={false} testID="customer-cart">
+    <ScreenShell edges={['top']} testID="customer-cart">
       <View style={styles.topBar}>
         <Pressable
           accessibilityLabel={onCheckoutPage ? 'Back to cart' : 'Go back'}
@@ -1215,7 +1359,9 @@ export function CustomerCartScreen() {
           {visibleCheckoutReview ? null : (
             <View style={styles.barCopy}>
               <Text style={styles.barLabel}>Item total</Text>
-              <Text style={styles.barTotal}>{foodSubtotal ? formatCartMoney(foodSubtotal) : '—'}</Text>
+              <Text style={styles.barTotal}>
+                {foodSubtotal ? formatCartMoney(withExtra(foodSubtotal, choices.extraPaise)) : '—'}
+              </Text>
               <Text style={styles.barHint}>+ fees at checkout</Text>
             </View>
           )}
@@ -1240,13 +1386,13 @@ export function CustomerCartScreen() {
       <CouponsScreen
         visible={couponsOpen}
         coupons={cartCoupons.coupons}
-        applied={cartCoupons.applied}
+        applied={coupon}
         onClose={() => setCouponsOpen(false)}
-        onPick={coupon => {
-          cartCoupons.pick(coupon.offer.id);
+        onPick={picked => {
+          if (companyCharge) turnOfficeOff(`Office meal is off: ${ONE_OF_TWO}`);
+          pickCoupon(picked);
           setCouponsOpen(false);
-          setJustApplied(coupon);
-          void cartCoupons.reload();
+          setJustApplied(picked);
         }}
         onRemove={() => {
           cartCoupons.remove();
@@ -1263,7 +1409,8 @@ const cardBorder = {borderWidth: 1, borderColor: colors.border} as const;
 
 const styles = StyleSheet.create({
   content: {flex: 1, backgroundColor: colors.white},
-  listContent: {flexGrow: 1, paddingTop: spacing.sm, paddingBottom: 150},
+  listContent: {flexGrow: 1, paddingTop: spacing.sm, paddingBottom: spacing.xxxl},
+  emptyContent: {paddingBottom: 150},
   checkoutContent: {paddingHorizontal: spacing.md, gap: spacing.sm},
   loadingState: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm},
   topBar: {
@@ -1366,6 +1513,8 @@ const styles = StyleSheet.create({
   lineName: {color: colors.espressoBrown, fontSize: typography.body, fontWeight: fontWeight.semibold},
   lineMetaRow: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 4},
   lineMeta: {color: colors.textSecondary, fontSize: typography.tiny},
+  lineChoices: {color: colors.textSecondary, fontSize: typography.small, marginTop: 4},
+  lineChoicesLink: {alignSelf: 'flex-start', minHeight: 28, justifyContent: 'center'},
   linePrice: {color: colors.espressoBrown, fontSize: typography.body, fontWeight: fontWeight.bold, marginTop: 4},
   quantityControl: {
     flexDirection: 'row',
@@ -1430,8 +1579,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.muted,
   },
   orderQuantityText: {color: colors.espressoBrown, fontSize: typography.tiny, fontWeight: fontWeight.bold},
-  orderName: {flex: 1, color: colors.espressoBrown, fontSize: typography.small},
+  orderName: {color: colors.espressoBrown, fontSize: typography.small},
   orderPrice: {color: colors.espressoBrown, fontSize: typography.small, fontWeight: fontWeight.semibold},
+  payCard: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
   finePrint: {
     color: colors.textSecondary,
     fontSize: typography.tiny,
@@ -1452,10 +1602,6 @@ const styles = StyleSheet.create({
   paymentNoticeText: {color: colors.espressoBrown, fontSize: typography.small},
   paymentNoticeAction: {color: colors.warningText, fontSize: typography.small, fontWeight: fontWeight.bold},
   checkoutBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,

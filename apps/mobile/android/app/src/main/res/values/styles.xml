@@ -19,6 +19,8 @@
         <item name="android:windowBackground">@drawable/craves_alert_background</item>
         <item name="android:colorAccent">#F62E18</item>
         <item name="colorAccent">#F62E18</item>
+        <item name="android:fontFamily">@font/outfit</item>
+        <item name="fontFamily">@font/outfit</item>
         <item name="android:textColorPrimary">#261A15</item>
         <item name="android:textColorSecondary">#706864</item>
     </style>

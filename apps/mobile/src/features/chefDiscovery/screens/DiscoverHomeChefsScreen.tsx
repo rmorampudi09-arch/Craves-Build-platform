@@ -63,9 +63,12 @@ import {
   type KitchenDishSummary,
 } from '../chefDiscoveryPresentation';
 import {useNearbyChefDiscoveryQuery} from '../query/nearbyChefDiscoveryQueries';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-const DISCOVERY_RADIUS_METERS = 10_000;
+const DISCOVERY_RADIUS_METERS = 5_000;
 const DISCOVERY_PAGE_SIZE = 20;
+/** The floating menu (80), the cart button over it (60) and the gaps between them. */
+const LIST_END_CLEARANCE = 172;
 // Same size as Home's top-kitchen feed, so both tabs share one cached request.
 const KITCHEN_DISH_PAGE_SIZE = 100;
 
@@ -153,7 +156,6 @@ function KitchenCard({
                 fallback={<Text style={styles.avatarText}>{getKitchenInitials(kitchen)}</Text>}
               />
             </View>
-            <View style={styles.openDot} />
           </View>
           <View style={styles.cardTitleCopy}>
             <Text numberOfLines={1} style={styles.kitchenTitle}>
@@ -204,6 +206,7 @@ export function DiscoverHomeChefsScreen() {
   const selectedLocation = useAppSelector(state => state.customerShell.selectedLocation);
   const header = useCustomerHeaderState();
   const bottomNavScroll = useCustomerBottomNavScroll();
+  const insets = useSafeAreaInsets();
   const [locationSelectorVisible, setLocationSelectorVisible] = useState(false);
   const listRef = useRef<FlatList<NearbyKitchen>>(null);
   const searchRowYRef = useRef(0);
@@ -445,7 +448,7 @@ export function DiscoverHomeChefsScreen() {
             onChangeText={handleSearchChange}
             onClear={handleClearSearch}
             onFocus={handleSearchFocus}
-            placeholder="Search chefs, kitchens or area"
+            placeholder="Search kitchens or area"
             style={styles.searchField}
             value={search.draft}
           />
@@ -467,7 +470,7 @@ export function DiscoverHomeChefsScreen() {
           </Text>
         </View>
         <Text style={styles.radiusPillText}>
-          {nearbyKitchenCount ? `${nearbyKitchenCount} within 10 km` : 'Within 10 km'}
+          {nearbyKitchenCount ? `${nearbyKitchenCount} within 5 km` : 'Within 5 km'}
         </Text>
       </View>
 
@@ -493,7 +496,7 @@ export function DiscoverHomeChefsScreen() {
     <ScreenShell edges={['top']} keyboardAvoiding testID="discover-home-chefs">
       <FlatList
         ref={listRef}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, {paddingBottom: insets.bottom + LIST_END_CLEARANCE}]}
         data={visibleKitchens}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -548,7 +551,6 @@ export function DiscoverHomeChefsScreen() {
 const styles = StyleSheet.create({
   listContent: {
     flexGrow: 1,
-    paddingBottom: spacing.xxl,
     backgroundColor: colors.white,
   },
   topPanel: {
@@ -674,17 +676,6 @@ const styles = StyleSheet.create({
     color: colors.flameRed,
     fontSize: typography.heading,
     fontWeight: fontWeight.extrabold,
-  },
-  openDot: {
-    position: 'absolute',
-    right: 1,
-    bottom: 1,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: colors.white,
-    backgroundColor: colors.success,
   },
   cardTitleCopy: {
     flex: 1,

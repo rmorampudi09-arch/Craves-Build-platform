@@ -79,6 +79,8 @@ export type CustomerPaymentMethodsStackParamList = {CustomerPaymentMethods: unde
 export type CustomerHomeStackParamList = {
   CustomerHomeRoot: undefined;
   CustomerHomeSearch: undefined;
+  /** `text`: what was typed in search, to start the question with. */
+  CustomerAskCraves: {text?: string} | undefined;
   CustomerNotifications: undefined;
   CustomerSettingsSubscription: NavigatorScreenParams<CustomerMealPlanStackParamList> | undefined;
   CustomerFilterSort: CustomerFilterSortRouteParams;
@@ -125,6 +127,7 @@ export type CustomerSettingsChildStackParamList = {
 export type CustomerProfileStackParamList = {
   CustomerProfileRoot: undefined;
   CustomerProfileEdit: undefined;
+  CustomerTaste: undefined;
   CustomerAddresses: undefined;
   CustomerFavorites: undefined;
   CustomerNotifications: undefined;
@@ -240,6 +243,7 @@ export type ChefProductStackParamList = {
   ChefMealPlanEditor: {planId?: string; step?: 2};
   ChefNotifications: undefined;
   ChefDailyLimits: {planId?: string};
+  ChefMealHours: undefined;
   ChefPlanRequests: undefined;
   ChefPlanRequest: {requestId: string};
   ChefPlanSwapQuestion: {requestId: string; suggestionId: string};

@@ -61,7 +61,7 @@ function IngredientsHeader({onBack}: IngredientsHeaderProps) {
         accessibilityRole="button"
         onPress={onBack}
         style={({pressed}) => [styles.backButton, pressed && styles.pressed]}>
-        <Icon name="arrow-left" />
+        <Icon name="arrow-left" color={colors.espressoBrown} />
       </Pressable>
       <Text accessibilityRole="header" style={styles.headerTitle}>
         Ingredients
@@ -143,6 +143,7 @@ export function CustomerDishIngredientsScreen() {
       <ScreenShell keyboardAvoiding={false} testID="customer-dish-ingredients-error">
         <IngredientsHeader onBack={() => navigation.goBack()} />
         <TerminalState
+          illustration="loadError"
           title={offline ? 'You appear to be offline' : 'Ingredients could not be loaded'}
           description={queryError?.message ?? 'Try again to load this dish.'}
           actionLabel="Try again"

@@ -235,7 +235,7 @@ export function OlaMapPicker({
         </View>
       ) : null}
 
-      {!failed ? (
+      {ready && !failed ? (
         <View pointerEvents="none" style={styles.pinAnchor}>
           <Animated.View
             style={[

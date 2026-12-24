@@ -1,11 +1,10 @@
-import { colors, spacing } from '../../../design/tokens';
+import { colors, radius, spacing } from '../../../design/tokens';
 
-// Scoped to the four supplied referral references, not an app-wide theme change.
 export const referralColors = {
-  ink: '#0B0D12',
-  muted: '#6B707B',
-  border: '#E5E6E9',
-  fill: '#F2F3F5',
+  ink: colors.espressoBrown,
+  muted: colors.textSecondary,
+  border: colors.border,
+  fill: colors.surfaceMuted,
   white: colors.white,
   red: colors.flameRed,
   green: '#22C55E',
@@ -26,5 +25,5 @@ export const referralFontAssets = {
 export const referralLayout = {
   inset: spacing.md,
   sectionGap: spacing.sm,
-  sectionRadius: 8,
+  sectionRadius: radius.lg,
 } as const;

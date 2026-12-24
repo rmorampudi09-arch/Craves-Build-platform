@@ -128,10 +128,10 @@ describe('ChefSecurityScreen', () => {
     expect(ui.has('Delete my account')).toBe(false);
   });
 
-  it('explains how to change the number and that there is no password', async () => {
+  it('explains how to change the number and that a code always works', async () => {
     await mount();
     expect(
-      ui.has("To change your mobile number, contact support. You log in with a one-time code, so there's no password to manage."),
+      ui.has("To change your mobile number, contact support. You can always log in with a one-time code."),
     ).toBe(true);
   });
 });

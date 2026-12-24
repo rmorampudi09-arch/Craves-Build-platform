@@ -1,5 +1,7 @@
 import {AppApiError} from '../../core/http/apiError';
+import {httpClient} from '../../core/http/httpClient';
 import {
+  checkoutApi,
   parseCheckoutOperationResult,
   parseCheckoutSession,
 } from './api/checkoutApi';
@@ -8,9 +10,10 @@ import {
   checkoutSessionCapability,
   createCheckoutSessionCoordinator,
 } from './domain/checkoutSessionCoordinator';
-import type {
-  CheckoutCreationIntent,
-  CheckoutSession,
+import {
+  checkoutPayableTotal,
+  type CheckoutCreationIntent,
+  type CheckoutSession,
 } from './domain/checkoutTypes';
 
 const checkoutId = '11111111-1111-4111-8111-111111111111';
@@ -214,6 +217,51 @@ describe('P49 checkout session creation', () => {
         },
       }),
     ).not.toBe(original);
+  });
+
+  it('gives choices, kept portions and a note their own operation', () => {
+    const ids = [
+      intent,
+      {...intent, menuOptions: {a: ['x']}},
+      {...intent, menuOptions: {a: ['y']}},
+      {...intent, batchHolds: [{holdId: 'h', menuItemId: 'a'}]},
+      {...intent, chefNote: 'Less salt'},
+    ].map(checkoutOperationIdForIntent);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('gives each way to pay its own operation, and an unlimited coupon its old one', () => {
+    const ids = [{code: 'PAYSAVE'}, {code: 'PAYSAVE', paymentMethod: 'UPI' as const}, {code: 'PAYSAVE', paymentMethod: 'CARD' as const}]
+      .map(promotion => checkoutOperationIdForIntent({...intent, promotion}));
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('takes the company’s part off what is paid, and sends it with its own operation', async () => {
+    const get = jest.spyOn(httpClient, 'get').mockImplementation(async (url: string) =>
+      url.endsWith('/company-share') ? {state: 'RESERVED', companySharePaise: '15000'}
+        : url.endsWith('/promotion') ? {state: 'NONE'} : apiResponse);
+    const read = await checkoutApi.getSession(checkoutId);
+    expect(read.companyShare).toEqual({amount: '150.00', currency: 'INR'});
+    expect(checkoutPayableTotal(read)).toEqual({amount: '163.00', currency: 'INR'});
+    get.mockRestore();
+    const ids = [{}, {companyCharge: {kind: 'MEAL' as const}}, {companyCharge: {kind: 'TEAM_MEAL' as const, headcount: 4}}, {companyCharge: {kind: 'TEAM_MEAL' as const, headcount: 5}}]
+      .map(extra => checkoutOperationIdForIntent({...intent, ...extra}));
+    expect(new Set(ids).size).toBe(4);
+  });
+
+  it('reads the only way to pay a coupon allows, and fails instead of guessing', async () => {
+    const get = jest.spyOn(httpClient, 'get');
+    const read = (answer: unknown) => {
+      get.mockResolvedValueOnce(answer);
+      return checkoutApi.getPaymentMethod(checkoutId);
+    };
+    await expect(read({state: 'NONE'})).resolves.toBeNull();
+    await expect(read({state: 'RESERVED', discountPaise: '5000'})).resolves.toBeNull();
+    await expect(read({state: 'RESERVED', discountPaise: '5000', paymentMethod: null})).resolves.toBeNull();
+    await expect(read({state: 'RESERVED', discountPaise: '5000', paymentMethod: 'UPI'})).resolves.toBe('UPI');
+    await expect(read({state: 'RESERVED', paymentMethod: 'CRYPTO'})).rejects.toBeInstanceOf(AppApiError);
+    await expect(read('')).rejects.toBeInstanceOf(AppApiError);
+    get.mockRestore();
   });
 
   it('coalesces duplicate create taps and reuses the successful session for the same intent', async () => {

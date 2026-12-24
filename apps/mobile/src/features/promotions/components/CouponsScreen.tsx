@@ -20,8 +20,12 @@ import {
   groupCoupons,
   lockedReasonText,
   normalizeCouponCode,
+  payWays,
+  paymentWords,
   rupees,
+  savingText,
   termsLine,
+  whenTakenOff,
   type CartCoupon,
   type CartCoupons,
 } from '../domain/couponModel';
@@ -86,12 +90,12 @@ export function CouponsScreen({visible, coupons, applied, onClose, onPick, onRem
       <View style={[styles.screen, {paddingTop: insets.top}]}>
         <View style={styles.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={close} style={styles.back}>
-            <Icon name="arrow-left" size={iconSize.md} color={colors.flameRedAccessible} surface={false} />
+            <Icon name="arrow-left" size={iconSize.md} color={colors.espressoBrown} surface={false} />
           </Pressable>
           <View style={styles.headerCopy}>
             <Text style={styles.headerTitle}>Apply coupon</Text>
             <Text style={styles.headerSub}>
-              {coupons ? `Your order: ${rupees(coupons.subtotalPaise)} · ` : ''}one coupon per order
+              {coupons?.subtotalPaise ? `Your order: ${rupees(coupons.subtotalPaise)} · ` : ''}one coupon per order
             </Text>
           </View>
         </View>
@@ -146,7 +150,7 @@ export function CouponsScreen({visible, coupons, applied, onClose, onPick, onRem
                   )}
                 </View>
                 <Text style={styles.saving}>
-                  {on ? 'Applied · ' : ''}You save {rupees(coupon.discountPaise)}
+                  {on ? 'Applied · ' : ''}{savingText(coupon)}
                 </Text>
                 <CodeAndDetails coupon={coupon} onDetails={() => setDetails(coupon)} />
               </View>
@@ -161,8 +165,10 @@ export function CouponsScreen({visible, coupons, applied, onClose, onPick, onRem
               <View key={coupon.offer.id} style={styles.card}>
                 <Text style={styles.cardTitle}>{coupon.offer.title}</Text>
                 <Text style={styles.terms}>
-                  Add <Text style={styles.strong}>{rupees(coupon.addMorePaise)}</Text> more to save{' '}
-                  {rupees(coupon.discountPaise)}
+                  Add <Text style={styles.strong}>{rupees(coupon.addMorePaise)}</Text> more to{' '}
+                  {coupon.discountPaise > 0
+                    ? `save ${rupees(coupon.discountPaise)}`
+                    : coupon.offer.discountKind === 'FREE_DELIVERY' ? 'get free delivery' : `get ${discountLine(coupon.offer)}`}
                 </Text>
                 <View style={styles.bar}><View style={[styles.barFill, {width: `${filled * 100}%`}]} /></View>
                 <CodeAndDetails coupon={coupon} onDetails={() => setDetails(coupon)} />
@@ -245,6 +251,7 @@ function CouponDetailsSheet({
   const rows: [string, string][] = [
     ['Discount', discountLine(offer)],
     ['Minimum order', offer.minOrderPaise > 0 ? rupees(offer.minOrderPaise) : 'None'],
+    ...(payWays(offer).length ? [['Pay with', paymentWords(offer)] as [string, string]] : []),
     ...(offer.newCustomersOnly ? [['Who', 'Your first Craves order'] as [string, string]] : []),
     ...(ends ? [['Valid till', ends] as [string, string]] : []),
   ];
@@ -282,7 +289,7 @@ function CouponDetailsSheet({
         </View>
         {coupon.state === 'APPLICABLE' && !applied ? (
           <Button
-            label={`Apply ${offer.code ?? 'offer'} · save ${rupees(coupon.discountPaise)}`}
+            label={`Apply ${offer.code ?? 'offer'}${coupon.discountPaise > 0 ? ` · save ${rupees(coupon.discountPaise)}` : ''}`}
             onPress={() => onApply(coupon)}
           />
         ) : null}
@@ -302,8 +309,10 @@ export function CouponAppliedDialog({coupon, onDone}: {coupon: CartCoupon | null
             <Icon name="check" size={iconSize.xl} color={colors.successText} surface={false} />
           </View>
           <Text style={styles.dialogEyebrow}>{(coupon.offer.code ?? 'Offer').toUpperCase()} APPLIED</Text>
-          <Text style={styles.dialogTitle}>You save {rupees(coupon.discountPaise)}</Text>
-          <Text style={styles.dialogBody}>{termsLine(coupon.offer)}</Text>
+          <Text style={styles.dialogTitle}>{coupon.discountPaise > 0 ? savingText(coupon) : discountLine(coupon.offer)}</Text>
+          <Text style={styles.dialogBody}>
+            {coupon.discountPaise > 0 ? termsLine(coupon.offer) : `Taken off ${whenTakenOff(coupon.offer)}`}
+          </Text>
           <Button label="Done" onPress={onDone} />
         </View>
       </View>

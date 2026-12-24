@@ -1,6 +1,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {colors, fontWeight, iconSize, spacing, touchTarget, typography} from '../../design/tokens';
+import {formatPrice} from '../format/rupees';
 import {Icon} from './Icon';
 
 interface Money {
@@ -16,36 +17,30 @@ export interface OrderBillProps {
   delivery: Money;
   platformFee: Money;
   tax: Money;
-  /** What a coupon took off, with its code when known. */
-  coupon?: {label: string; saving: Money} | null;
+  /** What a coupon or the customer's company takes off: the server allows only one of the two. */
+  off?: {word: 'coupon' | 'company'; label: string; saving: Money} | null;
 }
 
 const amountOf = (money: Money) => Number(money.amount) || 0;
 
-/** Whole rupees stay whole, paise are never rounded away: this is exactly what Razorpay charges. */
-export function billMoney(amount: number): string {
-  const digits = Number.isInteger(amount) ? 0 : 2;
-  return `₹${amount.toLocaleString('en-IN', {minimumFractionDigits: digits, maximumFractionDigits: digits})}`;
-}
-
 /** The whole bill in one line: "Food ₹200 + delivery ₹40 + fees and taxes ₹21.99 − coupon ₹50". */
-export function billLine({food, delivery, platformFee, tax, coupon}: Omit<OrderBillProps, 'label' | 'total'>): string {
+export function billLine({food, delivery, platformFee, tax, off}: Omit<OrderBillProps, 'label' | 'total'>): string {
   // Added in paise, so 8.47 + 13.52 is 21.99 and not 21.990000000000002.
   const feesAndTaxes = Math.round((amountOf(platformFee) + amountOf(tax)) * 100) / 100;
   const line = [
-    `Food ${billMoney(amountOf(food))}`,
-    amountOf(delivery) > 0 ? `delivery ${billMoney(amountOf(delivery))}` : null,
-    feesAndTaxes > 0 ? `${amountOf(platformFee) > 0 ? 'fees and taxes' : 'taxes'} ${billMoney(feesAndTaxes)}` : null,
+    `Food ${formatPrice(amountOf(food))}`,
+    amountOf(delivery) > 0 ? `delivery ${formatPrice(amountOf(delivery))}` : null,
+    feesAndTaxes > 0 ? `${amountOf(platformFee) > 0 ? 'fees and taxes' : 'taxes'} ${formatPrice(feesAndTaxes)}` : null,
   ]
     .filter(Boolean)
     .join(' + ');
-  return coupon ? `${line} − coupon ${billMoney(amountOf(coupon.saving))}` : line;
+  return off ? `${line} − ${off.word} ${formatPrice(amountOf(off.saving))}` : line;
 }
 
 /** One number, one line that says what it is made of, and every amount one tap away. */
 export function OrderBill(props: OrderBillProps) {
   const [open, setOpen] = React.useState(false);
-  const {label, total, food, delivery, platformFee, tax, coupon} = props;
+  const {label, total, food, delivery, platformFee, tax, off} = props;
   const line = billLine(props);
   const rows = [
     {name: 'Food', amount: amountOf(food)},
@@ -57,7 +52,7 @@ export function OrderBill(props: OrderBillProps) {
     <View>
       <Pressable
         accessibilityHint={open ? 'Hides every amount' : 'Shows every amount'}
-        accessibilityLabel={`${label} ${billMoney(amountOf(total))}. ${line}`}
+        accessibilityLabel={`${label} ${formatPrice(amountOf(total))}. ${line}`}
         accessibilityRole="button"
         accessibilityState={{expanded: open}}
         onPress={() => setOpen(value => !value)}
@@ -65,7 +60,7 @@ export function OrderBill(props: OrderBillProps) {
         <View style={styles.row}>
           <Text style={styles.label}>{label}</Text>
           <View style={styles.amount}>
-            <Text style={styles.total}>{billMoney(amountOf(total))}</Text>
+            <Text style={styles.total}>{formatPrice(amountOf(total))}</Text>
             <View style={open && styles.flipped}>
               <Icon name="chevron-down" size={iconSize.sm} color={colors.textSecondary} surface={false} />
             </View>
@@ -78,13 +73,13 @@ export function OrderBill(props: OrderBillProps) {
           {rows.map(row => (
             <View key={row.name} style={styles.row}>
               <Text style={styles.part}>{row.name}</Text>
-              <Text style={styles.part}>{billMoney(row.amount)}</Text>
+              <Text style={styles.part}>{formatPrice(row.amount)}</Text>
             </View>
           ))}
-          {coupon ? (
+          {off ? (
             <View style={styles.row}>
-              <Text style={[styles.part, styles.saving]}>{coupon.label}</Text>
-              <Text style={[styles.part, styles.saving]}>{`−${billMoney(amountOf(coupon.saving))}`}</Text>
+              <Text style={[styles.part, styles.saving]}>{off.label}</Text>
+              <Text style={[styles.part, styles.saving]}>{`−${formatPrice(amountOf(off.saving))}`}</Text>
             </View>
           ) : null}
         </View>

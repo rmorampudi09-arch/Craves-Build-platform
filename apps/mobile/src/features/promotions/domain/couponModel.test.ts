@@ -38,7 +38,7 @@ describe('couponModel', () => {
     const second = coupon({offer: offer({id: 'p2', code: 'SAI20'}), discountPaise: 4000});
     const coupons: CartCoupons = {subtotalPaise: 42000, bestPromotionId: 'p1', offers: [coupon(), second]};
     expect(appliedCoupon(coupons, {mode: 'AUTO'})?.offer.id).toBe('p1');
-    expect(appliedCoupon(coupons, {mode: 'PICKED', promotionId: 'p2'})?.offer.id).toBe('p2');
+    expect(appliedCoupon(coupons, {mode: 'PICKED', coupon: second})?.offer.id).toBe('p2');
     expect(appliedCoupon(coupons, {mode: 'NONE'})).toBeNull();
     expect(appliedCoupon(null, {mode: 'AUTO'})).toBeNull();
   });
@@ -46,14 +46,15 @@ describe('couponModel', () => {
   it('drops a picked coupon that stopped working and says why', () => {
     const short = coupon({state: 'ADD_MORE', discountPaise: 4000, addMorePaise: 2000, offer: offer({code: 'SAI20'})});
     const coupons: CartCoupons = {subtotalPaise: 18000, bestPromotionId: null, offers: [short]};
-    const choice = {mode: 'PICKED', promotionId: 'p1'} as const;
+    const choice = {mode: 'PICKED', coupon: short} as const;
     expect(appliedCoupon(coupons, choice)).toBeNull();
     expect(droppedText(couponDropped(coupons, choice)!)).toBe('SAI20 was removed. Add ₹20 more to use it again.');
   });
 
   it('explains locked coupons in plain words', () => {
     expect(lockedReasonText(coupon({state: 'LOCKED', lockedReason: 'PROMO_NOT_NOW', offer: offer({fromTimeIst: '15:00', untilTimeIst: '18:00'})}))).toBe('Works 3 pm – 6 pm only');
-    expect(lockedReasonText(coupon({state: 'LOCKED', lockedReason: 'PROMO_PAYMENT_NEEDED', offer: offer({paymentMethods: ['UPI'], upiApps: ['PHONEPE']})}))).toBe('Only when paying with PhonePe UPI, not in the app yet');
+    expect(lockedReasonText(coupon({state: 'LOCKED', lockedReason: 'PROMO_PAYMENT_NEEDED', offer: offer({paymentMethods: ['UPI'], upiApps: ['PHONEPE']})}))).toBe('Only when paying with PhonePe UPI. It can’t be used in the app yet');
+    expect(lockedReasonText(coupon({state: 'LOCKED', lockedReason: 'PROMO_NOT_IN_YOUR_AREA'}))).toBe('Not available at your delivery address');
     expect(lockedReasonText(coupon({state: 'LOCKED', lockedReason: 'SOMETHING_NEW'}))).toBe('Cannot be used right now');
   });
 
@@ -65,7 +66,10 @@ describe('couponModel', () => {
 
   it('maps checkout refusals of a coupon, and leaves other errors alone', () => {
     expect(checkoutCouponRefusal('PROMOTIONS_NOT_ENABLED')).toContain('paused');
-    expect(checkoutCouponRefusal('PROMO_PERSON_LIMIT')).toContain('removed');
+    expect(checkoutCouponRefusal('PROMOTIONS_UNAVAILABLE')).toContain('try again, or remove the coupon');
+    expect(checkoutCouponRefusal('PROMO_NEW_CODE')).toBe('This coupon could not be used for this order, so it was removed. Checkout again to continue without it.');
+    expect(checkoutCouponRefusal('PROMO_NOT_IN_YOUR_AREA')).toContain('not available at your delivery address, so it was removed');
+    expect(checkoutCouponRefusal('PROMO_PAYMENT_NOT_SUPPORTED')).toContain('can’t be used in the app yet');
     expect(checkoutCouponRefusal('CHECKOUT_CART_CHANGED')).toBeNull();
   });
 });

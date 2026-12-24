@@ -2,8 +2,6 @@ import React, {useEffect, useMemo, useRef, useState, type ReactNode} from 'react
 import {
   ActivityIndicator,
   BackHandler,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +16,7 @@ import {toAppApiError} from '../../../core/http/apiError';
 import {colors, fontWeight, radius, spacing, touchTarget, typography, iconSize} from '../../../design/tokens';
 import {Button} from '../../../shared/components/Button';
 import {Icon, type IconName} from '../../../shared/components/Icon';
+import {KeyboardSpace} from '../../../shared/components/KeyboardSpace';
 import {accountResolutionService} from '../../auth/state/accountResolutionService';
 import {authActions} from '../../auth/state/authSlice';
 import {completeLogout} from '../../auth/state/logoutCoordinator';
@@ -267,7 +266,7 @@ export function ChefOnboardingScreen({navigation}: Props) {
           </Pressable>
         ) : null}
       </View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+      <KeyboardSpace style={styles.flex}>
         <ScrollView
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
@@ -344,7 +343,7 @@ export function ChefOnboardingScreen({navigation}: Props) {
           ) : null}
           {footer}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSpace>
     </SafeAreaView>
   );
 }

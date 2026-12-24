@@ -19,6 +19,16 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.58 - Finish the advanced features, 23 Dec 2026
+
+- **Release the server first.** Production already lists these features as available, so the buttons show as soon as this version is installed (`docs/runbooks/advanced-features-release.md` on `main`'s side).
+- Orders: cancel before the chef accepts, ask for a change, report a problem, see refunds; the chef answers on the order page. Partner offers on a delivered order.
+- Party requests: "Plan a party" on the kitchen page, Party requests in Profile and in the chef's Orders; the accepted price is paid as one scheduled order.
+- Checkout: dish choices and meal hours, small batches, a note for the chef, a time for the order, coupons by area and way to pay, and a company that pays part (Team meals in Profile).
+- Smart search and Ask Craves. Receipt by email.
+- Notices on the phone with Craves closed (Firebase Cloud Messaging, Android only). This also brings back the new-order alert that 1.36.57 took out, without a foreground service.
+- Fixes of the 22 Dec check: 51 screen faults, a lost coupon after Back from Checkout, and the "Update available" message of Google Play.
+
 ### Version 1.36.57 - Play build: chef background order alert off, 15 Dec 2026
 
 - Owner's choice (15 Dec 2026): Play blocked the first production release until the special-use foreground service had a declaration with a video, so the background order alert is off for now.

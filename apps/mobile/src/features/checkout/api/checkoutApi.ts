@@ -1,14 +1,16 @@
 import {AppApiError} from '../../../core/http/apiError';
 import {httpClient} from '../../../core/http/httpClient';
-import type {
-  CheckoutDeliveryAddressSnapshot,
-  CheckoutMoney,
-  CheckoutOrderReference,
-  CheckoutOperationRequest,
-  CheckoutOperationResult,
-  CheckoutOrderStatus,
-  CheckoutSession,
-  CheckoutStatus,
+import {
+  PAYMENT_METHODS,
+  type CheckoutDeliveryAddressSnapshot,
+  type CheckoutMoney,
+  type CheckoutOrderReference,
+  type CheckoutOperationRequest,
+  type CheckoutOperationResult,
+  type CheckoutOrderStatus,
+  type CheckoutSession,
+  type CheckoutStatus,
+  type PaymentMethod,
 } from '../domain/checkoutTypes';
 
 const RESOURCE_UUID_PATTERN =
@@ -429,25 +431,30 @@ function requireNote(note: string | null | undefined): void {
 
 const PAISE_PATTERN = /^\d{1,12}$/;
 
-/** The coupon order-service froze on this checkout; null when none or unreadable (payment then refuses a changed amount). */
-async function readPromotionDiscount(
-  checkoutId: string,
-  currency: string,
-): Promise<CheckoutMoney | null> {
-  try {
-    const raw = asRecord(
-      await httpClient.get<unknown>(`/api/v1/checkout/${checkoutId}/promotion`, {
-        dedupeKey: `customer-checkout-promotion:${checkoutId}`,
-      }),
-    );
-    if (!raw || raw.state === 'NONE' || typeof raw.discountPaise !== 'string') return null;
-    if (!PAISE_PATTERN.test(raw.discountPaise)) return null;
-    const paise = Number(raw.discountPaise);
-    if (paise <= 0) return null;
-    return {amount: `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`, currency};
-  } catch {
-    return null;
-  }
+/** The coupon or the company's part order-service froze on this checkout, or null when there is none. */
+async function readBenefit(checkoutId: string, kind: 'promotion' | 'company-share'): Promise<Record<string, unknown> | null> {
+  const raw = asRecord(
+    await httpClient.get<unknown>(`/api/v1/checkout/${checkoutId}/${kind}`, {
+      dedupeKey: `customer-checkout-${kind}:${checkoutId}`,
+    }),
+  );
+  if (!raw) throw new AppApiError('CHECKOUT_COUPON_UNREADABLE', 'Payment could not be started. Please try again.');
+  return raw.state === 'NONE' ? null : raw;
+}
+
+function paiseMoney(value: unknown, currency: string): CheckoutMoney | null {
+  if (typeof value !== 'string' || !PAISE_PATTERN.test(value)) return null;
+  const paise = Number(value);
+  if (paise <= 0) return null;
+  return {amount: `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`, currency};
+}
+
+/** The only way to pay the coupon allows, null for any. An unknown one throws: the payment page must not open without the limit. */
+function promotionPaymentMethod(raw: Record<string, unknown> | null): PaymentMethod | null {
+  if (raw?.paymentMethod === undefined || raw.paymentMethod === null) return null;
+  const method = PAYMENT_METHODS.find(known => known === raw.paymentMethod);
+  if (!method) throw new AppApiError('CHECKOUT_COUPON_UNREADABLE', 'Payment could not be started. Please update the app and try again.');
+  return method;
 }
 
 export const checkoutApi = {
@@ -474,6 +481,10 @@ export const checkoutApi = {
     };
     if (request.note !== undefined) body.note = request.note;
     if (request.promotion) body.promotion = request.promotion;
+    if (request.companyCharge) body.companyCharge = request.companyCharge;
+    if (request.menuOptions) body.menuOptions = request.menuOptions;
+    if (request.batchHolds) body.batchHolds = request.batchHolds;
+    if (request.chefNote) body.chefNote = request.chefNote;
 
     const response = await httpClient.post<unknown>(
       `/api/v1/checkout/operations/${operationId}`,
@@ -512,6 +523,23 @@ export const checkoutApi = {
         'Checkout information could not be verified. Please refresh and try again.',
       );
     }
-    return {...session, promotionDiscount: await readPromotionDiscount(checkoutId, session.currency)};
+    // Unreadable shows no coupon and no company part: payment then refuses a changed amount.
+    const [promotion, company] = await Promise.all([
+      readBenefit(checkoutId, 'promotion').catch(() => null),
+      readBenefit(checkoutId, 'company-share').catch(() => null),
+    ]);
+    const companyShare = paiseMoney(company?.companySharePaise, session.currency);
+    const paymentMethod = PAYMENT_METHODS.find(known => known === promotion?.paymentMethod);
+    return {
+      ...session,
+      promotionDiscount: paiseMoney(promotion?.discountPaise, session.currency),
+      ...(companyShare ? {companyShare} : {}),
+      ...(paymentMethod ? {paymentMethod} : {}),
+    };
+  },
+
+  /** Read right before the payment page opens: the only way to pay this checkout's coupon allows, or null. Throws when unknown. */
+  async getPaymentMethod(checkoutId: string): Promise<PaymentMethod | null> {
+    return promotionPaymentMethod(await readBenefit(checkoutId, 'promotion'));
   },
 };

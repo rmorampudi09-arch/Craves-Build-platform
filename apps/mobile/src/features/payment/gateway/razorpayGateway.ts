@@ -1,5 +1,6 @@
 import RazorpayCheckout from 'react-native-razorpay';
 import {AppApiError} from '../../../core/http/apiError';
+import type {PaymentMethod} from '../../checkout/domain/checkoutTypes';
 import type {
   PaymentMoney,
   RazorpayVerificationProof,
@@ -96,9 +97,15 @@ function providerFailureMessage(error: unknown): string {
   return 'Razorpay checkout did not complete. No payment has been marked successful.';
 }
 
+const NO_METHOD = {
+  upi: false, card: false, netbanking: false, wallet: false, emi: false, cardless_emi: false, paylater: false,
+};
+
+/** onlyMethod: the one way to pay a coupon allows; every other way is then off on Razorpay's page. */
 export async function openRazorpayCheckout(
   handoff: RazorpayCheckoutHandoff,
   prefill: RazorpayCustomerPrefill = {},
+  onlyMethod: PaymentMethod | null = null,
 ): Promise<RazorpayVerificationProof> {
   const prefillName = boundedText(prefill.name, 120) ?? 'Craves Customer';
   const prefillEmail = boundedText(prefill.email, 180);
@@ -117,6 +124,7 @@ export async function openRazorpayCheckout(
         ...(prefillEmail ? {email: prefillEmail} : {}),
         ...(prefillPhone ? {contact: prefillPhone} : {}),
       },
+      ...(onlyMethod ? {method: {...NO_METHOD, [onlyMethod.toLowerCase()]: true}} : {}),
       retry: {enabled: true, max_count: 4},
       theme: {color: '#F62E18'},
     });

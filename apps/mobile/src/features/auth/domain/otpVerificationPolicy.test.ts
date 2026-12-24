@@ -37,6 +37,7 @@ describe('OTP verification policy', () => {
   });
 
   it('clears an invalid code but keeps the current challenge retryable', () => {
+    expect(getOtpFailureRecovery('OTP_INVALID').clearCode).toBe(true);
     expect(getOtpFailureRecovery('INVALID_OTP')).toEqual({
       clearCode: true,
       requiresResend: false,

@@ -37,6 +37,7 @@ import {ChefPlanRequestsScreen} from '../../features/chefPlanRequests/screens/Ch
 import {ChefPlanRequestScreen} from '../../features/chefPlanRequests/screens/ChefPlanRequestScreen';
 import {ChefPlanSwapQuestionScreen} from '../../features/chefPlanRequests/screens/ChefPlanSwapQuestionScreen';
 import {ChefDailyLimitsScreen} from '../../features/chefSubscription/screens/ChefDailyLimitsScreen';
+import {ChefMealHoursScreen} from '../../features/menuOptions/screens/ChefMealHoursScreen';
 import {ChefSupportScreen} from '../../features/chefSupport/screens/ChefSupportScreen';
 import {ChefSupportTicketScreen} from '../../features/chefSupport/screens/ChefSupportTicketScreen';
 import {ChefSupportChatRouteScreen} from '../../features/supportChat/screens/SupportChatRouteScreens';
@@ -203,6 +204,7 @@ function ChefProductNavigator() {
         />
         <Stack.Screen name="ChefNotifications" component={ChefNotificationsScreen} />
         <Stack.Screen name="ChefDailyLimits" component={ChefDailyLimitsScreen} />
+        <Stack.Screen name="ChefMealHours" component={ChefMealHoursScreen} />
         <Stack.Screen name="ChefPlanRequests" component={ChefPlanRequestsScreen} />
         <Stack.Screen name="ChefPlanRequest" component={ChefPlanRequestScreen} />
         <Stack.Screen name="ChefPlanSwapQuestion" component={ChefPlanSwapQuestionScreen} />

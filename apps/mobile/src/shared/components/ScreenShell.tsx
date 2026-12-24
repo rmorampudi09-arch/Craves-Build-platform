@@ -1,6 +1,5 @@
 import React, {PropsWithChildren} from 'react';
 import {
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
@@ -13,9 +12,10 @@ import type {
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
 import type {Edge} from 'react-native-safe-area-context';
 import {colors, safeArea} from '../../design/tokens';
+import {KeyboardSpace} from './KeyboardSpace';
+import {SafePage} from './SafePage';
 
 export interface ScreenShellProps extends PropsWithChildren {
   backgroundColor?: ColorValue;
@@ -54,22 +54,22 @@ export function ScreenShell({
   );
 
   return (
-    <SafeAreaView
+    <SafePage
       edges={edges}
       style={[styles.safe, {backgroundColor}, style]}
       testID={testID}>
       <StatusBar barStyle={statusBarStyle} backgroundColor={backgroundColor} />
+      {/* Edge-to-edge Android no longer shrinks the window for the keyboard, so the screen makes room itself. */}
       {keyboardAvoiding ? (
-        <KeyboardAvoidingView
+        <KeyboardSpace
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           keyboardVerticalOffset={keyboardVerticalOffset}>
           {content}
-        </KeyboardAvoidingView>
+        </KeyboardSpace>
       ) : (
         content
       )}
-    </SafeAreaView>
+    </SafePage>
   );
 }
 

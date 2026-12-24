@@ -540,25 +540,32 @@ public class FleetRiderService {
         return card.summaryOfChanges().getOrDefault(language, card.summaryOfChanges().getOrDefault("en", List.of()));
     }
 
+    /** What the card doesn't pay for is said in words or left out: "₹0 a km" reads like a mistake. */
     private static List<LabelValue> rateCardLines(RateCard card, Integer detour) {
         String baseKm = km(card.baseDropM());
+        boolean paysPickup = card.pickupPerKmPaise() > 0;
         List<LabelValue> lines = new ArrayList<>(List.of(
             new LabelValue("Base pay, first " + baseKm + " km of the drop", rupees(card.basePaise())),
             new LabelValue("Each drop km after " + baseKm + " km", rupees(card.dropPerKmPaise())),
-            new LabelValue(card.pickupFreeM() > 0 ? "Ride to the kitchen, each km after the first " + km(card.pickupFreeM()) + " km"
-                : "Ride to the kitchen, each km", rupees(card.pickupPerKmPaise()))));
-        if (detour != null) {
+            !paysPickup ? new LabelValue("Ride to the kitchen", "In the base pay")
+                : new LabelValue(card.pickupFreeM() > 0 ? "Ride to the kitchen, each km after the first " + km(card.pickupFreeM()) + " km"
+                    : "Ride to the kitchen, each km", rupees(card.pickupPerKmPaise()))));
+        if (detour != null && paysPickup) {
             lines.add(new LabelValue("Pickup distance", "straight line × " + factor(detour)));
         }
         lines.addAll(List.of(
             new LabelValue("Waiting at the kitchen, after " + card.waitFreeMinutes() + " free minutes",
                 rupees(card.waitPerMinutePaise()) + " a minute"),
             new LabelValue("Order cancelled after you reach the kitchen", rupees(card.cancellationFeePaise())
-                + " plus the ride to the kitchen"),
-            new LabelValue("Order cancelled after pickup: return to the kitchen, each km", rupees(card.returnPerKmPaise())),
+                + (paysPickup ? " plus the ride to the kitchen" : "")),
+            card.returnPerKmPaise() > 0
+                ? new LabelValue("Order cancelled after pickup: return to the kitchen, each km", rupees(card.returnPerKmPaise()))
+                : new LabelValue("Order cancelled after pickup", "Full trip pay"),
             new LabelValue("Customer not answering: full pay after two calls and a wait of",
-                card.unreachableWaitMinutes() + " minutes"),
-            new LabelValue("Guaranteed minimum in a booked slot", rupees(card.slotGuaranteePerHourPaise()) + " an hour")));
+                card.unreachableWaitMinutes() + " minutes")));
+        if (card.slotGuaranteePerHourPaise() > 0) {
+            lines.add(new LabelValue("Guaranteed minimum in a booked slot", rupees(card.slotGuaranteePerHourPaise()) + " an hour"));
+        }
         if (card.rainTopUpPaise() > 0) {
             lines.add(new LabelValue("Rain top-up, each order offered while rain mode is on", rupees(card.rainTopUpPaise())));
         }

@@ -282,7 +282,7 @@ Early in the day everyone is at ₹0, so fair turns work like the queue at an au
 - **Kiran** is outside the band for this kitchen. His turn comes with orders nearer to him. The band keeps pickup rides short and the customer's food warm.
 
 **What it costs, and who pays.**
-- **Riders' distance.** A farther rider rides further to the kitchen, and is paid for it beyond the free kilometre (₹9 a km on the seeded card). Craves pays that.
+- **Riders' distance.** A farther rider rides further to the kitchen. The seeded card paid ₹9 a km for that beyond the first kilometre; since V213 the ride is in the ₹40 base pay, so Craves pays no more for it and the rider earns no more.
 - **The research figures** (re-runs of the published methods):
   - fairness cost riders 24–35% more distance [15] and 29–41% more working time [14];
   - customers waited about 1% longer [12].

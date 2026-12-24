@@ -49,6 +49,22 @@ class FleetRiderServiceTest {
         assertThat(FleetRiderService.terms(DRAFT, 130, null, "en", "").rateCardLines()).noneMatch(line -> line.label().startsWith("Rain"));
     }
 
+    /** The card of V213: what it doesn't pay for is said in words or left out, never "₹0 a km". */
+    @Test
+    void aCardWithoutPickupReturnOrGuaranteePaySaysSoWithoutZeros() {
+        RateCard simple = new RateCard("2026-12-v1", false, DRAFT.effectiveFrom(), 4000, 3000, 700, 2500, 0, 10, 200, 0, Map.of(),
+            DRAFT.summaryOfChanges(), null, 2000, 0, 10);
+        assertThat(FleetRiderService.terms(simple, 130, null, "en", "").rateCardLines()).containsExactly(
+            new LabelValue("Base pay, first 3 km of the drop", "₹40"),
+            new LabelValue("Each drop km after 3 km", "₹7"),
+            new LabelValue("Ride to the kitchen", "In the base pay"),
+            new LabelValue("Waiting at the kitchen, after 10 free minutes", "₹2 a minute"),
+            new LabelValue("Order cancelled after you reach the kitchen", "₹20"),
+            new LabelValue("Order cancelled after pickup", "Full trip pay"),
+            new LabelValue("Customer not answering: full pay after two calls and a wait of", "10 minutes"),
+            new LabelValue("Declining or missing an offer", "Free"));
+    }
+
     @Test
     void theNextChangeShowsTheLinesRidersWillHaveThenInTheirLanguage() {
         RateCard next = new RateCard("2026-12-v2", false, Instant.parse("2026-12-01T18:30:00Z"), 4500, 2000, 900, 1000, 900, 8, 150, 8000,

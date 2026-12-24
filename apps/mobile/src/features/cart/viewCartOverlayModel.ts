@@ -29,6 +29,7 @@ export function formatCartMoney(money: CartMoney): string {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: money.currency,
+      minimumFractionDigits: Number.isInteger(numericAmount) ? 0 : 2,
     }).format(numericAmount);
   } catch {
     return `${money.currency} ${money.amount}`;

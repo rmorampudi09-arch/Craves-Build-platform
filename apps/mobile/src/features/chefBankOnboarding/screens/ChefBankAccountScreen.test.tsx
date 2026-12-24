@@ -188,14 +188,18 @@ describe('ChefBankAccountScreen', () => {
     expect(mockSetBank).toHaveBeenCalledWith(expect.objectContaining({state: 'VALIDATING'}));
   });
 
-  it("shows the name at the bank on the first press and saves on the second; a UPI ID needs no IFSC", async () => {
+  it("shows the name at the bank on the first press and saves on the second", async () => {
     mockBank = {...mockBank, bank: notSubmitted()};
     nameAtBank.mockResolvedValue({status: 'FOUND', name: 'RELANGI MAVAYYA'});
     mount();
 
-    await act(async () => tree.root.findAll(node => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function').pop()!.props.onPress());
-    await type('UPI ID', 'relangi@oksbi');
-    await type('Re-enter UPI ID', 'relangi@oksbi');
+    // A bank account only: there is no UPI to choose.
+    expect(tree.root.findAll(node => node.props.accessibilityRole === 'radio')).toHaveLength(0);
+    expect(hasText('UPI ID')).toBe(false);
+    await type('Account number', '123456789012');
+    await type('Re-enter account number', '123456789012');
+    await type('IFSC', 'SBIN0011234');
+    await settle();
     await act(async () => consentBox().props.onPress());
     await press('Verify and save');
     expect(submit).not.toHaveBeenCalled();
@@ -203,7 +207,7 @@ describe('ChefBankAccountScreen', () => {
 
     await press('Save');
     expect(submit).toHaveBeenCalledTimes(1);
-    expect(submit.mock.calls[0][0]).toMatchObject({accountNumber: 'relangi@oksbi', ifsc: ''});
+    expect(submit.mock.calls[0][0]).toMatchObject({accountNumber: '123456789012', ifsc: 'SBIN0011234'});
   });
 
   it('does not save an account the bank cannot find', async () => {

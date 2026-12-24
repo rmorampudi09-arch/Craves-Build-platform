@@ -146,26 +146,26 @@ describe('chefBankOnboardingApi contract', () => {
     });
   });
 
-  const upiInput = {
+  const input = {
     requestKey: '22222222-2222-4222-8222-222222222222',
     expectedCurrentId: null,
     accountHolderName: 'Test Chef',
-    accountNumber: 'testchef@okhdfc',
-    accountNumberConfirmation: 'testchef@okhdfc',
-    ifsc: '',
+    accountNumber: '001234567890',
+    accountNumberConfirmation: '001234567890',
+    ifsc: 'HDFC0000053',
     consent: true,
   };
 
-  it('sends a UPI ID in the account fields with an empty IFSC, and refuses a mix of the two', () => {
-    expect(buildChefBankSubmission(upiInput)).toMatchObject({accountNumber: 'testchef@okhdfc', ifsc: ''});
-    expect(() => buildChefBankSubmission({...upiInput, ifsc: 'HDFC0000053'})).toThrow('CHEF_BANK_INVALID_IFSC');
+  it('takes a bank account with its IFSC only, never a UPI ID', () => {
+    expect(buildChefBankSubmission(input)).toMatchObject({accountNumber: '001234567890', ifsc: 'HDFC0000053'});
+    expect(() => buildChefBankSubmission({...input, ifsc: ''})).toThrow('CHEF_BANK_INVALID_IFSC');
     expect(() =>
-      buildChefBankSubmission({...upiInput, accountNumber: '001234567890', accountNumberConfirmation: '001234567890'}),
-    ).toThrow('CHEF_BANK_INVALID_IFSC');
+      buildChefBankSubmission({...input, accountNumber: 'testchef@okhdfc', accountNumberConfirmation: 'testchef@okhdfc', ifsc: ''}),
+    ).toThrow('CHEF_BANK_ACCOUNT_MISMATCH');
   });
 
   it("asks the bank's name without saving, and reads only FOUND with a name or INVALID", async () => {
-    const submission = buildChefBankSubmission(upiInput);
+    const submission = buildChefBankSubmission(input);
     const post = httpClient.post as jest.Mock;
     post.mockResolvedValueOnce({status: 'FOUND', nameAtBank: 'TEST CHEF'});
     await expect(chefBankOnboardingApi.nameAtBank(submission)).resolves.toEqual({status: 'FOUND', name: 'TEST CHEF'});

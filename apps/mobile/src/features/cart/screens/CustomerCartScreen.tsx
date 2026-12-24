@@ -38,6 +38,7 @@ import {
   RecoverableErrorBanner,
   TerminalState,
 } from '../../../shared/components/LifecycleStates';
+import {OrderBill} from '../../../shared/components/OrderBill';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
 import {DeletionPausedNotice} from '../../accountDeletion/components/DeletionPausedNotice';
 import {isDeletionPaused} from '../../accountDeletion/domain/deletionModel';
@@ -138,10 +139,6 @@ function kitchenInitials(name: string): string {
 function addressLabel(label: string | null | undefined): string | null {
   if (!label) return null;
   return label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label;
-}
-
-function isZeroMoney(money: CheckoutSession['platformFee']): boolean {
-  return Number(money.amount) === 0;
 }
 
 function CartLineRow({
@@ -352,37 +349,22 @@ function OrderSummary({items, onEdit}: {items: CartScreenItem[]; onEdit: () => v
   );
 }
 
-function BillRow({label, value, free = false}: {label: string; value: string; free?: boolean}) {
-  return (
-    <View style={styles.billRow}>
-      <Text style={styles.billLabel}>{label}</Text>
-      <Text style={[styles.billValue, free && styles.billFree]}>{value}</Text>
-    </View>
-  );
-}
-
 function CheckoutBill({checkout, couponLabel}: {checkout: CheckoutSession; couponLabel: string | null}) {
   return (
-    <View style={[styles.card, styles.billCard]}>
-      <BillRow label="Item total" value={formatCartMoney(checkout.foodSubtotal)} />
-      <BillRow label="Delivery fee" value={formatCartMoney(checkout.deliveryFee)} />
-      <BillRow
-        label="Platform fee"
-        value={isZeroMoney(checkout.platformFee) ? 'Free' : formatCartMoney(checkout.platformFee)}
-        free={isZeroMoney(checkout.platformFee)}
+    <View style={styles.card}>
+      <OrderBill
+        label="To pay"
+        total={checkoutPayableTotal(checkout)}
+        food={checkout.foodSubtotal}
+        delivery={checkout.deliveryFee}
+        platformFee={checkout.platformFee}
+        tax={checkout.taxAmount}
+        coupon={
+          checkout.promotionDiscount
+            ? {label: couponLabel ? `Coupon ${couponLabel}` : 'Coupon', saving: checkout.promotionDiscount}
+            : null
+        }
       />
-      <BillRow label="Taxes & GST" value={formatCartMoney(checkout.taxAmount)} />
-      {checkout.promotionDiscount ? (
-        <BillRow
-          label={couponLabel ? `Coupon ${couponLabel}` : 'Coupon'}
-          value={`−${formatCartMoney(checkout.promotionDiscount)}`}
-          free
-        />
-      ) : null}
-      <View style={styles.totalRow}>
-        <Text style={styles.totalLabel}>To pay</Text>
-        <Text style={styles.totalValue}>{formatCartMoney(checkoutPayableTotal(checkout))}</Text>
-      </View>
     </View>
   );
 }
@@ -917,7 +899,7 @@ export function CustomerCartScreen() {
           }
           if (recovery.outcome === 'PENDING') {
             setPaymentNotice(
-              'Payment not completed. Tap Continue to Payment to try again.',
+              'Payment not completed. Tap Pay to try again.',
             );
             return;
           }
@@ -1165,19 +1147,10 @@ export function CustomerCartScreen() {
           }}
         />
       ) : null}
-      <Text style={styles.sectionLabel}>BILL DETAILS</Text>
       <CheckoutBill checkout={visibleCheckoutReview} couponLabel={checkoutCouponLabel} />
-      <View style={[styles.card, styles.payCard]}>
-        <View style={[styles.iconTile, styles.payTile]}>
-          <Icon name="shield" size={iconSize.md} color={colors.successText} surface={false} />
-        </View>
-        <View style={styles.deliveryCopy}>
-          <Text style={styles.payTitle}>Pay securely with Razorpay</Text>
-          <Text style={styles.deliveryLabel}>UPI, cards, net banking and wallets</Text>
-        </View>
-      </View>
       <Text style={styles.finePrint}>
-        The kitchen gets your order as soon as the payment is confirmed.
+        Pay securely with Razorpay by UPI, card, net banking or wallet. The kitchen gets your order as soon as the
+        payment is confirmed.
       </Text>
     </ScrollView>
   ) : null;
@@ -1239,21 +1212,17 @@ export function CustomerCartScreen() {
 
       {showBar ? (
         <View style={[styles.checkoutBar, {paddingBottom: Math.max(insets.bottom, spacing.sm)}]}>
-          <View style={styles.barCopy}>
-            <Text style={styles.barLabel}>{onCheckoutPage ? 'To pay' : 'Item total'}</Text>
-            <Text style={styles.barTotal}>
-              {onCheckoutPage && visibleCheckoutReview
-                ? formatCartMoney(checkoutPayableTotal(visibleCheckoutReview))
-                : foodSubtotal
-                  ? formatCartMoney(foodSubtotal)
-                  : '—'}
-            </Text>
-            {onCheckoutPage ? null : <Text style={styles.barHint}>+ fees at checkout</Text>}
-          </View>
+          {visibleCheckoutReview ? null : (
+            <View style={styles.barCopy}>
+              <Text style={styles.barLabel}>Item total</Text>
+              <Text style={styles.barTotal}>{foodSubtotal ? formatCartMoney(foodSubtotal) : '—'}</Text>
+              <Text style={styles.barHint}>+ fees at checkout</Text>
+            </View>
+          )}
           <Button
             label={
-              onCheckoutPage
-                ? checkoutBusy ? 'Please wait…' : 'Continue to Payment'
+              visibleCheckoutReview
+                ? checkoutBusy ? 'Please wait…' : `Pay ${formatCartMoney(checkoutPayableTotal(visibleCheckoutReview))}`
                 : checkoutBusy ? 'Preparing bill…' : 'Proceed to Checkout'
             }
             loading={checkoutBusy}
@@ -1463,33 +1432,6 @@ const styles = StyleSheet.create({
   orderQuantityText: {color: colors.espressoBrown, fontSize: typography.tiny, fontWeight: fontWeight.bold},
   orderName: {flex: 1, color: colors.espressoBrown, fontSize: typography.small},
   orderPrice: {color: colors.espressoBrown, fontSize: typography.small, fontWeight: fontWeight.semibold},
-  sectionLabel: {
-    color: colors.textSecondary,
-    fontSize: typography.tiny,
-    fontWeight: fontWeight.bold,
-    letterSpacing: 0.6,
-    marginTop: spacing.xs,
-    marginLeft: 2,
-  },
-  billCard: {paddingVertical: spacing.sm},
-  billRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6},
-  billLabel: {color: colors.textSecondary, fontSize: typography.body},
-  billValue: {color: colors.espressoBrown, fontSize: typography.body},
-  billFree: {color: colors.successText, fontWeight: fontWeight.bold},
-  totalRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginTop: spacing.xs,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  totalLabel: {color: colors.espressoBrown, fontSize: typography.heading, fontWeight: fontWeight.extrabold},
-  totalValue: {color: colors.espressoBrown, fontSize: 22, fontWeight: fontWeight.extrabold},
-  payCard: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  payTile: {backgroundColor: colors.successSoft},
-  payTitle: {color: colors.espressoBrown, fontSize: typography.body, fontWeight: fontWeight.bold},
   finePrint: {
     color: colors.textSecondary,
     fontSize: typography.tiny,

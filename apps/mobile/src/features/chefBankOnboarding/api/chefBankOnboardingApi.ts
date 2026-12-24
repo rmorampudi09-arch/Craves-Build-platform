@@ -3,8 +3,6 @@ import {httpClient} from '../../../core/http/httpClient';
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACCOUNT_PATTERN = /^[0-9]{6,24}$/;
-// A UPI ID (name@bank) goes in the account number fields with an empty IFSC, as on the website.
-export const UPI_PATTERN = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$/;
 const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 export const CHEF_BANK_ROUTE = '/api/v1/chef-onboarding/bank' as const;
@@ -198,14 +196,11 @@ export function buildChefBankSubmission(input: {
   if (accountHolderName.length < 2 || accountHolderName.length > 120) {
     throw new Error('CHEF_BANK_INVALID_ACCOUNT_HOLDER');
   }
-  const upi = UPI_PATTERN.test(accountNumber);
-  if (
-    !(upi || ACCOUNT_PATTERN.test(accountNumber)) ||
-    accountNumber !== accountNumberConfirmation
-  ) {
+  // A bank account only: the server refuses a UPI ID.
+  if (!ACCOUNT_PATTERN.test(accountNumber) || accountNumber !== accountNumberConfirmation) {
     throw new Error('CHEF_BANK_ACCOUNT_MISMATCH');
   }
-  if (upi ? ifsc !== '' : !IFSC_PATTERN.test(ifsc)) {
+  if (!IFSC_PATTERN.test(ifsc)) {
     throw new Error('CHEF_BANK_INVALID_IFSC');
   }
   if (!input.consent) {
@@ -232,7 +227,7 @@ function requireStatus(value: unknown): ChefBankStatus {
   return parsed;
 }
 
-/** A saved UPI ID has no last four digits: the server sends "UPI" as the bank and the masked ID as the branch. */
+/** A UPI ID saved while UPI was offered has no last four digits: the server sends "UPI" as the bank and the masked ID as the branch. */
 export function savedUpiId(bank: ChefBankStatus | null | undefined): string | null {
   return bank?.bankName === 'UPI' && bank.branchName ? bank.branchName : null;
 }

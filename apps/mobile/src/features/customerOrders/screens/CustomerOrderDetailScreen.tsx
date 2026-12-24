@@ -31,6 +31,7 @@ import {
   RecoverableErrorBanner,
   TerminalState,
 } from '../../../shared/components/LifecycleStates';
+import {OrderBill} from '../../../shared/components/OrderBill';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
 import {checkoutApi} from '../../checkout/api/checkoutApi';
 import {CustomerChefAvatar} from '../../customerShell/components/CustomerChefAvatar';
@@ -50,7 +51,7 @@ import {OrderMap} from '../components/OrderMap';
 import {TimedOutPanel} from '../components/TimedOutPanel';
 import {decodePolyline} from '../presentation/orderRoute';
 import {getProductionCustomerOrderMutationDecision} from '../domain/customerOrderActionEligibility';
-import type {CustomerOrder, CustomerOrderMoney} from '../domain/customerOrderTypes';
+import type {CustomerOrder} from '../domain/customerOrderTypes';
 import {
   getCustomerOrderJourney,
   KITCHEN_STEPS,
@@ -98,17 +99,6 @@ const IN_KITCHEN_STATUSES: ReadonlySet<CustomerOrder['status']> = new Set([
   'PREPARING',
   'READY_FOR_PICKUP',
 ]);
-
-function AmountRow({label, money}: {label: string; money: CustomerOrderMoney}) {
-  return (
-    <View style={styles.amountRow}>
-      <Text style={[iosType.subheadline, styles.secondaryText]}>{label}</Text>
-      <Text style={[iosType.subheadline, styles.primaryText]}>
-        {formatCustomerOrderMoney(money)}
-      </Text>
-    </View>
-  );
-}
 
 function DetailSkeleton() {
   return (
@@ -655,16 +645,14 @@ export function CustomerOrderDetailScreen() {
           ))}
 
           <View style={styles.cardDivider} />
-          <AmountRow label="Item total" money={order.foodSubtotal} />
-          <AmountRow label="Delivery fee" money={order.deliveryFee} />
-          <AmountRow label="Platform fee" money={order.platformFee} />
-          <AmountRow label="Taxes" money={order.taxAmount} />
-          <View style={styles.totalRow}>
-            <Text style={[iosType.headline, styles.primaryText]}>Total</Text>
-            <Text style={[iosType.title3, iosWeight.bold, styles.primaryText]}>
-              {formatCustomerOrderMoney(order.grandTotal)}
-            </Text>
-          </View>
+          <OrderBill
+            label="Total"
+            total={order.grandTotal}
+            food={order.foodSubtotal}
+            delivery={order.deliveryFee}
+            platformFee={order.platformFee}
+            tax={order.taxAmount}
+          />
           {order.status === 'DELIVERED' ? (
             <>
               <Pressable
@@ -923,21 +911,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     paddingVertical: spacing.xxs,
-  },
-  amountRow: {
-    minHeight: 28,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  totalRow: {
-    marginTop: spacing.xs,
-    paddingTop: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: HAIRLINE,
-    borderTopColor: colors.borderStrong,
   },
   receiptLink: {
     minHeight: 44,

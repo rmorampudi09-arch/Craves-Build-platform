@@ -110,7 +110,8 @@ describe('Cart, then Checkout, then Razorpay', () => {
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
     expect(razorpayGateway.open).not.toHaveBeenCalled();
     expect(shows('To pay')).toBe(true);
-    await press('Continue to Payment');
+    expect(shows('Food ₹80 + delivery ₹40 + taxes ₹11.20')).toBe(true);
+    await press('Pay ₹131.20');
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
     expect(razorpayGateway.open).toHaveBeenCalledTimes(1);
   });
@@ -125,7 +126,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
     // Trying again clears the notice, so Keep my account then Proceed works.
     await press('Proceed to Checkout');
     expect(tree.root.findAllByType(DeletionPausedNotice)).toHaveLength(0);
-    expect(button('Continue to Payment')).toBeDefined();
+    expect(button('Pay ₹131.20')).toBeDefined();
   });
   describe('when payment is refused on Checkout because a delete request is open', () => {
     const refuse = () => jest.mocked(paymentHandoffCoordinator.prepare).mockRejectedValueOnce(
@@ -141,7 +142,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
       refuse();
       await render();
       await press('Proceed to Checkout');
-      await press('Continue to Payment');
+      await press('Pay ₹131.20');
       expect(noticeShown()).toBe(true);
     };
 
@@ -177,7 +178,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
     await act(async () => { first = proceed(); await proceed(); });
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
     await act(async () => { release(mockCheckout); await first; });
-    expect(button('Continue to Payment')).toBeDefined();
+    expect(button('Pay ₹131.20')).toBeDefined();
   });
   it('stays on the cart when server catalog pricing changed', async () => {
     jest.mocked(cartApi.validate).mockResolvedValueOnce({...mockSnapshot, totals: {foodSubtotal: money('90.00')}});
@@ -200,7 +201,7 @@ describe('Cart, then Checkout, then Razorpay', () => {
     await press('Proceed to Checkout');
     expect(pendingPaymentAttemptStore.clear).toHaveBeenCalled();
     expect(checkoutSessionCoordinator.create).toHaveBeenCalledTimes(1);
-    await press('Continue to Payment');
+    await press('Pay ₹131.20');
     expect(razorpayGateway.open).toHaveBeenCalledTimes(1);
   });
   it('going back from Checkout puts the dishes back in the cart', async () => {

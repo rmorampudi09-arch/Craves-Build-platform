@@ -7,7 +7,6 @@ import {chefOnboardingApi} from '../../chefOnboarding/api/chefOnboardingApi';
 import {
   buildChefBankSubmission,
   chefBankOnboardingApi,
-  UPI_PATTERN,
   type ChefBankStatus,
   type ChefBankSubmission,
 } from '../api/chefBankOnboardingApi';
@@ -38,7 +37,6 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
   const [confirmation, setConfirmation] = React.useState('');
   const [ifsc, setIfsc] = React.useState('');
   const [consent, setConsent] = React.useState(false);
-  const [upi, setUpiMode] = React.useState(false);
   // The name the bank answered for what is typed. Shown first; the next press saves.
   const [shownName, setShownName] = React.useState<string | null>(null);
   const [showAccount, setShowAccount] = React.useState(false);
@@ -93,7 +91,9 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     matches &&
     consent &&
     holderName.length >= 2 &&
-    (upi ? UPI_PATTERN.test(account) : ACCOUNT_PATTERN.test(account) && IFSC_PATTERN.test(ifsc) && branch?.ifsc === ifsc);
+    ACCOUNT_PATTERN.test(account) &&
+    IFSC_PATTERN.test(ifsc) &&
+    branch?.ifsc === ifsc;
 
   const clear = () => {
     pending.current = null;
@@ -152,7 +152,7 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
           accountHolderName: holderName,
           accountNumber: account,
           accountNumberConfirmation: confirmation,
-          ifsc: upi ? '' : ifsc,
+          ifsc,
           consent,
         });
       } catch {
@@ -196,7 +196,6 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     ifsc,
     consent,
     showAccount,
-    upi,
     shownName,
     busy,
     error,
@@ -208,15 +207,8 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     valid,
     /** Something was typed or ticked: leaving would throw it away. */
     dirty: account !== '' || confirmation !== '' || ifsc !== '' || consent,
-    setAccount: (value: string) => edit(() => setAccount(upi ? value.trim() : value.replace(/\D/g, ''))),
-    setConfirmation: (value: string) => edit(() => setConfirmation(upi ? value.trim() : value.replace(/\D/g, ''))),
-    setUpi: (value: boolean) =>
-      edit(() => {
-        setUpiMode(value);
-        setAccount('');
-        setConfirmation('');
-        setIfsc('');
-      }),
+    setAccount: (value: string) => edit(() => setAccount(value.replace(/\D/g, ''))),
+    setConfirmation: (value: string) => edit(() => setConfirmation(value.replace(/\D/g, ''))),
     setIfsc: (value: string) => edit(() => setIfsc(value.toUpperCase().replace(/[^A-Z0-9]/g, ''))),
     toggleConsent: () => edit(() => setConsent(value => !value)),
     toggleShowAccount: () => setShowAccount(value => !value),

@@ -33,21 +33,21 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Releases | **Manual**, one app at a time: `docs/runbooks/deploy-container-apps.md`. That runbook (30 Nov 2026) says no pipeline deploys here; Azure DevOps was not checked on 11 Dec. The Azure DevOps org `ravitejamm6` and its `release-<feature>` pipelines deployed to subscription 34eefd95 until 17 Nov 2026 |
 | Subscription 34eefd95 | Not production since 28 Nov 2026. Do not deploy to it. What is left in it, and whether it still costs money, is not checked: the account that ran the inventory cannot see it |
 
-What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `notification` and `advanced` re-read on 23 Dec 2026, 23:40 IST; database copy before the release: `before-5eab02b17bfa` on `pg-craves-prod`). Every image tagged with a commit is on `main`.
+What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `notification` and `advanced` re-read on 23 Dec 2026, 23:40 IST; `web`, `admin` and `integration` again on 24 Dec 2026; database copies before the releases: `before-5eab02b17bfa` and `before-18b40afa6d1f` on `pg-craves-prod`). Every image tagged with a commit is on `main`.
 
 | App | Image in `cravesacrcae6fb` | Commit |
 |---|---|---|
 | `gateway` | `gateway:v12` | not a commit tag; holds the custom domains |
 | `gw` | `gateway:v12` | same image as `gateway`; its role is not checked |
-| `web` | `craves/customer-web-next:5eab02b17bfa` | 23 Dec 2026, about 23:00 IST (#822); previous `0b9ec3db08df` |
-| `admin` | `craves/admin-web:5eab02b17bfa` | 23 Dec 2026 (#822); previous `0b9ec3db08df` |
+| `web` | `craves/customer-web-next:18b40afa6d1f` | 24 Dec 2026, 16:51 IST (#830); previous `5eab02b17bfa` |
+| `admin` | `craves/admin-web:18b40afa6d1f` | 24 Dec 2026, 17:14 IST (#830); previous `5eab02b17bfa` |
 | `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
 | `catalog` | `craves/catalog-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `26a0c84ea0d8` |
 | `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 ; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
 | `order` | `craves/order-service:5eab02b17bfa` | 23 Dec 2026 (#822, V47 to V50); previous `d2f5d9e7f42c`; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `subscription` | `craves/subscription-service:33fd23f6ec00` | 1 Dec 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
-| `integration` | `craves/integration-service:5eab02b17bfa` | 23 Dec 2026 (#822, V212; also carries #819); previous `0b9ec3db08df`; settings changed on 23 Dec 2026 (below), not in the archived definition. Its 02:00 IST courier score job failed every night from 16 to 22 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix (#825) is on `main` and goes live with the next deploy of this app |
+| `integration` | `craves/integration-service:18b40afa6d1f` | 24 Dec 2026, 09:47 IST (#830, V213; also carries #825); previous `5eab02b17bfa` (#822, V212); settings changed on 23 Dec 2026 (below), not in the archived definition. Its 02:00 IST courier score job failed every night from 16 to 22 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix (#825) is live since 24 Dec 2026; look at the log after 02:00 IST on 25 Dec |
 | `notification` | `craves/notification-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `a6a46c1f994b`. The archived app definition still names an older image and the old mail secret value: do not apply it without updating both |
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
 | `advanced` | `craves/advanced-features-service:c944c7a79aa9` | 24 Dec 2026, 02:06 IST (#828); previous `ce0d7109546a` (#826), `5eab02b17bfa` (#822) and `b56289584150`; settings changed on 23 Dec 2026 (below), not in the archived definition. `CRAVES_ADV_SEARCH_EMBEDDINGS_URL` is set; search by meaning starts by itself when 20 dishes are on sale (`docs/runbooks/dish-search.md`, step 5) |
@@ -73,6 +73,19 @@ Set the same evening for the release of #822 (what each one does: `docs/runbooks
 | `notification` | `CRAVES_NOTIFICATION_PUSH_ENABLED`, `CRAVES_NOTIFICATION_DELIVERY_WORKER_ENABLED` = `true`; `CRAVES_NOTIFICATION_EMAIL_ENABLED` was already `true` |
 
 Before refunds were switched on, the readiness report had no blockers and all its counts were 0, and `order` had logged no waiting refund since 3 Dec. Staff rules saved in admin the same evening: problems can be reported for 3 days; party orders from 10 portions, 24 hours' notice, up to 30 days ahead, paid in full.
+
+Finance settings saved in admin on 24 Dec 2026, about 08:07 IST (version 3 to 4), as the owner decided. Everything not named here stayed the same:
+
+| Setting | Now | Before |
+|---|---|---|
+| Chef fee | 13%, with 18% GST on top | 7%, GST inside |
+| Platform fee | ₹8.47, with 18% GST on top: ₹9.99 | ₹0.00 |
+| GST on delivery | 5% | 18% |
+| Delivery price, by straight line | ₹40.00 up to 2.308 km, then ₹9.10 a km | ₹40.00 up to 4 km, then ₹9.00 a km |
+
+Taking the road as 1.3 times the straight line, the delivery price is ₹40 up to 3 km by road and then ₹7 a km: the same as the rider's pay since V213. Change one and the other must follow. The farthest delivery is still 50 km; the website and the apps stop at 10 km.
+
+The image tags of 24 Dec are not in the archived app definitions.
 
 The delivery worker sends waiting email and push requests that are less than a day old; older ones stay unsent (rule in `NotificationDeliveryRepository.claim`). From switching it on until 23:45 IST it sent no email. Mind the email limit (row "Email" above).
 

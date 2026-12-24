@@ -33,20 +33,20 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Releases | **Manual**, one app at a time: `docs/runbooks/deploy-container-apps.md`. That runbook (30 Nov 2026) says no pipeline deploys here; Azure DevOps was not checked on 11 Dec. The Azure DevOps org `ravitejamm6` and its `release-<feature>` pipelines deployed to subscription 34eefd95 until 17 Nov 2026 |
 | Subscription 34eefd95 | Not production since 28 Nov 2026. Do not deploy to it. What is left in it, and whether it still costs money, is not checked: the account that ran the inventory cannot see it |
 
-What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `notification` and `advanced` re-read on 23 Dec 2026, 23:40 IST; `web`, `admin` and `integration` again on 24 Dec 2026; database copies before the releases: `before-5eab02b17bfa` and `before-18b40afa6d1f` on `pg-craves-prod`). Every image tagged with a commit is on `main`.
+What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `notification` and `advanced` re-read on 23 Dec 2026, 23:40 IST; `web`, `admin`, `integration`, `subscription` and `user-chef` again on 24 Dec 2026; database copies before the releases: `before-5eab02b17bfa` and `before-18b40afa6d1f` on `pg-craves-prod`). Every image tagged with a commit is on `main`.
 
 | App | Image in `cravesacrcae6fb` | Commit |
 |---|---|---|
 | `gateway` | `gateway:v12` | not a commit tag; holds the custom domains |
 | `gw` | `gateway:v12` | same image as `gateway`; its role is not checked |
-| `web` | `craves/customer-web-next:18b40afa6d1f` | 24 Dec 2026, 16:51 IST (#830); previous `5eab02b17bfa` |
+| `web` | `craves/customer-web-next:508ea3c7ffa9` | 24 Dec 2026, 19:31 IST (#833); previous `18b40afa6d1f` (#830), `5eab02b17bfa` |
 | `admin` | `craves/admin-web:18b40afa6d1f` | 24 Dec 2026, 17:14 IST (#830); previous `5eab02b17bfa` |
 | `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
 | `catalog` | `craves/catalog-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `26a0c84ea0d8` |
-| `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
+| `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026; settings changed on 23 Dec 2026 (below) and on 24 Dec 2026 (`CRAVES_KITCHENLAUNCHALERTS_RADIUSMETERS` = `5000`; an image from #833 or later has it built in), not in the archived definition |
 | `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 ; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
 | `order` | `craves/order-service:5eab02b17bfa` | 23 Dec 2026 (#822, V47 to V50); previous `d2f5d9e7f42c`; settings changed on 23 Dec 2026 (below), not in the archived definition |
-| `subscription` | `craves/subscription-service:33fd23f6ec00` | 1 Dec 2026; settings changed on 23 Dec 2026 (below), not in the archived definition |
+| `subscription` | `craves/subscription-service:508ea3c7ffa9` | 24 Dec 2026, 19:29 IST (#833); previous `33fd23f6ec00`; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `integration` | `craves/integration-service:18b40afa6d1f` | 24 Dec 2026, 09:47 IST (#830, V213; also carries #825); previous `5eab02b17bfa` (#822, V212); settings changed on 23 Dec 2026 (below), not in the archived definition. Its 02:00 IST courier score job failed every night from 16 to 22 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix (#825) is live since 24 Dec 2026; look at the log after 02:00 IST on 25 Dec |
 | `notification` | `craves/notification-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `a6a46c1f994b`. The archived app definition still names an older image and the old mail secret value: do not apply it without updating both |
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |

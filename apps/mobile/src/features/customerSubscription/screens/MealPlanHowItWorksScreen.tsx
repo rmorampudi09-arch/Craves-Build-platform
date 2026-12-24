@@ -182,7 +182,7 @@ export function MealPlanHowItWorksScreen({navigation}: Props) {
             Delivery
           </Text>
           <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.body}>
-            Meals come to your saved address. You can choose from chefs within 10 km of it. Each plan's page lists
+            Meals come to your saved address. You can choose from chefs within 5 km of it. Each plan's page lists
             its own meal times and rules.
           </Text>
         </View>

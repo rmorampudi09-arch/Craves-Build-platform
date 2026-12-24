@@ -121,7 +121,7 @@ import {ScheduleCard} from '../../scheduledOrders/components/ScheduleCard';
 import {bookTime, useCheckoutSchedule} from '../../scheduledOrders/state/useCheckoutSchedule';
 import {ChefNoteCard, useChefNote} from '../../tasteMemory/ChefNoteCard';
 
-const DELIVERY_RADIUS_KM = 10;
+const DELIVERY_RADIUS_KM = 5;
 type ServiceabilityState =
   | 'IDLE'
   | 'CHECKING'

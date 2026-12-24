@@ -116,7 +116,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {homeBannerQueryKey} from '../query/homeBannerQueries';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 
-const HOME_RADIUS_METERS = 10_000;
+const HOME_RADIUS_METERS = 5_000;
 const HOME_PAGE_SIZE = 20;
 const LOCATION_WAIT_MS = 1500;
 /** Search pill and filter button height on the Home board. */

@@ -720,7 +720,7 @@ The real code is the 8-character short order number (e.g. "#0BDE0101"). Keep it 
 
 **Language chips.** `language-chip-selected` is espresso-filled; `language-chip` is white with a 1 dp `{colors.borderStrong}` line. Each label is in its own script: "English", "తెలుగు", "हिन्दी", "ಕನ್ನಡ". The visual chip is 40 dp minimum; extend the hit area to 48. The same chip (`ChoiceChip` in `components/Choices.tsx`) picks the vehicle, the distance limits and a report category; TalkBack reads it as a radio button, checked or not.
 
-**Segmented control.** `segmented-track` is muted, `{rounded.md}`, with 4 dp padding. `segmented-selected` is a white segment with a 1 dp `{colors.border}` line at `{rounded.sm}`. The unselected label is `{colors.textSecondary}`. Labels wrap inside their segment. Built as `Segmented` in `components/Choices.tsx` (Today / This week, UPI / Bank); the shared `SegmentedControl` fills the selected segment red, so it is not used.
+**Segmented control.** `segmented-track` is muted, `{rounded.md}`, with 4 dp padding. `segmented-selected` is a white segment with a 1 dp `{colors.border}` line at `{rounded.sm}`. The unselected label is `{colors.textSecondary}`. Labels wrap inside their segment. Built as `Segmented` in `components/Choices.tsx` (Today / This week); the shared `SegmentedControl` fills the selected segment red, so it is not used.
 
 **Check row (`check-row`).** A 24 dp outline box (ticked: espresso) with its sentence 10 dp after it; the whole row is one 48 dp target and the sentence wraps. Used for "I am 18 or older".
 

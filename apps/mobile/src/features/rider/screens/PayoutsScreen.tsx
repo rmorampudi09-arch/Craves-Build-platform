@@ -1,8 +1,8 @@
 import React, {useState} from 'react';
-import {Alert, Text, View} from 'react-native';
+import {Alert, Pressable, Text, View} from 'react-native';
 import {useQueryClient} from '@tanstack/react-query';
 import {Icon} from '../../../shared/components';
-import {colors, font, iconSize, spacing, themedStyles, typography} from '../theme';
+import {colors, font, iconSize, spacing, themedStyles, touchTarget, typography} from '../theme';
 import type {Payout} from '../api/contract';
 import {idempotencyKey, riderApi} from '../api/riderApi';
 import {Banner} from '../components/Banner';
@@ -26,6 +26,50 @@ export function paiseOf(text: string): number | null {
   return /^\d{1,7}(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : null;
 }
 
+const inRupees = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));
+
+/** One payout: what it was for, how much and when. A tap shows its bank reference and the way to report a problem. */
+function PayoutCard({payout, startOpen}: {payout: Payout; startOpen: boolean}) {
+  const {strings} = useStrings();
+  const p = strings.payouts;
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{expanded: open}}
+        onPress={() => setOpen(value => !value)}
+        style={styles.payout}
+        testID={`rider-payout-${payout.payoutId}`}>
+        <View style={styles.titleRow}>
+          <Text style={[styles.strong, styles.grow]}>{payout.periodLabel}</Text>
+          <Text style={styles.amount}>{formatRupees(payout.amountPaise)}</Text>
+        </View>
+        <View style={styles.statusRow}>
+          <StatusBadge status={payout.status} label={p.status[payout.status]} compact />
+          <View style={styles.grow}>
+            {payout.paidAt ? (
+              <Text style={styles.meta}>
+                {`${strings.earnings.weekdays[new Date(payout.paidAt).getDay()]} ${formatDay(payout.paidAt)}, ${formatClock(payout.paidAt)}`}
+              </Text>
+            ) : null}
+          </View>
+          <View style={open && styles.turned}>
+            <Icon name="chevron-right" size={iconSize.sm} color={colors.textSecondary} surface={false} />
+          </View>
+        </View>
+      </Pressable>
+      {open ? (
+        <>
+          {payout.status === 'FAILED' ? <Text style={styles.note}>{p.failedNote}</Text> : null}
+          {payout.utr ? <Text style={styles.meta}>{p.utr(payout.utr)}</Text> : null}
+          <ReportProblem issue={{payoutId: payout.payoutId}} categories={['PAYOUT_NOT_RECEIVED', 'WRONG_DEDUCTION', 'OTHER']} inCard />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 export function PayoutsScreen() {
   const {strings, language} = useStrings();
   const p = strings.payouts;
@@ -35,7 +79,6 @@ export function PayoutsScreen() {
   const features = me?.features;
   const payouts = usePayouts();
   const profile = useProfile().data;
-  const account = profile?.payoutAccountMasked;
   const todayPaise = useRiderHome().data?.todayEarningsPaise;
   const [withdrawal, setWithdrawal] = useState<{done: true} | {error: string} | null>(null);
   const withdrawable = payouts.data?.withdrawablePaise ?? 0;
@@ -49,7 +92,6 @@ export function PayoutsScreen() {
   const [typed, setTyped] = useState<string | null>(null);
   const amount = typed === null ? withdrawable : paiseOf(typed);
   const amountOk = amount !== null && amount > 0 && amount >= minPaise && amount <= withdrawable;
-  const withWeekday = (value: string) => `${strings.earnings.weekdays[new Date(value).getDay()]} ${formatDay(value)}`;
 
   async function request(paise: number) {
     try {
@@ -77,24 +119,11 @@ export function PayoutsScreen() {
     ]);
   }
 
-  const card = (payout: Payout) => (
-    <Card key={payout.payoutId}>
-      <View style={styles.titleRow}>
-        <Text style={[styles.strong, styles.grow]}>{payout.periodLabel}</Text>
-        <Text style={styles.amount}>{formatRupees(payout.amountPaise)}</Text>
-      </View>
-      <View style={styles.statusRow}>
-        <StatusBadge status={payout.status} label={p.status[payout.status]} compact />
-        {payout.paidAt ? <Text style={styles.meta}>{`${withWeekday(payout.paidAt)}, ${formatClock(payout.paidAt)}`}</Text> : null}
-      </View>
-      {payout.utr ? <Text style={styles.meta}>{p.utr(payout.utr)}</Text> : null}
-      <ReportProblem issue={{payoutId: payout.payoutId}} categories={['PAYOUT_NOT_RECEIVED', 'WRONG_DEDUCTION', 'OTHER']} inCard />
-    </Card>
-  );
-
   const list = payouts.data?.payouts ?? [];
-  const paid = list.filter(payout => payout.status === 'PAID');
-  const onTheWay = list.filter(payout => payout.status !== 'PAID');
+  const onTheWay = list.filter(payout => payout.status === 'SCHEDULED' || payout.status === 'PROCESSING');
+  const past = list.filter(payout => !onTheWay.includes(payout));
+  // Newest first. A payout that just failed needs the rider, so it is open; an older one is history.
+  const card = (payout: Payout) => <PayoutCard key={payout.payoutId} payout={payout} startOpen={payout === list[0] && payout.status === 'FAILED'} />;
   const mayAsk = Boolean(payouts.data && features?.payoutsEnabled !== false && features?.withdrawEnabled && withdrawable > 0);
   const noneLeft = left !== undefined && left <= 0;
   const underMin = withdrawable < minPaise;
@@ -148,12 +177,21 @@ export function PayoutsScreen() {
                 {p.onTheWayLine(formatRupees(onTheWayPaise))}
               </Text>
             ) : null}
-            <Text style={styles.sub}>{p.withdrawNote(todayPaise ? formatRupees(todayPaise) : undefined)}</Text>
+            {todayPaise ? <Text style={styles.sub}>{p.notReady(formatRupees(todayPaise))}</Text> : null}
           </View>
-          {canAsk && !done ? (
+          {!canAsk || done ? null : typed === null ? (
+            <BottomAction
+              label={p.otherAmount}
+              variant="ghost"
+              size="compact"
+              onPress={() => setTyped(inRupees(withdrawable))}
+              style={styles.link}
+              testID="rider-withdraw-other"
+            />
+          ) : (
             <RiderField
               label={p.amount}
-              value={typed ?? (withdrawable % 100 === 0 ? String(withdrawable / 100) : (withdrawable / 100).toFixed(2))}
+              value={typed}
               onChangeText={setTyped}
               keyboardType="decimal-pad"
               maxLength={10}
@@ -161,26 +199,24 @@ export function PayoutsScreen() {
               error={amountOk ? undefined : p.amountBad(formatRupees(Math.max(minPaise, 100)), formatRupees(withdrawable))}
               testID="rider-withdraw-amount"
             />
-          ) : null}
+          )}
           {!features?.withdrawEnabled ? <Banner tone="info" icon={null} inset text={p.withdrawOff} /> : null}
           {payouts.data.nextPayoutOn ? (
             <Card style={styles.iconCard}>
               <Icon name="calendar-blank-outline" size={iconSize.lg} color={colors.textPrimary} surface={false} />
-              <View style={styles.iconText}>
-                <Text style={styles.strong}>{p.next(withWeekday(payouts.data.nextPayoutOn))}</Text>
-                <Text style={styles.note}>{p.nextBody(account)}</Text>
-              </View>
+              <Text style={[styles.sub, styles.grow]}>
+                {p.next(`${strings.earnings.weekdays[new Date(payouts.data.nextPayoutOn).getDay()]} ${formatDay(payouts.data.nextPayoutOn)}`)}
+              </Text>
             </Card>
           ) : null}
-          {/* Where the money goes: the verified account, one sent for checking, and UPI or bank for a new one. */}
+          {/* Where the money goes: the verified account, one sent for checking, and a form for a new bank account. */}
           {profile && me ? <PayoutAccountCard key={me.name} profile={profile} kycName={me.name} /> : null}
           {onTheWay.length ? <Text accessibilityRole="header" style={styles.heading}>{p.onTheWay}</Text> : null}
           {onTheWay.map(card)}
           <Text accessibilityRole="header" style={styles.heading}>
             {p.paid}
           </Text>
-          {paid.length ? paid.map(card) : <StateCard icon="wallet" title={p.empty} body={p.emptyHint} testID="rider-payouts-empty" />}
-          <Text style={styles.meta}>{p.failedNote}</Text>
+          {past.length ? past.map(card) : <StateCard icon="wallet" title={p.empty} body={p.emptyHint} testID="rider-payouts-empty" />}
           <Text style={[styles.meta, styles.centred]}>{p.noFees}</Text>
         </>
       ) : payouts.isError ? (
@@ -201,10 +237,12 @@ const styles = themedStyles(c => ({
   total: {fontSize: typography.hero, fontFamily: font.bold, color: c.textPrimary, fontVariant: ['tabular-nums']},
   sub: {fontFamily: font.semibold, fontSize: 15, color: c.textSecondary},
   footer: {gap: spacing.xs},
-  iconCard: {flexDirection: 'row', alignItems: 'flex-start', gap: 10},
-  iconText: {flex: 1, gap: spacing.xxs},
+  iconCard: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  link: {alignSelf: 'flex-start', paddingHorizontal: 0},
   // Section names as drawn: small, bold and quiet.
   heading: {fontSize: typography.small, fontFamily: font.bold, color: c.textSecondary, marginTop: spacing.xs},
+  payout: {gap: spacing.xs, minHeight: touchTarget.minimum, justifyContent: 'center'},
+  turned: {transform: [{rotate: '90deg'}]},
   titleRow: {flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm},
   strong: {fontSize: typography.body, fontFamily: font.bold, color: c.textPrimary},
   grow: {flex: 1},

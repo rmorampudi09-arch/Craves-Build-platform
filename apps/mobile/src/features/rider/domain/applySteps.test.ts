@@ -22,7 +22,7 @@ describe('applying in three steps', () => {
 
   it('goes through the papers in order, skipping what is sent and what the rider put off', () => {
     const application = applicationOf(
-      profile('PETROL', [doc('SELFIE', 'PENDING'), doc('PAN', 'MISSING'), doc('DL', 'VERIFIED')], {payoutAccountSubmitted: 'UPI ••45'}),
+      profile('PETROL', [doc('SELFIE', 'PENDING'), doc('PAN', 'MISSING'), doc('DL', 'VERIFIED')], {payoutAccountSubmitted: 'SBIN ••45'}),
     );
     const state: ApplyState = {signedUp: true, named: false, application};
     expect(stageItems('you', state)).toEqual(['name', 'SELFIE', 'PAN']);
@@ -40,7 +40,7 @@ describe('applying in three steps', () => {
   });
 
   it('keeps a paper type the app does not know in About you, so the application never gets stuck', () => {
-    const application = applicationOf(profile('BICYCLE', [doc('PAN', 'PENDING'), doc('AADHAAR', 'MISSING')], {payoutAccountSubmitted: 'UPI ••45'}));
+    const application = applicationOf(profile('BICYCLE', [doc('PAN', 'PENDING'), doc('AADHAAR', 'MISSING')], {payoutAccountSubmitted: 'SBIN ••45'}));
     const state: ApplyState = {signedUp: true, named: false, application};
     expect(stageItems('you', state)).toEqual(['name', 'PAN', 'AADHAAR']);
     expect(nextItem(state, [])).toBe('AADHAAR');

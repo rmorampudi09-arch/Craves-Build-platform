@@ -1,7 +1,7 @@
 import type {RiderStrings} from './en';
 
 // Kannada: plain, short, polite (ನೀವು); standard written verb forms, so riders from every part of Karnataka read it the
-// same way; 12-hour time; Western digits. Craves, OTP, UPI, SOS, IFSC, PAN, RC, SMS, ID and the phone's own menu names
+// same way; 12-hour time; Western digits. Craves, OTP, SOS, IFSC, PAN, RC, SMS, ID and the phone's own menu names
 // (Settings, Autostart) stay in English, as riders see them. Live builds offer it (REVIEWED_LANGUAGES in
 // StringsProvider).
 export const kn: RiderStrings = {
@@ -181,6 +181,7 @@ export const kn: RiderStrings = {
       holder: 'ಅಕೌಂಟ್ ಹೋಲ್ಡರ್ ಹೆಸರು',
       holderHint: 'ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ತೋರಿಸುವ ಹಾಗೆ.',
       submit: 'ಅಕೌಂಟ್ ಸೇವ್ ಮಾಡಿ',
+      carefully: 'ಜಾಗ್ರತೆಯಿಂದ ಟೈಪ್ ಮಾಡಿ: ನೀವು ಹಾಕಿದ ಅಕೌಂಟ್‌ಗೇ ಹಣ ಕಳುಹಿಸುತ್ತೇವೆ.',
       accountAgain: 'ಅಕೌಂಟ್ ನಂಬರ್ ಮತ್ತೊಮ್ಮೆ',
       againWrong: 'ಮ್ಯಾಚ್ ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಟೈಪ್ ಮಾಡಿ.',
       change: 'ಅಕೌಂಟ್ ಬದಲಿಸಿ',
@@ -206,7 +207,7 @@ export const kn: RiderStrings = {
       notifyAction: 'ನೋಟಿಫಿಕೇಶನ್‌ಗಳನ್ನು ಆನ್ ಮಾಡಿ',
       fixTitle: (count: number) => (count === 1 ? 'ಮುಂದುವರಿಯಲು 1 ವಿಷಯ ಸರಿಪಡಿಸಿ' : `ಮುಂದುವರಿಯಲು ${count} ವಿಷಯಗಳನ್ನು ಸರಿಪಡಿಸಿ`),
       fixedNote: 'ಕಳುಹಿಸಲಾಗಿದೆ. ಆಪ್ಸ್ ಟೀಮ್ ಮತ್ತೆ ಚೆಕ್ ಮಾಡುತ್ತದೆ.',
-      payoutAgain: 'ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಅಕೌಂಟ್ ಸೇರಿಸಿ. ನಿಮ್ಮ ಹೆಸರಿನ ಬ್ಯಾಂಕ್ ಅಕೌಂಟ್‌ಗೆ ಮಾತ್ರ ಹಣ ಕಳುಹಿಸುತ್ತೇವೆ, UPIಗೆ ಅಲ್ಲ.',
+      payoutAgain: 'ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಅಕೌಂಟ್ ಸೇರಿಸಿ. ನಿಮ್ಮ ಹೆಸರಿನ ಬ್ಯಾಂಕ್ ಅಕೌಂಟ್‌ಗೆ ಮಾತ್ರ ಹಣ ಕಳುಹಿಸುತ್ತೇವೆ.',
       sentAgain: 'ಮತ್ತೆ ಕಳುಹಿಸಲಾಗಿದೆ. ಆಪ್ಸ್ ಟೀಮ್ ಚೆಕ್ ಮಾಡುತ್ತದೆ, ಸಾಮಾನ್ಯವಾಗಿ ಒಂದು ದಿನದಲ್ಲಿ ಆಗುತ್ತದೆ.',
       free: 'ಸೇರುವುದು ಫ್ರೀ. Craves ಎಂದಿಗೂ ಫೀಸ್, ಡೆಪಾಸಿಟ್ ಅಥವಾ ಕಿಟ್ ದುಡ್ಡು ಕೇಳುವುದಿಲ್ಲ.',
       aboutBody: 'ನಿಮ್ಮ PAN ಕಾರ್ಡ್‌ನಲ್ಲಿ ಇರುವಂತೆಯೇ ಹೆಸರು ಬರೆಯಿರಿ. Craves ಈ ಹೆಸರಿನ ಅಕೌಂಟ್‌ಗೆ ಮಾತ್ರ ಹಣ ಹಾಕುತ್ತದೆ.',
@@ -691,9 +692,6 @@ export const kn: RiderStrings = {
     reviewBy: (day: string) => `${day} ರೊಳಗೆ ನಮ್ಮ ಟೀಮ್‌ನಿಂದ ಒಬ್ಬರು ರಿವ್ಯೂ ಮಾಡುತ್ತಾರೆ.`,
     nothingElse: 'ಬೇರೆ ಯಾವುದರ ಮೇಲೂ ಪರಿಣಾಮವಿಲ್ಲ.',
     addSide: 'ನಿಮ್ಮ ಕಡೆಯ ಮಾತು ಹೇಳಿ',
-    paidEvery: (account: string) => `ಪ್ರತಿ ಸೋಮವಾರ ಈ ಅಕೌಂಟ್‌ಗೆ ಹಣ ಬರುತ್ತದೆ: ${account}.`,
-    lastPayout: (day: string, amount: string, utr?: string) => `ಕೊನೆಯ ಪೇಔಟ್ ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}.`,
-    freeWithdraw: 'ಪೇಔಟ್‌ನಲ್ಲಿ ಯಾವ ದಿನವಾದರೂ ಫ್ರೀ ವಿತ್‌ಡ್ರಾ.',
     todayTotal: (amount: string) => `ಇಂದು ${amount}`,
     weekTotal: (amount: string) => `ಈ ವಾರ ${amount}`,
     byDay: 'ದಿನವಾರು ಗಳಿಕೆ',
@@ -736,10 +734,8 @@ export const kn: RiderStrings = {
     amount: 'ವಿತ್‌ಡ್ರಾ ಮಾಡುವ ಮೊತ್ತ',
     amountHint: (min: string, max: string) => `${min} ರಿಂದ ${max} ವರೆಗೆ`,
     amountBad: (min: string, max: string) => `${min} ರಿಂದ ${max} ಒಳಗಿನ ಮೊತ್ತ ನಮೂದಿಸಿ.`,
-    withdrawNote: (today?: string) =>
-      today
-        ? `ಮುಗಿದ ಟ್ರಿಪ್‌ಗಳ ಹಣ. ಇನ್ನೂ ${today} ಈಗ ವಿತ್‌ಡ್ರಾ ಮಾಡಲು ಆಗುವುದಿಲ್ಲ.`
-        : 'ಮುಗಿದ ಟ್ರಿಪ್‌ಗಳ ಹಣ.',
+    notReady: (today: string) => `ಇನ್ನೂ ${today} ಈಗ ವಿತ್‌ಡ್ರಾ ಮಾಡಲು ಆಗುವುದಿಲ್ಲ.`,
+    otherAmount: 'ಬೇರೆ ಮೊತ್ತ ವಿತ್‌ಡ್ರಾ ಮಾಡಿ',
     withdraw: (amount: string) => `${amount} ವಿತ್‌ಡ್ರಾ ಮಾಡಿ`,
     withdrawFree: 'ಫ್ರೀ. ಸಾಮಾನ್ಯವಾಗಿ ಕೆಲವು ನಿಮಿಷಗಳಲ್ಲಿ ಬ್ಯಾಂಕ್‌ಗೆ ಬರುತ್ತದೆ.',
     withdrawConfirm: 'ಫ್ರೀ. ಸಾಮಾನ್ಯವಾಗಿ ಕೆಲವು ನಿಮಿಷಗಳಲ್ಲಿ ಬ್ಯಾಂಕ್‌ಗೆ ಬರುತ್ತದೆ. ಬ್ಯಾಂಕ್ ಪೇ ಮಾಡುವವರೆಗೆ ಹಣ ನಿಮ್ಮ ವಾಲೆಟ್‌ನಲ್ಲೇ ಇರುತ್ತದೆ.',
@@ -747,8 +743,6 @@ export const kn: RiderStrings = {
     nothingYet: 'ಇನ್ನೂ ತೆಗೆದುಕೊಳ್ಳಲು ಏನೂ ಇಲ್ಲ. ಪ್ರತಿ ಡೆಲಿವರಿ ನಂತರ ನಿಮ್ಮ ಟ್ರಿಪ್ ಹಣ ಇಲ್ಲಿ ಕಾಣುತ್ತದೆ.',
     withdrawOff: 'ಡೈಲಿ ವಿತ್‌ಡ್ರಾ ಇನ್ನೂ ಶುರುವಾಗಿಲ್ಲ. ನಿಮ್ಮ ಬ್ಯಾಲೆನ್ಸ್ ವಾರದ ಪೇಔಟ್‌ನಲ್ಲಿ ಬರುತ್ತದೆ.',
     next: (day: string) => `ಮುಂದಿನ ವಾರದ ಪೇಔಟ್: ${day}, ಮಧ್ಯಾಹ್ನ 3 ಗಂಟೆಯೊಳಗೆ`,
-    nextBody: (account?: string) =>
-      `ನಿಮ್ಮ ಪೂರ್ತಿ ಬ್ಯಾಲೆನ್ಸ್ ಈ ಅಕೌಂಟ್‌ಗೆ ಬರುತ್ತದೆ: ${account ?? 'ನಿಮ್ಮ ಪೇಔಟ್ ಅಕೌಂಟ್'}. ಮಿನಿಮಮ್ ಅಮೌಂಟ್ ಮಿತಿ ಇಲ್ಲ.`,
     paid: 'ಹಿಂದಿನ ಪೇಔಟ್‌ಗಳು',
     onTheWay: 'ಬರುತ್ತಿದೆ',
     notStarted: 'ಪೇಔಟ್ ಶುರುವಾದ ಮೇಲೆ ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ.',
@@ -756,7 +750,7 @@ export const kn: RiderStrings = {
     utr: (utr: string) => `ಬ್ಯಾಂಕ್ ರೆಫರೆನ್ಸ್ (UTR) ${utr}`,
     status: {SCHEDULED: 'ಶೆಡ್ಯೂಲ್ ಆಗಿದೆ', PROCESSING: 'ಪ್ರೊಸೆಸ್ ಆಗುತ್ತಿದೆ', PAID: 'ಪೇ ಆಗಿದೆ', FAILED: 'ಫೇಲ್ ಆಗಿದೆ'},
     noFees: 'Craves ನಿಮ್ಮ ಹಣದಿಂದ ಫೀಸ್, ಡೆಪಾಸಿಟ್ ಅಥವಾ ಫೈನ್ ಎಂದಿಗೂ ಕಟ್ ಮಾಡುವುದಿಲ್ಲ.',
-    failedNote: 'ಫೇಲ್ ಆದ ಪೇಔಟ್ (ತಪ್ಪು ಅಕೌಂಟ್, ಬ್ಯಾಂಕ್ ಡೌನ್) ಅನ್ನು ಮುಂದಿನ ವರ್ಕಿಂಗ್ ಡೇ ಮತ್ತೆ ಕಳುಹಿಸುತ್ತೇವೆ, ಬ್ಯಾಂಕ್ ಹೇಳಿದ ಕಾರಣದ ಜೊತೆ ಇಲ್ಲಿ ಕಾಣುತ್ತದೆ. ಅಕೌಂಟ್ ಅನ್ನು ಇಲ್ಲೇ ಬದಲಿಸಬಹುದು. ಜಾಗ್ರತೆಯಿಂದ ಟೈಪ್ ಮಾಡಿ: ನೀವು ಹಾಕಿದ ಅಕೌಂಟ್‌ಗೇ ಹಣ ಕಳುಹಿಸುತ್ತೇವೆ.',
+    failedNote: 'ಇದು ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ ತಲುಪಲಿಲ್ಲ, ಹಾಗಾಗಿ ಹಣ ಮತ್ತೆ ನಿಮ್ಮ ವಾಲೆಟ್‌ನಲ್ಲಿದೆ. ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಅಕೌಂಟ್ ಅನ್ನು ಮತ್ತೆ ಸೇವ್ ಮಾಡಿ, ನಂತರ ವಿತ್‌ಡ್ರಾ ಮಾಡಿ.',
   },
   profile: {
     // Day or Night (theme.ts); the rider's choice stays on the phone.

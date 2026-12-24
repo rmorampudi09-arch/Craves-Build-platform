@@ -174,7 +174,7 @@ payments admin.
    them, Next; on step 2 a wrong plate is refused before anything is sent. Petrol, a plate, "Honda Activa 6G", Next.
 2. **Photos.** Step 3 lists six photos. Add one with **Take a photo** and one with **Choose from gallery** (a PNG
    screenshot works). Kill the app and open it again: it opens on step 3 with those two sent. Press the phone's back
-   button: step 2, with the plate on file. Send the rest; Next unlocks. Send a UPI ID: "Application sent".
+   button: step 2, with the plate on file. Send the rest; Next unlocks. Send a bank account number and IFSC: "Application sent".
 3. **Fixes.** In the console, Riders → To review shows the rider. Mark the licence Needs a fix with a reason and the
    payout account Return; **Send fixes**. On the phone (open, or on returning to it) within a minute: "Fix 2 things to
    go on" with that reason. Send both again: "Sent again".

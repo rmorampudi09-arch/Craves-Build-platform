@@ -14,7 +14,7 @@ import {StateCard} from '../components/StateCard';
 import {StatusBadge} from '../components/StatusBadge';
 import {formatClock, formatDay, formatHoursMinutes, formatKm, formatRupees} from '../domain/format';
 import type {RiderNav} from '../navigation';
-import {useEarnings, usePayouts, useProfile, useRiderHome} from '../state/riderQueries';
+import {useEarnings, useRiderHome} from '../state/riderQueries';
 import {useStrings} from '../strings/StringsProvider';
 import {LoadFailed} from './TripDetailScreen';
 
@@ -161,8 +161,6 @@ export function EarningsScreen() {
   const [range, setRange] = useState<EarningsRange>('today');
   const earnings = useEarnings(range);
   const home = useRiderHome().data;
-  const profile = useProfile().data;
-  const payouts = usePayouts().data;
   const trips = earnings.data?.pages.flatMap(page => page.trips) ?? [];
   const first = earnings.data?.pages[0];
   const open = useCallback((tripId: string) => navigation.navigate('TripDetail', {tripId}), [navigation]);
@@ -175,7 +173,6 @@ export function EarningsScreen() {
   ]
     .filter(Boolean)
     .join(' · ');
-  const lastPaid = payouts?.payouts.find(payout => payout.status === 'PAID');
 
   const top = (
     <View style={styles.top}>
@@ -197,17 +194,6 @@ export function EarningsScreen() {
       <PayoutRow testID="rider-earnings-payout" always />
     </View>
   );
-  // "Paid every Monday to HDFC ···4417. Last payout Mon 27 Oct, ₹2,640, UTR …": only the parts the server has sent.
-  const payoutLine = [
-    profile?.payoutAccountMasked ? e.paidEvery(profile.payoutAccountMasked) : null,
-    lastPaid?.paidAt
-      ? e.lastPayout(`${e.weekdays[new Date(lastPaid.paidAt).getDay()]} ${formatDay(lastPaid.paidAt)}`, formatRupees(lastPaid.amountPaise), lastPaid.utr)
-      : null,
-    e.freeWithdraw,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
     <SafeAreaView edges={['top']} style={styles.screen} testID="rider-earnings">
       <RiderHeader title={e.title} chip={false} help />
@@ -238,11 +224,7 @@ export function EarningsScreen() {
             <View style={styles.pad}>
               <BottomAction label={strings.common.retry} variant="outline" onPress={() => earnings.fetchNextPage()} />
             </View>
-          ) : earnings.hasNextPage ? null : (
-            <Text style={[styles.meta, styles.pad]} testID="rider-earnings-payout-line">
-              {payoutLine}
-            </Text>
-          )
+          ) : null
         }
         onEndReached={() => earnings.hasNextPage && !earnings.isFetchingNextPage && earnings.fetchNextPage()}
         onEndReachedThreshold={0.5}

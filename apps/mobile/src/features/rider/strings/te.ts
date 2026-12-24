@@ -1,6 +1,6 @@
 import type {RiderStrings} from './en';
 
-// Telugu: plain, short, polite (మీరు); 12-hour time; Western digits. Craves, OTP, UPI, IFSC, PAN, RC and the phone's own
+// Telugu: plain, short, polite (మీరు); 12-hour time; Western digits. Craves, OTP, IFSC, PAN, RC and the phone's own
 // menu names (Settings, Autostart) stay in English, as riders see them. Live builds offer it (REVIEWED_LANGUAGES in
 // StringsProvider).
 export const te: RiderStrings = {
@@ -178,6 +178,7 @@ export const te: RiderStrings = {
       holder: 'అకౌంట్ హోల్డర్ పేరు',
       holderHint: 'మీ బ్యాంక్ చూపించే విధంగా.',
       submit: 'అకౌంట్ సేవ్ చేయండి',
+      carefully: 'జాగ్రత్తగా టైప్ చేయండి: మీరు ఇచ్చిన అకౌంట్‌కే డబ్బులు పంపుతాం.',
       accountAgain: 'అకౌంట్ నంబర్ మళ్లీ',
       againWrong: 'మ్యాచ్ కాలేదు. మళ్లీ టైప్ చేయండి.',
       change: 'అకౌంట్ మార్చండి',
@@ -203,7 +204,7 @@ export const te: RiderStrings = {
       notifyAction: 'నోటిఫికేషన్లు ఆన్ చేయండి',
       fixTitle: (count: number) => (count === 1 ? 'ముందుకు వెళ్లడానికి 1 విషయం సరిచేయండి' : `ముందుకు వెళ్లడానికి ${count} విషయాలు సరిచేయండి`),
       fixedNote: 'పంపాం. ఆప్స్ టీమ్ మళ్లీ చెక్ చేస్తుంది.',
-      payoutAgain: 'మీ బ్యాంక్ అకౌంట్ యాడ్ చేయండి. మీ పేరు మీద ఉన్న బ్యాంక్ అకౌంట్‌కే డబ్బులు పంపుతాం, UPIకి కాదు.',
+      payoutAgain: 'మీ బ్యాంక్ అకౌంట్ యాడ్ చేయండి. మీ పేరు మీద ఉన్న బ్యాంక్ అకౌంట్‌కే డబ్బులు పంపుతాం.',
       sentAgain: 'మళ్లీ పంపాం. ఆప్స్ టీమ్ చెక్ చేస్తుంది, సాధారణంగా ఒక రోజులో అయిపోతుంది.',
       free: 'జాయిన్ అవ్వడం ఫ్రీ. Craves ఎప్పుడూ ఫీజు, డిపాజిట్ లేదా కిట్ డబ్బులు అడగదు.',
       aboutBody: 'మీ PAN కార్డ్‌లో ఉన్నట్టే పేరు రాయండి. Craves ఈ పేరు ఉన్న అకౌంట్‌కి మాత్రమే డబ్బులు వేస్తుంది.',
@@ -686,9 +687,6 @@ export const te: RiderStrings = {
     reviewBy: (day: string) => `${day} లోపు ఆప్స్ టీమ్ నుండి ఒకరు రివ్యూ చేస్తారు.`,
     nothingElse: 'మిగతా వేటిపైనా ప్రభావం లేదు.',
     addSide: 'మీ వైపు చెప్పండి',
-    paidEvery: (account: string) => `ప్రతి సోమవారం ${account}కి డబ్బులు వస్తాయి.`,
-    lastPayout: (day: string, amount: string, utr?: string) => `చివరి పేఅవుట్ ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}.`,
-    freeWithdraw: 'పేఅవుట్స్‌లో ఏ రోజైనా ఫ్రీ విత్‌డ్రా.',
     todayTotal: (amount: string) => `ఈ రోజు ${amount}`,
     weekTotal: (amount: string) => `ఈ వారం ${amount}`,
     byDay: 'రోజువారీ సంపాదన',
@@ -731,10 +729,8 @@ export const te: RiderStrings = {
     amount: 'విత్‌డ్రా చేసే అమౌంట్',
     amountHint: (min: string, max: string) => `${min} నుంచి ${max} వరకు`,
     amountBad: (min: string, max: string) => `${min} నుంచి ${max} మధ్య అమౌంట్ ఎంటర్ చేయండి.`,
-    withdrawNote: (today?: string) =>
-      today
-        ? `పూర్తయిన ట్రిప్స్ డబ్బులు. ఇంకా ${today} ఇప్పుడే విత్‌డ్రా చేయలేరు.`
-        : 'పూర్తయిన ట్రిప్స్ డబ్బులు.',
+    notReady: (today: string) => `ఇంకా ${today} ఇప్పుడే విత్‌డ్రా చేయలేరు.`,
+    otherAmount: 'వేరే అమౌంట్ విత్‌డ్రా చేయండి',
     withdraw: (amount: string) => `${amount} విత్‌డ్రా చేయండి`,
     withdrawFree: 'ఫ్రీ. సాధారణంగా కొన్ని నిమిషాల్లో బ్యాంక్‌కి వస్తుంది.',
     withdrawConfirm: 'ఫ్రీ. సాధారణంగా కొన్ని నిమిషాల్లో బ్యాంక్‌కి వస్తుంది. బ్యాంక్ పే చేసే వరకు డబ్బులు మీ వాలెట్‌లోనే ఉంటాయి.',
@@ -742,8 +738,6 @@ export const te: RiderStrings = {
     nothingYet: 'ఇంకా తీసుకోవడానికి ఏమీ లేదు. ప్రతి డెలివరీ తర్వాత మీ ట్రిప్ డబ్బు ఇక్కడ కనిపిస్తుంది.',
     withdrawOff: 'డైలీ విత్‌డ్రా ఇంకా స్టార్ట్ కాలేదు. మీ బ్యాలెన్స్ వీక్లీ పేఅవుట్‌లో వస్తుంది.',
     next: (day: string) => `నెక్స్ట్ వీక్లీ పేఅవుట్: ${day}, మధ్యాహ్నం 3 లోపు`,
-    nextBody: (account?: string) =>
-      `మీ మొత్తం బ్యాలెన్స్ ${account ?? 'మీ పేఅవుట్ అకౌంట్'}కి వస్తుంది. మినిమమ్ అమౌంట్ లిమిట్ లేదు.`,
     paid: 'గత పేఅవుట్లు',
     onTheWay: 'దారిలో ఉంది',
     notStarted: 'పేఅవుట్లు మొదలయ్యాక ఇక్కడ కనిపిస్తాయి.',
@@ -751,7 +745,7 @@ export const te: RiderStrings = {
     utr: (utr: string) => `బ్యాంక్ రిఫరెన్స్ (UTR) ${utr}`,
     status: {SCHEDULED: 'షెడ్యూల్ అయింది', PROCESSING: 'ప్రాసెస్ అవుతోంది', PAID: 'పే అయింది', FAILED: 'ఫెయిల్ అయింది'},
     noFees: 'Craves మీ డబ్బుల నుండి ఫీజులు, డిపాజిట్లు, ఫైన్ ఎప్పుడూ కట్ చేయదు.',
-    failedNote: 'ఫెయిల్ అయిన పేఅవుట్‌ని (తప్పు అకౌంట్, బ్యాంక్ డౌన్) నెక్స్ట్ వర్కింగ్ డే మళ్లీ ట్రై చేస్తాం, బ్యాంక్ చెప్పిన కారణంతో ఇక్కడ చూపిస్తాం. అకౌంట్‌ని ఇక్కడే మార్చవచ్చు. జాగ్రత్తగా టైప్ చేయండి: మీరు ఇచ్చిన అకౌంట్‌కే డబ్బులు పంపుతాం.',
+    failedNote: 'ఇది మీ బ్యాంక్‌కి చేరలేదు, అందుకే డబ్బులు మళ్లీ మీ వాలెట్‌లో ఉన్నాయి. మీ బ్యాంక్ అకౌంట్‌ని మళ్లీ సేవ్ చేసి, విత్‌డ్రా చేయండి.',
   },
   profile: {
     // Day or Night (theme.ts); the rider's choice stays on the phone.

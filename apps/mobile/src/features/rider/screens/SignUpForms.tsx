@@ -420,6 +420,7 @@ export function PayoutFields({
             onChangeText={form.setAccountNumber}
             keyboardType="number-pad"
             maxLength={22}
+            helperText={p.carefully}
             testID="rider-payout-account-number"
           />
           <RiderField

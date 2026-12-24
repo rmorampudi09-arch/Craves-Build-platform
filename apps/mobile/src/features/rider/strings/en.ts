@@ -173,6 +173,7 @@ export const en = {
       holder: 'Account holder name',
       holderHint: 'As your bank shows it.',
       submit: 'Save account',
+      carefully: 'Type it carefully: we pay to exactly what you enter.',
       accountAgain: 'Account number again',
       againWrong: 'The two do not match. Type it again.',
       change: 'Change account',
@@ -198,7 +199,7 @@ export const en = {
       notifyAction: 'Turn on notifications',
       fixTitle: (count: number) => (count === 1 ? 'Fix 1 thing to go on' : `Fix ${count} things to go on`),
       fixedNote: 'Sent. Ops checks it again.',
-      payoutAgain: 'Add your bank account. We pay only to a bank account in your name, not to UPI.',
+      payoutAgain: 'Add your bank account. We pay only to a bank account in your name.',
       sentAgain: 'Sent again. Ops checks it next, usually within a day.',
       free: 'Joining is free. Craves never asks for a fee, deposit or kit cost.',
       aboutBody: 'Use your name exactly as on your PAN card. Craves pays only into an account in this name.',
@@ -689,9 +690,6 @@ export const en = {
     reviewBy: (day: string) => `A person reviews it by ${day}.`,
     nothingElse: 'Nothing else is affected.',
     addSide: 'Add your side',
-    paidEvery: (account: string) => `Paid every Monday to ${account}.`,
-    lastPayout: (day: string, amount: string, utr?: string) => `Last payout ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}.`,
-    freeWithdraw: 'Free withdrawal any day from Payouts.',
     // The total as the title, and the week's pay by day (prototype v15).
     todayTotal: (amount: string) => `${amount} today`,
     weekTotal: (amount: string) => `${amount} this week`,
@@ -735,10 +733,8 @@ export const en = {
     amount: 'Amount to withdraw',
     amountHint: (min: string, max: string) => `From ${min} to ${max}`,
     amountBad: (min: string, max: string) => `Enter an amount from ${min} to ${max}.`,
-    withdrawNote: (today?: string) =>
-      today
-        ? `Pay from your finished trips. ${today} more is not ready to withdraw yet.`
-        : 'Pay from your finished trips.',
+    notReady: (today: string) => `${today} more is not ready to withdraw yet.`,
+    otherAmount: 'Withdraw a different amount',
     withdraw: (amount: string) => `Withdraw ${amount}`,
     withdrawFree: 'Free. Usually reaches your bank in a few minutes.',
     withdrawConfirm: 'Free. It usually reaches your bank in a few minutes. It stays in your wallet until the bank pays.',
@@ -746,8 +742,6 @@ export const en = {
     nothingYet: 'Nothing to withdraw yet. Your trip pay shows here after each delivery.',
     withdrawOff: "Daily withdrawals aren't on yet. Your balance goes out with the weekly payout.",
     next: (day: string) => `Next weekly payout: ${day}, by 3 pm`,
-    nextBody: (account?: string) =>
-      `Your whole balance goes to ${account ?? 'your payout account'}. No minimum amount.`,
     paid: 'Past payouts',
     onTheWay: 'On the way',
     notStarted: 'Payouts will appear here once they start.',
@@ -755,7 +749,7 @@ export const en = {
     utr: (utr: string) => `Bank ref (UTR) ${utr}`,
     status: {SCHEDULED: 'Scheduled', PROCESSING: 'Processing', PAID: 'Paid', FAILED: 'Failed'},
     noFees: 'Craves never takes fees, deposits or penalties from your pay.',
-    failedNote: 'A payout that fails (wrong account, bank down) is retried the next working day and shown here with the bank\'s reason. You can change the account here. Type it carefully: we pay to exactly what you enter.',
+    failedNote: "It didn't reach your bank, so the money is back in your wallet. Save your bank account again, then withdraw.",
   },
   profile: {
     // Day or Night (theme.ts); the rider's choice stays on the phone.

@@ -171,7 +171,7 @@ Used on 09–12, not on 13.
 | 36/700 | OTP digits (12), estimated from cap height. Rider constant. |
 | 30/700 (`typography.title`) | Money heroes ₹347 (05), ₹414 (15), ₹67 (14), ₹58 (16), ₹822 (17); shift timer 0:42:15 (07); "Emergency" (18, `colors.error`). |
 | 24/700 (`typography.hero`) | Page H1s; kitchen and customer names (09, 11); km tiles (08); compact money (07, 14 Today); "2:18" (13); "Ravi Kumar" and "RK" (20); OTP input value (01, letterSpacing ≈ 6). |
-| 19/700 (`typography.heading`) | Header titles, card titles, section headings, slot time, route, "New order", "28s left", timer title, fieldset legend, Accept and SOS-call labels, ₹3,240 / ₹2,915, vehicle, UPI, cover name. |
+| 19/700 (`typography.heading`) | Header titles, card titles, section headings, slot time, route, "New order", "28s left", timer title, fieldset legend, Accept and SOS-call labels, ₹3,240 / ₹2,915, vehicle, bank account, cover name. |
 | 19/500 | "Stop somewhere safe first if you can." (18). |
 | 16/700 (`typography.button`) | Button labels, red action links. |
 | 15/700 and 15/400 (`typography.body`) | Values, list titles, in-card buttons; body copy and row labels. |
@@ -234,7 +234,7 @@ neutral "Back" under it ("Sign out" on step 1).
    outline-compact "Send a new photo"; "Accepted" or "Name matches" (success). The bank proof's hint shows until it is
    sent. Footer: "Send all 6 photos to go on." 13/400 centred over a **locked** "Next: payout account" with the lock
    icon, until every photo is in.
-4. **Payout account.** The payout fields in a card (UPI or bank account, holder name prefilled). Primary "Send
+4. **Payout account.** The payout fields in a card (bank account number and IFSC, holder name prefilled). Primary "Send
    application".
 
 The photo button opens a dialog titled with the document: "Take a photo" (back camera), "Choose from gallery", Cancel.
@@ -581,7 +581,7 @@ App 1.4.4 (round 9) drops the designed photo route ("Leave the order with a phot
 2. **Card with icon** (y 335–433):
    - calendar-blank-outline.
    - Title "Next weekly payout: Mon 26 Oct, by 3 pm" 15/700.
-   - Body 15/400 `colors.textSecondary`: "Your whole balance goes to UPI ••••@okhdfc. No minimum amount."
+   - Body 15/400 `colors.textSecondary`: "Your whole balance goes to HDFC ••••4321. No minimum amount."
 3. **Section heading** "Paid" 19/700.
 4. **Card** (y 498–648):
    - "Week of 12 to 18 Oct" 15/700 on the left, "₹3,240" 19/700 on the right.
@@ -658,7 +658,7 @@ No header, no tab bar.
    - "PAN card" — success "Verified" (no sub)
 4. **Card:**
    - "Payout account" 13/400 `colors.textSecondary`
-   - "UPI ••••@okhdfc" 19/700
+   - "HDFC ••••4321" 19/700
    - 13/400 `colors.textSecondary`: "To change it, visit the Craves office with your ID. This keeps your pay safe from anyone pretending to be you."
 5. **Card:**
    - "Accident insurance" 13/400 `colors.textSecondary`

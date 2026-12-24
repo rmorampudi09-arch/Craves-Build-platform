@@ -1,7 +1,7 @@
 import type {RiderStrings} from './en';
 
 // Hindi: plain, short, polite (आप); 12-hour time; Western digits; no first-person verb that needs the rider's gender.
-// Craves, OTP, UPI, IFSC, PAN, RC and the phone's own menu names (Settings, Autostart) stay in English, as riders see
+// Craves, OTP, IFSC, PAN, RC and the phone's own menu names (Settings, Autostart) stay in English, as riders see
 // them. Live builds offer it (REVIEWED_LANGUAGES in StringsProvider).
 export const hi: RiderStrings = {
   common: {
@@ -178,6 +178,7 @@ export const hi: RiderStrings = {
       holder: 'अकाउंट होल्डर का नाम',
       holderHint: 'जैसा आपका बैंक दिखाता है।',
       submit: 'अकाउंट सेव करें',
+      carefully: 'ध्यान से टाइप करें: आप जो डालेंगे उसी में पैसे भेजेंगे।',
       accountAgain: 'अकाउंट नंबर फिर से',
       againWrong: 'मैच नहीं हुआ। फिर से टाइप करें।',
       change: 'अकाउंट बदलें',
@@ -203,7 +204,7 @@ export const hi: RiderStrings = {
       notifyAction: 'नोटिफ़िकेशन चालू करें',
       fixTitle: (count: number) => (count === 1 ? 'आगे बढ़ने के लिए 1 चीज़ ठीक करें' : `आगे बढ़ने के लिए ${count} चीज़ें ठीक करें`),
       fixedNote: 'भेज दिया। ऑप्स टीम इसे फिर से चेक करेगी।',
-      payoutAgain: 'अपना बैंक अकाउंट जोड़ें। हम सिर्फ़ आपके नाम के बैंक अकाउंट में पैसे भेजते हैं, UPI पर नहीं।',
+      payoutAgain: 'अपना बैंक अकाउंट जोड़ें। हम सिर्फ़ आपके नाम के बैंक अकाउंट में पैसे भेजते हैं।',
       sentAgain: 'फिर से भेज दिया। ऑप्स टीम इसे चेक करेगी, आम तौर पर एक दिन में हो जाता है।',
       free: 'जॉइन करना मुफ़्त है। Craves कभी फ़ीस, डिपॉज़िट या किट के पैसे नहीं माँगता।',
       aboutBody: 'अपना नाम बिल्कुल वैसा लिखें जैसा PAN कार्ड पर है। Craves सिर्फ़ इसी नाम वाले अकाउंट में पैसे भेजता है।',
@@ -682,9 +683,6 @@ export const hi: RiderStrings = {
     reviewBy: (day: string) => `${day} तक हमारी टीम का कोई इंसान इसका रिव्यू करेगा।`,
     nothingElse: 'बाकी किसी चीज़ पर असर नहीं।',
     addSide: 'अपनी बात जोड़ें',
-    paidEvery: (account: string) => `हर सोमवार ${account} में पैसे आते हैं।`,
-    lastPayout: (day: string, amount: string, utr?: string) => `पिछला पेआउट ${day}, ${amount}${utr ? `, UTR ${utr}` : ''}।`,
-    freeWithdraw: 'पेआउट में किसी भी दिन फ़्री विथड्रॉ।',
     todayTotal: (amount: string) => `आज ${amount}`,
     weekTotal: (amount: string) => `इस हफ़्ते ${amount}`,
     byDay: 'दिन के हिसाब से कमाई',
@@ -727,10 +725,8 @@ export const hi: RiderStrings = {
     amount: 'निकालने की रक़म',
     amountHint: (min: string, max: string) => `${min} से ${max} तक`,
     amountBad: (min: string, max: string) => `${min} से ${max} के बीच की रक़म डालें।`,
-    withdrawNote: (today?: string) =>
-      today
-        ? `पूरी हुई ट्रिप की कमाई। ${today} और अभी नहीं निकाल सकते।`
-        : 'पूरी हुई ट्रिप की कमाई।',
+    notReady: (today: string) => `${today} और अभी नहीं निकाल सकते।`,
+    otherAmount: 'दूसरी रक़म निकालें',
     withdraw: (amount: string) => `${amount} निकालें`,
     withdrawFree: 'फ़्री। आम तौर पर कुछ मिनट में बैंक में आ जाता है।',
     withdrawConfirm: 'फ़्री। आम तौर पर कुछ मिनट में बैंक में आ जाता है। बैंक के पे करने तक पैसे आपके वॉलेट में ही रहेंगे।',
@@ -738,8 +734,6 @@ export const hi: RiderStrings = {
     nothingYet: 'अभी निकालने के लिए कुछ नहीं है। हर डिलीवरी के बाद आपकी ट्रिप की कमाई यहाँ दिखेगी।',
     withdrawOff: 'रोज़ विथड्रॉ अभी शुरू नहीं हुआ। आपका बैलेंस हफ़्ते के पेआउट में आएगा।',
     next: (day: string) => `अगला हफ़्ते का पेआउट: ${day}, दोपहर 3 बजे तक`,
-    nextBody: (account?: string) =>
-      `आपका पूरा बैलेंस ${account ?? 'आपके पेआउट अकाउंट'} में जाएगा। कोई मिनिमम लिमिट नहीं।`,
     paid: 'पिछले पेआउट',
     onTheWay: 'रास्ते में',
     notStarted: 'पेआउट शुरू होने पर यहाँ दिखेंगे।',
@@ -747,7 +741,7 @@ export const hi: RiderStrings = {
     utr: (utr: string) => `बैंक रेफ़रेंस (UTR) ${utr}`,
     status: {SCHEDULED: 'तय है', PROCESSING: 'प्रोसेस हो रहा है', PAID: 'पैसा आ गया', FAILED: 'फ़ेल हुआ'},
     noFees: 'Craves आपकी कमाई से कभी फ़ीस, डिपॉज़िट या जुर्माना नहीं काटता।',
-    failedNote: 'जो पेआउट फ़ेल हो जाए (गलत अकाउंट, बैंक डाउन), उसे अगले वर्किंग डे फिर भेजा जाता है और बैंक की वजह के साथ यहाँ दिखता है। अकाउंट यहीं बदल सकते हैं। ध्यान से टाइप करें: आप जो डालेंगे उसी में पैसे भेजेंगे।',
+    failedNote: 'यह आपके बैंक तक नहीं पहुँचा, इसलिए पैसे वापस आपके वॉलेट में हैं। अपना बैंक अकाउंट फिर से सेव करें, फिर विथड्रॉ करें।',
   },
   profile: {
     // Day or Night (theme.ts); the rider's choice stays on the phone.

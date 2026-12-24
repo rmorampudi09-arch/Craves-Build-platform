@@ -15,6 +15,7 @@ import { loadSession } from "@/features/auth/api/cravesAuth";
 import { sessionFetch } from "@/shared/lib/session-fetch";
 import { loadCart } from "@/features/cart/api/cravesCart";
 import { markPaidParcelDue } from "@/shared/lib/paid-parcel";
+import { billMoney } from "@/shared/ui/data-display/OrderBill";
 
 type CheckoutWindow = Window & {
   Razorpay?: new (options: RazorpayCheckoutOptions) => RazorpayCheckout;
@@ -143,18 +144,6 @@ interface CheckoutPaymentButtonProps {
   onPaymentLockChange?: (locked: boolean) => void;
   /** Rebuilds the cart from a checkout that timed out. Without it, Review cart stays disabled. */
   onReviewCart?: () => void;
-}
-
-function money(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `₹${Math.round(amount)}`;
-  }
 }
 
 function responseMessage(body: unknown, fallback: string): string {
@@ -512,8 +501,9 @@ export function CheckoutPaymentButton({
         ? "Try payment again"
         : "Retry total"
       : authoritativeAmount !== null
-        ? `Pay ${money(authoritativeAmount, checkout?.currency ?? currency)}`
+        ? `Pay ${billMoney(authoritativeAmount, checkout?.currency ?? currency)}`
         : "Review total";
+  const payNow = buttonLabel.startsWith("Pay ");
   const barClass =
     "fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7EB] bg-white shadow-[0_-8px_28px_rgba(17,24,39,0.06)] lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:shadow-none";
 
@@ -589,27 +579,24 @@ export function CheckoutPaymentButton({
         </p>
       ) : null}
       <div className="mx-auto flex max-w-2xl items-center gap-4 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 lg:max-w-none lg:flex-col lg:items-stretch lg:gap-3 lg:px-0 lg:pb-0 lg:pt-4">
-        {/* Wraps its note before the button narrows: "Review total" and its lock need 175px at 360px. */}
-        <div className="lg:hidden">
-          <p className="text-xl font-bold tabular-nums text-[#1A1A1A]">
-            {authoritativeAmount !== null
-              ? money(authoritativeAmount, checkout?.currency ?? currency)
-              : money(previewAmount, currency)}
-          </p>
-          <p className="text-[10px] text-[#6B6B6B]">
-            {/* No "not charged" after a failure: a bank can debit a payment that failed. */}
-            {authoritativeAmount !== null
-              ? "incl. taxes"
-              : "food subtotal · fees and tax on Review total"}
-          </p>
-        </div>
+        {/* "Pay ₹261.99" already says the total, so on phones it isn't said again beside the button. */}
+        {payNow ? null : (
+          <div className="lg:hidden">
+            <p className="text-xl font-bold tabular-nums text-[#1A1A1A]">
+              {billMoney(authoritativeAmount ?? previewAmount, checkout?.currency ?? currency)}
+            </p>
+            <p className="text-xs text-[#6B6B6B]">
+              {authoritativeAmount === null ? "food, before delivery and tax" : "to pay"}
+            </p>
+          </div>
+        )}
 
         <button
           type="button"
           disabled={busy || disabled || (timedOut && !onReviewCart)}
           aria-busy={busy}
           onClick={() => (timedOut ? onReviewCart?.() : void openPayment())}
-          className="craves-primary-action ml-auto flex-[1_0_auto] !px-4 sm:flex-none sm:min-w-52 sm:!px-6 lg:ml-0 lg:w-full lg:min-w-0 lg:flex-none"
+          className={`craves-primary-action !px-4 sm:!px-6 lg:ml-0 lg:w-full lg:min-w-0 lg:flex-none ${payNow ? "w-full" : "ml-auto flex-[1_0_auto] sm:flex-none sm:min-w-52"}`}
         >
           {busy ? (
             <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />

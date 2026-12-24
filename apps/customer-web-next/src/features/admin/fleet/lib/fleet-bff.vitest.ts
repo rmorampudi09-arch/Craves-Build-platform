@@ -72,7 +72,7 @@ describe("admin fleet BFF", () => {
   it("passes the server's code and message through", async () => {
     upstream.mockResolvedValue(Response.json({ code: "HOLDER_NAME_MISMATCH", message: "The holder name is not the KYC name RAVI KUMAR." }, { status: 422 }));
     const path = `riders/${RIDER}/payout-account`;
-    const response = await fleetProxy(request(path, { method: "PUT", body: { method: "UPI", upiId: "ravi@okaxis", holderName: "R KUMAR", verifiedInPerson: true } }), segments(path));
+    const response = await fleetProxy(request(path, { method: "PUT", body: { method: "BANK", accountNumber: "123456789012", ifsc: "SBIN0001234", holderName: "R KUMAR", verifiedInPerson: true } }), segments(path));
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ code: "HOLDER_NAME_MISMATCH", message: "The holder name is not the KYC name RAVI KUMAR." });
   });

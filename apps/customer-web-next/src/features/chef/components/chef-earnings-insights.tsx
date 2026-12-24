@@ -52,13 +52,13 @@ const PRESETS = ["today", "week", "month"] as const;
 const TEXT = messages({
   en: {
     today: "Today", week: "This week", month: "This month", pickDates: "Pick dates", up: "Up", down: "Down",
-    earnedEachDay: "Earned each day", eachDay: "Each day: open a day to see its orders", topDishes: "Top dishes", sold: "{count} sold",
+    eachDay: "Each day: open a day to see its orders", topDishes: "Top dishes", sold: "{count} sold",
     delivered: "delivered", cancelled: "cancelled", rejected: "rejected",
     pickToday: "Pick days up to today.", pickUpTo: "Pick up to {count} days.", pickDescription: "Choose the first and last day, up to {count} days.",
     cancel: "Cancel", show: "Show", firstDay: "First day", lastDay: "Last day",
     sales: "Sales", period: "Period", loading: "Loading your sales",
     earningsFailed: "We couldn’t load your earnings.", ordersFailed: "We couldn’t load your orders.", checkConnection: "Check your connection and try again.", tryAgain: "Try again",
-    youEarned: "You earned", trendMoney: "{value}% vs {previous}", trendCount: "{value} vs {previous}", ordersDelivered: "Orders delivered", averageOrder: "Average order",
+    youEarned: "You earned", trendMoney: "{value}% vs {previous}", ordersDelivered: "Orders delivered", averageOrder: "Average order",
     latestEarnings: "Based on your latest {count} earnings.", olderFailed: "Couldn’t load older orders.",
     latestOrders: "Showing your latest {count} orders.", latestOnly: "Showing your latest orders only.",
     noSales: "No sales yet", emptyText: "Your earnings, best sellers and daily sales show up here once orders are delivered.", goToMenu: "Go to your menu",
@@ -66,13 +66,13 @@ const TEXT = messages({
   },
   te: {
     today: "ఈరోజు", week: "ఈ వారం", month: "ఈ నెల", pickDates: "తేదీలు ఎంచుకోండి", up: "పెరిగింది", down: "తగ్గింది",
-    earnedEachDay: "ప్రతి రోజు సంపాదన", eachDay: "ప్రతి రోజు: ఆ రోజు ఆర్డర్లు చూడడానికి నొక్కండి", topDishes: "ఎక్కువగా అమ్ముడైన వంటకాలు", sold: "{count} అమ్ముడయ్యాయి",
+    eachDay: "ప్రతి రోజు: ఆ రోజు ఆర్డర్లు చూడడానికి నొక్కండి", topDishes: "ఎక్కువగా అమ్ముడైన వంటకాలు", sold: "{count} అమ్ముడయ్యాయి",
     delivered: "డెలివరీ అయ్యాయి", cancelled: "రద్దయ్యాయి", rejected: "తిరస్కరించారు",
     pickToday: "ఈరోజు వరకు ఉన్న రోజులే ఎంచుకోండి.", pickUpTo: "{count} రోజుల వరకు మాత్రమే ఎంచుకోండి.", pickDescription: "మొదటి, చివరి రోజు ఎంచుకోండి — {count} రోజుల వరకు.",
     cancel: "రద్దు చేయండి", show: "చూపించండి", firstDay: "మొదటి రోజు", lastDay: "చివరి రోజు",
     sales: "అమ్మకాలు", period: "ఏ రోజులు", loading: "మీ అమ్మకాలు లోడ్ అవుతున్నాయి",
     earningsFailed: "మీ సంపాదన లోడ్ కాలేదు.", ordersFailed: "మీ ఆర్డర్లు లోడ్ కాలేదు.", checkConnection: "ఇంటర్నెట్ చూసుకుని మళ్లీ ప్రయత్నించండి.", tryAgain: "మళ్లీ ప్రయత్నించండి",
-    youEarned: "మీరు సంపాదించింది", trendMoney: "{previous} {value}%", trendCount: "{previous} {value}", ordersDelivered: "డెలివరీ అయిన ఆర్డర్లు", averageOrder: "సగటు ఆర్డర్",
+    youEarned: "మీరు సంపాదించింది", trendMoney: "{previous} {value}%", ordersDelivered: "డెలివరీ అయిన ఆర్డర్లు", averageOrder: "సగటు ఆర్డర్",
     latestEarnings: "మీ తాజా {count} సంపాదనల ఆధారంగా.", olderFailed: "పాత ఆర్డర్లు లోడ్ కాలేదు.",
     latestOrders: "మీ తాజా {count} ఆర్డర్లు చూపిస్తున్నాం.", latestOnly: "మీ తాజా ఆర్డర్లు మాత్రమే చూపిస్తున్నాం.",
     noSales: "ఇంకా అమ్మకాలు లేవు", emptyText: "ఆర్డర్లు డెలివరీ అయిన తర్వాత మీ సంపాదన, ఎక్కువగా అమ్ముడైనవి, రోజువారీ అమ్మకాలు ఇక్కడ కనిపిస్తాయి.", goToMenu: "మీ మెనూకి వెళ్లండి",
@@ -80,13 +80,13 @@ const TEXT = messages({
   },
   kn: {
     today: "ಇಂದು", week: "ಈ ವಾರ", month: "ಈ ತಿಂಗಳು", pickDates: "ದಿನಾಂಕ ಆಯ್ಕೆಮಾಡಿ", up: "ಏರಿಕೆ", down: "ಇಳಿಕೆ",
-    earnedEachDay: "ಪ್ರತಿ ದಿನದ ಗಳಿಕೆ", eachDay: "ಪ್ರತಿ ದಿನ: ಆ ದಿನದ ಆರ್ಡರ್ ನೋಡಲು ಒತ್ತಿ", topDishes: "ಹೆಚ್ಚು ಮಾರಾಟವಾದ ಖಾದ್ಯಗಳು", sold: "{count} ಮಾರಾಟವಾಗಿವೆ",
+    eachDay: "ಪ್ರತಿ ದಿನ: ಆ ದಿನದ ಆರ್ಡರ್ ನೋಡಲು ಒತ್ತಿ", topDishes: "ಹೆಚ್ಚು ಮಾರಾಟವಾದ ಖಾದ್ಯಗಳು", sold: "{count} ಮಾರಾಟವಾಗಿವೆ",
     delivered: "ಡೆಲಿವರಿ ಆಗಿದೆ", cancelled: "ರದ್ದಾಗಿದೆ", rejected: "ತಿರಸ್ಕರಿಸಲಾಗಿದೆ",
     pickToday: "ಇಂದಿನವರೆಗಿನ ದಿನಗಳನ್ನು ಮಾತ್ರ ಆಯ್ಕೆಮಾಡಿ.", pickUpTo: "ಗರಿಷ್ಠ {count} ದಿನಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.", pickDescription: "ಮೊದಲ ಮತ್ತು ಕೊನೆಯ ದಿನ ಆಯ್ಕೆಮಾಡಿ — ಗರಿಷ್ಠ {count} ದಿನಗಳು.",
     cancel: "ರದ್ದುಮಾಡಿ", show: "ತೋರಿಸಿ", firstDay: "ಮೊದಲ ದಿನ", lastDay: "ಕೊನೆಯ ದಿನ",
     sales: "ಮಾರಾಟ", period: "ಯಾವ ದಿನಗಳು", loading: "ನಿಮ್ಮ ಮಾರಾಟ ಲೋಡ್ ಆಗುತ್ತಿದೆ",
     earningsFailed: "ನಿಮ್ಮ ಗಳಿಕೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ.", ordersFailed: "ನಿಮ್ಮ ಆರ್ಡರ್‌ಗಳು ಲೋಡ್ ಆಗಲಿಲ್ಲ.", checkConnection: "ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", tryAgain: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
-    youEarned: "ನೀವು ಗಳಿಸಿದ್ದು", trendMoney: "{previous} {value}%", trendCount: "{previous} {value}", ordersDelivered: "ಡೆಲಿವರಿ ಆದ ಆರ್ಡರ್‌ಗಳು", averageOrder: "ಸರಾಸರಿ ಆರ್ಡರ್",
+    youEarned: "ನೀವು ಗಳಿಸಿದ್ದು", trendMoney: "{previous} {value}%", ordersDelivered: "ಡೆಲಿವರಿ ಆದ ಆರ್ಡರ್‌ಗಳು", averageOrder: "ಸರಾಸರಿ ಆರ್ಡರ್",
     latestEarnings: "ನಿಮ್ಮ ಇತ್ತೀಚಿನ {count} ಗಳಿಕೆಗಳ ಆಧಾರದ ಮೇಲೆ.", olderFailed: "ಹಳೆಯ ಆರ್ಡರ್‌ಗಳು ಲೋಡ್ ಆಗಲಿಲ್ಲ.",
     latestOrders: "ನಿಮ್ಮ ಇತ್ತೀಚಿನ {count} ಆರ್ಡರ್‌ಗಳನ್ನು ತೋರಿಸಲಾಗುತ್ತಿದೆ.", latestOnly: "ನಿಮ್ಮ ಇತ್ತೀಚಿನ ಆರ್ಡರ್‌ಗಳನ್ನು ಮಾತ್ರ ತೋರಿಸಲಾಗುತ್ತಿದೆ.",
     noSales: "ಇನ್ನೂ ಮಾರಾಟ ಇಲ್ಲ", emptyText: "ಆರ್ಡರ್‌ಗಳು ಡೆಲಿವರಿ ಆದ ನಂತರ ನಿಮ್ಮ ಗಳಿಕೆ, ಹೆಚ್ಚು ಮಾರಾಟವಾದವು ಮತ್ತು ದಿನದ ಮಾರಾಟ ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ.", goToMenu: "ನಿಮ್ಮ ಮೆನುಗೆ ಹೋಗಿ",
@@ -159,20 +159,15 @@ function EarnedEachDay({
     if (scrolls && row.current) row.current.scrollLeft = row.current.scrollWidth;
   }, [scrolls, byDay.length]);
   return (
-    <ChefSection
-      title={text.earnedEachDay}
-      labelledBy="chef-earned-each-day"
-      action={
-        <p className="shrink-0 text-[0.8125rem] text-[#6B6B6B]" aria-live="polite">
-          {picked === null
-            ? caption
-            : `${byDay[selected].label} · ${formatInr(byDay[selected].amount)}`}
-        </p>
-      }
-    >
+    <>
+      <p className="mt-5 text-[0.8125rem] text-[#6B6B6B]" aria-live="polite">
+        {picked === null
+          ? caption
+          : `${byDay[selected].label} · ${formatInr(byDay[selected].amount)}`}
+      </p>
       <div
         ref={row}
-        className={`flex items-end gap-1${scrolls ? " overflow-x-auto pb-1" : ""}`}
+        className={`mt-2 flex items-end gap-1${scrolls ? " overflow-x-auto pb-1" : ""}`}
         role="group"
         aria-label={text.eachDay}
       >
@@ -203,7 +198,7 @@ function EarnedEachDay({
           </button>
         ))}
       </div>
-    </ChefSection>
+    </>
   );
 }
 
@@ -562,29 +557,26 @@ export function ChefEarningsInsights({
         </ChefSection>
       ) : (
         <>
-          <ChefSection flush>
-            <div className="chef-stats is-three">
-              <div className="chef-stat">
-                <p className="chef-stat-label">{text.youEarned}</p>
-                <p className="chef-stat-value chef-amount">{formatInr(summary.earned)}</p>
-                <Trend
-                  change={summary.changeVsPrevious}
-                  label={format(text.trendMoney, { value: Math.abs(summary.changeVsPrevious ?? 0), previous: words.previous })}
-                />
-              </div>
-              <div className="chef-stat">
-                <p className="chef-stat-label">{text.ordersDelivered}</p>
-                <p className="chef-stat-value">{summary.delivered}</p>
-                <Trend
-                  change={summary.deliveredChange}
-                  label={format(text.trendCount, { value: Math.abs(summary.deliveredChange ?? 0), previous: words.previous })}
-                />
-              </div>
-              <div className="chef-stat">
-                <p className="chef-stat-label">{text.averageOrder}</p>
-                <p className="chef-stat-value chef-amount">{formatInr(summary.averageOrder)}</p>
-              </div>
-            </div>
+          {/* One number, one line under it, then the days. */}
+          <ChefSection title={text.youEarned} labelledBy="chef-you-earned">
+            <p className="chef-amount font-display text-[2rem] font-bold leading-none tracking-[-0.03em] text-[#1A1A1A]">{formatInr(summary.earned)}</p>
+            <Trend
+              change={summary.changeVsPrevious}
+              label={format(text.trendMoney, { value: Math.abs(summary.changeVsPrevious ?? 0), previous: words.previous })}
+            />
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-[0.875rem] text-[#6B6B6B]">
+              <span>{text.ordersDelivered} <b className="text-[#1A1A1A]">{summary.delivered}</b></span>
+              <span>{text.averageOrder} <b className="chef-amount text-[#1A1A1A]">{formatInr(summary.averageOrder)}</b></span>
+            </p>
+            {!empty && summary.byDay.length > 1 ? (
+              <EarnedEachDay
+                key={`${bounds.from}-${bounds.to}`}
+                byDay={summary.byDay}
+                caption={period}
+                now={now}
+                onSelect={(day) => setSheet({ day })}
+              />
+            ) : null}
           </ChefSection>
           <div className="text-[0.8125rem] text-[#6B6B6B]" aria-live="polite">
             {cutOff ? <p>{format(text.latestEarnings, { count: EARNINGS_LIMIT })}</p> : null}
@@ -623,15 +615,6 @@ export function ChefEarningsInsights({
             </ChefSection>
           ) : (
             <>
-              {summary.byDay.length > 1 ? (
-                <EarnedEachDay
-                  key={`${bounds.from}-${bounds.to}`}
-                  byDay={summary.byDay}
-                  caption={period}
-                  now={now}
-                  onSelect={(day) => setSheet({ day })}
-                />
-              ) : null}
               {summary.topDishes.length > 0 ? (
                 <TopDishes dishes={summary.topDishes} photos={photos} />
               ) : null}

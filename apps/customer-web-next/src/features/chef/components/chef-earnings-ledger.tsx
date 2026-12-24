@@ -20,6 +20,7 @@ import {
   ChefSection,
   ChefSkeleton,
   dateTime,
+  shortDateTime,
   formatInr,
   type ChefTone,
 } from "@/features/chef/components/chef-ui";
@@ -37,9 +38,7 @@ const TEXT = messages({
     unreadable: CHEF_ERROR_MESSAGES.UNEXPECTED_RESPONSE,
     all: "All",
     earned: "Earned in all",
-    coming: "Coming to your bank",
-    paid: "Paid to your bank",
-    note: "These add up the orders below. Refunds and other changes are counted in Balance & payouts, where you take out your money.",
+    note: "Refunds and other changes are counted in Balance & payouts, where you take out your money.",
     title: "Money from each order",
     refresh: "Refresh",
     filter: "Filter earnings",
@@ -47,9 +46,6 @@ const TEXT = messages({
     tryAgain: "Try again",
     emptyTitle: "No earnings yet",
     emptyText: "Money from an order shows here after the customer gets their food.",
-    nothing: "Nothing here",
-    nothingText: "Tap All to see every order.",
-    order: "Order #{number}",
     mealPlan: "Meal plan",
     orderValue: "Order value",
     serviceFee: "Craves service fee",
@@ -64,9 +60,7 @@ const TEXT = messages({
     unreadable: "Craves నుండి వచ్చిన జవాబును ఈ స్క్రీన్ చదవలేకపోయింది. పేజీని మళ్లీ లోడ్ చేయండి; ఇలాగే జరుగుతుంటే Craves సపోర్ట్‌ను సంప్రదించండి.",
     all: "అన్నీ",
     earned: "మొత్తం సంపాదన",
-    coming: "మీ బ్యాంక్‌కు రాబోతోంది",
-    paid: "మీ బ్యాంక్‌కు చెల్లించినది",
-    note: "ఇవి కింద ఉన్న ఆర్డర్ల మొత్తాలు. రీఫండ్‌లు, ఇతర మార్పులు 'మీ డబ్బు, చెల్లింపులు' పేజీలో లెక్కిస్తారు — అక్కడే మీరు డబ్బు తీసుకుంటారు.",
+    note: "రీఫండ్‌లు, ఇతర మార్పులు 'మీ డబ్బు, చెల్లింపులు' పేజీలో లెక్కిస్తారు — అక్కడే మీరు డబ్బు తీసుకుంటారు.",
     title: "ప్రతి ఆర్డర్ డబ్బు",
     refresh: "మళ్లీ చూడండి",
     filter: "ఏ ఆర్డర్లు చూపించాలి",
@@ -74,9 +68,6 @@ const TEXT = messages({
     tryAgain: "మళ్లీ ప్రయత్నించండి",
     emptyTitle: "ఇంకా సంపాదన లేదు",
     emptyText: "కస్టమర్‌కు ఆహారం అందిన తర్వాత ఆ ఆర్డర్ డబ్బు ఇక్కడ కనిపిస్తుంది.",
-    nothing: "ఇక్కడ ఏమీ లేదు",
-    nothingText: "అన్ని ఆర్డర్లు చూడడానికి 'అన్నీ' నొక్కండి.",
-    order: "ఆర్డర్ #{number}",
     mealPlan: "మీల్ ప్లాన్",
     orderValue: "ఆర్డర్ విలువ",
     serviceFee: "Craves సర్వీస్ ఫీజు",
@@ -91,9 +82,7 @@ const TEXT = messages({
     unreadable: "Craves ನಿಂದ ಬಂದ ಉತ್ತರವನ್ನು ಈ ಸ್ಕ್ರೀನ್ ಓದಲು ಆಗಲಿಲ್ಲ. ಪುಟವನ್ನು ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ; ಹೀಗೇ ಆಗುತ್ತಿದ್ದರೆ Craves ಸಪೋರ್ಟ್ ಅನ್ನು ಸಂಪರ್ಕಿಸಿ.",
     all: "ಎಲ್ಲಾ",
     earned: "ಒಟ್ಟು ಗಳಿಕೆ",
-    coming: "ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ ಬರಲಿದೆ",
-    paid: "ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ ಪಾವತಿಸಿದ್ದು",
-    note: "ಇವು ಕೆಳಗಿನ ಆರ್ಡರ್‌ಗಳ ಮೊತ್ತ. ರೀಫಂಡ್ ಮತ್ತು ಇತರ ಬದಲಾವಣೆಗಳನ್ನು 'ನಿಮ್ಮ ಹಣ, ಪಾವತಿಗಳು' ಪುಟದಲ್ಲಿ ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತದೆ — ಅಲ್ಲೇ ನೀವು ಹಣ ತೆಗೆದುಕೊಳ್ಳುತ್ತೀರಿ.",
+    note: "ರೀಫಂಡ್ ಮತ್ತು ಇತರ ಬದಲಾವಣೆಗಳನ್ನು 'ನಿಮ್ಮ ಹಣ, ಪಾವತಿಗಳು' ಪುಟದಲ್ಲಿ ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತದೆ — ಅಲ್ಲೇ ನೀವು ಹಣ ತೆಗೆದುಕೊಳ್ಳುತ್ತೀರಿ.",
     title: "ಪ್ರತಿ ಆರ್ಡರ್‌ನ ಹಣ",
     refresh: "ಮತ್ತೆ ನೋಡಿ",
     filter: "ಯಾವ ಆರ್ಡರ್ ತೋರಿಸಬೇಕು",
@@ -101,9 +90,6 @@ const TEXT = messages({
     tryAgain: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
     emptyTitle: "ಇನ್ನೂ ಗಳಿಕೆ ಇಲ್ಲ",
     emptyText: "ಗ್ರಾಹಕರಿಗೆ ಆಹಾರ ಸಿಕ್ಕ ನಂತರ ಆ ಆರ್ಡರ್‌ನ ಹಣ ಇಲ್ಲಿ ಕಾಣುತ್ತದೆ.",
-    nothing: "ಇಲ್ಲಿ ಏನೂ ಇಲ್ಲ",
-    nothingText: "ಎಲ್ಲಾ ಆರ್ಡರ್ ನೋಡಲು 'ಎಲ್ಲಾ' ಒತ್ತಿ.",
-    order: "ಆರ್ಡರ್ #{number}",
     mealPlan: "ಮೀಲ್ ಪ್ಲಾನ್",
     orderValue: "ಆರ್ಡರ್ ಮೌಲ್ಯ",
     serviceFee: "Craves ಸೇವಾ ಶುಲ್ಕ",
@@ -169,12 +155,11 @@ export function ChefEarningsLedger({ sales = false }: { sales?: boolean }) {
     void load();
   }, [load]);
 
+  // A kind that has just emptied (a refresh moved its orders on) shows All again.
+  const shown: LedgerView = entries.some((entry) => entry.status === view) ? view : "ALL";
   const visibleEntries = useMemo(
-    () =>
-      view === "ALL"
-        ? entries
-        : entries.filter((entry) => entry.status === view),
-    [entries, view],
+    () => (shown === "ALL" ? entries : entries.filter((entry) => entry.status === shown)),
+    [entries, shown],
   );
 
   if (sales)
@@ -193,40 +178,34 @@ export function ChefEarningsLedger({ sales = false }: { sales?: boolean }) {
     .filter((entry) => entry.status === "SETTLEMENT_PENDING")
     .reduce((sum, entry) => sum + entry.netPayable, 0);
 
-  const filters: { value: LedgerView; label: string }[] = [
+  // Only the kinds this chef has; with one kind there is nothing to choose.
+  const filters = [
     { value: "ALL", label: text.all },
     { value: "SETTLEMENT_PENDING", label: statusLabel.SETTLEMENT_PENDING },
     { value: "SETTLED", label: statusLabel.SETTLED },
     { value: "APPROVED", label: statusLabel.APPROVED },
     { value: "DRAFT", label: statusLabel.DRAFT },
     { value: "REVERSED", label: statusLabel.REVERSED },
-  ];
+  ].filter(({ value }) => value === "ALL" || entries.some((entry) => entry.status === value)) as { value: LedgerView; label: string }[];
 
   return (
     <div className="chef-stack">
-      <ChefSection flush>
-        <div className="chef-stats is-three" aria-busy={loading}>
-          {(
-            [
-              [text.earned, approvedPayable],
-              [text.coming, pendingPayable],
-              [text.paid, settledPayable],
-            ] as const
-          ).map(([label, amount]) => (
-            <div key={label} className="chef-stat">
-              <p className="chef-stat-label">{label}</p>
-              {loading ? (
-                <ChefSkeleton className="mt-1.5 h-6 w-24 !rounded-md" />
-              ) : (
-                <p className="chef-stat-value">{formatInr(amount, { currency })}</p>
-              )}
-            </div>
-          ))}
-        </div>
-        <p className="border-t border-[#E3E6EA] px-4 py-3 text-[0.8125rem] leading-5 text-[#6B6B6B] md:px-5">
-          {text.note}
-        </p>
-      </ChefSection>
+      {/* Nothing to add up when there are no orders yet, or when they didn't load: no ₹0 that isn't true. */}
+      {loading || entries.length > 0 ? (
+        <ChefSection title={text.earned} labelledBy="chef-earned-in-all">
+          {loading ? (
+            <ChefSkeleton className="h-8 w-32 !rounded-md" />
+          ) : (
+            <>
+              <p className="chef-amount font-display text-[2rem] font-bold leading-none tracking-[-0.03em] text-[#1A1A1A]">{formatInr(approvedPayable, { currency })}</p>
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-[0.875rem] text-[#6B6B6B]">
+                <span>{statusLabel.SETTLED} <b className="chef-amount text-[#1A1A1A]">{formatInr(settledPayable, { currency })}</b></span>
+                {pendingPayable > 0 ? <span>{statusLabel.SETTLEMENT_PENDING} <b className="chef-amount text-[#1A1A1A]">{formatInr(pendingPayable, { currency })}</b></span> : null}
+              </p>
+            </>
+          )}
+        </ChefSection>
+      ) : null}
 
       <ChefSection
         title={text.title}
@@ -239,13 +218,15 @@ export function ChefEarningsLedger({ sales = false }: { sales?: boolean }) {
           </button>
         }
       >
-        <div className="chef-chips px-4 md:px-5" role="group" aria-label={text.filter}>
-          {filters.map((filter) => (
-            <button key={filter.value} type="button" onClick={() => setView(filter.value)} aria-pressed={view === filter.value} className="chef-chip min-h-[40px]">
-              {filter.label}
-            </button>
-          ))}
-        </div>
+        {filters.length > 2 ? (
+          <div className="chef-chips px-4 md:px-5" role="group" aria-label={text.filter}>
+            {filters.map((filter) => (
+              <button key={filter.value} type="button" onClick={() => setView(filter.value)} aria-pressed={shown === filter.value} className="chef-chip min-h-[40px]">
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         {loading ? (
           // Shaped like the rows below: order and date on the left, the amount on the right.
@@ -267,8 +248,6 @@ export function ChefEarningsLedger({ sales = false }: { sales?: boolean }) {
             title={text.emptyTitle}
             text={text.emptyText}
           />
-        ) : visibleEntries.length === 0 ? (
-          <ChefEmpty illustration="search" title={text.nothing} text={text.nothingText} />
         ) : (
           <ul className="chef-list mt-3 border-t border-[#E3E6EA]">
             {visibleEntries.map((entry) => (
@@ -276,19 +255,19 @@ export function ChefEarningsLedger({ sales = false }: { sales?: boolean }) {
                 <details className="group">
                   <summary className="chef-row cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                     <span className="chef-row-main">
-                      <span className="chef-row-title block">{format(text.order, { number: shortOrderNumber(entry.orderId) })}{entry.orderSource === "SUBSCRIPTION" ? ` · ${text.mealPlan}` : ""}</span>
-                      <span className="chef-row-meta flex flex-wrap items-center gap-2">
-                        {dateTime(entry.createdAt)}
-                        <ChefPill tone={STATUS_TONE[entry.status]}>{statusLabel[entry.status]}</ChefPill>
-                      </span>
+                      <span className="chef-row-title block">#{shortOrderNumber(entry.orderId)}{entry.orderSource === "SUBSCRIPTION" ? ` · ${text.mealPlan}` : ""}</span>
+                      <span className="chef-row-meta block">{shortDateTime(entry.createdAt)}</span>
                     </span>
-                    <span className={`chef-row-value chef-amount ${entry.status === "REVERSED" ? "text-[#6B6B6B] line-through" : ""}`}>{formatInr(entry.netPayable, { currency: entry.currency })}</span>
+                    <span className="flex flex-col items-end gap-1">
+                      <span className={`chef-row-value chef-amount ${entry.status === "REVERSED" ? "text-[#6B6B6B] line-through" : ""}`}>{formatInr(entry.netPayable, { currency: entry.currency })}</span>
+                      <ChefPill tone={STATUS_TONE[entry.status]}>{statusLabel[entry.status]}</ChefPill>
+                    </span>
                     <ChevronDown className="chef-chevron h-5 w-5 transition-transform group-open:rotate-180" aria-hidden="true" />
                   </summary>
                   <dl className="grid gap-2 bg-[#F7F8FA] px-4 py-3 text-[0.875rem] md:px-5">
                     <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.orderValue}</dt><dd className="chef-amount font-semibold">{formatInr(entry.grossAmount, { currency: entry.currency })}</dd></div>
                     <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.serviceFee}</dt><dd className="chef-amount font-semibold">−{formatInr(entry.commissionAmount, { currency: entry.currency })}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.tax}</dt><dd className="chef-amount font-semibold">−{formatInr(entry.taxWithheldAmount, { currency: entry.currency })}</dd></div>
+                    {entry.taxWithheldAmount !== 0 ? <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.tax}</dt><dd className="chef-amount font-semibold">−{formatInr(entry.taxWithheldAmount, { currency: entry.currency })}</dd></div> : null}
                     {entry.adjustmentAmount !== 0 ? <div className="flex justify-between gap-3"><dt className="text-[#6B6B6B]">{text.adjustment}</dt><dd className="chef-amount font-semibold">{formatInr(entry.adjustmentAmount, { currency: entry.currency })}</dd></div> : null}
                     <div className="flex justify-between gap-3 border-t border-[#E3E6EA] pt-2"><dt className="font-semibold">{text.yourEarning}</dt><dd className="chef-amount font-bold">{formatInr(entry.netPayable, { currency: entry.currency })}</dd></div>
                     {/* The reason is the finance service's own note. */}
@@ -301,7 +280,7 @@ export function ChefEarningsLedger({ sales = false }: { sales?: boolean }) {
           </ul>
         )}
         {error && entries.length > 0 ? <div className="p-4 md:p-5"><ChefNotice icon={AlertTriangle} tone="danger" role="alert">{error}</ChefNotice></div> : null}
-        {lastUpdatedAt && !loading ? <p className="border-t border-[#E3E6EA] px-4 py-3 text-[0.8125rem] text-[#6B6B6B] md:px-5">{format(text.updated, { time: lastUpdatedAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toLowerCase() })}</p> : null}
+        {lastUpdatedAt && !loading ? <p className="border-t border-[#E3E6EA] px-4 py-3 text-[0.8125rem] leading-5 text-[#6B6B6B] md:px-5">{entries.length > 0 ? `${text.note} ` : ""}{format(text.updated, { time: lastUpdatedAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toLowerCase() })}</p> : null}
       </ChefSection>
     </div>
   );

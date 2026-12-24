@@ -187,7 +187,9 @@ describe('Earnings (15)', () => {
     // Each row: the route, then when and how far, the amount and its status.
     expect(text).toContain('Madhapur to Kondapur | 7:52 pm · 4.0 km | ₹67 | Credited');
     expect(text).toContain('Ameerpet to Kukatpally | 1:24 pm · 4.0 km · tap to see why | ₹58 | On hold');
-    expect(text).toContain('Free withdrawal any day from Payouts.');
+    // When the wallet pays out next is on its row; the rest is one tap away, in the wallet.
+    expect(text).toContain('Wallet balance ₹1,320 | Next weekly payout: Mon 26 Oct, by 3 pm');
+    expect(text).not.toContain('UTR');
     await press('earning-t4');
     expect(mockNavigation.navigate).toHaveBeenCalledWith('TripDetail', {tripId: 't4'});
     // Payouts is the row under the total.
@@ -416,14 +418,15 @@ describe('Payouts (17)', () => {
   it('shows the withdraw card, the next weekly payout and the paid list', async () => {
     await render(<PayoutsScreen />, seed());
     const text = allText();
-    // As drawn: the amount and what it is as the title; Withdraw waits at the bottom.
-    expect(text).toContain("Wallet balance | ₹822 | Pay from your finished trips.");
-    expect(text).toContain("Pay from your finished trips. ₹414 more is not ready to withdraw yet.");
+    // The amount and what it is as the title, then one plain line; Withdraw waits at the bottom.
+    expect(text).toContain('Wallet balance | ₹822 | ₹414 more is not ready to withdraw yet. | Withdraw a different amount');
     expect(text).toContain('Withdraw ₹822 | Free. Usually reaches your bank in a few minutes.');
     expect(text).toContain('Next weekly payout: Mon 26 Oct, by 3 pm');
-    expect(text).toContain('Your whole balance goes to xxxxxx4821. No minimum amount.');
-    expect(text).toContain('Past payouts | Week of 12 to 18 Oct | ₹3,240 | Paid | Mon 19 Oct, 11:20 am | Bank ref (UTR) 629318472051');
-    expect(text).toContain('Craves never takes fees, deposits or penalties from your pay.');
+    expect(text).toContain('Payouts go to xxxxxx4821.');
+    // Each payout is two lines; its bank reference and the way to report a problem open with a tap.
+    expect(text).toContain('Past payouts | Week of 12 to 18 Oct | ₹3,240 | Paid | Mon 19 Oct, 11:20 am | Craves never takes fees, deposits or penalties from your pay.');
+    await press('rider-payout-p1');
+    expect(allText()).toContain('Mon 19 Oct, 11:20 am | Bank ref (UTR) 629318472051 | Report a problem');
   });
 
   it('withdraws once a day with a repeatable key and confirms', async () => {
@@ -445,7 +448,10 @@ describe('Payouts (17)', () => {
     await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 82200, payouts: [], ...wallet}));
     const field = () => tree.root.findAll(node => node.props.testID === 'rider-withdraw-amount' && typeof node.props.onChangeText === 'function')[0];
     const button = () => tree.root.findAll(node => node.props.testID === 'rider-withdraw' && typeof node.props.onPress === 'function')[0];
-    // Everything, until the rider types.
+    // Everything, until the rider asks for a different amount.
+    expect(field()).toBeUndefined();
+    expect(allText()).toContain('Withdraw ₹822');
+    await press('rider-withdraw-other');
     expect(field().props.value).toBe('822');
     expect(allText()).toContain('Amount to withdraw | From ₹50 to ₹822');
     for (const bad of ['49', '822.01', '0', '', 'abc', '12.345']) {
@@ -465,6 +471,7 @@ describe('Payouts (17)', () => {
     await render(<PayoutsScreen />, seed());
     expect(allText()).toContain('Where we pay you | Payouts go to xxxxxx4821. | Accepted | Change account');
     await press('rider-payout-change');
+    expect(allText()).toContain('Type it carefully: we pay to exactly what you enter.');
     // A bank account only: Cashfree does not pay to UPI.
     expect(allText()).not.toContain('UPI ID');
     expect(has('rider-payout-submit')).toBe(true);
@@ -510,6 +517,7 @@ describe('Payouts (17)', () => {
   it('reports a problem with a payout from its card', async () => {
     (riderApi.reportIssue as jest.Mock).mockResolvedValueOnce(undefined);
     await render(<PayoutsScreen />, seed());
+    await press('rider-payout-p1');
     await press('rider-report');
     await press('rider-report-PAYOUT_NOT_RECEIVED');
     await press('rider-report-send');
@@ -546,6 +554,18 @@ describe('Payouts (17)', () => {
     expect(allText()).toContain('On the way | Withdrawal | ₹822 | Processing');
     expect(allText()).toContain('Past payouts | No payouts yet |');
     expect(has('rider-withdraw')).toBe(false);
+  });
+
+  it('opens a payout that just failed with what to do, and leaves an older one closed', async () => {
+    const failed = (payoutId: string) => ({payoutId, periodLabel: `Withdrawal ${payoutId}`, amountPaise: 82200, status: 'FAILED' as const});
+    const note = "It didn't reach your bank, so the money is back in your wallet. Save your bank account again, then withdraw.";
+    await render(<PayoutsScreen />, seed({}, {withdrawablePaise: 82200, payouts: [failed('w2'), failed('w1')]}));
+    // A failed payout is not on the way.
+    expect(allText()).not.toContain('On the way');
+    expect(allText()).toContain(`Past payouts | Withdrawal w2 | ₹822 | Failed | ${note} | Report a problem | Withdrawal w1 | ₹822 | Failed |`);
+    expect(allText().split(note)).toHaveLength(2);
+    await press('rider-payout-w2');
+    expect(allText()).not.toContain(note);
   });
 
   it('shows a skeleton, then an offline error with retry', async () => {

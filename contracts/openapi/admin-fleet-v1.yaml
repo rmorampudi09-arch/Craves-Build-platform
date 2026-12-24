@@ -203,7 +203,7 @@ paths:
         '400': { $ref: '#/components/responses/Invalid' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: "PAYOUT_ACCOUNT_NOT_UNIQUE (the UPI ID or account is another rider's).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: "PAYOUT_ACCOUNT_NOT_UNIQUE (the account is another rider's).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: "HOLDER_NAME_MISMATCH (holder name differs from the KYC name).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/admin/fleet/riders/{riderId}/payout-account/confirm:
     post:
@@ -221,7 +221,7 @@ paths:
               schema: { $ref: '#/components/schemas/PayoutAccount' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: "NOT_FOUND, or NO_SUBMITTED_PAYOUT_ACCOUNT (the rider has not sent one).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '409': { description: "PAYOUT_ACCOUNT_NOT_UNIQUE (the UPI ID or account is another rider's).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: "PAYOUT_ACCOUNT_NOT_UNIQUE (the account is another rider's).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: "HOLDER_NAME_MISMATCH (holder name differs from the KYC name).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/admin/fleet/riders/{riderId}/vehicle:
     put:
@@ -1602,11 +1602,10 @@ components:
     PayoutAccountInput:
       type: object
       additionalProperties: false
-      required: [method, holderName, verifiedInPerson]
-      description: UPI needs upiId; BANK needs accountNumber and ifsc.
+      required: [method, holderName, accountNumber, ifsc, verifiedInPerson]
+      description: A bank account only. A UPI ID is refused with 422 UPI_NOT_AVAILABLE.
       properties:
-        method: { type: string, enum: [UPI, BANK] }
-        upiId: { type: string, pattern: '^[a-zA-Z0-9._-]{2,64}@[a-zA-Z]{2,32}$', writeOnly: true }
+        method: { type: string, enum: [BANK] }
         accountNumber: { type: string, pattern: '^[0-9]{9,18}$', writeOnly: true }
         ifsc: { type: string, pattern: '^[A-Z]{4}0[A-Z0-9]{6}$' }
         holderName: { type: string, minLength: 2, maxLength: 120 }

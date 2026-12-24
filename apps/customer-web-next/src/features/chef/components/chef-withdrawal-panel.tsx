@@ -21,8 +21,7 @@ const TEXT = messages({
     loadFailed: "Your balance couldn’t load, so no amount is shown.",
     unavailable: "Balance unavailable",
     title: "Money you can take out",
-    notPaid: "Not paid to you yet",
-    reserved: "Asked for or paid",
+    coming: "{amount} still to come",
     holdTitle: "Your payouts are on hold.",
     holdText: "Contact Craves support to resolve it.",
     help: "Help & support",
@@ -34,9 +33,6 @@ const TEXT = messages({
     paused: "New payout requests aren’t available right now. Requests you already made keep their status.",
     usedToday: "You’ve made today’s request. You can request again from {when}.",
     withdraw: "Withdraw {amount}",
-    sendsManual: "Craves sends the money to your bank.",
-    sendsChecked: "Money goes only to your checked bank account.",
-    rules: "You can ask once a day. Money you already asked for can’t be asked for again.",
     sheetTitle: "Withdraw to your bank",
     amount: "Amount",
     fullBalance: "Your full available balance",
@@ -69,8 +65,7 @@ const TEXT = messages({
     loadFailed: "మీ బ్యాలెన్స్ ఇప్పుడు చూపించలేకపోతున్నాం. అంచనాగా ఏ మొత్తమూ చూపించడం లేదు.",
     unavailable: "బ్యాలెన్స్ అందుబాటులో లేదు",
     title: "మీరు తీసుకోగల డబ్బు",
-    notPaid: "మీకు ఇంకా చెల్లించనిది",
-    reserved: "అడిగినది లేదా చెల్లించినది",
+    coming: "ఇంకా {amount} రాబోతోంది",
     holdTitle: "మీ చెల్లింపులు ఆపి ఉంచారు.",
     holdText: "దీన్ని సరిచేయడానికి Craves సపోర్ట్‌ను సంప్రదించండి.",
     help: "సహాయం",
@@ -82,9 +77,6 @@ const TEXT = messages({
     paused: "ఇప్పుడు కొత్తగా డబ్బు అడగడం కుదరదు. మీరు ఇప్పటికే అడిగినవి వాటి స్థితిలోనే ఉంటాయి.",
     usedToday: "ఈరోజు మీరు ఇప్పటికే అడిగారు. {when} నుండి మళ్లీ అడగవచ్చు.",
     withdraw: "{amount} తీసుకోండి",
-    sendsManual: "Craves డబ్బును మీ బ్యాంక్‌కు పంపుతుంది.",
-    sendsChecked: "చెక్ చేసిన మీ బ్యాంక్ ఖాతాకు మాత్రమే డబ్బు వెళ్తుంది.",
-    rules: "రోజుకు ఒకసారి అడగవచ్చు. ఇప్పటికే అడిగిన డబ్బును మళ్లీ అడగలేరు.",
     sheetTitle: "మీ బ్యాంక్‌కు డబ్బు తీసుకోండి",
     amount: "మొత్తం",
     fullBalance: "మీరు తీసుకోగల మొత్తం డబ్బు",
@@ -117,8 +109,7 @@ const TEXT = messages({
     loadFailed: "ನಿಮ್ಮ ಬ್ಯಾಲೆನ್ಸ್ ಈಗ ತೋರಿಸಲು ಆಗುತ್ತಿಲ್ಲ. ಅಂದಾಜು ಮೊತ್ತವನ್ನು ತೋರಿಸುತ್ತಿಲ್ಲ.",
     unavailable: "ಬ್ಯಾಲೆನ್ಸ್ ಲಭ್ಯವಿಲ್ಲ",
     title: "ನೀವು ತೆಗೆದುಕೊಳ್ಳಬಹುದಾದ ಹಣ",
-    notPaid: "ನಿಮಗೆ ಇನ್ನೂ ಪಾವತಿಸದ್ದು",
-    reserved: "ಕೇಳಿದ್ದು ಅಥವಾ ಪಾವತಿಸಿದ್ದು",
+    coming: "ಇನ್ನೂ {amount} ಬರಲಿದೆ",
     holdTitle: "ನಿಮ್ಮ ಪಾವತಿಗಳನ್ನು ತಡೆಹಿಡಿಯಲಾಗಿದೆ.",
     holdText: "ಇದನ್ನು ಸರಿಪಡಿಸಲು Craves ಸಪೋರ್ಟ್ ಅನ್ನು ಸಂಪರ್ಕಿಸಿ.",
     help: "ಸಹಾಯ",
@@ -130,9 +121,6 @@ const TEXT = messages({
     paused: "ಈಗ ಹೊಸದಾಗಿ ಹಣ ಕೇಳಲು ಆಗುವುದಿಲ್ಲ. ನೀವು ಈಗಾಗಲೇ ಕೇಳಿದವು ಅದೇ ಸ್ಥಿತಿಯಲ್ಲಿರುತ್ತವೆ.",
     usedToday: "ಇಂದಿನ ಕೋರಿಕೆಯನ್ನು ನೀವು ಮಾಡಿದ್ದೀರಿ. {when} ರಿಂದ ಮತ್ತೆ ಕೇಳಬಹುದು.",
     withdraw: "{amount} ತೆಗೆದುಕೊಳ್ಳಿ",
-    sendsManual: "Craves ಹಣವನ್ನು ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ ಕಳುಹಿಸುತ್ತದೆ.",
-    sendsChecked: "ಪರಿಶೀಲಿಸಿದ ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಖಾತೆಗೆ ಮಾತ್ರ ಹಣ ಹೋಗುತ್ತದೆ.",
-    rules: "ದಿನಕ್ಕೆ ಒಮ್ಮೆ ಕೇಳಬಹುದು. ಈಗಾಗಲೇ ಕೇಳಿದ ಹಣವನ್ನು ಮತ್ತೆ ಕೇಳಲು ಆಗುವುದಿಲ್ಲ.",
     sheetTitle: "ನಿಮ್ಮ ಬ್ಯಾಂಕ್‌ಗೆ ಹಣ ತೆಗೆದುಕೊಳ್ಳಿ",
     amount: "ಮೊತ್ತ",
     fullBalance: "ನೀವು ತೆಗೆದುಕೊಳ್ಳಬಹುದಾದ ಪೂರ್ತಿ ಹಣ",
@@ -238,6 +226,8 @@ export function ChefWithdrawalPanel({ compact = false }: { compact?: boolean }) 
   const lastPayout = balance?.recentPayouts[0];
   const amount = balance ? formatInr(balance.available) : "";
   const uncertain = outcome?.kind === "uncertain";
+  // Earned, but still inside its waiting time or already on its way to the bank.
+  const coming = balance ? Number(balance.outstanding) - Number(balance.available) : 0;
   // A bank account that isn't verified decides first; nothing until it has been read, so the words don't jump.
   const bankNotice = !bank || bank.state === "VERIFIED" ? null
     : bank.state === "NOT_SUBMITTED" ? <ChefNotice icon={Landmark}><p>{text.noBank}</p><Link href="/chef/bank" className={NOTICE_LINK}>{text.addBank}</Link></ChefNotice>
@@ -256,10 +246,7 @@ export function ChefWithdrawalPanel({ compact = false }: { compact?: boolean }) 
         message ? <ChefNotice icon={AlertTriangle} role="status">{message}</ChefNotice> : <ChefBalanceSkeleton />
       ) : <>
         <p className="font-display text-[2.25rem] font-bold leading-none tracking-[-0.03em] text-[#1A1A1A] chef-amount">{amount}</p>
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-[0.875rem]">
-          <div><dt className="text-[#6B6B6B]">{text.notPaid}</dt><dd className="chef-amount mt-0.5 font-semibold">{formatInr(balance.outstanding)}</dd></div>
-          <div><dt className="text-[#6B6B6B]">{text.reserved}</dt><dd className="chef-amount mt-0.5 font-semibold">{formatInr(balance.reservedOrPaid)}</dd></div>
-        </dl>
+        {coming > 0 && !balance.onHold ? <p className="mt-2 text-[0.875rem] text-[#6B6B6B]">{format(text.coming, {amount: formatInr(coming)})}</p> : null}
         {message ? <div className="mt-4"><ChefNotice icon={Info} role="status">{message}</ChefNotice></div> : null}
         {hold ? <div className="mt-4">{hold}</div> : null}
         {!balance.executionEnabled ? <p className="mt-4 text-[0.875rem] text-[#6B6B6B]">{text.paused}</p> : null}
@@ -275,7 +262,6 @@ export function ChefWithdrawalPanel({ compact = false }: { compact?: boolean }) 
             <button type="button" className={`${NOTICE_LINK} w-full sm:w-auto`} disabled={busy} aria-busy={busy} onClick={() => {if (pending.current) void send(pending.current);}}><RefreshCw className="h-4 w-4" aria-hidden="true" />{busy ? text.checking : text.checkStatus}</button>
           </ChefNotice></div> : null}
         </div>
-        <p className="mt-3 text-[0.8125rem] leading-5 text-[#6B6B6B]">{balance.payoutMode === "CRAVES_MANUAL" ? text.sendsManual : text.sendsChecked} {text.rules}</p>
       </>}
       {compact ? <Link href="/chef/finance" className="mt-4 flex min-h-11 items-center justify-between gap-3 border-t border-[#E3E6EA] pt-3 font-semibold text-[#1A1A1A] no-underline">{text.more}<ChevronRight className="chef-chevron h-5 w-5" aria-hidden="true" /></Link> : null}
     </ChefSection>

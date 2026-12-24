@@ -87,13 +87,13 @@ describe("earnings insights", () => {
         onRetry: vi.fn(),
       }),
     );
-    expect(await screen.findAllByText("₹300.00")).toHaveLength(2); // earned and the average order
+    expect(await screen.findAllByText("₹300")).toHaveLength(2); // earned and the average order
     expect(screen.getByText("50% vs last week")).toBeTruthy();
     expect(screen.getByText("Chicken biryani")).toBeTruthy();
     expect(screen.getByText("2 sold")).toBeTruthy();
     expect(screen.getByText("Showing your latest orders only.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Yesterday, ₹300.00" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yesterday, ₹300" }));
     const sheet = await screen.findByRole("dialog", { name: "Orders · Yesterday" });
     expect(within(sheet).getByRole("link").getAttribute("href")).toBe(`/chef/orders/${ORDER_ID}`);
     expect(within(sheet).getByText("#7F6392A6")).toBeTruthy();
@@ -117,7 +117,7 @@ describe("earnings insights", () => {
     );
     expect(await screen.findByText("No sales this week")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "This month" }));
-    expect(screen.getAllByText("₹120.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("₹120").length).toBeGreaterThan(0);
     expect(screen.getByText("Orders this month")).toBeTruthy();
   });
 
@@ -195,9 +195,9 @@ describe("payout history", () => {
 });
 
 describe("balance card and money rows", () => {
-  const balance = (onHold: boolean) => ({
+  const balance = (onHold: boolean, outstanding: string) => ({
     available: "500.00",
-    outstanding: "500.00",
+    outstanding,
     reservedOrPaid: "0.00",
     onHold,
     manualRequestUsedToday: false,
@@ -218,10 +218,10 @@ describe("balance card and money rows", () => {
     updatedAt: null,
   });
   // `account` null: the bank account can't be read.
-  const serve = (onHold: boolean, account: unknown) =>
+  const serve = (onHold: boolean, account: unknown, outstanding = "500.00") =>
     routes.mockImplementation((path) =>
       path === "/api/chef/finance/balance"
-        ? Response.json(balance(onHold))
+        ? Response.json(balance(onHold, outstanding))
         : path === "/api/chef-onboarding/bank"
           ? account
             ? Response.json(account)
@@ -254,18 +254,26 @@ describe("balance card and money rows", () => {
   it("the Earnings tab's card keeps the balance and its button, and links to the rest", async () => {
     serve(false, bank("VERIFIED", "1234"));
     render(createElement(ChefWithdrawalPanel, { compact: true }));
-    expect(await screen.findByRole("button", { name: "Withdraw ₹500.00" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Withdraw ₹500" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Payouts and how it’s worked out" }).getAttribute("href")).toBe("/chef/finance");
     expect(screen.queryByText("Money sent to your bank")).toBeNull();
     expect(screen.queryByText("How your balance is worked out")).toBeNull();
     expect(screen.queryByRole("button", { name: "Check balance again" })).toBeNull();
+    expect(screen.queryByText(/still to come/)).toBeNull();
+  });
+
+  it("money that can't be taken out yet is one line under the balance", async () => {
+    serve(false, bank("VERIFIED", "1234"), "560.50");
+    render(createElement(ChefWithdrawalPanel, { compact: true }));
+    expect(await screen.findByText("₹60.50 still to come")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Withdraw ₹500" })).toBeTruthy();
   });
 
   it("an account that isn't verified stops Withdraw and says what to do, even without a hold", async () => {
     serve(false, bank("NOT_SUBMITTED"));
     render(createElement(ChefWithdrawalPanel, { compact: true }));
     expect(await screen.findByText("Add your bank account to get paid.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Withdraw ₹500.00" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Withdraw ₹500" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it.each([
@@ -333,7 +341,7 @@ describe("withdraw", () => {
       .filter(([path]) => path === "/api/chef/finance/withdrawals")
       .map(([, init]) => JSON.parse(String(init?.body)) as { requestKey: string; expectedAvailableAmount: string });
   async function openConfirm() {
-    const main = await screen.findByRole("button", { name: "Withdraw ₹500.00" });
+    const main = await screen.findByRole("button", { name: "Withdraw ₹500" });
     await waitFor(() => expect(routes.mock.calls.some(([path]) => path === "/api/chef-onboarding/bank")).toBe(true));
     fireEvent.click(main);
     return screen.findByRole("dialog", { name: "Withdraw to your bank" });
@@ -348,13 +356,13 @@ describe("withdraw", () => {
     await waitFor(() => expect(within(sheet).getByText("HDFC Bank")).toBeTruthy());
     expect(within(sheet).getByText("Account ••1234 · Lakshmi Devi")).toBeTruthy();
     expect(within(sheet).getByText("Verified")).toBeTruthy();
-    const confirm = within(sheet).getByRole("button", { name: "Withdraw ₹500.00" });
+    const confirm = within(sheet).getByRole("button", { name: "Withdraw ₹500" });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0].expectedAvailableAmount).toBe("500.00");
     answer(Response.json(payout));
-    expect(await screen.findByText("₹500.00 is on its way")).toBeTruthy();
+    expect(await screen.findByText("₹500 is on its way")).toBeTruthy();
     expect(screen.getByText("Sent to HDFC Bank ••1234. Track it in Payout history.")).toBeTruthy();
     expect(sent()).toHaveLength(1);
   });
@@ -366,13 +374,13 @@ describe("withdraw", () => {
     );
     render(createElement(ChefWithdrawalPanel, { compact: true }));
     const sheet = await openConfirm();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Withdraw ₹500.00" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Withdraw ₹500" }));
     expect(await screen.findByText("We couldn’t confirm your withdrawal")).toBeTruthy();
     expect(screen.getByText("Please don’t ask again. Check its status first.")).toBeTruthy();
     // The sheet has closed (its exit animation over), and Withdraw stays off until the request is checked.
-    await waitFor(() => expect((screen.getByRole("button", { name: "Withdraw ₹500.00" }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Withdraw ₹500" }) as HTMLButtonElement).disabled).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Check withdrawal status" }));
-    expect(await screen.findByText("₹500.00 is on its way")).toBeTruthy();
+    expect(await screen.findByText("₹500 is on its way")).toBeTruthy();
     const [first, again] = sent();
     expect(again).toEqual(first);
   });
@@ -383,12 +391,12 @@ describe("withdraw", () => {
       () => Response.json(payout),
     );
     render(createElement(ChefWithdrawalPanel, { compact: true }));
-    fireEvent.click(within(await openConfirm()).getByRole("button", { name: "Withdraw ₹500.00" }));
+    fireEvent.click(within(await openConfirm()).getByRole("button", { name: "Withdraw ₹500" }));
     expect(await screen.findByText("Your withdrawal didn’t go through")).toBeTruthy();
     expect(screen.getByText(/^Your balance changed\. Check the amount and try again\./)).toBeTruthy();
-    await waitFor(() => expect((screen.getByRole("button", { name: "Withdraw ₹500.00" }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(within(await openConfirm()).getByRole("button", { name: "Withdraw ₹500.00" }));
-    expect(await screen.findByText("₹500.00 is on its way")).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Withdraw ₹500" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(await openConfirm()).getByRole("button", { name: "Withdraw ₹500" }));
+    expect(await screen.findByText("₹500 is on its way")).toBeTruthy();
     const [first, second] = sent();
     expect(second.requestKey).not.toBe(first.requestKey);
   });

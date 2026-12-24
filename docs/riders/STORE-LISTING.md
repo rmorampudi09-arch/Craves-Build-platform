@@ -49,7 +49,7 @@ Sources: `RELEASE.md`, `NATIVE.md`, `PHONE-TESTS.md`, `GO-LIVE.md` §7–8 and "
 >
 > Earnings and payouts
 > • See what you earned on each trip and each day.
-> • Your whole balance is paid to your bank account or UPI ID every Monday. You can also take up to 3 free withdrawals a day.
+> • Your whole balance is paid to your bank account every Monday. You can also take up to 3 free withdrawals a day.
 >
 > Safety and help
 > • SOS: call Craves ops or 112 in one tap, and send your location to Craves ops.
@@ -82,7 +82,7 @@ Collected means sent to Craves servers. "Shared" means sent to a party other tha
 | SMS sign-in code | Read on the phone only from the one SMS the rider allows (SMS User Consent API, no SMS permission); sent once to verify | Sign-in | Optional (can be typed) | Not kept by the app |
 | Name (as on PAN), vehicle kind, model and plate, app language, 18+ confirmation | Collected | Application, document checks, payouts in the rider's name | Required | [TO CONFIRM] |
 | Document photos: driving licence, insurance, PAN, bank proof, sign-up selfie, RC | Collected | A person checks identity and vehicle | Required (RC optional) | [TO CONFIRM]. No Aadhaar document type exists (`BACKEND.md`). |
-| Payout account: UPI ID, or bank account number and IFSC, and holder name | Collected. Sent to Craves's bank in the weekly payout file. | Paying the rider | Required to be paid | [TO CONFIRM] (tax law may set 8 years, as for chefs) |
+| Payout account: bank account number and IFSC, and holder name | Collected. Sent to Craves's bank in the weekly payout file. | Paying the rider | Required to be paid | [TO CONFIRM] (tax law may set 8 years, as for chefs) |
 | Go-online selfie, every shift | Collected. The face check runs on the phone (ML Kit, bundled model); only the photo is sent. | Ops checks the right person is riding | Required to go online | 30 days unless flagged, **once `CRAVES_FLEET_PHOTO_RETENTION_ENABLED` is on; it is off, so today nothing is deleted** |
 | Precise location | Collected while online only (fixes every 10 s idle, every 3 s on a trip), from the Go Online tap to Go offline. Never in the background, no background-location permission. | Offers near the rider, trip progress, pay by distance, safety | Required to go online | Latest position: 15 min after the last fix. On-trip track: 90 days. |
 | Location with an SOS press | Collected, with the trip; ops lead gets an email with the phone and a map link | Emergency help | Optional (rider presses SOS) | [TO CONFIRM] |

@@ -7,9 +7,7 @@ import {
   Clock3,
   MapPin,
   Plus,
-  ReceiptText,
   RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
 import { deletionCopy } from "@/features/account-deletion/domain/deletion-copy";
 import { isDeletionPaused } from "@/features/account-deletion/domain/deletion-model";
@@ -48,24 +46,13 @@ import {
 import { AddressEditorFlow } from "@/features/addresses/components/AddressEditorFlow";
 import { useCartAddressAvailability } from "@/features/home/lib/cart-address-availability";
 import { CustomerSectionSkeleton } from "@/shared/components/loading/CustomerPageSkeleton";
+import { billMoney, OrderBill } from "@/shared/ui/data-display/OrderBill";
 
 const ADDRESS_KEY = "craves.checkout.addressId";
 const CHECKOUT_ID_KEY = "craves.checkout.id";
 const CHECKOUT_OPERATION_ID_KEY = "craves.checkout.operationId";
 const INSTRUCTIONS_KEY = "craves.checkout.instructions";
 const CART_NOTICE_KEY = "craves.cart.notice";
-
-function money(amount: number, currency = "INR") {
-  try {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `₹${Math.round(amount)}`;
-  }
-}
 
 type CheckoutProblem = { message: string; section?: "address" | "cart"; paused?: true };
 
@@ -579,6 +566,8 @@ export default function CheckoutPage() {
   const subtotal = checkout?.foodSubtotal ?? cartTotal();
   const currency = checkout?.currency ?? cartCurrency();
   const visibleAddresses = showAllAddresses ? addresses : addresses.slice(0, 3);
+  // The cart is empty once a checkout exists, so a customer who comes back to an unpaid one is counted from its orders.
+  const dishCount = items.length || (checkout?.orders ?? []).reduce((sum, order) => sum + order.items.length, 0);
   const hasCheckoutContext = items.length > 0 || checkout !== null;
   const addressProblem =
     error || (paymentFailure?.section === "address" ? paymentFailure.message : "");
@@ -621,7 +610,7 @@ export default function CheckoutPage() {
                   </p>
                 </div>
                 <span className="rounded-full border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-bold text-[#6B6B6B] shadow-[0_2px_8px_rgba(26,26,26,0.04)]">
-                  {items.length} {items.length === 1 ? "item" : "items"} in this order
+                  {dishCount} {dishCount === 1 ? "item" : "items"} in this order
                 </span>
               </div>
             </div>
@@ -789,72 +778,21 @@ export default function CheckoutPage() {
 
               <aside className="lg:sticky lg:top-24">
                 <section className="overflow-hidden rounded-[1.45rem] border border-[#E5E7EB] bg-white shadow-[0_12px_36px_rgba(26,26,26,0.07)]">
-                  <div className="border-b border-[#F1F3F5] px-4 py-4 sm:px-5">
-                    <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#1A1A1A]">
-                        <ReceiptText className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <h2 className="text-base font-bold">Bill details</h2>
-                    </div>
-                  </div>
-
-                  <div className="px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
-                    <div className="mb-4 rounded-[1rem] bg-[#F1F3F5] px-3.5 py-3">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#6B6B6B]">
-                        Order summary
-                      </p>
-                      <p className="mt-1 text-sm font-semibold text-[#1A1A1A]">
-                        {items.length} {items.length === 1 ? "item" : "items"} from your selected home kitchen
-                      </p>
-                    </div>
-
-                    <dl className="space-y-3 text-sm">
-                      <div className="flex items-center justify-between gap-4">
-                        <dt className="text-[#6B6B6B]">Item total</dt>
-                        <dd className="font-semibold tabular-nums">
-                          {money(subtotal, currency)}
-                        </dd>
-                      </div>
-
-                      {checkout ? (
-                        <>
-                          <div className="flex items-center justify-between gap-4">
-                            <dt className="text-[#6B6B6B]">Platform fee</dt>
-                            <dd className="font-medium tabular-nums">
-                              {money(checkout.platformFee, checkout.currency)}
-                            </dd>
-                          </div>
-                          <div className="flex items-center justify-between gap-4">
-                            <dt className="text-[#6B6B6B]">Delivery fee</dt>
-                            <dd className="font-medium tabular-nums">
-                              {money(checkout.deliveryFee, checkout.currency)}
-                            </dd>
-                          </div>
-                          <div className="flex items-center justify-between gap-4">
-                            <dt className="text-[#6B6B6B]">GST / tax</dt>
-                            <dd className="font-medium tabular-nums">
-                              {money(checkout.taxAmount, checkout.currency)}
-                            </dd>
-                          </div>
-                          <div className="mt-3 flex items-end justify-between gap-4 border-t border-[#E5E7EB] pt-4">
-                            <div>
-                              <dt className="text-sm font-black">To pay</dt>
-                              <p className="mt-0.5 text-[10px] text-[#6B6B6B]">Inclusive of applicable taxes</p>
-                            </div>
-                            <dd className="text-xl font-black tabular-nums text-[#1A1A1A]">
-                              {money(checkout.grandTotal, checkout.currency)}
-                            </dd>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="mt-3 flex items-start gap-2 border-t border-[#E5E7EB] pt-4">
-                          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#6B6B6B]" aria-hidden="true" />
-                          <p className="text-xs leading-5 text-[#6B6B6B]">
-                            Tap Review total to see the delivery fee, tax and your final total.
-                          </p>
-                        </div>
-                      )}
-                    </dl>
+                  <div className="p-4 sm:p-5">
+                    <h2 className="sr-only">Bill details</h2>
+                    {checkout ? (
+                      <OrderBill bill={checkout} label="To pay" />
+                    ) : (
+                      <>
+                        <p className="flex items-center justify-between gap-4 text-base font-semibold">
+                          Food
+                          <span className="text-xl font-bold tabular-nums">{billMoney(subtotal, currency)}</span>
+                        </p>
+                        <p className="mt-0.5 text-[0.8125rem] leading-5 text-[#6B6B6B]">
+                          Tap Review total to see the delivery fee, tax and your final total.
+                        </p>
+                      </>
+                    )}
 
                     {cartProblem ? (
                       <div
@@ -875,12 +813,9 @@ export default function CheckoutPage() {
                       </div>
                     ) : null}
 
-                    <div className="mt-4 flex items-start gap-2.5 rounded-[0.9rem] bg-[#F1F3F5] px-3 py-2.5 text-[#1A1A1A]">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                      <p className="text-[11px] font-semibold leading-5">
-                        Secure payment. Your order is placed only after Craves confirms payment.
-                      </p>
-                    </div>
+                    <p className="mt-3 text-[0.8125rem] leading-5 text-[#6B6B6B]">
+                      Secure payment. Your order is placed only after Craves confirms payment.
+                    </p>
 
                     {hasCheckoutContext ? (
                       <CheckoutPaymentButton

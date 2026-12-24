@@ -23,7 +23,7 @@ const kitchen = (id: string) => ({
 const page = (kitchens: unknown[]) => ({
   latitude: 17.4,
   longitude: 78.4,
-  radiusMeters: 10_000,
+  radiusMeters: 5_000,
   page: { page: 0, size: 50, totalElements: kitchens.length, totalPages: 1, hasNext: false },
   kitchens,
 });
@@ -44,7 +44,7 @@ describe("Chefs tab spice filter", () => {
     catalog.mockResolvedValue(Response.json(page([])));
     expect((await get("spiceLevel=MEDIUM")).status).toBe(200);
     expect(catalog).toHaveBeenCalledWith(
-      "/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=20&spiceLevel=MEDIUM",
+      "/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=20&spiceLevel=MEDIUM",
     );
   });
 
@@ -73,7 +73,7 @@ describe("Chefs tab spice filter", () => {
     });
     vi.stubGlobal("fetch", fetch);
     await discoverKitchens(17.4, 78.4);
-    const filtered = await discoverKitchens(17.4, 78.4, 10_000, "SPICY");
+    const filtered = await discoverKitchens(17.4, 78.4, 5_000, "SPICY");
     expect(filtered.kitchens.map((item) => item.id)).toEqual([
       "4a000000-0000-4000-8000-000000000002",
     ]);
@@ -92,7 +92,7 @@ describe("Chefs tab pages", () => {
     vi.stubGlobal("fetch", fetch);
     const first = await discoverKitchens(17.4, 78.4);
     expect([first.hasNext, first.totalElements]).toEqual([true, 2]);
-    const second = await loadKitchenPage(17.4, 78.4, 10_000, 1, "MILD");
+    const second = await loadKitchenPage(17.4, 78.4, 5_000, 1, "MILD");
     expect(second.kitchens.map((item) => item.id)).toEqual(["4a000000-0000-4000-8000-000000000003"]);
     expect(second.hasNext).toBe(false);
     expect(fetch.mock.calls[1][0]).toContain("page=1&size=50&spiceLevel=MILD");

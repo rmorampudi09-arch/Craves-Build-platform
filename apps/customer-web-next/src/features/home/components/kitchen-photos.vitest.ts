@@ -88,8 +88,8 @@ it("names the section with See all and how many kitchens; the Kitchens page keep
   cleanup();
   grid({ limit: undefined, totalNearby: 37, renderKitchen: (item) => createElement("li", null, `card ${item.kitchenName}`) });
   expect(screen.getByRole("heading", { name: "Nearby kitchens" })).toBeTruthy();
-  // The app's count: every kitchen within 10 km, not just the page loaded so far.
-  expect(screen.getByText("37 within 10 km")).toBeTruthy();
+  // The app's count: every kitchen within 5 km, not just the page loaded so far.
+  expect(screen.getByText("37 within 5 km")).toBeTruthy();
   expect(screen.getByText("card Ammi's Dastarkhwan")).toBeTruthy();
 });
 

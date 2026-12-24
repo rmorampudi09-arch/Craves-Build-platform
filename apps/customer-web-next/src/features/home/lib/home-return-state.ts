@@ -12,7 +12,7 @@ export type HomeDishSort =
 export type HomeDishFilters = {
   price: "any" | "under-150" | "150-300" | "over-300";
   ready: "any" | "30" | "45";
-  distance: "any" | "3" | "5";
+  distance: "any" | "3";
   spice: "any" | SpiceLevel;
 };
 
@@ -43,7 +43,7 @@ const HOME_DISH_SORTS = new Set<HomeDishSort>([
 const FILTER_VALUES: { [Key in keyof HomeDishFilters]: readonly HomeDishFilters[Key][] } = {
   price: ["any", "under-150", "150-300", "over-300"],
   ready: ["any", "30", "45"],
-  distance: ["any", "3", "5"],
+  distance: ["any", "3"],
   spice: ["any", ...SPICE_LEVELS],
 };
 

@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     }, SUBSCRIPTION_UPSTREAM_TIMEOUT_MS);
     const body = await upstream.json().catch(() => null);
     if (!upstream.ok) {
-      // Keeps the server's code, e.g. DELIVERY_ADDRESS_OUT_OF_RANGE for an address over 10 km from the chef.
+      // Keeps the server's code, e.g. DELIVERY_ADDRESS_OUT_OF_RANGE for an address over 5 km from the chef.
       const failure = upstreamFailure(upstream.status, body, "SUBSCRIPTION_REQUEST_FAILED");
       return NextResponse.json({ code: failure.code }, { status: failure.status });
     }

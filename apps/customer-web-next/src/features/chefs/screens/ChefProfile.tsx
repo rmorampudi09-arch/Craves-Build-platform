@@ -43,7 +43,7 @@ type KitchenPage =
 
 const routeApi = getRouteApi("/kitchen/$id");
 
-/** Is the kitchen among those within 10 km of the selected address (what Home and the Chefs tab list)? */
+/** Is the kitchen among those within 5 km of the selected address (what Home and the Chefs tab list)? */
 async function deliveryTo(kitchenId: string): Promise<{ delivery: Delivery; address: CravesAddress | null }> {
   const address = await loadSelectedAddress().catch(() => null);
   if (typeof address?.lat !== "number" || typeof address.lng !== "number") return { delivery: "no-address", address };
@@ -308,7 +308,7 @@ function ChefProfilePage() {
                 </p>
                 <p className="mt-1 text-sm leading-6 text-[#6B6B6B]">
                   {delivery === "no"
-                    ? "It's outside the 10 km Craves browsing area for your selected address. You can still look at the menu."
+                    ? "It's outside the 5 km Craves browsing area for your selected address. You can still look at the menu."
                     : "We'll check that it delivers to you."}
                 </p>
                 <button

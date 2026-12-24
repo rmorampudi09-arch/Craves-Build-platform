@@ -42,7 +42,6 @@ export const READY_LABELS: Record<Exclude<HomeDishFilters["ready"], "any">, stri
 
 export const DISTANCE_LABELS: Record<Exclude<HomeDishFilters["distance"], "any">, string> = {
   "3": "Within 3 km",
-  "5": "Within 5 km",
 };
 
 export function matchesFoodPreference(dish: Pick<Dish, "foodType" | "veg">, preference: HomeFoodPreference): boolean {

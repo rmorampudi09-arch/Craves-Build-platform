@@ -48,7 +48,7 @@ afterEach(() => {
 
 describe("Chefs tab", () => {
   it("titles the page like the app and shows the next page of kitchens on Show more", async () => {
-    api.discoverKitchens.mockResolvedValue({ kitchens: [kitchen(1, "Asha's Kitchen")], radiusMeters: 10_000, hasNext: true, totalElements: 2 });
+    api.discoverKitchens.mockResolvedValue({ kitchens: [kitchen(1, "Asha's Kitchen")], radiusMeters: 5_000, hasNext: true, totalElements: 2 });
     api.loadKitchenPage.mockResolvedValue({ kitchens: [kitchen(2, "Biryani House")], hasNext: false, totalElements: 2 });
     render(createElement(AllChefsPage));
 
@@ -56,14 +56,14 @@ describe("Chefs tab", () => {
     expect(screen.getByPlaceholderText("Search kitchens, cooks or area")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Show 1 more kitchens" }));
     expect(await screen.findByText("Biryani House")).toBeTruthy();
-    expect(api.loadKitchenPage).toHaveBeenCalledWith(17.46, 78.36, 10_000, 1, undefined);
+    expect(api.loadKitchenPage).toHaveBeenCalledWith(17.46, 78.36, 5_000, 1, undefined);
     expect(screen.getByText("Asha's Kitchen")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
   });
 
   it("in veg mode lists pure veg kitchens only, or every kitchen that cooks veg, by the catalog's counts", async () => {
     const [asha, biryani, sweets] = [kitchen(1, "Asha's Kitchen"), kitchen(2, "Biryani House"), kitchen(3, "Sweet Home")];
-    api.discoverKitchens.mockResolvedValue({ kitchens: [asha, biryani, sweets], radiusMeters: 10_000, hasNext: false, totalElements: 3 });
+    api.discoverKitchens.mockResolvedValue({ kitchens: [asha, biryani, sweets], radiusMeters: 5_000, hasNext: false, totalElements: 3 });
     // Asha: 2 of 2 dishes veg; Biryani House: 1 of 2; Sweet Home: none.
     vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({
       kitchens: url.includes("foodType=VEG") ? [{ id: asha.id, activeMenuItemCount: 2 }, { id: biryani.id, activeMenuItemCount: 1 }] : [asha, biryani, sweets],
@@ -82,7 +82,7 @@ describe("Chefs tab", () => {
   });
 
   it("says when no kitchen nearby is pure veg, and offers veg dishes from every kitchen", async () => {
-    api.discoverKitchens.mockResolvedValue({ kitchens: [kitchen(2, "Biryani House")], radiusMeters: 10_000, hasNext: false, totalElements: 1 });
+    api.discoverKitchens.mockResolvedValue({ kitchens: [kitchen(2, "Biryani House")], radiusMeters: 5_000, hasNext: false, totalElements: 1 });
     vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({
       kitchens: url.includes("foodType=VEG") ? [{ id: kitchen(2, "").id, activeMenuItemCount: 1 }] : [kitchen(2, "Biryani House")],
       page: { hasNext: false },
@@ -96,7 +96,7 @@ describe("Chefs tab", () => {
   });
 
   it("says no kitchen matches a search, and clears it", async () => {
-    api.discoverKitchens.mockResolvedValue({ kitchens: [kitchen(1, "Asha's Kitchen")], radiusMeters: 10_000, hasNext: false, totalElements: 1 });
+    api.discoverKitchens.mockResolvedValue({ kitchens: [kitchen(1, "Asha's Kitchen")], radiusMeters: 5_000, hasNext: false, totalElements: 1 });
     render(createElement(AllChefsPage));
     fireEvent.change(await screen.findByPlaceholderText("Search kitchens, cooks or area"), { target: { value: "dosa" } });
     expect(await screen.findByRole("heading", { name: "No matching kitchens" })).toBeTruthy();
@@ -106,7 +106,7 @@ describe("Chefs tab", () => {
   });
 
   it("shows Coming soon for the area when no home chef cooks near the address", async () => {
-    api.discoverKitchens.mockResolvedValue({ kitchens: [], radiusMeters: 10_000, hasNext: false, totalElements: 0 });
+    api.discoverKitchens.mockResolvedValue({ kitchens: [], radiusMeters: 5_000, hasNext: false, totalElements: 0 });
     render(createElement(AllChefsPage));
     expect(await screen.findByRole("heading", { name: "Coming soon to Kondapur" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Change delivery address" })).toBeTruthy();

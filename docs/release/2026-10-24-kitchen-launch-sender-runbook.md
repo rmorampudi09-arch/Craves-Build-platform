@@ -1,7 +1,7 @@
 # Kitchen launch notifications release runbook (2026-10-24)
 
 Ships: user-chef-service `KitchenLaunchAlertJob`. Every 15 minutes it checks each spot where customers tapped
-**Notify me** on the Home coming-soon page (app 1.35.4+). When catalog discovery now finds a kitchen within 10 km (the
+**Notify me** on the Home coming-soon page (app 1.35.4+). When catalog discovery now finds a kitchen within 5 km (the
 same question Home asks), each waiting customer gets one **in-app** notification: "Home chefs now cook near <area>" /
 "<kitchen> now delivers to your address. Tap to see the menu." Tapping it opens that kitchen's page; the app already
 supports this, so no app release is needed. No push, no Firebase, no migration, no gateway change.

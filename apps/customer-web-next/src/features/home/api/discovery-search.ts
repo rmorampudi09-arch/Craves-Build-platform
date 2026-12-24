@@ -6,7 +6,7 @@ import {
   type NearbyMenuItem,
 } from "@/features/home/lib/discovery-contract";
 
-/** As in the app: the first 50 dishes and 50 kitchens that match, within 10 km. */
+/** As in the app: the first 50 dishes and 50 kitchens that match, within 5 km. */
 const SEARCH_PAGE_SIZE = 50;
 
 /**

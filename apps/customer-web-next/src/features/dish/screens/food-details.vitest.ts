@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 describe("Dish page", () => {
-  it("opens a dish beyond 10 km by its id, says its kitchen doesn't deliver here and leaves Add out", async () => {
+  it("opens a dish beyond 5 km by its id, says its kitchen doesn't deliver here and leaves Add out", async () => {
     api.discoverDishes.mockResolvedValue([]);
     render(createElement(DishDetailPage));
     expect(await screen.findByRole("heading", { level: 1, name: "Mutton dum biryani" })).toBeTruthy();

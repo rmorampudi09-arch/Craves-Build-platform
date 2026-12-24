@@ -46,7 +46,7 @@ public class CustomPlanRequestService {
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("^[A-Za-z0-9._:-]{8,128}$");
     private static final Set<String> LENGTHS = Set.of("WEEKLY", "FORTNIGHTLY", "MONTHLY");
     private static final Set<String> SLOTS = Set.of("BREAKFAST", "LUNCH", "DINNER");
-    private static final int RADIUS_METRES = 10_000;
+    private static final int RADIUS_METRES = 5_000;
     private static final String[] DAYS = {"", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
 
     private final CustomPlanProperties properties;

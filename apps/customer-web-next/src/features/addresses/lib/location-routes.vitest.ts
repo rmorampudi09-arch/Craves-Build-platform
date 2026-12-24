@@ -42,28 +42,28 @@ describe("kitchen discovery request boundary", () => {
   for (const [latitude, longitude] of [[0, 0], [-90, -180], [90, 180], [0.0000001, -0.0000001]]) {
     it(`preserves legitimate coordinates ${latitude},${longitude} and defaults`, async () => {
       const { GET } = await import("../../../app/api/discovery/kitchens/route");
-      mocks.catalog.mockResolvedValue(Response.json({ latitude, longitude, radiusMeters: 10_000,
+      mocks.catalog.mockResolvedValue(Response.json({ latitude, longitude, radiusMeters: 5_000,
         page: { page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false }, kitchens: [] }));
       const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
       expect((await GET(new NextRequest(`https://craves.in/api/discovery/kitchens?${params}`))).status).toBe(200);
-      expect(mocks.catalog).toHaveBeenCalledWith(`/discovery/kitchens?${new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), radiusMeters: "10000", page: "0", size: "20" })}`);
+      expect(mocks.catalog).toHaveBeenCalledWith(`/discovery/kitchens?${new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), radiusMeters: "5000", page: "0", size: "20" })}`);
     });
   }
   it("accepts the inclusive discovery bounds", async () => {
     const { GET } = await import("../../../app/api/discovery/kitchens/route");
-    mocks.catalog.mockResolvedValue(Response.json({ latitude: 0, longitude: 0, radiusMeters: 10_000,
+    mocks.catalog.mockResolvedValue(Response.json({ latitude: 0, longitude: 0, radiusMeters: 5_000,
       page: { page: 1_000, size: 50, totalElements: 0, totalPages: 0, hasNext: false }, kitchens: [] }));
-    const response = await GET(new NextRequest("https://craves.in/api/discovery/kitchens?latitude=0&longitude=0&radiusMeters=10000&page=1000&size=50"));
+    const response = await GET(new NextRequest("https://craves.in/api/discovery/kitchens?latitude=0&longitude=0&radiusMeters=5000&page=1000&size=50"));
     expect(response.status).toBe(200);
     expect(mocks.catalog).toHaveBeenCalledOnce();
   });
 });
 
-describe("dish discovery 10 km availability boundary", () => {
-  for (const radius of [undefined, "10000", "5000"]) {
+describe("dish discovery 5 km availability boundary", () => {
+  for (const radius of [undefined, "5000", "3000"]) {
     it(`uses the requested customer location and radius ${radius ?? "default"}`, async () => {
       const { GET } = await import("../../../app/api/discovery/menu-items/route");
-      const radiusMeters = Number(radius ?? "10000");
+      const radiusMeters = Number(radius ?? "5000");
       mocks.catalog.mockResolvedValue(Response.json({ latitude: 17.4483, longitude: 78.3915, radiusMeters,
         page: { page: 0, size: 20, totalElements: 0, totalPages: 0, hasNext: false }, menuItems: [] }));
       const params = new URLSearchParams({ latitude: "17.4483", longitude: "78.3915" });
@@ -73,7 +73,7 @@ describe("dish discovery 10 km availability boundary", () => {
       expect(mocks.catalog).toHaveBeenCalledWith(`/discovery/menu-items?latitude=17.4483&longitude=78.3915&radiusMeters=${radiusMeters}&page=0&size=20`);
     });
   }
-  for (const radius of ["10001", "50000", "0", "10000.5"]) {
+  for (const radius of ["5001", "10000", "0", "4999.5"]) {
     it(`rejects unsupported radius ${radius} before querying Catalog`, async () => {
       const { GET } = await import("../../../app/api/discovery/menu-items/route");
       const response = await GET(new NextRequest(`https://craves.in/api/discovery/menu-items?latitude=17.4483&longitude=78.3915&radiusMeters=${radius}`));

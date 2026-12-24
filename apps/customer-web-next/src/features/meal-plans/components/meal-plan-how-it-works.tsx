@@ -105,7 +105,7 @@ export function MealPlanHowItWorks() {
       <section className="rounded-2xl bg-[#F1F3F5] p-4 sm:p-5">
         <h2 className="text-base font-bold text-[#1A1A1A]">Delivery</h2>
         <p className="mt-1 text-sm leading-6 text-[#6B6B6B]">
-          Meals come to your saved address. You can choose from chefs within 10 km of it. Each
+          Meals come to your saved address. You can choose from chefs within 5 km of it. Each
           plan’s page lists its own meal times and rules.
         </p>
       </section>

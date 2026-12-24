@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 /** Which chefs near an address can take a meal on a weekday and slot, and whether a chef still has room. */
 @Component
 public class CustomPlanEligibility {
-    private static final int RADIUS_METRES = 10_000;
+    private static final int RADIUS_METRES = 5_000;
     // Same great-circle expression as SubscriptionRepository.metresBetween (a = the address, kp = the kitchen).
     private static final String DISTANCE = "(12742000 * asin(sqrt(power(sin(radians(kp.latitude - a.latitude) / 2), 2)"
         + " + cos(radians(a.latitude)) * cos(radians(kp.latitude)) * power(sin(radians(kp.longitude - a.longitude) / 2), 2))))";

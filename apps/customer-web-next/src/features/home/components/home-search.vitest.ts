@@ -30,8 +30,8 @@ const serverDish = {
 };
 const catalog = vi.fn(async (url: string) =>
   Response.json(url.startsWith("/api/discovery/menu-items")
-    ? { latitude: 17.4, longitude: 78.4, radiusMeters: 10_000, page, menuItems: url.includes("biryani") ? [serverDish] : [] }
-    : { latitude: 17.4, longitude: 78.4, radiusMeters: 10_000, page, kitchens: [] }),
+    ? { latitude: 17.4, longitude: 78.4, radiusMeters: 5_000, page, menuItems: url.includes("biryani") ? [serverDish] : [] }
+    : { latitude: 17.4, longitude: 78.4, radiusMeters: 5_000, page, kitchens: [] }),
 );
 
 function open(searchTerm: string, props: Partial<Parameters<typeof HomeSearchOverlay>[0]> = {}) {
@@ -88,8 +88,8 @@ it("adds the catalog's matches past the loaded pages a moment after typing stops
   await settle();
   expect(catalog).toHaveBeenCalledTimes(2);
   expect(catalog.mock.calls.map(([url]) => url)).toEqual([
-    "/api/discovery/menu-items?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=50&query=biryani",
-    "/api/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=10000&page=0&size=50&query=biryani",
+    "/api/discovery/menu-items?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=50&query=biryani",
+    "/api/discovery/kitchens?latitude=17.4&longitude=78.4&radiusMeters=5000&page=0&size=50&query=biryani",
   ]);
   expect(screen.getByText("Chicken Biryani")).toBeTruthy();
   expect(screen.getByRole("link", { name: /Mutton Biryani/ }).getAttribute("href")).toBe(`/dish/${serverDish.id}`);

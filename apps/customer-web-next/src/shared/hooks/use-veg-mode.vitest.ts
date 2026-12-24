@@ -70,11 +70,11 @@ it("asks the kitchens BFF twice, once for veg dishes only, and keeps the answer 
     }),
   );
   vi.stubGlobal("fetch", fetch);
-  const sets = await loadVegKitchens(17.46, 78.36, 10_000);
+  const sets = await loadVegKitchens(17.46, 78.36, 5_000);
   expect([...sets.pure]).toEqual(["a"]);
   expect([...sets.veg]).toEqual(["a", "b"]);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(fetch.mock.calls.map(([url]) => url.includes("foodType=VEG"))).toEqual([false, true]);
-  await loadVegKitchens(17.46, 78.36, 10_000);
+  await loadVegKitchens(17.46, 78.36, 5_000);
   expect(fetch).toHaveBeenCalledTimes(2);
 });

@@ -358,7 +358,7 @@ function DishDetailPage() {
                     </p>
                     <p className="mt-1 text-sm leading-6 text-[#6B6B6B]">
                       {delivery.status === "no"
-                        ? "It's outside the 10 km Craves browsing area for your selected address."
+                        ? "It's outside the 5 km Craves browsing area for your selected address."
                         : "We'll check that its kitchen delivers to you."}
                     </p>
                     <button

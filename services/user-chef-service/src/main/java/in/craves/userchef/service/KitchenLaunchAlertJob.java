@@ -48,7 +48,7 @@ public class KitchenLaunchAlertJob {
         for (WaitingSpot spot : alerts.waitingSpots(Math.max(1, properties.getBatchSize()))) {
             Optional<NearbyKitchen> kitchen;
             try {
-                // shortcut: asks at the ~110 m rounded spot, not each exact address; fine against a 10 km radius.
+                // shortcut: asks at the ~110 m rounded spot, not each exact address; fine against a 5 km radius.
                 kitchen = discovery.firstKitchen(spot.latitudeKey(), spot.longitudeKey());
             } catch (RuntimeException ex) {
                 log.warn("Kitchen launch alerts paused this run; discovery failed: {}", ex.getMessage());

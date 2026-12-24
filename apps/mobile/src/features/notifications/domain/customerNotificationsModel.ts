@@ -26,6 +26,7 @@ export type CustomerNotificationDestination =
   | {route: 'CustomerOrderTracking'; orderId: string}
   | {route: 'CustomerKitchenProfile'; kitchenId: string}
   | {route: 'CustomerSettingsDeleteAccount'}
+  | {route: 'PartyRequests'}
   | {route: 'CustomPlanRequest'; requestId: string};
 
 export interface CustomerNotificationGroup {
@@ -61,6 +62,7 @@ export function resolveCustomerNotificationCategory(
     targetType === 'REWARD' ||
     targetType === 'ACCOUNT' ||
     targetType === 'PLAN_REQUEST' ||
+    targetType === 'PARTY_REQUEST' ||
     targetType === 'SYSTEM' ||
     noticeType.includes('KITCHEN') ||
     noticeType.includes('REWARD') ||
@@ -179,6 +181,8 @@ export function resolveCustomerNotificationDestination(
       return {route: 'CustomerKitchenProfile', kitchenId: notice.targetId};
     case 'PLAN_REQUEST':
       return {route: 'CustomPlanRequest', requestId: notice.targetId};
+    case 'PARTY_REQUEST':
+      return {route: 'PartyRequests'};
     case 'ACCOUNT_DELETION':
       return {route: 'CustomerSettingsDeleteAccount'};
     default:

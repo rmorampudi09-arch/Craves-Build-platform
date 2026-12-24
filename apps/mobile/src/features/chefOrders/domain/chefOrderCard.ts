@@ -12,6 +12,7 @@ export function toOrderCardOrder(order: ChefOperationalOrder): OrderCardOrder {
     total: order.foodSubtotal,
     items: (order.items ?? []).map(item => ({
       name: item.itemName,
+      choices: item.choicesText,
       quantity: item.quantity,
       foodType: item.foodType as VegMarkType | undefined,
     })),

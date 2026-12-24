@@ -262,7 +262,8 @@ export function ChefEarningsScreen() {
           contentContainerStyle={styles.chips}
           horizontal
           keyboardShouldPersistTaps="handled"
-          showsHorizontalScrollIndicator={false}>
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipRow}>
           {PRESETS.map(preset => (
             <Chip key={preset.range} label={preset.label} onPress={() => setRange(preset.range)} selected={range === preset.range} />
           ))}
@@ -400,6 +401,8 @@ export function ChefEarningsScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Keeps the row at chip height when the page has room to spare.
+  chipRow: {flexGrow: 0},
   chips: {gap: spacing.xs},
   chip: {
     minHeight: touchTarget.minimum,

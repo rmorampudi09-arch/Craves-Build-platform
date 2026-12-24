@@ -15,7 +15,10 @@ import {useCustomerBottomNavScroll} from '../../../app/navigation/CustomerBottom
 import type {CustomerProfileStackParamList} from '../../../app/navigation/types';
 import {useAppDispatch, useAppSelector} from '../../../app/store/hooks';
 import {refreshCartSnapshot} from '../../cart/state/cartRefresh';
+import {useAdvancedFeature} from '../../../core/advanced/advancedFeatures';
 import {GroupOrdersModal, useGroupOrdersOn} from '../../groupOrders/GroupOrders';
+import {PartyOrdersFlow} from '../../partyOrders/PartyOrdersFlow';
+import {TeamMealsModal} from '../../teamMeals/TeamMeals';
 import {
   borderWidth,
   colors,
@@ -129,6 +132,16 @@ function ProfileReadyContent({
   const profile = data.profile;
   const name = resolveCustomerProfileDisplayName(profile);
   const groupOrdersOn = useGroupOrdersOn();
+  const partyOrdersOn = useAdvancedFeature('bulk-orders');
+  const teamMealsOn = useAdvancedFeature('corporate-meals');
+  const tasteOn = useAdvancedFeature('taste-memory');
+  /** Rows the server switches on; every other row is always there. */
+  const switched: Partial<Record<CustomerProfileMenuRowModel['id'], boolean>> = {
+    'group-orders': groupOrdersOn,
+    'party-requests': partyOrdersOn,
+    'team-meals': teamMealsOn,
+    taste: tasteOn,
+  };
 
   return (
     <View style={styles.content}>
@@ -152,7 +165,7 @@ function ProfileReadyContent({
       </Pressable>
 
       <View style={styles.menuCard}>
-        {CUSTOMER_PROFILE_MENU_ROWS.filter(row => row.id !== 'group-orders' || groupOrdersOn).map(row => (
+        {CUSTOMER_PROFILE_MENU_ROWS.filter(row => switched[row.id] ?? true).map(row => (
           <React.Fragment key={row.id}>
             {row.id === 'switch-chef' ? <SoundsRow /> : null}
             <ProfileMenuRow
@@ -174,6 +187,8 @@ export function CustomerProfileScreen() {
   const navigation = useNavigation<ProfileNavigation>();
   const dispatch = useAppDispatch();
   const [groupOrdersOpen, setGroupOrdersOpen] = useState(false);
+  const [partyOpen, setPartyOpen] = useState(false);
+  const [teamMealsOpen, setTeamMealsOpen] = useState(false);
   const identity = useAppSelector(state => state.auth.identity);
   const profileQuery = useCustomerProfileQuery();
   const bottomNavScroll = useCustomerBottomNavScroll();
@@ -267,6 +282,15 @@ export function CustomerProfileScreen() {
         case 'open-group-orders':
           setGroupOrdersOpen(true);
           return;
+        case 'open-party-requests':
+          setPartyOpen(true);
+          return;
+        case 'open-team-meals':
+          setTeamMealsOpen(true);
+          return;
+        case 'route-taste':
+          navigation.navigate('CustomerTaste');
+          return;
         case 'route-meal-plans':
           navigation.navigate('CustomerSettingsSubscription');
           return;
@@ -337,6 +361,7 @@ export function CustomerProfileScreen() {
       case 'error':
         return (
           <TerminalState
+            illustration="loadError"
             title="Profile could not be loaded"
             description={
               profileQuery.contractState.error.code === 'invalid-response'
@@ -392,6 +417,8 @@ export function CustomerProfileScreen() {
         onClose={() => setGroupOrdersOpen(false)}
         visible={groupOrdersOpen}
       />
+      {partyOpen ? <PartyOrdersFlow onClose={() => setPartyOpen(false)} /> : null}
+      <TeamMealsModal onClose={() => setTeamMealsOpen(false)} visible={teamMealsOpen} />
     </ScreenShell>
   );
 }

@@ -219,6 +219,7 @@ function MealPlanEditor({
   const [slots, setSlots] = React.useState<EditorSlot[]>(() => initialSlots(editable, schedule ?? undefined));
   const [day, setDay] = React.useState(() => slots[0]?.day ?? WEEK_ORDER[0]);
   const [photo, setPhoto] = React.useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [failedPhotoUri, setFailedPhotoUri] = React.useState<string | null>(null);
   const [photoError, setPhotoError] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState<'draft' | 'submit' | null>(null);
   const [busy, setBusy] = React.useState<'draft' | 'submit' | null>(null);
@@ -437,7 +438,9 @@ function MealPlanEditor({
     setCopying(false);
   };
 
-  const photoUri = photo?.uri ?? (photoSupported ? resolveApiImageUrl(plan?.imageUrl) : null);
+  const chosenPhotoUri = photo?.uri ?? (photoSupported ? resolveApiImageUrl(plan?.imageUrl) : null);
+  // A photo that will not load falls back to the Add photo tile instead of an empty box.
+  const photoUri = chosenPhotoUri === failedPhotoUri ? null : chosenPhotoUri;
   const unit = billingUnit(period);
   const status = plan ? chefPlanStatusPresentation(plan.status) : null;
   const dayLong = dayName(kind, day, 'long');
@@ -451,6 +454,7 @@ function MealPlanEditor({
               <Image
                 accessibilityIgnoresInvertColors
                 accessibilityLabel="Plan photo"
+                onError={() => setFailedPhotoUri(photoUri)}
                 resizeMode="cover"
                 source={{uri: photoUri}}
                 style={styles.photo}

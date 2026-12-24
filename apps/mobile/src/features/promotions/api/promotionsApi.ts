@@ -1,10 +1,12 @@
 import {httpClient} from '../../../core/http/httpClient';
-import type {
-  CartCoupon,
-  CartCoupons,
-  CouponDiscountKind,
-  CouponOffer,
-  CouponOfferState,
+import type {PaymentMethod} from '../../checkout/domain/checkoutTypes';
+import {
+  payWays,
+  type CartCoupon,
+  type CartCoupons,
+  type CouponDiscountKind,
+  type CouponOffer,
+  type CouponOfferState,
 } from '../domain/couponModel';
 
 export interface CouponCartItem {
@@ -58,43 +60,54 @@ function parseOffer(value: unknown): CouponOffer | null {
   };
 }
 
-function parseCartCoupon(value: unknown): CartCoupon | null {
+function parseCartCoupon(value: unknown, subtotalPaise: number, payWith?: PaymentMethod): CartCoupon | null {
   const raw = record(value);
   const offer = parseOffer(raw?.offer);
   const state = raw?.state as CouponOfferState;
   if (!raw || !offer || !STATES.has(state)) return null;
-  return {
-    offer,
-    state,
-    discountPaise: int(raw.discountPaise) ?? 0,
-    addMorePaise: int(raw.addMorePaise) ?? 0,
-    lockedReason: text(raw.lockedReason, 60),
-  };
+  const lockedReason = text(raw.lockedReason, 60);
+  // The cart sends no delivery fee (it is set when the bill is made), so for the server there is nothing to take off yet.
+  const feeUnknown = offer.discountKind === 'FREE_DELIVERY' && lockedReason === 'PROMO_NO_DELIVERY_FEE';
+  // Picking the coupon also chooses one of its ways to pay; refused with one of them already sent, it cannot be used.
+  const ways = payWays(offer);
+  const wayUnknown = (lockedReason === 'PROMO_PAYMENT_NEEDED' || lockedReason === 'PROMO_NOT_FOR_THIS_PAYMENT')
+    && ways.length > 0 && !(payWith && ways.includes(payWith));
+  if (feeUnknown || wayUnknown) {
+    // These answers also hide a minimum order the cart does not reach yet.
+    const addMorePaise = Math.max(0, offer.minOrderPaise - subtotalPaise);
+    return {offer, state: addMorePaise ? 'ADD_MORE' : 'APPLICABLE', discountPaise: 0, addMorePaise, lockedReason: null};
+  }
+  return {offer, state, discountPaise: int(raw.discountPaise) ?? 0, addMorePaise: int(raw.addMorePaise) ?? 0, lockedReason};
 }
 
-export function parseCartCoupons(value: unknown): CartCoupons | null {
+export function parseCartCoupons(value: unknown, payWith?: PaymentMethod): CartCoupons | null {
   const raw = record(value);
   if (!raw || !Array.isArray(raw.offers)) return null;
+  const subtotalPaise = int(raw.subtotalPaise) ?? 0;
   return {
-    subtotalPaise: int(raw.subtotalPaise) ?? 0,
+    subtotalPaise,
     bestPromotionId: text(raw.bestPromotionId, 64),
     // An offer this build cannot read is left out rather than failing the screen.
-    offers: raw.offers.map(parseCartCoupon).filter((coupon): coupon is CartCoupon => coupon !== null),
+    offers: raw.offers.map(offer => parseCartCoupon(offer, subtotalPaise, payWith)).filter((coupon): coupon is CartCoupon => coupon !== null),
   };
 }
 
 export const promotionsApi = {
   /**
    * Every coupon this customer could see for this cart, with its state. Read-only: nothing is held.
-   * No pincode, fee or payment is sent on purpose: checkout cannot honour area, free-delivery or
-   * payment coupons yet, so the server shows those as locked instead of applicable.
+   * payWith: the way to pay chosen for a coupon that is limited to some.
    */
-  async cartOffers(items: CouponCartItem[], code?: string): Promise<CartCoupons> {
+  async cartOffers(
+    items: CouponCartItem[],
+    {code, pincode, payWith}: {code?: string; pincode?: string; payWith?: PaymentMethod} = {},
+  ): Promise<CartCoupons> {
     const response = await httpClient.post<unknown>('/api/v1/advanced/promotions/cart-offers', {
       items: items.slice(0, 50),
       ...(code ? {code} : {}),
+      ...(pincode ? {deliveryPincode: pincode} : {}),
+      ...(payWith ? {payment: {method: payWith}} : {}),
     });
-    const parsed = parseCartCoupons(response);
+    const parsed = parseCartCoupons(response, payWith);
     if (!parsed) throw new Error('Coupons could not be read.');
     return parsed;
   },

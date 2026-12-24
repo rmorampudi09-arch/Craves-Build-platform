@@ -141,6 +141,10 @@ describe('customerNotificationsModel', () => {
     ).toHaveLength(1);
   });
 
+  it('opens the party requests for a party notice', () => {
+    expect(resolveCustomerNotificationDestination(notice({targetType: 'PARTY_REQUEST'}))).toEqual({route: 'PartyRequests'});
+  });
+
   it('applies a successful read exactly once and preserves an existing server read time', () => {
     const firstReadAt = '2026-08-09T10:00:00.000Z';
     const secondReadAt = '2026-08-09T10:05:00.000Z';

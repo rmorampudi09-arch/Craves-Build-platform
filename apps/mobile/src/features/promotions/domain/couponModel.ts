@@ -1,3 +1,6 @@
+import {formatPrice} from '../../../shared/format/rupees';
+import {PAYMENT_METHODS, type CheckoutPromotionRequest, type PaymentMethod} from '../../checkout/domain/checkoutTypes';
+
 /** Coupons screen model: the server's cart offers (advanced-features-service M28c) in the customer's words. */
 
 export type CouponOfferState = 'APPLICABLE' | 'ADD_MORE' | 'LOCKED';
@@ -29,6 +32,7 @@ export interface CouponOffer {
 export interface CartCoupon {
   offer: CouponOffer;
   state: CouponOfferState;
+  /** 0 on a usable coupon whose saving is not known yet: free delivery, or one that waits for a way to pay. */
   discountPaise: number;
   addMorePaise: number;
   lockedReason: string | null;
@@ -43,7 +47,7 @@ export interface CartCoupons {
 /** AUTO: Craves keeps the best applicable coupon on; PICKED: the customer chose one; NONE: the customer removed it. */
 export type CouponChoice =
   | {mode: 'AUTO'}
-  | {mode: 'PICKED'; promotionId: string}
+  | {mode: 'PICKED'; coupon: CartCoupon; payWith?: PaymentMethod}
   | {mode: 'NONE'};
 
 export const COUPON_CODE_PATTERN = /^[A-Z0-9]{4,20}$/;
@@ -52,17 +56,8 @@ export function normalizeCouponCode(typed: string): string {
   return typed.replace(/\s+/g, '').toUpperCase();
 }
 
-function groupIndian(whole: number): string {
-  const digits = String(whole);
-  if (digits.length <= 3) return digits;
-  const head = digits.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
-  return `${head},${digits.slice(-3)}`;
-}
-
 export function rupees(paise: number): string {
-  const whole = Math.floor(paise / 100);
-  const rest = paise % 100;
-  return `₹${groupIndian(whole)}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
+  return formatPrice(paise / 100);
 }
 
 const DAY_NAMES: Record<string, string> = {
@@ -91,6 +86,28 @@ export function discountLine(offer: CouponOffer): string {
   }
 }
 
+export const PAY_LABELS: Record<PaymentMethod, string> = {UPI: 'UPI', CARD: 'Card', NETBANKING: 'Net banking', WALLET: 'Wallet'};
+
+/**
+ * The ways to pay a coupon is for; empty when any will do. Also empty for a coupon for one UPI app or card
+ * network: checkout cannot promise that, so such a coupon stays locked.
+ */
+export function payWays(offer: CouponOffer): PaymentMethod[] {
+  if (offer.upiApps?.length || offer.cardNetworks?.length) return [];
+  return PAYMENT_METHODS.filter(method => offer.paymentMethods?.includes(method));
+}
+
+/** "You save ₹50", or what the coupon does while its saving is not known yet. */
+export function savingText(coupon: CartCoupon): string {
+  if (coupon.discountPaise > 0) return `You save ${rupees(coupon.discountPaise)}`;
+  return `${discountLine(coupon.offer)}, ${payWays(coupon.offer).length ? '' : 'taken off '}${whenTakenOff(coupon.offer)}`;
+}
+
+/** When a saving that is not known yet comes off. */
+export function whenTakenOff(offer: CouponOffer): string {
+  return payWays(offer).length ? `when you pay with ${paymentWords(offer)}` : 'at checkout';
+}
+
 /** One short line of terms under a coupon: discount and minimum order. */
 export function termsLine(offer: CouponOffer): string {
   const minimum = offer.minOrderPaise > 0 ? ` · orders above ${rupees(offer.minOrderPaise)}` : '';
@@ -99,11 +116,11 @@ export function termsLine(offer: CouponOffer): string {
 
 const UPI_APP_NAMES: Record<string, string> = {PHONEPE: 'PhonePe', GPAY: 'Google Pay', GOOGLEPAY: 'Google Pay', PAYTM: 'Paytm', BHIM: 'BHIM', CRED: 'CRED'};
 
-function paymentWords(offer: CouponOffer): string {
+export function paymentWords(offer: CouponOffer): string {
   if (offer.upiApps.length) return `${offer.upiApps.map(app => UPI_APP_NAMES[app] ?? app.charAt(0) + app.slice(1).toLowerCase()).join(' or ')} UPI`;
   if (offer.cardNetworks.length) return `${offer.cardNetworks.join(' or ')} cards`;
-  if (offer.paymentMethods.length) return offer.paymentMethods.map(method => method === 'UPI' ? 'UPI' : method.toLowerCase()).join(' or ');
-  return 'some payments';
+  const ways = payWays(offer);
+  return ways.length ? ways.map(way => way === 'UPI' ? 'UPI' : PAY_LABELS[way].toLowerCase()).join(' or ') : 'some payments';
 }
 
 /** Why a coupon can't be used on this order, in plain words (lockedReason is the server's error code). */
@@ -133,13 +150,17 @@ export function lockedReasonText(coupon: CartCoupon): string {
     case 'PROMO_NOT_FOR_YOU':
       return 'Not for your account';
     case 'PROMO_PINCODE_NEEDED':
+      return 'Only in some areas. Choose a delivery address with a pincode';
     case 'PROMO_NOT_IN_YOUR_AREA':
-      return 'Only in some areas, not in the app yet';
+      return 'Not available at your delivery address';
     case 'PROMO_PAYMENT_NEEDED':
     case 'PROMO_NOT_FOR_THIS_PAYMENT':
-      return `Only when paying with ${paymentWords(offer)}, not in the app yet`;
+      // Refused although its way to pay was chosen: it is for the cards of one bank.
+      return payWays(offer).length
+        ? 'Only for the cards of some banks. It can’t be used in the app yet'
+        : `Only when paying with ${paymentWords(offer)}. It can’t be used in the app yet`;
     case 'PROMO_NO_DELIVERY_FEE':
-      return 'Free delivery coupons are not in the app yet';
+      return 'This order has no delivery fee to take off';
     case 'PROMO_ADD_MORE_ITEMS':
       return `Add more of these dishes: buy ${offer.buyQuantity ?? 1}, get ${offer.freeQuantity ?? 1} free`;
     case 'PROMO_CHECK_UNAVAILABLE':
@@ -152,16 +173,18 @@ export function lockedReasonText(coupon: CartCoupon): string {
 /** The coupon on this order now, or null. A picked coupon that stopped working is dropped (see couponDropped). */
 export function appliedCoupon(coupons: CartCoupons | null, choice: CouponChoice): CartCoupon | null {
   if (!coupons || choice.mode === 'NONE') return null;
-  const id = choice.mode === 'PICKED' ? choice.promotionId : coupons.bestPromotionId;
+  const id = choice.mode === 'PICKED' ? choice.coupon.offer.id : coupons.bestPromotionId;
   const found = coupons.offers.find(coupon => coupon.offer.id === id);
-  return found && found.state === 'APPLICABLE' && found.discountPaise > 0 ? found : null;
+  if (found?.state !== 'APPLICABLE') return null;
+  return found.discountPaise > 0 || found.offer.discountKind === 'FREE_DELIVERY' || payWays(found.offer).length ? found : null;
 }
 
 /** The picked coupon when it no longer works on this cart (show why, then fall back). */
 export function couponDropped(coupons: CartCoupons | null, choice: CouponChoice): CartCoupon | null {
   if (!coupons || choice.mode !== 'PICKED') return null;
-  const found = coupons.offers.find(coupon => coupon.offer.id === choice.promotionId);
-  return found && found.state !== 'APPLICABLE' ? found : null;
+  const found = coupons.offers.find(coupon => coupon.offer.id === choice.coupon.offer.id);
+  if (!found) return {...choice.coupon, state: 'LOCKED', discountPaise: 0, addMorePaise: 0, lockedReason: null};
+  return found.state !== 'APPLICABLE' ? found : null;
 }
 
 /** What a dropped coupon needs, in one sentence. */
@@ -173,10 +196,10 @@ export function droppedText(coupon: CartCoupon): string {
   return `${name} was removed. ${lockedReasonText(coupon)}.`;
 }
 
-/** The checkout request's promotion: the coupon's code, or {} for an offer that needs none. */
-export function checkoutPromotion(coupon: CartCoupon | null): {code?: string} | undefined {
+/** The checkout request's promotion: the coupon's code, or {} for an offer that needs none, and the chosen way to pay. */
+export function checkoutPromotion(coupon: CartCoupon | null, payWith?: PaymentMethod): CheckoutPromotionRequest | undefined {
   if (!coupon) return undefined;
-  return coupon.offer.code ? {code: coupon.offer.code} : {};
+  return {...(coupon.offer.code ? {code: coupon.offer.code} : {}), ...(payWith ? {paymentMethod: payWith} : {})};
 }
 
 /** Screen groups, in the server's order (biggest saving first, nearest to unlock first). */
@@ -189,14 +212,36 @@ export function groupCoupons(coupons: CartCoupons | null) {
   };
 }
 
+const REFUSED: Record<string, string> = {
+  PROMO_PINCODE_NEEDED: 'This coupon needs a delivery address with a pincode',
+  PROMO_NOT_IN_YOUR_AREA: 'This coupon is not available at your delivery address',
+  PROMO_NO_DELIVERY_FEE: 'This order has no delivery fee to take off',
+  PROMO_DELIVERY_FEE_CHANGED: 'The delivery fee changed',
+  PROMO_PAYMENT_NEEDED: 'This coupon is only for some ways to pay',
+  PROMO_NOT_FOR_THIS_PAYMENT: 'This coupon is not for the way to pay you chose',
+  PROMO_PAYMENT_NOT_SUPPORTED: 'This coupon can’t be used in the app yet',
+  PROMO_PERSON_LIMIT: 'You have already used this coupon',
+  PROMO_EXHAUSTED: 'This coupon has run out',
+  PROMO_MIN_ORDER: 'Your order is below the minimum for this coupon',
+};
+
+const TEMPORARY = new Set(['PROMOTIONS_BUSY', 'PROMOTIONS_UNAVAILABLE', 'PROMOTION_CONTEXT_MISMATCH', 'PROMOTION_PRICE_CHANGED']);
+
+/** The server asks to try again: the coupon stays on the cart, or the next try would charge the full price. */
+export function couponRefusalIsTemporary(code: string): boolean {
+  return TEMPORARY.has(code);
+}
+
 /** What a checkout refusal of the coupon says, by order-service / promotions error code. */
 export function checkoutCouponRefusal(code: string): string | null {
   if (code === 'PROMOTIONS_NOT_ENABLED' || code === 'PROMOTION_UNAVAILABLE') {
     return 'Coupons are paused right now. Checkout again to continue without one.';
   }
-  if (code === 'PROMOTIONS_BUSY') return 'Coupons are busy right now. Please try again in a moment.';
+  if (couponRefusalIsTemporary(code)) {
+    return 'Your coupon could not be checked just now. Please try again, or remove the coupon to continue without it.';
+  }
   if (code.startsWith('PROMO')) {
-    return 'This coupon could not be used for this order, so it was removed. Checkout again to continue without it.';
+    return `${REFUSED[code] ?? 'This coupon could not be used for this order'}, so it was removed. Checkout again to continue without it.`;
   }
   return null;
 }

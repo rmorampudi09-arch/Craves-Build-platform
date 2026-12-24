@@ -59,6 +59,7 @@ export function DiscoverySearchInput({
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus={autoFocus}
+        maxFontSizeMultiplier={1.1}
         onChangeText={onChangeText}
         onFocus={onFocus}
         placeholder={placeholder}

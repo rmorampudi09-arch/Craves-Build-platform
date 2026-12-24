@@ -170,7 +170,7 @@ export function CustomerOrderReviewScreen() {
       setSelectedTags(saved.tagCodes);
       Alert.alert(
         existing ? 'Review updated' : 'Review submitted',
-        'Your review is pending moderation before it can appear publicly.',
+        'We check every review before it is shown to others.',
       );
     } catch (error) {
       const apiError = toAppApiError(error);
@@ -193,7 +193,7 @@ export function CustomerOrderReviewScreen() {
 
   return (
     <ScreenShell
-      edges={['top']}
+      edges={['top', 'bottom']}
       keyboardAvoiding
       testID="customer-order-review">
       <View style={styles.screen}>
@@ -206,12 +206,11 @@ export function CustomerOrderReviewScreen() {
               styles.headerAction,
               pressed && styles.pressed,
             ]}>
-            <Icon name="arrow-left" size={iconSize.md} surface={false} />
+            <Icon name="arrow-left" size={iconSize.md} color={colors.espressoBrown} surface={false} />
           </Pressable>
           <Text accessibilityRole="header" style={styles.headerTitle}>
             Rate your order
           </Text>
-          <View style={styles.headerSpacer} />
         </View>
 
         {loading ? (
@@ -247,7 +246,7 @@ export function CustomerOrderReviewScreen() {
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Overall rating</Text>
               <Text style={styles.sectionCaption}>
-                Choose one rating from 1 to 5.
+                5 is the best.
               </Text>
               <View style={styles.ratingRow}>
                 {RATINGS.map(value => {
@@ -281,8 +280,7 @@ export function CustomerOrderReviewScreen() {
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>What stood out?</Text>
                 <Text style={styles.sectionCaption}>
-                  Optional. These choices come from the current Craves review
-                  taxonomy.
+                  Optional. Choose any that fit.
                 </Text>
                 <View style={styles.tagsWrap}>
                   {tags.map(tag => {
@@ -332,8 +330,8 @@ export function CustomerOrderReviewScreen() {
 
             <View style={styles.privacyCard}>
               <Text style={styles.privacyText}>
-                Your review is moderated before public display. Customer
-                identity and delivery details are not part of the public review.
+                We check every review before it is shown. Your name and address
+                are never shown with it.
               </Text>
             </View>
 
@@ -385,9 +383,7 @@ const styles = StyleSheet.create({
     color: colors.espressoBrown,
     fontSize: typography.heading,
     fontWeight: fontWeight.bold,
-    textAlign: 'center',
   },
-  headerSpacer: {width: 44},
   loading: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   content: {padding: spacing.md, paddingBottom: spacing.xxl},
   card: {

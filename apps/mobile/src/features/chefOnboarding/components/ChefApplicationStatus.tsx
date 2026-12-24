@@ -50,7 +50,7 @@ export function WhatHappensNext() {
 
 export function ApplicationFacts({application, phase}: {application: ChefApplicationSummary; phase: ChefApplicationPhase}) {
   const rows: [string, string][] = [
-    application.referenceCode ? ['Application reference', application.referenceCode] : ['Application ID', application.id ?? ''],
+    application.referenceCode ? ['Reference', application.referenceCode] : ['Application ID', application.id ?? ''],
     ['Submitted on', phase === 'DRAFT' ? '' : formatDate(application.submittedAt)],
     ['Last reviewed', formatDate(application.reviewedAt)],
   ];

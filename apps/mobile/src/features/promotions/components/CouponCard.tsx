@@ -1,8 +1,10 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {colors, fontWeight, iconSize, radius, spacing, typography} from '../../../design/tokens';
+import {Chip} from '../../../shared/components/Chip';
 import {Icon} from '../../../shared/components/Icon';
-import {rupees, type CartCoupon} from '../domain/couponModel';
+import type {PaymentMethod} from '../../checkout/domain/checkoutTypes';
+import {PAY_LABELS, payWays, savingText, type CartCoupon} from '../domain/couponModel';
 
 /** The coupon row in the cart: applied coupon with its saving, or "Apply coupon". */
 export function CouponCard({
@@ -12,6 +14,8 @@ export function CouponCard({
   onOpen,
   readOnly = false,
   summary,
+  payWith,
+  onPayWith,
 }: {
   applied: CartCoupon | null;
   /** Checkout step: the coupon already on the bill, shown without a way to change it there. */
@@ -20,16 +24,20 @@ export function CouponCard({
   dropped?: string | null;
   onOpen?: () => void;
   readOnly?: boolean;
+  /** The chosen way to pay, for a coupon that is only for some. */
+  payWith?: PaymentMethod;
+  onPayWith?: (method: PaymentMethod) => void;
 }) {
   const on = Boolean(applied || summary);
   const title = summary
     ? `${summary.label} applied`
     : applied ? `${applied.offer.code ?? applied.offer.title} applied` : 'Apply coupon';
+  const ways = applied && onPayWith ? payWays(applied.offer) : [];
   const others = applied ? workingCount - 1 : workingCount;
   const subtitle = summary
     ? `You save ${summary.saving} on this order`
     : applied
-    ? `You save ${rupees(applied.discountPaise)} on this order`
+    ? applied.discountPaise > 0 ? `${savingText(applied)} on this order` : savingText(applied)
     : workingCount > 0
       ? `${workingCount} ${workingCount === 1 ? 'coupon works' : 'coupons work'} on this order`
       : 'See coupons and offers';
@@ -75,6 +83,20 @@ export function CouponCard({
           </View>
         ) : null}
       </Pressable>
+      {ways.length > 0 ? (
+        <View style={styles.payWith} testID="coupon-pay-with">
+          <Text style={styles.payWithLabel}>Pay with</Text>
+          {ways.map(way => (
+            <Chip
+              key={way}
+              label={PAY_LABELS[way]}
+              accessibilityLabel={`Pay with ${PAY_LABELS[way]}`}
+              selected={way === payWith}
+              onPress={() => onPayWith?.(way)}
+            />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -115,6 +137,8 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   moreText: {color: colors.textSecondary, fontSize: typography.small},
+  payWith: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm},
+  payWithLabel: {color: colors.textSecondary, fontSize: typography.small, fontWeight: fontWeight.semibold},
   dropped: {
     flexDirection: 'row',
     alignItems: 'flex-start',

@@ -59,6 +59,8 @@ jest.mock('../../features/discoveryFilters/screens/CustomerFilterSortScreen', ()
 jest.mock('../../features/discoverySearch/screens/CustomerHomeSearchScreen', () => mockScreenModule('CustomerHomeSearchScreen'));
 jest.mock('../../features/favorites/screens/CustomerFavoritesRouteScreen', () => mockScreenModule('CustomerFavoritesRouteScreen'));
 jest.mock('../../features/home/screens/CustomerHomeRouteScreen', () => mockScreenModule('CustomerHomeRouteScreen'));
+jest.mock('../../features/smartSearch/CustomerAskCravesScreen', () => mockScreenModule('CustomerAskCravesScreen'));
+jest.mock('../../features/tasteMemory/CustomerTasteScreen', () => mockScreenModule('CustomerTasteScreen'));
 jest.mock('../../features/referralsV2/screens/CustomerReferralScreens', () => mockScreenModule('CustomerShareInvitationScreen'));
 jest.mock('../../features/kitchenProfile/screens/CustomerKitchenProfileScreen', () => mockScreenModule('CustomerKitchenProfileScreen'));
 jest.mock('../../features/notifications/screens/CustomerNotificationsRouteScreen', () => mockScreenModule('CustomerNotificationsRouteScreen'));

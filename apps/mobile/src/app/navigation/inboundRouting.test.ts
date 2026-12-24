@@ -122,4 +122,15 @@ describe('inboundRouting', () => {
     dedupe.release(destination);
     expect(dedupe.claim(destination, 3_001)).toBe(true);
   });
+
+  it('opens a tapped phone notice on the right page of each side', () => {
+    const open = (candidate: Parameters<typeof resolveInboundRoute>[0], context: InboundRouteContext) => {
+      const resolution = resolveInboundRoute(candidate, context);
+      return resolution.status === 'NAVIGATE' ? resolution.destination : resolution.status;
+    };
+    expect(open({kind: 'DELIVERY', orderId: ORDER_ID}, customerContext)).toEqual({kind: 'CUSTOMER_ORDER_TRACKING', orderId: ORDER_ID});
+    expect(open({kind: 'DELIVERY', orderId: ORDER_ID}, chefContext)).toEqual({kind: 'CHEF_ORDER_DETAIL', orderId: ORDER_ID});
+    expect(open({kind: 'NOTICES'}, customerContext)).toEqual({kind: 'CUSTOMER_NOTICES'});
+    expect(open({kind: 'NOTICES'}, chefContext)).toEqual({kind: 'CHEF_NOTICES'});
+  });
 });

@@ -336,7 +336,7 @@ function TopKitchenCard({
         </LiquidGlassSurface>
 
         <View pointerEvents="none" style={styles.kitchenOverlay}>
-          <Text numberOfLines={1} style={styles.kitchenName}>
+          <Text maxFontSizeMultiplier={1} numberOfLines={2} style={styles.kitchenName}>
             {kitchen.kitchenName}
           </Text>
           <View style={styles.kitchenFacts}>

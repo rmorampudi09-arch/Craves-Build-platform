@@ -42,7 +42,8 @@ function PastRow({order, onOpen}: {order: ChefOperationalOrder; onOpen: () => vo
         .join(', ')}
       onPress={onOpen}
       right={<StatusChip label={chip.label} tone={chip.tone} />}
-      subtitle={[dishes, [when, order.customerName].filter(Boolean).join(' · ')].filter(Boolean).join('\n')}
+      // The dishes come last: a long list is what gets cut, never the time and the name.
+      subtitle={[[when, order.customerName].filter(Boolean).join(' · '), dishes].filter(Boolean).join('\n')}
       title={order.foodSubtotal !== undefined ? `${number} · ${formatRupees(order.foodSubtotal)}` : number}
     />
   );

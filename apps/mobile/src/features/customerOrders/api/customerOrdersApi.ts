@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {parseChefAcceptance} from '../../../shared/chefAcceptance/chefAcceptance';
+import {orderChoicesText} from '../../menuOptions/domain/menuOptions';
 import {AppApiError} from '../../../core/http/apiError';
 import {httpClient} from '../../../core/http/httpClient';
 import {captureException} from '../../../core/observability/observability';
@@ -71,6 +72,8 @@ const itemSchema = z.object({
   unitPrice: decimalSchema,
   quantity: z.number().int().min(1).max(100),
   lineTotal: decimalSchema,
+  // Newer parts are read loosely: an odd value must not hide the order.
+  chosenOptions: z.unknown().optional().transform(orderChoicesText),
 });
 
 const orderSchema = z.object({
@@ -87,6 +90,7 @@ const orderSchema = z.object({
   deliveryFee: decimalSchema,
   grandTotal: decimalSchema,
   chefResponseNote: nullableTrimmed(500),
+  chefNote: z.unknown().optional().transform(note => (typeof note === 'string' && note.trim()) || undefined),
   prepTimeMinutes: z.number().int().min(1).max(1440).nullable(),
   deliveryAddress: addressSchema.nullable(),
   items: z.array(itemSchema).max(100),
@@ -111,8 +115,9 @@ function toCustomerOrder(order: ParsedOrder): CustomerOrder {
     taxAmount: {amount: order.taxAmount, currency},
     deliveryFee: {amount: order.deliveryFee, currency},
     grandTotal: {amount: order.grandTotal, currency},
-    items: order.items.map(item => ({
+    items: order.items.map(({chosenOptions, ...item}) => ({
       ...item,
+      ...(chosenOptions ? {choicesText: chosenOptions} : {}),
       unitPrice: {amount: item.unitPrice, currency},
       lineTotal: {amount: item.lineTotal, currency},
     })),

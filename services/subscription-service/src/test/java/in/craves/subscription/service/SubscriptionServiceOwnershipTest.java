@@ -118,7 +118,7 @@ class SubscriptionServiceOwnershipTest {
     }
 
     @Test
-    void addressFartherThanTenKilometresFromTheChefIsRejectedBeforeAnySubscriptionIsCreated() {
+    void addressFartherThanFiveKilometresFromTheChefIsRejectedBeforeAnySubscriptionIsCreated() {
         CurrentUser customer = new CurrentUser(CUSTOMER_ID, "firebase-customer", "+918888888888", List.of("CUSTOMER"));
         UUID planId = UUID.fromString("44444444-4444-4444-8444-444444444444");
         UUID addressId = UUID.fromString("66666666-6666-4666-8666-666666666666");
@@ -126,7 +126,7 @@ class SubscriptionServiceOwnershipTest {
         when(repository.findActivePlanById(planId)).thenReturn(Optional.of(stored));
         when(repository.isPlanAcceptingSubscribers(planId)).thenReturn(true);
         when(capacityService.isPlanBookable(stored)).thenReturn(true);
-        when(repository.isAddressNearChef(CUSTOMER_ID, addressId, CHEF_ID, 10_000)).thenReturn(false);
+        when(repository.isAddressNearChef(CUSTOMER_ID, addressId, CHEF_ID, 5_000)).thenReturn(false);
         CreateSubscriptionRequest request = new CreateSubscriptionRequest(planId, LocalDate.now().plusDays(1), addressId, null);
 
         assertThatThrownBy(() -> service.createSubscription(request, "enroll-key-0001", customer))

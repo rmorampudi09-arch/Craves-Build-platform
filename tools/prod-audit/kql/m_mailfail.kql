@@ -1,0 +1,8 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "notification"
+| where TimeGenerated between (datetime(2026-12-24 12:30) .. datetime(2026-12-24 13:50))
+| where Log_s has_any ("Email delivery", "ACS_EMAIL", "DEAD_LETTERED", "dead-letter", "Push delivery", "delivery failed", "CRAVES_ALERT") 
+| extend m=replace_regex(replace_regex(Log_s, @"[\w.+-]+@[\w.-]+", "<email>"), @"^\S+\s+(INFO|WARN|ERROR)\s+\d+\s+---\s+\[[^\]]*\]\s+\[[^\]]*\]\s+(\[[^\]]*\]\s+)?", @"\1 ")
+| extend m=replace_regex(m, @"([0-9a-fA-F]{8})-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", @"\1…")
+| order by TimeGenerated asc | take 14
+| project a_t=format_datetime(TimeGenerated,"HH:mm:ss"), b_m=substring(m, 0, 330)

@@ -57,4 +57,20 @@ class AdminDirectoryServiceTest {
         assertEquals("ADMIN_DIRECTORY_QUERY_INVALID", error.getCode());
         verifyNoInteractions(jdbcTemplate);
     }
+
+    @Test
+    void readsListReferencesIdBatchesAndNameStarts() {
+        CurrentUser admin = new CurrentUser(UUID.randomUUID(), "firebase", "+919999999999", List.of("ADMIN"));
+        String reason = "Customer support case 1842";
+        String two = UUID.randomUUID() + "," + UUID.randomUUID();
+
+        assertEquals("REF", service.search(admin, "582740AB", reason).queryType());
+        assertEquals("NAME", service.search(admin, "deadbeef", reason).queryType());
+        assertEquals("NAME", service.search(admin, "Neha", reason).queryType());
+        assertEquals("UUIDS", service.search(admin, two, reason).queryType());
+        assertEquals("UUID", service.search(admin, UUID.randomUUID().toString(), reason).queryType());
+        String tooMany = String.join(",", java.util.Collections.nCopies(101, UUID.randomUUID().toString()));
+        assertEquals("ADMIN_DIRECTORY_QUERY_TOO_LONG",
+            assertThrows(ApiException.class, () -> service.search(admin, tooMany, reason)).getCode());
+    }
 }

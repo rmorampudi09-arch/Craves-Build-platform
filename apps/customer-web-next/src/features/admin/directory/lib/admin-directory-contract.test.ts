@@ -26,7 +26,7 @@ test("directory search accepts bounded masked hits and discards undeclared field
 
 test("directory search rejects unbounded or malformed results", () => {
   assert.equal(parseAdminDirectorySearch({ ...search, correlationId: "bad" }), null);
-  assert.equal(parseAdminDirectorySearch({ ...search, hits: Array.from({ length: 21 }, () => search.hits[0]) }), null);
+  assert.equal(parseAdminDirectorySearch({ ...search, hits: Array.from({ length: 201 }, () => search.hits[0]) }), null);
   assert.equal(parseAdminDirectorySearch({ ...search, hits: [{ ...search.hits[0], entityType: "ADMIN" }] }), null);
 });
 

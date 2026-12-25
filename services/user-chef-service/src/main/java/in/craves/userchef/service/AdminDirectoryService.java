@@ -32,6 +32,7 @@ import org.springframework.util.StringUtils;
 @Service
 public class AdminDirectoryService {
     private static final int MAX_RESULTS = 20;
+    private static final int MAX_BATCH_RESULTS = 200;
     private static final int MIN_REASON_LENGTH = 10;
     private static final int MAX_REASON_LENGTH = 500;
     private static final int MAX_QUERY_LENGTH = 255;
@@ -52,13 +53,15 @@ public class AdminDirectoryService {
 
         switch (query.type()) {
             case "UUID" -> searchByUuid(query.value(), hits);
+            case "UUIDS" -> searchByIdentityIds(query.value(), hits);
+            case "REF" -> searchByReference(query.value(), hits);
             case "EMAIL" -> searchByEmail(query.value(), hits);
             case "PHONE" -> searchByPhone(query.value(), hits);
             case "NAME" -> searchByName(query.value(), hits);
             default -> throw ApiException.badRequest("ADMIN_DIRECTORY_QUERY_INVALID", "Unsupported directory search query");
         }
 
-        List<DirectoryHit> bounded = hits.stream().limit(MAX_RESULTS).toList();
+        List<DirectoryHit> bounded = hits.stream().limit(query.type().equals("UUIDS") ? MAX_BATCH_RESULTS : MAX_RESULTS).toList();
         audit(admin.identityId(), correlationId, "SEARCH", query.type(), query.value(), null, bounded.size(), reason);
         return new DirectorySearchResponse(correlationId, query.type(), bounded);
     }
@@ -156,6 +159,43 @@ public class AdminDirectoryService {
         ));
     }
 
+    // Names for one page of the admin "All users" list: accounts are in Auth, names are here.
+    private void searchByIdentityIds(String value, List<DirectoryHit> hits) {
+        hits.addAll(jdbcTemplate.query(
+            "SELECT id, identity_id, registered_phone_number, first_name, last_name, email " +
+                "FROM customer_profile WHERE identity_id::text = ANY(string_to_array(?, ',')) " +
+                "AND btrim(coalesce(first_name, '') || coalesce(last_name, '')) <> ''",
+            (rs, rowNum) -> customerHit(rs, "ID", rs.getString("identity_id")),
+            value
+        ));
+        hits.addAll(jdbcTemplate.query(
+            "SELECT id, identity_id, phone_number, email, first_name, last_name, status " +
+                "FROM chef_application WHERE identity_id::text = ANY(string_to_array(?, ',')) " +
+                "AND btrim(coalesce(first_name, '') || coalesce(last_name, '')) <> ''",
+            (rs, rowNum) -> chefHit(rs, "ID", rs.getString("identity_id")),
+            value
+        ));
+    }
+
+    // The 8-character reference the admin lists show is the start of the record or account ID.
+    private void searchByReference(String value, List<DirectoryHit> hits) {
+        String prefix = value + "%";
+        hits.addAll(jdbcTemplate.query(
+            "SELECT id, identity_id, registered_phone_number, first_name, last_name, email " +
+                "FROM customer_profile WHERE id::text LIKE ? OR identity_id::text LIKE ? LIMIT 10",
+            (rs, rowNum) -> customerHit(rs, "ID", value),
+            prefix,
+            prefix
+        ));
+        hits.addAll(jdbcTemplate.query(
+            "SELECT id, identity_id, phone_number, email, first_name, last_name, status " +
+                "FROM chef_application WHERE id::text LIKE ? OR identity_id::text LIKE ? LIMIT 10",
+            (rs, rowNum) -> chefHit(rs, "ID", value),
+            prefix,
+            prefix
+        ));
+    }
+
     private void searchByEmail(String value, List<DirectoryHit> hits) {
         hits.addAll(jdbcTemplate.query(
             "SELECT id, identity_id, registered_phone_number, first_name, last_name, email " +
@@ -191,41 +231,27 @@ public class AdminDirectoryService {
         ));
     }
 
+    // The start of a name is enough. The name pattern in normalizeQuery allows no LIKE wildcard.
     private void searchByName(String value, List<DirectoryHit> hits) {
-        String[] parts = value.split("\\s+", 2);
-        String first = parts[0];
-        String last = parts.length > 1 ? parts[1] : null;
-        if (last == null) {
-            hits.addAll(jdbcTemplate.query(
-                "SELECT id, identity_id, registered_phone_number, first_name, last_name, email " +
-                    "FROM customer_profile WHERE lower(first_name) = ? OR lower(last_name) = ? ORDER BY updated_at DESC LIMIT 10",
-                (rs, rowNum) -> customerHit(rs, "NAME", value),
-                first,
-                first
-            ));
-            hits.addAll(jdbcTemplate.query(
-                "SELECT id, identity_id, phone_number, email, first_name, last_name, status " +
-                    "FROM chef_application WHERE lower(first_name) = ? OR lower(last_name) = ? ORDER BY updated_at DESC LIMIT 10",
-                (rs, rowNum) -> chefHit(rs, "NAME", value),
-                first,
-                first
-            ));
-        } else {
-            hits.addAll(jdbcTemplate.query(
-                "SELECT id, identity_id, registered_phone_number, first_name, last_name, email " +
-                    "FROM customer_profile WHERE lower(first_name) = ? AND lower(last_name) = ? ORDER BY updated_at DESC LIMIT 10",
-                (rs, rowNum) -> customerHit(rs, "NAME", value),
-                first,
-                last
-            ));
-            hits.addAll(jdbcTemplate.query(
-                "SELECT id, identity_id, phone_number, email, first_name, last_name, status " +
-                    "FROM chef_application WHERE lower(first_name) = ? AND lower(last_name) = ? ORDER BY updated_at DESC LIMIT 10",
-                (rs, rowNum) -> chefHit(rs, "NAME", value),
-                first,
-                last
-            ));
-        }
+        String prefix = value + "%";
+        hits.addAll(jdbcTemplate.query(
+            "SELECT id, identity_id, registered_phone_number, first_name, last_name, email FROM customer_profile " +
+                "WHERE lower(first_name) LIKE ? OR lower(last_name) LIKE ? OR lower(btrim(first_name) || ' ' || btrim(last_name)) LIKE ? " +
+                "ORDER BY updated_at DESC LIMIT 10",
+            (rs, rowNum) -> customerHit(rs, "NAME", value),
+            prefix,
+            prefix,
+            prefix
+        ));
+        hits.addAll(jdbcTemplate.query(
+            "SELECT id, identity_id, phone_number, email, first_name, last_name, status FROM chef_application " +
+                "WHERE lower(first_name) LIKE ? OR lower(last_name) LIKE ? OR lower(btrim(first_name) || ' ' || btrim(last_name)) LIKE ? " +
+                "ORDER BY updated_at DESC LIMIT 10",
+            (rs, rowNum) -> chefHit(rs, "NAME", value),
+            prefix,
+            prefix,
+            prefix
+        ));
     }
 
     private DirectoryHit customerHit(ResultSet rs, String matchField, String query) throws SQLException {
@@ -393,6 +419,9 @@ public class AdminDirectoryService {
             throw ApiException.badRequest("ADMIN_DIRECTORY_QUERY_REQUIRED", "Search query is required");
         }
         String trimmed = value.trim();
+        if (trimmed.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(,[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}){1,99}")) {
+            return new SearchQuery("UUIDS", trimmed.toLowerCase(Locale.ROOT));
+        }
         if (trimmed.length() > MAX_QUERY_LENGTH) {
             throw ApiException.badRequest("ADMIN_DIRECTORY_QUERY_TOO_LONG", "Search query is too long");
         }
@@ -406,11 +435,15 @@ public class AdminDirectoryService {
         if (phone != null) {
             return new SearchQuery("PHONE", phone);
         }
+        // Needs a digit, so an eight-letter name made of a-f is still searched as a name.
+        if (trimmed.matches("[0-9a-fA-F]{8}") && trimmed.matches(".*\\d.*")) {
+            return new SearchQuery("REF", trimmed.toLowerCase(Locale.ROOT));
+        }
         String name = trimmed.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
         if (name.length() < 2 || !name.matches("[\\p{L} .'-]+")) {
             throw ApiException.badRequest(
                 "ADMIN_DIRECTORY_QUERY_INVALID",
-                "Search by an exact mobile number, email, customer or chef UUID, or exact name"
+                "Search by a mobile number, email, customer or chef ID, or the start of a name"
             );
         }
         return new SearchQuery("NAME", name);

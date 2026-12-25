@@ -80,7 +80,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { area: "orders", label: "Order problems", href: "/admin/order-problems", module: "order-problems", summary: "Problems customers reported about finished orders. Read both sides, then accept, refund or reject." },
   { area: "orders", label: "Look up an order", href: "/admin/operations", module: "operations", summary: "Find one order, payment, refund or delivery and see what happened to it. Each lookup needs a reason." },
   { area: "orders", label: "Missed delivery & payment updates", href: "/admin/dead-letters", module: "dead-letters", summary: "Updates from delivery companies or Cashfree that our system couldn't process. A given-up delivery update can be tried once more." },
-  { area: "customers", label: "Find a customer", href: "/admin/search", module: "search", summary: "Find a customer or chef by phone, email or a reference. Each search needs a reason." },
+  { area: "customers", label: "Find a customer", href: "/admin/search", module: "search", summary: "Find a customer or chef by phone, email or a reference. Each search is recorded." },
   { area: "customers", label: "All users", href: "/admin/explorer/users", module: "users", summary: "Everyone with a Craves account, with role filters." },
   { area: "customers", label: "Reviews to publish", href: "/admin/reviews", module: "customer-reviews", summary: "Customer reviews wait here until you publish, hide or reject them." },
   { area: "customers", label: "Home pictures", href: "/admin/banners", module: "home-banners", summary: "The pictures at the top of the website's home page and the app's home screen, each uploaded on its own." },

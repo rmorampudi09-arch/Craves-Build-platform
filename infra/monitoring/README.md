@@ -4,16 +4,20 @@ Services report problems as one log line each: `CRAVES_ALERT alert=<CODE> key=va
 `silent-failure-alerts.bicep` turns those lines into Azure Monitor pages, with one scheduled query rule per code
 over `ContainerAppConsoleLogs_CL`, plus a metric alert on Service Bus dead-letter queues.
 
-> **Since 17 Nov 2026 production runs on a VM, not Container Apps** (`docs/runbooks/production-environment.md`). Its logs
-> stay on the VM (Docker keeps 3 × 20 MB per container); there is no Azure Monitor agent and nothing reaches Log Analytics.
-> It no longer writes `ContainerAppConsoleLogs_CL`, so these log rules could never fire: the VM's container logs would first
-> have to be sent to Log Analytics and the rules changed to query that table. Nothing here was deployed anyway.
+> **This template has never been deployed.** Since 28 Nov 2026 production is Container Apps again, in subscription cae6fb0e,
+> resource group `rg-craves-prod` (`docs/runbooks/production-environment.md`), and the apps' console logs reach
+> `ContainerAppConsoleLogs_CL` in `law-craves-prod`, so these rules would work there.
+>
+> **Live since 25 Dec 2026, made by hand:** one rule, `craves-alert-lines`, covers every `CRAVES_ALERT` code at once (one alert
+> per code, by email to the subscription's Owners), next to `craves-failed-jobs` and `craves-platform-restart`. The production
+> record's "Alerts" row has the details and how to remove them. Deploying this template as well would email each finding twice:
+> delete `craves-alert-lines` first.
 
 The module is off by default. With `deployAlerts=false` it creates nothing and costs nothing.
 
 ```bash
-# Production is subscription 34eefd95; never deploy to the idle rg-craves-prodlow-centralindia (AGENTS.md).
-az deployment group create -g <monitoring resource group in subscription 34eefd95> \
+# Production is subscription cae6fb0e, resource group rg-craves-prod (AGENTS.md). Never deploy to 34eefd95 or 721906c9.
+az deployment group create -g rg-craves-prod \
   -f infra/monitoring/silent-failure-alerts.bicep \
   -p deployAlerts=true \
      logAnalyticsWorkspaceId=<workspace resource id> \
@@ -146,7 +150,7 @@ rules that do not auto-resolve. Azure also limits how often one number is messag
 ```
 
 ```bash
-az deployment group create -g <monitoring resource group in subscription 34eefd95> \
+az deployment group create -g rg-craves-prod \
   -f infra/monitoring/silent-failure-alerts.bicep \
   -p @"$HOME/craves-paging.parameters.json" \
   -p deployAlerts=true \

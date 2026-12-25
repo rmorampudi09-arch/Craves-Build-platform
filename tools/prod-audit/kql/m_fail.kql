@@ -1,0 +1,9 @@
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > datetime(2026-12-23 17:00)
+| where ContainerAppName_s in ("user-chef", "order", "subscription", "notification")
+| where Log_s has_any ("Internal key is invalid", "ACS_EMAIL_REFUSED", "ACS_EMAIL_SEND_UNKNOWN", "OUTBOX_DEAD_LETTERED", "not configured") or (Log_s has_any ("outbox", "Outbox", "notice", "Notification") and Log_s has_any (" WARN ", " ERROR "))
+| extend m=replace_regex(replace_regex(replace_regex(Log_s, @"^\S+\s+", ""), @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<id>"), @"\d+", "#")
+| extend m=substring(replace_regex(m, @"\[[^\]]{0,60}\]\s*", ""), 0, 150)
+| summarize n=count(), t0=min(TimeGenerated), t1=max(TimeGenerated) by app=ContainerAppName_s, m
+| order by n desc | take 20
+| project a_app=app, b_n=n, c_t0=format_datetime(t0,"MM-dd HH:mm"), d_t1=format_datetime(t1,"MM-dd HH:mm"), e_m=m

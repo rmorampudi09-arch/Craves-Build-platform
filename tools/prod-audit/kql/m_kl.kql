@@ -1,0 +1,7 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "user-chef" and TimeGenerated > datetime(2026-12-23 17:00)
+| where Log_s has_any ("Kitchen launch", "kitchen launch", "KitchenLaunch")
+| extend m=replace_regex(replace_regex(Log_s, @"^.*(Kitchen launch|kitchen launch)", @"\1"), @"\d+", "#")
+| summarize n=count(), t0=min(TimeGenerated), t1=max(TimeGenerated), smp=take_any(substring(replace_regex(Log_s, @"^.*(Kitchen launch|kitchen launch)", @"\1"), 0, 110)) by m=substring(m, 0, 60)
+| order by t1 desc | take 12
+| project a_n=n, b_t0=format_datetime(t0,"MM-dd HH:mm"), c_t1=format_datetime(t1,"MM-dd HH:mm"), d_smp=smp

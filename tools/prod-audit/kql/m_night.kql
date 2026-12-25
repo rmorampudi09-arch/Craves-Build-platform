@@ -1,0 +1,7 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "integration" and TimeGenerated > datetime(2026-12-22 00:00)
+| where Log_s has_any ("aged delivery scores", "Failing row", "ck_delivery_rolling_avg", "DeliveryMetricsMaintenance")
+| extend m=replace_regex(Log_s, @"^.*(Failing row contains|Folded|ERROR: new row)", @"\1")
+| summarize n=count(), smp=take_any(substring(m, 0, 150)) by day=format_datetime(TimeGenerated, "MM-dd HH:mm"), k=substring(m, 0, 18)
+| order by day asc | take 24
+| project a_t=day, b_n=n, c_smp=smp

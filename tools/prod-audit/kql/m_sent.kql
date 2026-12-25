@@ -1,0 +1,8 @@
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > datetime(2026-12-23 17:00)
+| where ContainerAppName_s in ("user-chef", "order")
+| where Log_s has "outbox event sent"
+| extend key=extract(@"eventKey=([a-z\-]+?)-?[0-9a-f]{8}", 1, Log_s)
+| summarize n=count(), t1=max(TimeGenerated) by app=ContainerAppName_s, day=format_datetime(TimeGenerated, "MM-dd")
+| order by day asc, app asc
+| project a_day=day, b_app=app, c_n=n, d_last=format_datetime(t1,"HH:mm")

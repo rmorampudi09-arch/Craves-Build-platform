@@ -362,8 +362,13 @@ export const hi: RiderStrings = {
     notificationsSteps: 'बटन दबाएँ और नोटिफ़िकेशन अलाउ करें।',
     lockScreenSteps:
       'बटन दबाएँ और Craves Riders के लिए फ़ुल स्क्रीन नोटिफ़िकेशन अलाउ करें। फिर फ़ोन लॉक होने पर भी नया ऑफ़र अपने आप खुल जाएगा।',
-    batterySteps:
-      'बटन दबाएँ, लिस्ट में Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',
+    // Per manufacturer family, as autostart below; Samsung reads "other".
+    batterySteps: {
+      xiaomi: 'बटन दबाएँ, Battery या Battery saver खोलें और "No restrictions" चुनें।',
+      coloros: 'बटन दबाएँ, फिर Battery usage खोलें और Allow background activity चालू करें।',
+      vivo: 'बटन दबाएँ, Battery खोलें और बैकग्राउंड में बैटरी इस्तेमाल अलाउ करें।',
+      other: 'बटन दबाएँ, लिस्ट में Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',
+    },
     overlaySteps:
       'बटन दबाएँ और Craves Riders के लिए Display over other apps चालू करें। फिर ट्रिप के दौरान Google Maps के ऊपर एक गोल Craves बटन दिखेगा: उसे दबाकर यहाँ वापस आएँ।',
     ringSteps: 'ऑफ़र आने पर जैसे बजता है, वैसे ही आपका फ़ोन बजेगा और वाइब्रेट होगा।',
@@ -392,6 +397,7 @@ export const hi: RiderStrings = {
     locked: 'लॉक कर दिया',
     ring: 'मेरा फ़ोन बजाएँ',
     ringAgain: 'फिर से बजाएँ',
+    askBattery: 'क्या आपने बैटरी की रोक हटाई?',
     askAutostart: 'क्या आपने Autostart चालू किया?',
     askRing: 'क्या आपका फ़ोन बजा और वाइब्रेट हुआ?',
     yes: 'हाँ, हो गया',

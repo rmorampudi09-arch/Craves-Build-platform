@@ -135,8 +135,8 @@ export function SetupDrawing({id, page, newOrder, still}: {id: SetupId; page?: s
           <Rect x={2} y={7} width={16} height={10} rx={2} {...ln} />
           <Path d="M22 11v2M6 11v2" {...ln} />
         </>,
-        'Run in background?',
-        ['Allow', 'Deny'],
+        'Battery',
+        ['No restrictions', 'Battery saver'],
       ),
     lockScreen: () => switchPage('Full screen notifications', 'Allow full screen', 'notifications'),
     overlay: () => switchPage('Display over other apps', 'Allow display over', 'other apps'),

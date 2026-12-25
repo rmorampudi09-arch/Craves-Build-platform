@@ -1386,6 +1386,42 @@ describe('Phone setup', () => {
     expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rider.setup.v1', JSON.stringify({autostart: true, recents: true}));
   });
 
+  it("takes the rider's yes for battery on a Xiaomi, where Android's battery list has no such choice", async () => {
+    jest.useFakeTimers();
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), ignoringBatteryOptimizations: false});
+    await render(<PhoneSetupScreen {...props} />);
+    await act(async () => press('setup-battery').props.onPress());
+    expect(allText()).toContain('Needed to go online | Tap the button, open Battery or Battery saver, and choose "No restrictions". | Open battery settings');
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.openAppSettings).toHaveBeenCalled();
+    expect(riderDevice.openBatterySettings).not.toHaveBeenCalled();
+    expect(allText()).toContain("Did you turn off battery restrictions? | Yes, it's done | Not yet");
+    // Not yet: the step stays open.
+    await act(async () => press('rider-setup-not-yet').props.onPress());
+    expect(allText()).not.toContain('Battery set');
+    await act(async () => press('rider-setup-action').props.onPress());
+    await act(async () => press('rider-setup-yes').props.onPress());
+    expect(allText()).toContain('Needed to go online | Battery set');
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('rider.setup.v1', JSON.stringify({battery: true}));
+  });
+
+  it("opens Android's battery list on other phones, and stops asking once the phone says battery is set", async () => {
+    jest.useFakeTimers();
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('motorola'), ignoringBatteryOptimizations: false});
+    await render(<PhoneSetupScreen {...props} />);
+    await act(async () => press('setup-battery').props.onPress());
+    await act(async () => press('rider-setup-action').props.onPress());
+    expect(riderDevice.openBatterySettings).toHaveBeenCalled();
+    expect(riderDevice.openAppSettings).not.toHaveBeenCalled();
+    expect(press('rider-setup-yes')).toBeTruthy();
+    // Back from the list with the setting on.
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('motorola'));
+    const [, onActive] = (AppState.addEventListener as jest.Mock).mock.calls.filter(([event]) => event === 'change').pop()!;
+    await act(async () => (onActive as (state: string) => void)('active'));
+    expect(press('rider-setup-yes')).toBeUndefined();
+    expect(allText()).toContain('Battery set');
+  });
+
   it("uses the Samsung steps on a Samsung, and the app's own page on other phones", async () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce(device('samsung'));
     await render(<PhoneSetupScreen {...props} />);
@@ -1654,6 +1690,33 @@ describe('Home', () => {
     await act(async () => (onActive as (state: string) => void)('active'));
     await act(async () => press('rider-go-online').props.onPress());
     expect(allText()).not.toContain('Finish phone setup first');
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
+  });
+
+  it("goes online on a Xiaomi with the rider's yes for battery, and holds it without", async () => {
+    const xiaomi: DeviceState = {
+      manufacturer: 'xiaomi',
+      ignoringBatteryOptimizations: false,
+      powerSaveMode: false,
+      locationEnabled: true,
+      notificationsEnabled: true,
+      fullScreenAllowed: true,
+      overlayAllowed: true,
+      overlayPossible: true,
+    };
+    const answers = (given: Record<string, boolean>) =>
+      (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) => (key === 'rider.setup.v1' ? JSON.stringify(given) : null));
+    answers({autostart: true, recents: true});
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(xiaomi);
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
+    expect(allText()).toContain('"Battery: no restrictions for Craves Riders" is not done yet.');
+    expect(mockNavigation.navigate).not.toHaveBeenCalledWith('GoOnline');
+
+    answers({battery: true, autostart: true, recents: true});
+    (riderDevice.state as jest.Mock).mockResolvedValueOnce(xiaomi);
+    await render(<HomeScreen />, [...seed(offlineHome), [riderKeys.profile, {documents: [verified]}]]);
+    await act(async () => press('rider-go-online').props.onPress());
     expect(mockNavigation.navigate).toHaveBeenCalledWith('GoOnline');
   });
 

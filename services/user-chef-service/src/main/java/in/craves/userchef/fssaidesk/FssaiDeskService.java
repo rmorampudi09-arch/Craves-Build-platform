@@ -249,10 +249,10 @@ public class FssaiDeskService {
             d.contentType(), d.status());
     }
 
-    /** `Kavitha_Naidu`: letters and digits of any language, everything else an underscore. */
+    /** `Kavitha_Naidu`: letters, vowel signs and digits of any language; everything else becomes an underscore. */
     static String baseName(Chef chef) {
         String name = (Objects.toString(chef.firstName(), "") + " " + Objects.toString(chef.lastName(), "")).trim()
-            .replaceAll("[^\\p{L}\\p{N}]+", "_").replaceAll("^_+|_+$", "");
+            .replaceAll("[^\\p{L}\\p{M}\\p{N}]+", "_").replaceAll("^_+|_+$", "");
         return name.isEmpty() ? "chef" : name;
     }
 

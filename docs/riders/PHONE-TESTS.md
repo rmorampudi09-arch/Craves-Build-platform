@@ -7,7 +7,7 @@ The server records what these tests measure: when each offer rang and by which c
 ## Before each phone
 
 1. Install the live APK (`craves-rider-live-<sha>.apk`) from the "craves-rider-apk" artifact: run the "Craves Rider APK" workflow by hand on `main` (live is the default), or set the repo variable `CRAVES_RIDER_API_MODE=live` for PR builds.
-2. Sign in, accept the terms, and finish **Phone setup** (all checks green, including autostart, battery "no restrictions" and "lock Craves in recent apps"). From app 1.3.1 the battery button asks once with Android's "Allow" dialog, and location must be "Precise".
+2. Sign in, accept the terms, and finish **Phone setup** (all checks green, including autostart, battery "no restrictions" and "lock Craves in recent apps"). The battery button opens the phone's settings and then asks whether it is done, and location must be "Precise".
 3. Charge to at least 80%, Wi-Fi off, mobile data on, location on.
 4. Connect adb if you can and keep `adb logcat -s CravesRiderOffer CravesRiderOnline > <brand>.log` running.
 5. Note the model, Android version and OEM skin (MIUI/HyperOS, ColorOS, Funtouch/OriginOS, realme UI, One UI).

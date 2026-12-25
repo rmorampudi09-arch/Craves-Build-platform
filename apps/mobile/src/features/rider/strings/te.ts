@@ -363,8 +363,13 @@ export const te: RiderStrings = {
     notificationsSteps: 'బటన్ నొక్కి, నోటిఫికేషన్లు అలౌ చేయండి.',
     lockScreenSteps:
       'బటన్ నొక్కి, Craves Ridersకి ఫుల్ స్క్రీన్ నోటిఫికేషన్లు అలౌ చేయండి. అప్పుడు ఫోన్ లాక్‌లో ఉన్నా కొత్త ఆఫర్ ఆటోమేటిక్‌గా ఓపెన్ అవుతుంది.',
-    batterySteps:
-      'బటన్ నొక్కి, లిస్ట్‌లో Craves Riders వెతికి "Don\'t optimise" లేదా "No restrictions" ఎంచుకోండి.',
+    // Per manufacturer family, as autostart below; Samsung reads "other".
+    batterySteps: {
+      xiaomi: 'బటన్ నొక్కి, Battery లేదా Battery saver తెరిచి, "No restrictions" ఎంచుకోండి.',
+      coloros: 'బటన్ నొక్కి, తర్వాత Battery usage తెరిచి, Allow background activity ఆన్ చేయండి.',
+      vivo: 'బటన్ నొక్కి, Battery తెరిచి, బ్యాక్‌గ్రౌండ్‌లో పవర్ వాడకాన్ని అలౌ చేయండి.',
+      other: 'బటన్ నొక్కి, లిస్ట్‌లో Craves Riders వెతికి "Don\'t optimise" లేదా "No restrictions" ఎంచుకోండి.',
+    },
     overlaySteps:
       'బటన్ నొక్కి, Craves Ridersకి Display over other apps ఆన్ చేయండి. అప్పుడు ట్రిప్‌లో Google Maps పైన గుండ్రని Craves బటన్ కనిపిస్తుంది: అది నొక్కితే ఇక్కడికి తిరిగి వస్తారు.',
     ringSteps: 'ఆఫర్ వచ్చినప్పుడు ఎలా రింగ్, వైబ్రేట్ అవుతుందో అలాగే మీ ఫోన్ రింగ్ అవుతుంది.',
@@ -394,6 +399,7 @@ export const te: RiderStrings = {
     locked: 'లాక్ చేశాను',
     ring: 'నా ఫోన్ రింగ్ చేయండి',
     ringAgain: 'మళ్లీ రింగ్ చేయండి',
+    askBattery: 'బ్యాటరీ రెస్ట్రిక్షన్ తీసేశారా?',
     askAutostart: 'Autostart ఆన్ చేశారా?',
     askRing: 'మీ ఫోన్ రింగ్ అయి, వైబ్రేట్ అయిందా?',
     yes: 'అవును, అయింది',

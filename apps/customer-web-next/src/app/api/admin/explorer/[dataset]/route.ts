@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOrigin } from "@/shared/lib/request-security";
 import { authenticatedApiFetch, SessionRequiredError } from "@/shared/lib/server-api";
-import { isDataset, parseExplorerRequest, parseExplorerResult } from "@/features/admin/explorer/lib/admin-explorer";
+import { isDataset, parseExplorerRequest, parseExplorerResult, type ExplorerRow } from "@/features/admin/explorer/lib/admin-explorer";
+import { parseAdminDirectorySearch } from "@/features/admin/directory/lib/admin-directory-contract";
 export const dynamic = "force-dynamic";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow"};
 const fail=(code:string,status:number) => NextResponse.json({code},{status,headers});
@@ -12,6 +13,16 @@ async function boundedJson(body: ReadableStream<Uint8Array>|null, limit:number):
   finally { reader.releaseLock(); }
   const bytes=new Uint8Array(size);let at=0;for(const p of parts){bytes.set(p,at);at+=p.length;}
   return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+}
+// Accounts are in Auth and names are in User/Chef: one audited lookup fills the names of a page. If it fails, the list stays as Auth gave it.
+async function addNames(request:NextRequest,rows:ExplorerRow[]) {
+  try {
+    const upstream=await authenticatedApiFetch(request,"/admin/directory/search",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Reason":"Names for the admin All users list"},body:JSON.stringify({query:rows.map(row=>row.id).join(",")})},8_000);
+    if(!upstream.ok){await upstream.body?.cancel();return;}
+    const names=new Map<string,string>();
+    for(const hit of parseAdminDirectorySearch(await boundedJson(upstream.body,1_048_576))?.hits??[])if(!names.has(hit.identityId))names.set(hit.identityId,hit.displayName);
+    for(const row of rows){const name=names.get(row.id);if(name)row.label=name;}
+  } catch { /* names are optional */ }
 }
 export async function POST(request:NextRequest,{params}:{params:Promise<{dataset:string}>}) {
   if(!isSameOrigin(request))return fail("CROSS_ORIGIN_REQUEST_REJECTED",403);
@@ -27,6 +38,7 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{dataset
       return fail(upstream.status===403?"EXPLORER_ACCESS_REQUIRED":upstream.status===401?"AUTHENTICATION_REQUIRED":upstream.status===400?"INVALID_EXPLORER_QUERY":"EXPLORER_UNAVAILABLE",[400,401,403,429].includes(upstream.status)?upstream.status:503); }
     const data=parseExplorerResult(await boundedJson(upstream.body,1_048_576),dataset);
     if(!data || data.mode!==query.mode || data.pageSize!==query.pageSize || data.sort!==query.sort)return fail("INVALID_EXPLORER_RESPONSE",502);
+    if(dataset==="users"&&data.rows.length)await addNames(request,data.rows);
     return NextResponse.json(data,{headers:{...headers,"X-Correlation-ID":data.correlationId}});
   } catch(error) {return fail(error instanceof SessionRequiredError?"AUTHENTICATION_REQUIRED":"EXPLORER_UNAVAILABLE",error instanceof SessionRequiredError?401:503);}
 }

@@ -2,6 +2,6 @@ ContainerAppConsoleLogs_CL
 | where ContainerAppName_s == "notification" and TimeGenerated > datetime(2026-12-23 17:30)
 | where Log_s has "INTERNAL_CALL_UNSIGNED"
 | extend path=extract(@"path=(\S+)", 1, Log_s), un=toint(extract(@"unloggedSinceLast=(\d+)", 1, Log_s))
-| summarize calls=sum(un + 1), last=max(TimeGenerated) by day=format_datetime(TimeGenerated, "MM-dd"), path
+| summarize calls=sum(un + 1), lastAt=max(TimeGenerated) by day=format_datetime(TimeGenerated, "MM-dd"), path
 | order by day asc, calls desc
-| project a_day=day, b_calls=calls, c_last=format_datetime(last, "HH:mm"), d_path=path
+| project a_day=day, b_calls=calls, c_last=format_datetime(lastAt, "HH:mm"), d_path=path

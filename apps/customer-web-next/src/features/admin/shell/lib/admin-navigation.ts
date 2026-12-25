@@ -112,6 +112,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { area: "settings", label: "Messages not sent", href: "/admin/notifications", module: "notifications", summary: "SMS, emails and app alerts that couldn't be sent, and sending one again." },
   { area: "settings", label: "Rider app health", href: "/admin/fleet-health", module: "fleet-health", summary: "Checks on the Craves Riders app during the trial: alerts, silent phones and battery." },
   { area: "settings", label: "Craves Academy", href: "/admin/academy", module: "academy", summary: "Short courses on how Craves works." },
+  { area: "settings", label: "Admin access", href: "/admin/access", module: "admin-access", summary: "Give or remove FSSAI desk access and admin roles. Each change is confirmed with an OTP on your own mobile." },
   { area: "settings", label: "All tools", href: "/admin/modules", module: "modules", summary: "Every tool from the old admin menu, and where it is now." },
 ];
 

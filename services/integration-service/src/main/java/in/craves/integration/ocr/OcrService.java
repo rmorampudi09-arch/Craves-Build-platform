@@ -109,6 +109,11 @@ public class OcrService {
                 if (digits.length() < 4) continue;
                 value = digits.substring(digits.length() - 4);
             }
+            if (field.equals("accountNumber")) {
+                // Indian bank account numbers are 9 to 18 digits; anything else is a misread and is better left for the person to type.
+                value = value.replaceAll("[\\s-]", "");
+                if (!value.matches("\\d{9,18}")) continue;
+            }
             out.put(field, value);
         }
         return out;
@@ -143,7 +148,11 @@ public class OcrService {
             + " documentType is one of FSSAI, PAN, AADHAAR, BANK, DRIVING_LICENCE, VEHICLE_REGISTRATION, OTHER."
             + " Dates as YYYY-MM-DD. name as printed, in English letters when the document shows both scripts."
             + " aadhaarLastFour is only the last four digits of the Aadhaar number; never return the full number."
-            + " Numbers and codes without spaces.";
+            + " Numbers and codes without spaces."
+            // A passbook's first page prints several numbers close together; without this the reader can return the one under the account number.
+            + " accountNumber is only the number printed beside the words Account No, A/c No, SB A/c No, Savings Account or the same in another language,"
+            + " 9 to 18 digits. It is never the Customer ID, CIF number, MICR code, branch code, IFSC, cheque number, phone number, PIN code, nomination"
+            + " number or a date, even when one of those is printed directly above or below it. If no number carries an account label, leave accountNumber out.";
     }
     private void count(UUID identity) {
         int today = (int) LocalDate.now(INDIA).toEpochDay();

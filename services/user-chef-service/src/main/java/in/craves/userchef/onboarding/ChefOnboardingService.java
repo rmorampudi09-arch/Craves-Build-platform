@@ -294,6 +294,11 @@ public class ChefOnboardingService {
         return listed(includeSubmitted).stream().map(AdminDraft::applicant).toList();
     }
 
+    /** Everyone whose application is not approved yet, with what they saved: the FSSAI desk's working list (it checks the caller). */
+    public List<AdminDraft> notApproved() {
+        return listed(true);
+    }
+
     private List<AdminDraft> listed(boolean includeSubmitted) { // no transaction: Auth lookups below must not hold a connection
         // shortcut: newest 1000 only; add paging when unsubmitted applicants pass that.
         var rows=jdbc.query("""

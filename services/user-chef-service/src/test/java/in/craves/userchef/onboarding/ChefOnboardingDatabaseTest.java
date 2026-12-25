@@ -102,6 +102,44 @@ class ChefOnboardingDatabaseTest {
         assertEquals(applicationId,contacted.applicationId());
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM chef_onboarding_help_audit WHERE help_id=?",Integer.class,first.id()));
     }
+    @Test void fssaiDeskSeesAnUnfinishedChefAndMarkCompletedFinishesASubmittedOne() throws Exception {
+        var desk=new in.craves.userchef.fssaidesk.FssaiDeskService(jdbc,new ObjectMapper().findAndRegisterModules(),service,applications,review,storage,tx.getTransactionManager());
+        var agent=new CurrentUser(UUID.randomUUID(),"agent","+919000000002",List.of("FSSAI_ADMIN"));
+        when(storage.downloadKycDocument(any(),any(),any(),any(),anyLong())).thenReturn(new BlobDocumentStorageService.StoredDocumentBytes("photo.jpg","image/jpeg",new byte[]{1}));
+        assertEquals("FSSAI_DESK_ACCESS_REQUIRED",assertThrows(ApiException.class,()->desk.chefs(user)).getCode());
+        save(ProofKind.PAN,null);photos();
+        var unfinished=desk.chef(agent,user.identityId());
+        assertEquals("REGISTRATION",unfinished.chef().status());
+        assertEquals("documents",unfinished.chef().step());
+        assertNotNull(unfinished.blockedBy());
+        assertNotNull(unfinished.details().kitchenName());
+        assertEquals(2,unfinished.documents().size());
+        assertEquals("DESK_REGISTRATION_INCOMPLETE",assertThrows(ApiException.class,()->desk.complete(agent,user.identityId(),"12345678901234")).getCode());
+        upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
+        assertEquals("FSSAI_MISSING",desk.chef(agent,user.identityId()).chef().status());
+        assertEquals("DESK_FSSAI_NUMBER_INVALID",assertThrows(ApiException.class,()->desk.complete(agent,user.identityId(),"123")).getCode());
+        var uploaded=desk.uploadCertificate(agent,user.identityId(),new MockMultipartFile("file","cert.jpg","image/jpeg",new byte[]{1,2,3}));
+        assertTrue(uploaded.documents().stream().anyMatch(d->d.type().equals("FSSAI_LICENSE") && d.fileName().endsWith("_fssai_certificate.jpg")));
+        var folder=desk.folder(agent,user.identityId());
+        assertTrue(folder.fileName().endsWith(".zip"));
+        var names=new java.util.ArrayList<String>();
+        try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(folder.bytes()))) {
+            for(var entry=zip.getNextEntry();entry!=null;entry=zip.getNextEntry()) names.add(entry.getName());
+        }
+        String base=folder.fileName().substring(0,folder.fileName().length()-4);
+        assertTrue(names.containsAll(List.of(base+"/"+base+"_kitchen_photo_1.jpg",base+"/"+base+"_id_proof_front.jpg",base+"/"+base+"_fssai_certificate.jpg",base+"/"+base+"_details.csv")),names.toString());
+        var done=desk.complete(agent,user.identityId(),"12345678901234");
+        assertEquals("COMPLETED",done.chef().status());
+        assertNull(done.blockedBy());
+        assertEquals("12345678901234",done.chef().fssaiNumber());
+        assertNotNull(done.chef().completedAt());
+        assertTrue(sellingApproved());
+        assertEquals(agent.identityId(),jdbc.queryForObject("SELECT fssai_reviewed_by FROM chef_onboarding_draft WHERE identity_id=?",UUID.class,user.identityId()));
+        // Repeating it changes nothing and tells the chef once.
+        desk.complete(agent,user.identityId(),"12345678901234");
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM notification_outbox WHERE event_type='CHEF_KITCHEN_READY' AND user_identity_id=?",Integer.class,user.identityId()));
+    }
     @Test void panNeedsFourNewEvidenceFilesAndOnlyFinalAdminApprovalEnablesChef() {
         save(ProofKind.PAN,"12345678901234");photos();
         UUID applicationId=service.mine(user).application().id();

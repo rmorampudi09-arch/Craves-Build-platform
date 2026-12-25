@@ -87,17 +87,23 @@ public class LoginPasswordService {
         }
     }
 
-    public State set(CurrentUser user, String password) {
+    /** The rules every Craves password meets; the email and phone, when known, must not be the password. */
+    public static void requireAcceptable(String password, String email, String phoneNumber) {
         if (password == null || password.length() < MIN_LENGTH || password.length() > MAX_LENGTH) {
             throw AuthException.badRequest("PASSWORD_INVALID", "Use " + MIN_LENGTH + " to " + MAX_LENGTH + " characters");
         }
         if (password.isBlank() || COMMON.contains(password.toLowerCase(Locale.ROOT)) || password.chars().distinct().count() == 1) {
             throw weak();
         }
-        Login login = login(user);
-        if (password.equalsIgnoreCase(login.email()) || (user.phoneNumber() != null && user.phoneNumber().endsWith(password))) {
+        if (password.equalsIgnoreCase(email) || (phoneNumber != null && phoneNumber.endsWith(password))) {
             throw weak();
         }
+    }
+
+    public State set(CurrentUser user, String password) {
+        requireAcceptable(password, null, null);
+        Login login = login(user);
+        requireAcceptable(password, login.email(), user.phoneNumber());
         // A copied session must not add a password: only a person who signed in a moment ago can.
         if (login.lastLoginAt() == null || login.lastLoginAt().plus(RECENT_SIGN_IN).isBefore(Instant.now())) {
             throw AuthException.forbidden("RECENT_SIGN_IN_REQUIRED", "Sign in again to set a password");

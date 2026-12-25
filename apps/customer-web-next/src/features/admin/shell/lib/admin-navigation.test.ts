@@ -3,7 +3,7 @@ import test from "node:test";
 import { ADMIN_MODULES, adminMetricCsv, currentAdminHref, formatAdminTimestamp, isAdminDestination, matchesAdminRoute, searchAdminModules } from "./admin-navigation.ts";
 
 test("every workspace has a unique stable destination", () => {
-  assert.equal(ADMIN_MODULES.length, 36);
+  assert.equal(ADMIN_MODULES.length, 37);
   assert.equal(new Set(ADMIN_MODULES.map(module => module.id)).size, ADMIN_MODULES.length);
   assert.equal(new Set(ADMIN_MODULES.map(module => module.href)).size, ADMIN_MODULES.length);
   for (const id of ["chefs", "chef-onboarding", "accounts", "finance", "plans", "subscriptions", "capacity", "notifications", "academy", "delivery", "delivery-exceptions", "dead-letters", "operations", "search", "support", "home-banners", "coupons", "order-problems", "partner-offers", "office-meals", "customer-reviews", "account-deletions", "riders", "fleet-selfies", "fleet-trips", "fleet-banner", "fleet-setup", "fleet-health", "fleet-support", "fleet-payouts"]) assert.ok(ADMIN_MODULES.find(module => module.id === id));

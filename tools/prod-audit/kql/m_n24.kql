@@ -1,0 +1,7 @@
+ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == "integration"
+| where TimeGenerated between (datetime(2026-12-24 20:29:30) .. datetime(2026-12-24 20:32:00))
+| where Log_s !has "CASHFREE" and Log_s !has "Cashfree" and Log_s !has "LEDGER_OUTBOX_BACKLOG" and Log_s !has "INTERNAL_CALL_UNSIGNED"
+| extend m=replace_regex(replace_regex(Log_s, @"^\S+\s+", ""), @"\[[^\]]{0,60}\]\s*", "")
+| order by TimeGenerated asc | take 14
+| project a_t=format_datetime(TimeGenerated,"HH:mm:ss"), b_m=substring(m, 0, 170)

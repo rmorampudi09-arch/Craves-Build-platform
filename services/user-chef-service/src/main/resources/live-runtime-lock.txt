@@ -3,6 +3,7 @@
 # See docs/runbooks/live-runtime-safety.md.
 in.craves.userchef.admin.explorer.AdminExplorerController
 in.craves.userchef.email.AuthEmailProjectionController
+in.craves.userchef.fssaidesk.FssaiDeskController
 in.craves.userchef.onboarding.ChefOnboardingController
 in.craves.userchef.supportchat.InternalVoiceSupportController
 in.craves.userchef.supportchat.SupportChatController

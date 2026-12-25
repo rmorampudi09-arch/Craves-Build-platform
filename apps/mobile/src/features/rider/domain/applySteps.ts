@@ -69,6 +69,12 @@ export const itemsLeft = (state: ApplyState): string[] => notDone(state).filter(
 
 export const stageLeft = (stage: StageId, state: ApplyState): string[] => itemsLeft(state).filter(item => stageOf(item) === stage);
 
+/** How much of a step is in, 0 to 1, for the bar: only what it needs, so the optional RC never fills it. */
+export function stageFill(stage: StageId, state: ApplyState): number {
+  const needed = stageItems(stage, state).filter(item => !isOptional(item)).length;
+  return (needed - stageLeft(stage, state).length) / needed;
+}
+
 /**
  * The next thing to do: the first not put off for later, else the first put off. The optional RC is offered on the way
  * through its step, never once the rest of that step is in.

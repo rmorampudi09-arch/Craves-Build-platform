@@ -1,7 +1,7 @@
 // Applying in three steps, one thing per screen (prototype v15): what is left and what comes next.
 import type {RiderProfile} from '../api/contract';
 import {applicationOf} from './application';
-import {itemDone, itemsLeft, nextItem, reachable, stageItems, stageLeft, stageOf, type ApplyState} from './applySteps';
+import {itemDone, itemsLeft, nextItem, reachable, stageFill, stageItems, stageLeft, stageOf, type ApplyState, type StageId} from './applySteps';
 
 type Doc = RiderProfile['documents'][number];
 const doc = (type: string, status: Doc['status']): Doc => ({type, label: type, status});
@@ -12,6 +12,8 @@ describe('applying in three steps', () => {
   it('starts a new rider with the name, then the vehicle: no paper before the sign-up', () => {
     const fresh: ApplyState = {signedUp: false, named: false};
     expect(nextItem(fresh, [])).toBe('name');
+    // Nothing given yet: no part of the bar is green.
+    expect(['you', 'vehicle', 'pay'].map(stage => stageFill(stage as StageId, fresh))).toEqual([0, 0, 0]);
     expect(reachable('PAN', fresh)).toBe('name');
     const named: ApplyState = {signedUp: false, named: true};
     expect(nextItem(named, [])).toBe('vehicle');
@@ -51,6 +53,7 @@ describe('applying in three steps', () => {
     const application = applicationOf(profile('PETROL', [doc('DL', 'PENDING'), doc('INSURANCE', 'PENDING')]));
     const state: ApplyState = {signedUp: true, named: false, application};
     expect(stageLeft('vehicle', state)).toEqual([]);
+    expect(stageFill('vehicle', state)).toBe(1);
     expect(nextItem(state, [])).toBe('PAN');
   });
 

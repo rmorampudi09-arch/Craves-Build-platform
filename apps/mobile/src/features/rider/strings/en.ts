@@ -356,8 +356,13 @@ export const en = {
     notificationsSteps: 'Tap the button and allow notifications.',
     lockScreenSteps:
       'Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
-    batterySteps:
-      'Tap the button, find Craves Riders in the list and choose "Don\'t optimise" or "No restrictions".',
+    // Per manufacturer family, as autostart below; Samsung reads "other".
+    batterySteps: {
+      xiaomi: 'Tap the button, then Battery saver, and choose "No restrictions".',
+      coloros: 'Tap the button, then Battery usage, and turn on Allow background activity.',
+      vivo: 'Tap the button, open Battery, and allow background power use.',
+      other: 'Tap the button, find Craves Riders in the list and choose "Don\'t optimise" or "No restrictions".',
+    },
     overlaySteps:
       'Tap the button and turn on Display over other apps for Craves Riders. On a trip, a round Craves button then sits over Google Maps: tap it to come back here.',
     ringSteps: 'Your phone rings and vibrates the way it does for an offer.',
@@ -387,6 +392,7 @@ export const en = {
     locked: "I've locked it",
     ring: 'Ring my phone',
     ringAgain: 'Ring again',
+    askBattery: 'Did you turn off battery restrictions?',
     askAutostart: 'Did you turn on autostart?',
     askRing: 'Did your phone ring and vibrate?',
     yes: "Yes, it's done",

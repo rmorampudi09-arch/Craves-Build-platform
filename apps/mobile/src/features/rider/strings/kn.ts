@@ -366,8 +366,13 @@ export const kn: RiderStrings = {
     notificationsSteps: 'ಬಟನ್ ಒತ್ತಿ, ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ.',
     lockScreenSteps:
       'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ ಫುಲ್ ಸ್ಕ್ರೀನ್ ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ. ಆಗ ಫೋನ್ ಲಾಕ್ ಆಗಿದ್ದರೂ ಹೊಸ ಆಫರ್ ತಾನಾಗೇ ಓಪನ್ ಆಗುತ್ತದೆ.',
-    batterySteps:
-      'ಬಟನ್ ಒತ್ತಿ, ಲಿಸ್ಟ್‌ನಲ್ಲಿ Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',
+    // Per manufacturer family, as autostart below; Samsung reads "other".
+    batterySteps: {
+      xiaomi: 'ಬಟನ್ ಒತ್ತಿ, ನಂತರ Battery saver ತೆರೆದು "No restrictions" ಆರಿಸಿ.',
+      coloros: 'ಬಟನ್ ಒತ್ತಿ, ನಂತರ Battery usage ತೆರೆದು Allow background activity ಆನ್ ಮಾಡಿ.',
+      vivo: 'ಬಟನ್ ಒತ್ತಿ, Battery ತೆರೆದು ಬ್ಯಾಕ್‌ಗ್ರೌಂಡ್‌ನಲ್ಲಿ ಪವರ್ ಬಳಕೆ ಅಲೋ ಮಾಡಿ.',
+      other: 'ಬಟನ್ ಒತ್ತಿ, ಲಿಸ್ಟ್‌ನಲ್ಲಿ Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',
+    },
     overlaySteps:
       'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ Display over other apps ಆನ್ ಮಾಡಿ. ಆಗ ಟ್ರಿಪ್‌ನಲ್ಲಿ Google Maps ಮೇಲೆ ದುಂಡಗಿನ Craves ಬಟನ್ ಕಾಣುತ್ತದೆ: ಅದನ್ನು ಒತ್ತಿದರೆ ಇಲ್ಲಿಗೆ ವಾಪಸ್ ಬರುತ್ತೀರಿ.',
     ringSteps: 'ಆಫರ್ ಬಂದಾಗ ಹೇಗೆ ರಿಂಗ್ ಆಗುತ್ತದೋ, ಹಾಗೆಯೇ ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಆಗುತ್ತದೆ.',
@@ -397,6 +402,7 @@ export const kn: RiderStrings = {
     locked: 'ಲಾಕ್ ಮಾಡಿದ್ದೇನೆ',
     ring: 'ನನ್ನ ಫೋನ್ ರಿಂಗ್ ಮಾಡಿ',
     ringAgain: 'ಮತ್ತೆ ರಿಂಗ್ ಮಾಡಿ',
+    askBattery: 'ಬ್ಯಾಟರಿ ರೆಸ್ಟ್ರಿಕ್ಷನ್ ತೆಗೆದಿರಾ?',
     askAutostart: 'Autostart ಆನ್ ಮಾಡಿದಿರಾ?',
     askRing: 'ನಿಮ್ಮ ಫೋನ್ ರಿಂಗ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಆಯಿತಾ?',
     yes: 'ಹೌದು, ಆಗಿದೆ',

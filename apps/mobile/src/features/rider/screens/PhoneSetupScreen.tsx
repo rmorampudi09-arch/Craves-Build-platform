@@ -19,7 +19,7 @@ import {riderKeys} from '../state/riderQueries';
 import {useStrings} from '../strings/StringsProvider';
 
 const ANSWERS_KEY = 'rider.setup.v1';
-type Answers = {autostart?: boolean; recents?: boolean; ring?: boolean};
+type Answers = {battery?: boolean; autostart?: boolean; recents?: boolean; ring?: boolean};
 
 export interface PhoneReadiness {
   location: boolean;
@@ -151,7 +151,8 @@ export function setupSteps(phone: Pick<PhoneReadiness, 'location' | 'notificatio
       location: phone.location,
       notifications: phone.notifications,
       lockScreen: Boolean(phone.device?.fullScreenAllowed),
-      battery: Boolean(phone.device?.ignoringBatteryOptimizations),
+      // Xiaomi's own "No restrictions" doesn't always clear Android's optimisation: the rider's yes counts too.
+      battery: Boolean(phone.device?.ignoringBatteryOptimizations || phone.answers.battery),
       autostart: Boolean(phone.answers.autostart),
       recents: Boolean(phone.answers.recents),
       overlay: Boolean(phone.device?.overlayAllowed),
@@ -172,6 +173,8 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
   const s = strings.setup;
   const phone = usePhoneReadiness();
   const brand = phoneBrand(phone.device?.manufacturer);
+  // Xiaomi, Oppo and Vivo leave "No restrictions" out of Android's battery list: it is on the app's own settings page.
+  const batteryPage = brand === 'samsung' ? 'other' : brand;
   // Read once here, so each setting's screen opens already knowing it.
   const still = useReducedMotionPreference();
   // Help's number from /me as the app already holds it: this screen asks the server for nothing new.
@@ -189,9 +192,16 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
   // The phone's Back goes from a setting to the list.
   useStepBack(setting ? () => setAt('list') : undefined);
 
-  // Android can't tell whether autostart is on or the test rang, so the rider says, in a sheet as prototype v15 asks.
+  // Android can't always tell whether battery or autostart is set, or the test rang, so the rider says, in a sheet as prototype v15 asks.
   // The question stays while its sheet slides away; `open` shows it.
-  const [ask, setAsk] = useState<{key: 'autostart' | 'ring'; open: boolean}>({key: 'autostart', open: false});
+  const [ask, setAsk] = useState<{key: 'battery' | 'autostart' | 'ring'; open: boolean}>({key: 'autostart', open: false});
+  // The phone itself says battery is set: nothing left to ask.
+  const batterySet = Boolean(phone.device?.ignoringBatteryOptimizations);
+  useEffect(() => {
+    if (batterySet) {
+      setAsk(current => (current.key === 'battery' ? {...current, open: false} : current));
+    }
+  }, [batterySet]);
   const reply = (yes: boolean) => {
     phone.answer(ask.key, yes);
     setAsk({...ask, open: false});
@@ -208,8 +218,12 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
     location: [s.allowLocation, () => allow(riderDevice.requestLocation)],
     notifications: [s.allowNotifications, () => allow(riderDevice.requestNotifications)],
     lockScreen: [s.allowLockScreen, () => riderDevice.openFullScreenSettings()],
-    battery: [s.openBattery, () => riderDevice.openBatterySettings()],
     // The sheet waits behind the phone's settings page, so the question is there when the rider comes back.
+    battery: [
+      s.openBattery,
+      () =>
+        (batteryPage === 'other' ? riderDevice.openBatterySettings() : riderDevice.openAppSettings()).finally(() => setAsk({key: 'battery', open: true})),
+    ],
     autostart: [s.openAutostart, () => riderDevice.openAutostartSettings().finally(() => setAsk({key: 'autostart', open: true}))],
     recents: [s.locked, () => phone.answer('recents', true)],
     overlay: [s.allowOverlay, () => riderDevice.openOverlaySettings()],
@@ -229,7 +243,7 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
     location: s.locationSteps,
     notifications: s.notificationsSteps,
     lockScreen: s.lockScreenSteps,
-    battery: s.batterySteps,
+    battery: s.batterySteps[batteryPage],
     autostart: s.autostartSteps[brand],
     recents: s.recentsSteps[brand],
     overlay: s.overlaySteps,
@@ -289,7 +303,7 @@ export function PhoneSetupScreen({navigation, route}: RiderScreenProps<'PhoneSet
           visible={ask.open}
           still={still}
           modal
-          title={ask.key === 'ring' ? s.askRing : s.askAutostart}
+          title={{battery: s.askBattery, autostart: s.askAutostart, ring: s.askRing}[ask.key]}
           onClose={() => setAsk({...ask, open: false})}
           testID="rider-setup-ask">
           <BottomAction label={s.yes} onPress={() => reply(true)} testID="rider-setup-yes" />

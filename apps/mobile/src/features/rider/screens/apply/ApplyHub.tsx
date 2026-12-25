@@ -5,7 +5,7 @@ import {borderWidth, colors, font, indicLine, spacing, themedStyles, typography}
 import {BottomAction} from '../../components/BottomAction';
 import {Pop} from '../../components/Picks';
 import {SignInFrame, SignInTitle, signInStyles} from '../../components/SignInFrame';
-import {itemDone, itemsLeft, nextItem, STAGE_IDS, stageItems, stageLeft, stageOf, type ApplyState, type StageId} from '../../domain/applySteps';
+import {itemDone, itemsLeft, nextItem, STAGE_IDS, stageFill, stageItems, stageLeft, stageOf, type ApplyState, type StageId} from '../../domain/applySteps';
 import {useStrings} from '../../strings/StringsProvider';
 import {ITEM_ICON} from './parts';
 
@@ -63,7 +63,7 @@ export function ApplyHub({
       {/* "3 steps to start" until the first thing is in, then what is left. */}
       <SignInTitle>{begun ? t.left(open) : t.start}</SignInTitle>
       <Text style={signInStyles.sub}>{begun ? t.minutes(Math.max(1, Math.round(itemsLeft(state).length / 2))) : t.takes}</Text>
-      <HubBar parts={[1, ...items.map((list, i) => (list.length - left[i]) / list.length)]} label={t.progress(4 - open)} still={still} />
+      <HubBar parts={[1, ...STAGE_IDS.map(stage => stageFill(stage, state))]} label={t.progress(4 - open)} still={still} />
       <View style={styles.stages}>
         <View accessible accessibilityLabel={`${t.mobile}: ${t.done}`} style={[styles.card, styles.slim, styles.cardDone]}>
           <View style={[styles.num, styles.numSlim, styles.numDone]}>

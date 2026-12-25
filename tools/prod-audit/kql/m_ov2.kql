@@ -1,0 +1,6 @@
+ContainerAppConsoleLogs_CL
+| where Log_s has "CRAVES_ALERT" and Log_s has "CHEF_ACCEPTANCE_OVERDUE"
+| extend n=toint(extract(@"count=(\d+)", 1, Log_s))
+| summarize lines=count(), lo=min(n), hi=max(n) by d=format_datetime(TimeGenerated, "MM-dd")
+| order by d asc
+| project a_day=d, b_lines=lines, c_min=lo, d_max=hi

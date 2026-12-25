@@ -1,0 +1,6 @@
+ContainerAppConsoleLogs_CL
+| where Log_s has "CRAVES_ALERT" and Log_s has_any ("CHEF_ACCEPTANCE_OVERDUE", "STUCK_ORDER")
+| extend code=extract(@"alert=([A-Z_]+)", 1, Log_s), st=extract(@"status=([A-Z_]+)", 1, Log_s), n=toint(extract(@"count=(\d+)", 1, Log_s))
+| summarize lines=count(), lo=min(n), hi=max(n), f=min(TimeGenerated), l=max(TimeGenerated) by code, st
+| project a_code=code, b_status=st, c_lines=lines, d_min=lo, e_max=hi, f_first=format_datetime(f, "MM-dd HH:mm"), g_last=format_datetime(l, "MM-dd HH:mm")
+| order by a_code asc, f_first asc

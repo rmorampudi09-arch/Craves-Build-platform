@@ -1,0 +1,2 @@
+ContainerAppConsoleLogs_CL
+| summarize a_first=format_datetime(min(TimeGenerated), "yyyy-MM-dd HH:mm"), b_last=format_datetime(max(TimeGenerated), "yyyy-MM-dd HH:mm"), c_order_lines=countif(ContainerAppName_s == "order")

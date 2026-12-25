@@ -1391,7 +1391,7 @@ describe('Phone setup', () => {
     (riderDevice.state as jest.Mock).mockResolvedValueOnce({...device('xiaomi'), ignoringBatteryOptimizations: false});
     await render(<PhoneSetupScreen {...props} />);
     await act(async () => press('setup-battery').props.onPress());
-    expect(allText()).toContain('Needed to go online | Tap the button, then Battery saver, and choose "No restrictions". | Open battery settings');
+    expect(allText()).toContain('Needed to go online | Tap the button, open Battery or Battery saver, and choose "No restrictions". | Open battery settings');
     await act(async () => press('rider-setup-action').props.onPress());
     expect(riderDevice.openAppSettings).toHaveBeenCalled();
     expect(riderDevice.openBatterySettings).not.toHaveBeenCalled();

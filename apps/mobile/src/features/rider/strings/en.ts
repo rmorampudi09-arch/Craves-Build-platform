@@ -358,7 +358,7 @@ export const en = {
       'Tap the button and allow full screen notifications for Craves Riders. A new offer then opens by itself, even when the phone is locked.',
     // Per manufacturer family, as autostart below; Samsung reads "other".
     batterySteps: {
-      xiaomi: 'Tap the button, then Battery saver, and choose "No restrictions".',
+      xiaomi: 'Tap the button, open Battery or Battery saver, and choose "No restrictions".',
       coloros: 'Tap the button, then Battery usage, and turn on Allow background activity.',
       vivo: 'Tap the button, open Battery, and allow background power use.',
       other: 'Tap the button, find Craves Riders in the list and choose "Don\'t optimise" or "No restrictions".',

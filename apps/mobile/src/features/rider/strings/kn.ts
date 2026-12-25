@@ -368,7 +368,7 @@ export const kn: RiderStrings = {
       'ಬಟನ್ ಒತ್ತಿ, Craves Ridersಗೆ ಫುಲ್ ಸ್ಕ್ರೀನ್ ನೋಟಿಫಿಕೇಶನ್ ಅಲೋ ಮಾಡಿ. ಆಗ ಫೋನ್ ಲಾಕ್ ಆಗಿದ್ದರೂ ಹೊಸ ಆಫರ್ ತಾನಾಗೇ ಓಪನ್ ಆಗುತ್ತದೆ.',
     // Per manufacturer family, as autostart below; Samsung reads "other".
     batterySteps: {
-      xiaomi: 'ಬಟನ್ ಒತ್ತಿ, ನಂತರ Battery saver ತೆರೆದು "No restrictions" ಆರಿಸಿ.',
+      xiaomi: 'ಬಟನ್ ಒತ್ತಿ, Battery ಅಥವಾ Battery saver ತೆರೆದು "No restrictions" ಆರಿಸಿ.',
       coloros: 'ಬಟನ್ ಒತ್ತಿ, ನಂತರ Battery usage ತೆರೆದು Allow background activity ಆನ್ ಮಾಡಿ.',
       vivo: 'ಬಟನ್ ಒತ್ತಿ, Battery ತೆರೆದು ಬ್ಯಾಕ್‌ಗ್ರೌಂಡ್‌ನಲ್ಲಿ ಪವರ್ ಬಳಕೆ ಅಲೋ ಮಾಡಿ.',
       other: 'ಬಟನ್ ಒತ್ತಿ, ಲಿಸ್ಟ್‌ನಲ್ಲಿ Craves Riders ಹುಡುಕಿ "Don\'t optimise" ಅಥವಾ "No restrictions" ಆರಿಸಿ.',

@@ -365,7 +365,7 @@ export const te: RiderStrings = {
       'బటన్ నొక్కి, Craves Ridersకి ఫుల్ స్క్రీన్ నోటిఫికేషన్లు అలౌ చేయండి. అప్పుడు ఫోన్ లాక్‌లో ఉన్నా కొత్త ఆఫర్ ఆటోమేటిక్‌గా ఓపెన్ అవుతుంది.',
     // Per manufacturer family, as autostart below; Samsung reads "other".
     batterySteps: {
-      xiaomi: 'బటన్ నొక్కి, తర్వాత Battery saver తెరిచి, "No restrictions" ఎంచుకోండి.',
+      xiaomi: 'బటన్ నొక్కి, Battery లేదా Battery saver తెరిచి, "No restrictions" ఎంచుకోండి.',
       coloros: 'బటన్ నొక్కి, తర్వాత Battery usage తెరిచి, Allow background activity ఆన్ చేయండి.',
       vivo: 'బటన్ నొక్కి, Battery తెరిచి, బ్యాక్‌గ్రౌండ్‌లో పవర్ వాడకాన్ని అలౌ చేయండి.',
       other: 'బటన్ నొక్కి, లిస్ట్‌లో Craves Riders వెతికి "Don\'t optimise" లేదా "No restrictions" ఎంచుకోండి.',

@@ -364,7 +364,7 @@ export const hi: RiderStrings = {
       'बटन दबाएँ और Craves Riders के लिए फ़ुल स्क्रीन नोटिफ़िकेशन अलाउ करें। फिर फ़ोन लॉक होने पर भी नया ऑफ़र अपने आप खुल जाएगा।',
     // Per manufacturer family, as autostart below; Samsung reads "other".
     batterySteps: {
-      xiaomi: 'बटन दबाएँ, फिर Battery saver खोलें और "No restrictions" चुनें।',
+      xiaomi: 'बटन दबाएँ, Battery या Battery saver खोलें और "No restrictions" चुनें।',
       coloros: 'बटन दबाएँ, फिर Battery usage खोलें और Allow background activity चालू करें।',
       vivo: 'बटन दबाएँ, Battery खोलें और बैकग्राउंड में बैटरी इस्तेमाल अलाउ करें।',
       other: 'बटन दबाएँ, लिस्ट में Craves Riders ढूँढें और "Don\'t optimise" या "No restrictions" चुनें।',

@@ -124,11 +124,11 @@ public class ExplorerEngine {
     private Row row(ResultSet r, int n) throws SQLException {
         String roles = r.getString("roles");
         return new Row(r.getObject("id",UUID.class), r.getObject("identity_id",UUID.class), r.getString("label"), r.getString("status"),
-            r.getTimestamp("created_at").toInstant(), r.getTimestamp("updated_at").toInstant(), maskPhone(r.getString("phone")), maskEmail(r.getString("email")),
+            r.getTimestamp("created_at").toInstant(), r.getTimestamp("updated_at").toInstant(), r.getString("phone"), maskEmail(r.getString("email")),
             r.getString("city"), roles.isEmpty() ? List.of() : List.of(roles.split(",")), r.getString("order_source"), r.getString("amount"),
             r.getString("currency"), r.getObject("customer_id",UUID.class), r.getObject("chef_id",UUID.class), r.getObject("kitchen_id",UUID.class), r.getObject("checkout_id",UUID.class));
     }
-    public static String maskPhone(String value) { return value == null ? null : "•••• " + (value.length() <= 4 ? "" : value.substring(value.length()-4)); }
+    // Owner decision 25 Dec 2026: admin lists show the full phone number; every read is still audited. Email stays masked.
     public static String maskEmail(String value) { return value == null ? null : value.isEmpty() ? "•••" : value.substring(0,1) + "•••@•••"; }
     public static long safeCount(long value) { if (value < 0 || value > 9007199254740991L) throw new IllegalStateException("Count exceeds browser precision"); return value; }
     public static class Busy extends RuntimeException { private static final long serialVersionUID = 1L; }

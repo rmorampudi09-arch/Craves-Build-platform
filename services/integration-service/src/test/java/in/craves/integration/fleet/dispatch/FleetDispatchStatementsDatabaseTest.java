@@ -47,8 +47,11 @@ class FleetDispatchStatementsDatabaseTest {
     static final int OPENING_BEFORE = 47;
     static final int NEXT_ROUND_BEFORE = 49;
     static final int WAITING_BEFORE = 4;
-    /** The opening look today, with the policy read from the database. */
-    static final int OPENING_NOW = 12;
+    /**
+     * The opening look today, with the policy read from the database. One of these is the read of the order's price
+     * snapshot when the trip is planned (once an order, by its unique key), so the rider is paid on the customer's road km.
+     */
+    static final int OPENING_NOW = 13;
 
     final FleetDatabase fleet = new FleetDatabase();
     final ObjectMapper json = JsonMapper.builder().findAndAddModules().build();

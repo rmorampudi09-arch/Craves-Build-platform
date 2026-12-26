@@ -8,6 +8,8 @@ Rules that still apply (`AGENTS.md`, `live-runtime-safety.md`): deploy only a co
 
 **The app definitions are not in this repository yet.** They are JSON files in a private storage archive (migration report of 29 Nov 2026, "How to operate it"). A change made with `az containerapp update` is not written back to those files: after a deploy, also change the image tag in the archived definition and save the archive, or the next person to apply a definition restores the old image.
 
+A copy **without values** can be kept here: `bash scripts/release/export-production-definitions.sh`, run in Cloud Shell from a checkout, writes `config/production/apps/<app>.json` (image, scale, ingress, secret names, setting names, and the values of on/off switches only). It only reads. Run it after every deploy or setting change and commit the diff, so a change made by hand shows up in review. It is not enough to rebuild an app: the values stay in the archive and the key vault. It ran against production on 26 Dec 2026 (17 apps; the only values it kept were `true`, `false`, `prodlow` and `production`); those files are not committed yet.
+
 ## 0. Pick the commit
 
 1. Choose a commit `SHA` on `main` and check its required check. `main` runs the check on every push:

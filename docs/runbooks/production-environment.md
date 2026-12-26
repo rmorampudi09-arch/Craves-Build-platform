@@ -90,6 +90,41 @@ Taking the road as 1.3 times the straight line, the delivery price is ₹40 up t
 
 The image tags of 24 Dec are not in the archived app definitions.
 
+### Read-only checks still to run (audit of 26 Dec 2026)
+
+These settle rows above that say "not checked". Each only reads, changes nothing and costs nothing. Run them in Cloud Shell and write the answers into this page.
+
+```bash
+# 1. Backups: server size, how many days are kept, the earliest point a restore can go back to.
+az postgres flexible-server show -g rg-craves-prod -n pg-craves-prod \
+  --query "{sku:sku.name,tier:sku.tier,backup:backup,ha:highAvailability.mode}"
+
+# 2. Each app's image and replica limits.
+az containerapp list -g rg-craves-prod -o table \
+  --query "[].{app:name,min:properties.template.scale.minReplicas,max:properties.template.scale.maxReplicas,image:properties.template.containers[0].image}"
+
+# 3. Which switches are set on each app. Prints on/off settings only; a setting that reads a secret prints no value.
+for a in $(az containerapp list -g rg-craves-prod --query "[].name" -o tsv); do
+  echo "== $a"
+  az containerapp show -g rg-craves-prod -n "$a" -o tsv \
+    --query "properties.template.containers[0].env[?contains(name,'ENABLED')||contains(name,'MODE')||name=='CRAVES_ENVIRONMENT'].[name,value]"
+done
+
+# 4. Service Bus: the code expects topic craves-domain-events and queues notification-command, delivery-command, fleet-timers.
+az servicebus topic subscription list -g rg-craves-prod --namespace-name sb-craves-cae6fb \
+  --topic-name craves-domain-events -o table --query "[].{subscription:name,waiting:countDetails.activeMessageCount,dead:countDetails.deadLetterMessageCount}"
+az servicebus queue list -g rg-craves-prod --namespace-name sb-craves-cae6fb -o table \
+  --query "[].{queue:name,waiting:countDetails.activeMessageCount,dead:countDetails.deadLetterMessageCount}"
+```
+
+What to look for:
+
+- **Backups:** `backupRetentionDays` and `earliestRestoreDate` present means Azure keeps automatic backups. A restore has still not been tested; a test makes a second server that is billed while it exists.
+- **Switches:** the code's default for most background workers is off (`application.yml` of each service). A worker missing from the output is off in production. Check at least `CRAVES_ENVIRONMENT` (must start with `prod`, or the runtime lock does nothing), `CRAVES_FLEET_ENABLED` on `integration`, and `CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED` on `order`.
+- **Service Bus:** a subscription or queue the code names but the output lacks means those messages go nowhere. A `dead` count above zero means messages failed and were set aside.
+
+The gateway's Caddy config and the app definitions are still only in `mig-work.tgz` (row "Storage accounts"). They hold secret values and this repository is public: do not commit them as they are. Putting a copy with the secret values removed into the repository is open work.
+
 The delivery worker sends waiting email and push requests that are less than a day old; older ones stay unsent (rule in `NotificationDeliveryRepository.claim`). From switching it on until 23:45 IST it sent no email. Mind the email limit (row "Email" above). On 24 Dec one email request failed all 8 attempts, from 18:09 to 19:13 IST. The worker logs `Email delivery failed requestId= attempt=` without the reason and stores it in the database (`notification_request.last_error`, and `channel_delivery_dead_letter` after the last attempt), which was not read. The recipient lookup reached `auth`, which logged no rejection, so a recipient with no verified email address is the likeliest cause (not proven).
 
 ## Previous: subscription 34eefd95 (29 Oct – 27 Nov 2026)

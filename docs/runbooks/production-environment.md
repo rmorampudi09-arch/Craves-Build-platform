@@ -17,8 +17,8 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Public entry | The `gateway` app (Caddy: responses carry `server: Caddy` or `via: 1.1 Caddy`) holds the custom domains `craves.in`, `www`, `api`, `admin` and `voice.craves.in`, each bound since 23 Dec 2026 to an Azure-managed certificate (`mc-craves-in`, `mc-www-craves-in`, `mc-api-craves-in`, `mc-admin-craves-in`, `mc-voice-craves-in`; issued by DigiCert, renewed by Azure). Until then they used uploaded Let's Encrypt certificates (`craves-in`, `www-craves-in`, `api-craves-in`, `admin-craves-in`, `voice-craves-in`) that expire on 14 and 15 Feb 2027 and that nothing renews; those are still in the environment, unused, as the way back. The new ones were issued with HTTP validation. Microsoft's documented setup for a subdomain is a CNAME straight to the app's generated name, and `www`, `api`, `admin` and `voice` point at `vm.craves.in` instead; issuance passed that way, so a renewal should too, but it is not the documented path. Azure renews by itself while each address stays reachable over HTTP and any CAA record on `craves.in` allows `digicert.com` (there is none today). If a certificate still ends on 23 Jun 2027 in late May 2027, its renewal failed: re-submit that managed certificate, or point the four CNAMEs at the `gateway` app's generated name. On 25 Dec 2026 all five addresses still served the new certificates; a one-time scheduled Claude task looks at the dates on 20 May 2027 and tells the owner. The archived `gateway` definition names the uploaded ones: do not apply it without updating `customDomains`. No Front Door in this subscription, and DNS points straight at the environment, so `X-Azure-FDID` never arrives |
 | API Management | None since 24 Dec 2026: `apim-craves-cae6fb` was deleted on 23 Dec at 18:36 UTC, with the owner's go-ahead. It was a BasicV2 instance created on 27 Nov 2026 with one catch-all API, `craves`, that forwarded every method and path to the `gateway` app's own address with the `X-Craves-Gw` key header (named value `gw-key`). Nothing used it: no DNS record or app setting pointed at it, the gateway sent it nothing, and of 368 calls in its 26 days none was answered successfully. Azure's record gave one hour to restore it, not the 48 hours its documentation gives, so it is gone for good. The `gateway` and `gw` apps still carry the `APIM_KEY` setting (secret `apim-key`) and the rule that accepts that header on the default hostname; both are unused and can go with the next gateway image |
 | Container registry | `cravesacrcae6fb` (`cravesacrcae6fb.azurecr.io`); images are `craves/<repository>:<12-character commit>` |
-| PostgreSQL | `pg-craves-prod` (server type and databases not checked). Since 23 Dec 2026 the only firewall rule is `apps-nat` (20.219.4.48): the rule for the old VM (20.235.67.50) was removed. Maintenance window since 23 Dec: Tuesday 20:30 UTC (Wednesday 02:00 IST) |
-| Backups | Not checked. The VM's nightly dump job (section "Backups and recovery" under "Previous") ended with the VM; find out how `pg-craves-prod` is backed up and test a restore before relying on it |
+| PostgreSQL | `pg-craves-prod`: Flexible Server, General Purpose `Standard_D2ds_v5`, PostgreSQL 16, 64 GB, no high availability (read 26 Dec 2026; its databases are not checked). Since 23 Dec 2026 the only firewall rule is `apps-nat` (20.219.4.48): the rule for the old VM (20.235.67.50) was removed. Maintenance window since 23 Dec: Tuesday 20:30 UTC (Wednesday 02:00 IST) |
+| Backups | Automatic, by Azure: 7 days of point-in-time restore, kept in this region only (geo-redundant backup is off). On 26 Dec 2026 the earliest restore point was 19 Dec 2026, 17:52 UTC. A restore has not been tested: it makes a second server that is billed while it exists. The VM's nightly dump job (section "Backups and recovery" under "Previous") ended with the VM, so nothing older than 7 days is kept |
 | Key Vault | `kv-craves-cae6fb` |
 | Managed identity | `id-craves-apps` (which apps use it: not checked) |
 | Service Bus | `sb-craves-cae6fb` |
@@ -44,8 +44,8 @@ What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `noti
 | `admin` | `craves/admin-web:18b40afa6d1f` | 24 Dec 2026, 17:14 IST (#830); previous `5eab02b17bfa` |
 | `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
 | `catalog` | `craves/catalog-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `26a0c84ea0d8` |
-| `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026; settings changed on 23 Dec 2026 (below) and on 24 Dec 2026 (`CRAVES_KITCHENLAUNCHALERTS_RADIUSMETERS` = `5000`; an image from #833 or later has it built in), not in the archived definition |
-| `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 ; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
+| `user-chef` | `craves/user-chef-service:2965145487c6` | 25 Dec 2026, 10:01 IST (#817; read live on 26 Dec, the release was not recorded here at the time); previous `26a0c84ea0d8` of 30 Nov 2026; settings changed on 23 Dec 2026 (below) and on 24 Dec 2026 (`CRAVES_KITCHENLAUNCHALERTS_RADIUSMETERS` = `5000`; an image from #833 or later has it built in), not in the archived definition |
+| `voice` | `craves/voice-support-gateway:2965145487c6` | 25 Dec 2026, 10:06 IST (#817; read live on 26 Dec, the release was not recorded here at the time); previous `26a0c84ea0d8` of 30 Nov 2026; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
 | `order` | `craves/order-service:5eab02b17bfa` | 23 Dec 2026 (#822, V47 to V50); previous `d2f5d9e7f42c`; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `subscription` | `craves/subscription-service:508ea3c7ffa9` | 24 Dec 2026, 19:29 IST (#833); previous `33fd23f6ec00`; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `integration` | `craves/integration-service:18b40afa6d1f` | 24 Dec 2026, 09:47 IST (#830, V213; also carries #825); previous `5eab02b17bfa` (#822, V212); settings changed on 23 Dec 2026 (below), not in the archived definition. Its 02:00 IST courier score job failed every night from 16 Dec to the run of 24 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix (#825) is live since 24 Dec 2026, and the run of 25 Dec at 02:00 IST completed (`archivedScores=4, providersProcessed=1, providerDaysFolded=2`) |
@@ -53,7 +53,7 @@ What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `noti
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
 | `advanced` | `craves/advanced-features-service:c944c7a79aa9` | 24 Dec 2026, 02:06 IST (#828); previous `ce0d7109546a` (#826), `5eab02b17bfa` (#822) and `b56289584150`; settings changed on 23 Dec 2026 (below), not in the archived definition. `CRAVES_ADV_SEARCH_EMBEDDINGS_URL` is set; search by meaning starts by itself when 20 dishes are on sale (`docs/runbooks/dish-search.md`, step 5) |
 | `delivery-intel` | `craves/delivery-intelligence-admin:d6e77ecfe4fe` | 30 Oct 2026 |
-| `valhalla` | `ghcr.io/valhalla/valhalla-scripted:latest` (not from this registry) | not built from this repo; added 7 Dec 2026 |
+| `valhalla` | `ghcr.io/valhalla/valhalla-scripted`, pinned by digest (`sha256:d6e6a155…`, read 26 Dec 2026; not from this registry) | not built from this repo; added 7 Dec 2026 |
 
 Settings changed by hand on 23 Dec 2026. None is in the archived app definitions, so applying one of those puts the old value back:
 
@@ -90,9 +90,22 @@ Taking the road as 1.3 times the straight line, the delivery price is ₹40 up t
 
 The image tags of 24 Dec are not in the archived app definitions.
 
-### Read-only checks still to run (audit of 26 Dec 2026)
+### Read-only checks (audit of 26 Dec 2026)
 
-These settle rows above that say "not checked". Each only reads, changes nothing and costs nothing. Run them in Cloud Shell and write the answers into this page.
+Run in Cloud Shell on 26 Dec 2026, 17:30 IST, from a team account. Each only reads, changes nothing and costs nothing; run them again after any change.
+
+What they showed:
+
+- **Backups and server:** in the rows "PostgreSQL" and "Backups" above.
+- **Replicas:** all 17 apps run at least 1 and at most 1.
+- **Images:** as in the table above, after correcting `user-chef`, `voice` and `valhalla`.
+- **Environment:** `CRAVES_ENVIRONMENT` is `prodlow` on every service, so the runtime lock applies.
+- **Off:** `CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED` is not set on `order`. No app sets a token revocation or auth rate limit switch (they need Redis).
+- **Riders:** on `integration`, `CRAVES_FLEET_ENABLED`, `CRAVES_FLEET_RIDER_API_ENABLED`, `CRAVES_FLEET_LOCATION_INGEST_ENABLED` and `CRAVES_FLEET_CUSTOMER_POSITION_ENABLED` are `true`; `CRAVES_FLEET_TEST_MODE` and `CRAVES_FLEET_PAYOUT_EXECUTION_ENABLED` are `false`.
+- **Meal plans:** on `subscription`, the billing generator, billing publisher, occurrence generator, capacity projection, order request worker and order publisher are on.
+- **Empty values:** on `integration`, `CRAVES_RAZORPAY_WEBHOOK_INGRESS_ENABLED`, `CRAVES_DELIVERY_COMMAND_WEBHOOK_PROCESSING_ENABLED` and `CRAVES_DELIVERY_WEBHOOK_PROCESSING_ENABLED` are set to an empty value. What the services do with that is not checked.
+- **Test sign-in left set:** on `auth`, `CRAVES_OTP_TEST_ENABLED` and `CRAVES_EMAIL_TEST_ENABLED` are `true`, with the test code and the 210 test numbers as plain values, not secrets. `CRAVES_OTP_TEST_EXPIRES_AT` is 11 Oct 2026, so `CentralOtpTestBypass` refuses every test sign-in; a new expiry would switch it back on. Remove the six `*_TEST_*` settings.
+- **Service Bus** (`sb-craves-cae6fb`, Standard): topic `craves-domain-events` has the seven subscriptions the code uses by default; the two `-v3` session subscriptions do not exist and their switches are off. Queues: `delivery-command`, `notification-command`, `payment-command`, `subscription-schedule`. No `fleet-timers` queue (`CRAVES_FLEET_TIMERS` is off). Nothing waiting and nothing dead-lettered anywhere.
 
 ```bash
 # 1. Backups: server size, how many days are kept, the earliest point a restore can go back to.

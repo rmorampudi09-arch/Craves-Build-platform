@@ -1,5 +1,7 @@
 # Switching account deletion on in production
 
+> **Do not run these steps as written (note of 26 Dec 2026).** This page was written while production ran in subscription 34eefd95. Its commands select that subscription and name its resource groups and apps (`rg-craves-auth-prod`, `ca-craves-auth-prod` and the like). That subscription stopped being production after 27 Nov 2026; production is now subscription cae6fb0e, resource group `rg-craves-prod`, where the apps have other names (`docs/runbooks/production-environment.md`), and `AGENTS.md` says never to deploy to 34eefd95. The steps have not been rewritten or re-proved for the new names, and whether account deletion is switched on in today's production has not been checked.
+
 How the owner turns account deletion on, by hand, in Azure Cloud Shell (Bash), and proves it on a test account. Design: `docs/superpowers/specs/2026-11-05-account-deletion-switch-on-design.md`. Production names: `docs/runbooks/production-environment.md`.
 
 Two rules hold on every step:

@@ -39,6 +39,10 @@ public class FinancePolicyService {
         @Value("${CRAVES_DELIVERY_TARIFF_SOURCE_READY:false}") boolean deliveryTariffReady) {
         this.jdbc=jdbc;this.json=json;this.financialSourceReady=sourceReady;this.postingEnabled=postingEnabled;this.payoutReady=payoutReady;this.manualReady=manualReady;this.deliveryTariffReady=deliveryTariffReady;
     }
+    private boolean roadRouteReady;
+    /** Road distance is connected when the fleet's road-distance client exists (craves.fleet.enabled); only then may a ROAD_ROUTE tariff be switched on. */
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void roadDistance(in.craves.integration.fleet.client.RoadDistanceClient roads){this.roadRouteReady=roads!=null;}
     public View view(CravesPrincipal actor) {reader(actor);return current();}
     public View current() {
         return jdbc.query("SELECT h.revision,h.policy_id,v.payload::text FROM payment_schema.finance_policy_head h LEFT JOIN payment_schema.finance_policy_version v ON v.id=h.policy_id WHERE h.singleton=true",
@@ -49,7 +53,7 @@ public class FinancePolicyService {
         if(!financialSourceReady) result.add("AUTHORITATIVE_ORDER_SNAPSHOT_AND_CAPTURE_WIRING_NOT_CERTIFIED");
         if(!postingEnabled) result.add("JOURNAL_POSTING_DISABLED");
         if(policy.deliveryTariff()!=null && !deliveryTariffReady) result.add("DISTANCE_TARIFF_CHECKOUT_WIRING_NOT_CERTIFIED");
-        if(policy.deliveryTariff()!=null && policy.deliveryTariff().distanceBasis()==DeliveryTariff.DistanceBasis.ROAD_ROUTE)
+        if(policy.deliveryTariff()!=null && policy.deliveryTariff().distanceBasis()==DeliveryTariff.DistanceBasis.ROAD_ROUTE && !roadRouteReady)
             result.add("VERIFIED_ROAD_ROUTE_DISTANCE_NOT_CONNECTED");
         if(policy.taxApprovalReference()==null || policy.chefFeeTaxTreatment()==FinancePolicy.FeeTaxTreatment.UNCONFIRMED)
             result.add("COMMISSION_GST_TREATMENT_AND_TAX_CLASSIFICATION_UNCONFIRMED");
@@ -80,7 +84,7 @@ public class FinancePolicyService {
         var policy=candidate.settings();
         if(policy.ledgerEnabled() && policy.deliveryTariff()!=null && !deliveryTariffReady)
             throw conflict("Distance tariff checkout deployment has not been certified");
-        if(policy.ledgerEnabled() && policy.deliveryTariff()!=null && policy.deliveryTariff().distanceBasis()==DeliveryTariff.DistanceBasis.ROAD_ROUTE)
+        if(policy.ledgerEnabled() && policy.deliveryTariff()!=null && policy.deliveryTariff().distanceBasis()==DeliveryTariff.DistanceBasis.ROAD_ROUTE && !roadRouteReady)
             throw conflict("Verified road-route distance is not connected; choose only an approved supported distance basis");
         if(policy.ledgerEnabled() && (!financialSourceReady || !postingEnabled)) throw conflict("Authoritative earning source and journal release gates are not certified");
         if(policy.automaticPayoutsEnabled() && !payoutReady) throw conflict("RazorpayX automatic payout activation has not been certified");

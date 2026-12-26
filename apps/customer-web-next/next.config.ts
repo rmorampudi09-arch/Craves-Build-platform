@@ -75,7 +75,9 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Permissions-Policy", value: "geolocation=(self), camera=(), microphone=()" }
+          { key: "Permissions-Policy", value: "geolocation=(self), camera=(), microphone=()" },
+          // Front Door sent this and has not been in the path since 28 Nov 2026. Browsers ignore it over plain http (local dev).
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
         ],
       },
       {

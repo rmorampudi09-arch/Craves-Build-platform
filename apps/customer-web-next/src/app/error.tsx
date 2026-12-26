@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState } from "@/shared/ui/feedback/EmptyState";
+import { reportPageError } from "@/shared/utils/report-page-error";
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => reportPageError(error), [error]);
   const [copied, setCopied] = useState(false);
   const reference = error.digest;
   // Read once on mount (the page is client-only), so the copy matches the likely cause.

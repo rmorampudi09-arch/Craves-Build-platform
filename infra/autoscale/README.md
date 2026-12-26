@@ -1,3 +1,5 @@
+> Historical: written for subscription 34eefd95, which stopped being production on 28 Nov 2026. Never run `apply-autoscale.sh` against it. Today each app runs one replica (`docs/runbooks/deploy-container-apps.md`). Current production: docs/runbooks/production-environment.md.
+
 # Autoscaling (production, subscription 34eefd95)
 
 `apply-autoscale.sh` sets how far each part of Craves grows and shrinks on its own. Check it offline with

@@ -41,6 +41,23 @@ class DeliveryTariffTest {
         var road=new DeliveryTariff("20.00","2","10.00","10",DeliveryTariff.DistanceBasis.ROAD_ROUTE,t.increment());
         assertThrows(IllegalStateException.class,()->road.between(zero,zero,zero,zero,"18"));
     }
+    @Test void roadTariffPricesTheMeasuredRoadMetresToThePaisaTheRiderIsPaid() {
+        // The rider's card pays base + round-half-up(metres beyond the base x paise per km / 1000) (FleetPay.kmPay).
+        // A road tariff with the same three numbers must give the same paise for the same metres.
+        var road=new DeliveryTariff("40.00","3","7.00","10",DeliveryTariff.DistanceBasis.ROAD_ROUTE,DeliveryTariff.Increment.PRO_RATA);var zero=BigDecimal.ZERO;
+        assertEquals("40.00",road.byRoad(zero,zero,zero,zero,(a,b,c,d)->0,"5").beforeTax());
+        assertEquals("40.00",road.byRoad(zero,zero,zero,zero,(a,b,c,d)->3000,"5").beforeTax());
+        assertEquals("40.01",road.byRoad(zero,zero,zero,zero,(a,b,c,d)->3001,"5").beforeTax()); // 0.7 paise rounds up to 1
+        assertEquals("40.04",road.byRoad(zero,zero,zero,zero,(a,b,c,d)->3005,"5").beforeTax()); // 3.5 paise rounds up to 4
+        var quote=road.byRoad(zero,zero,zero,zero,(a,b,c,d)->4929,"5");
+        assertEquals("4.929",quote.distanceKm());assertEquals("53.50",quote.beforeTax()); // 1929 m: 1350.3 paise, 1350
+        assertEquals("2.68",quote.gst());assertEquals("56.18",quote.total());
+        assertEquals(DeliveryTariff.DistanceBasis.ROAD_ROUTE,quote.distanceBasis());
+        assertThrows(IllegalArgumentException.class,()->road.byRoad(zero,zero,zero,zero,(a,b,c,d)->10001,"5"));
+        assertThrows(IllegalArgumentException.class,()->road.byRoad(zero,zero,zero,zero,(a,b,c,d)->-1,"5"));
+        assertThrows(IllegalArgumentException.class,()->road.byRoad(null,zero,zero,zero,(a,b,c,d)->3000,"5"));
+        assertThrows(IllegalStateException.class,()->tariff(DeliveryTariff.Increment.PRO_RATA).byRoad(zero,zero,zero,zero,(a,b,c,d)->3000,"5"));
+    }
     @Test void ownerApprovedTariffBillsPartialKilometresAndStopsAtTen() {
         // Owner's 2026-09-17 commercial instruction, supplied as policy data, never a production fallback.
         var t=new DeliveryTariff("40.00","4","9.00","10",DeliveryTariff.DistanceBasis.STRAIGHT_LINE,DeliveryTariff.Increment.PRO_RATA);

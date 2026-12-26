@@ -5,7 +5,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
 
-/** Explicit operator prices; no implicit tariff, rounding choice, or road-distance fallback. */
+/**
+ * Explicit operator prices; no implicit tariff or rounding choice. A road tariff is priced on the caller's road
+ * measurement (the one the rider is paid on, which is the straight line x 1.3 when the map service does not answer).
+ */
 public record DeliveryTariff(String baseCharge, String includedKm, String perKmCharge,
     String maximumKm, DistanceBasis distanceBasis, Increment increment) {
     public enum DistanceBasis { STRAIGHT_LINE, ROAD_ROUTE }
@@ -44,6 +47,22 @@ public record DeliveryTariff(String baseCharge, String includedKm, String perKmC
         if (!Double.isFinite(metres)) throw new IllegalArgumentException("Unable to calculate delivery distance");
         // Bill and validate the same metre-rounded distance, recorded in the immutable order snapshot.
         return quote(BigDecimal.valueOf(metres).setScale(0, RoundingMode.HALF_UP).movePointLeft(3).toPlainString(), gstRate);
+    }
+    /** Road metres between two points: RoadDistanceClient::meters, the measurement the rider's drop pay is worked out on. */
+    @FunctionalInterface public interface RoadMetres { int between(double fromLatitude, double fromLongitude, double toLatitude, double toLongitude); }
+    /**
+     * Prices the delivery on road distance. The measured metres go into the order snapshot (distanceKm), and dispatch pays
+     * the rider's drop on that same number, so the customer and the rider are never priced on two distances.
+     */
+    public Quote byRoad(BigDecimal pickupLatitude, BigDecimal pickupLongitude, BigDecimal dropoffLatitude,
+        BigDecimal dropoffLongitude, RoadMetres roads, String gstRate) {
+        if (distanceBasis != DistanceBasis.ROAD_ROUTE) throw new IllegalStateException("This tariff is not priced by road distance");
+        coordinate(pickupLatitude, 90); coordinate(dropoffLatitude, 90);
+        coordinate(pickupLongitude, 180); coordinate(dropoffLongitude, 180);
+        int metres = roads.between(pickupLatitude.doubleValue(), pickupLongitude.doubleValue(),
+            dropoffLatitude.doubleValue(), dropoffLongitude.doubleValue());
+        if (metres < 0) throw new IllegalArgumentException("Unable to calculate delivery distance");
+        return quote(BigDecimal.valueOf(metres).movePointLeft(3).toPlainString(), gstRate);
     }
     private static void coordinate(BigDecimal value, int bound) {
         if (value == null || value.abs().compareTo(BigDecimal.valueOf(bound)) > 0)

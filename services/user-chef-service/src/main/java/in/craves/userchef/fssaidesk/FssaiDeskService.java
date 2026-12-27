@@ -218,7 +218,7 @@ public class FssaiDeskService {
         jdbc.query("SELECT id FROM chef_application WHERE id=? FOR UPDATE", (rs, row) -> rs.getObject(1, UUID.class), applicationId);
         var drafts = jdbc.query("SELECT details->>'fssaiNumber', fssai_reviewed_number, version FROM chef_onboarding_draft WHERE identity_id=? AND submitted FOR UPDATE",
             (rs, row) -> new Object[] {rs.getString(1), rs.getString(2), rs.getLong(3)}, identityId);
-        if (drafts.isEmpty()) throw ApiException.conflict("DESK_REGISTRATION_INCOMPLETE", blockedBy(new Chef(identityId, null, null, null, null, null, null, null, "REGISTRATION", null, null, null, null, null)));
+        if (drafts.isEmpty()) throw ApiException.conflict("DESK_REGISTRATION_INCOMPLETE", blockedBy(new Chef(identityId, null, null, null, null, null, null, null, "REGISTRATION", null, null, null, null, null, false)));
         Object[] draft = drafts.getFirst();
         long version = (Long) draft[2];
         if (!fssaiNumber.equals(draft[0])) {

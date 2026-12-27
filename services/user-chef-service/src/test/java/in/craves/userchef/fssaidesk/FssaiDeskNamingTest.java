@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 /** Downloaded files carry the chef's name and what they are; CSV cells cannot run as formulas. */
 class FssaiDeskNamingTest {
     private static FssaiDeskService.Chef chef(String first, String last) {
-        return new FssaiDeskService.Chef(UUID.randomUUID(), null, first, last, null, null, null, null, "REGISTRATION", null, null, null, null, null);
+        return new FssaiDeskService.Chef(UUID.randomUUID(), null, first, last, null, null, null, null, "REGISTRATION", null, null, null, null, null, false);
     }
 
     @Test

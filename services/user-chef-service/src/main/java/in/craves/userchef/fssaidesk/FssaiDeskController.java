@@ -26,6 +26,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/v1/fssai-desk/chefs")
 public class FssaiDeskController {
     public record CompleteRequest(String fssaiNumber) {}
+    public record ReadyRequest(boolean ready) {}
 
     private final FssaiDeskService service;
     private final boolean enabled;
@@ -71,6 +72,12 @@ public class FssaiDeskController {
         @RequestBody CompleteRequest request) {
         requireEnabled();
         return answer(service.complete(user, identityId, request.fssaiNumber()));
+    }
+
+    @PostMapping("/{identityId}/ready")
+    public ResponseEntity<ReadyRequest> ready(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID identityId, @RequestBody ReadyRequest request) {
+        requireEnabled();
+        return answer(new ReadyRequest(service.ready(user, identityId, request.ready())));
     }
 
     private void requireEnabled() {

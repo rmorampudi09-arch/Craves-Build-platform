@@ -1,0 +1,13 @@
+/* The site's theme paints every button white with black text and a grey edge, outside any layer, so it beats
+   the desk's own classes. On the black desk each button goes back to what its own classes say. */
+.fssai-desk :is(button, [role="tab"]),
+.fssai-desk :is(button, [role="tab"]):not(:disabled):hover {
+  background: revert-layer;
+  color: revert-layer;
+  border: revert-layer;
+  box-shadow: revert-layer;
+  font-weight: revert-layer;
+}
+body .fssai-desk :is(button, [role="button"], [role="tab"]) {
+  border-color: rgb(255 255 255 / 0.2) !important;
+}

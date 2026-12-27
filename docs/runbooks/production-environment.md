@@ -40,7 +40,7 @@ What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `noti
 |---|---|---|
 | `gateway` | `gateway:v12` | not a commit tag; holds the custom domains |
 | `gw` | `gateway:v12` | same image as `gateway`; its role is not checked |
-| `web` | `craves/customer-web-next:508ea3c7ffa9` | 24 Dec 2026, 19:31 IST (#833); previous `18b40afa6d1f` (#830), `5eab02b17bfa` |
+| `web` | `craves/customer-web-next:69a0dd48578c` | 27 Dec 2026, 19:37 IST (#847 crash reports to `/api/client-errors`, released through #851; also carries #849); read live as `88311474f8a7` before this release (`main` up to #848, with the #845 root-layout error page and the #846 HSTS header; released by another session on 27 Dec at 16:52 IST and not recorded here); roll back to `88311474f8a7`. Earlier: `508ea3c7ffa9`, 24 Dec 2026, 19:31 IST (#833); previous `18b40afa6d1f` (#830), `5eab02b17bfa` |
 | `admin` | `craves/admin-web:1632dd380caa` | 27 Dec 2026, about 17:20 IST (#836 admin lists and #838 passbook reading; read live as `f2b1bdea1015` before this release (FSSAI desk, #839, released by another session on 27 Dec and not recorded here)); roll back to `f2b1bdea1015`. Earlier: `18b40afa6d1f`, 24 Dec 2026, 17:14 IST (#830); previous `5eab02b17bfa` |
 | `auth` | `craves/auth-service:1632dd380caa` | 27 Dec 2026, about 17:20 IST (#836 admin lists and #838 passbook reading; read live as `7852f7d7a09d` before this release (#839 with V22, released by another session on 27 Dec and not recorded here)); roll back to `7852f7d7a09d`. Earlier: `3538abb38694`, 7 Dec 2026 |
 | `catalog` | `craves/catalog-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `26a0c84ea0d8` |

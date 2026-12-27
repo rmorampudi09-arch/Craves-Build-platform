@@ -799,6 +799,16 @@ describe('Profile (20)', () => {
     act(() => setRiderTheme('day'));
   });
 
+  it('does not tell a rider the optional RC stops them going online', async () => {
+    const past = {...full, documents: [{type: 'RC', label: 'Vehicle RC', status: 'VERIFIED' as const, expiresOn: '2020-01-05'}, {type: 'DL', label: 'Driving licence', status: 'VERIFIED' as const, expiresOn: '2020-01-05'}]};
+    await render(screen(), [[riderKeys.me, me], [riderKeys.profile, past]]);
+    expect(allText()).toContain('Vehicle RC | Expired 5 Jan 2020 | Expired | It has expired. Upload the new one. | Upload a new photo');
+    expect(allText()).toContain('Driving licence | Expired 5 Jan 2020 | Expired | It has expired. Upload the new one to go online again.');
+    const soon = {...full, documents: [{type: 'RC', label: 'Vehicle RC', status: 'VERIFIED' as const, expiresOn: inDays(18)}]};
+    await render(screen(), [[riderKeys.me, me], [riderKeys.profile, soon]]);
+    expect(allText()).toMatch(/Vehicle RC \| Expires \d+ \w{3}(?: \d{4})? \| Expires soon \| Upload the new one before \d+ \w{3}(?: \d{4})?\. \| Upload a new photo/);
+  });
+
   it('shows the rider, documents and payout account, then one list of rows that opens each page', async () => {
     await render(screen(), seed);
     const text = allText();

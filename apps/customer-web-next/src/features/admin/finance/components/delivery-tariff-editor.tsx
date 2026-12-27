@@ -43,13 +43,13 @@ export function DeliveryTariffEditor({value, gstRate, disabled, onChange}: {
           {key: "perKmCharge", label: "Charge for each extra kilometre, in rupees"}, {key: "maximumKm", label: "Farthest delivery distance, in kilometres"}] as const).map(field =>
           <label key={field.key} className="text-sm">{field.label}<input className={inputClass} inputMode="decimal" value={value[field.key]} onChange={event => onChange({...value, [field.key]: event.target.value})} /></label>)}
         <label className="text-sm">How distance is measured<select className={inputClass} value={value.distanceBasis} onChange={event => onChange({...value, distanceBasis: event.target.value as DeliveryTariff["distanceBasis"]})}>
-          <option value="UNCONFIRMED">Choose one</option><option value="STRAIGHT_LINE">In a straight line from the kitchen to the customer</option><option value="ROAD_ROUTE">By road (can’t be switched on yet)</option>
+          <option value="UNCONFIRMED">Choose one</option><option value="STRAIGHT_LINE">In a straight line from the kitchen to the customer</option><option value="ROAD_ROUTE">By road, the distance the rider is paid on</option>
         </select></label>
         <label className="text-sm">How extra distance is charged<select className={inputClass} value={value.increment} onChange={event => onChange({...value, increment: event.target.value as DeliveryTariff["increment"]})}>
           <option value="UNCONFIRMED">Choose one</option><option value="PRO_RATA">Exactly, to the nearest metre</option><option value="STARTED_KILOMETRE">A full kilometre for every kilometre started</option>
         </select></label>
       </div>
-      {value.distanceBasis === "ROAD_ROUTE" && <p role="status" className="mt-3 text-sm">Road distance is not connected yet. You can save a draft and try a price, but these settings can’t be switched on. Straight-line distance is never used in its place.</p>}
+      {value.distanceBasis === "ROAD_ROUTE" && <p role="status" className="mt-3 text-sm">By road, the customer pays for the same distance the rider is paid on. Type the rider pay card’s numbers here (starting charge, kilometres covered, charge for each extra kilometre) and the rider gets all of the delivery charge. The farthest distance is by road too: a 5 km straight line can be 6.5 km or more by road. If the map service doesn’t answer, both use the straight line times 1.3. This can be switched on only while Craves riders are switched on.</p>}
       <div className="mt-4 flex flex-wrap items-end gap-3"><label className="text-sm">Try a distance, in kilometres<input className={inputClass} inputMode="decimal" value={distance} onChange={event => setDistance(event.target.value)} /></label>
         <button type="button" disabled={busy} onClick={() => void preview()} className="rounded-xl border border-slate-300 px-4 py-3 font-semibold disabled:opacity-40">{busy ? "Working it out…" : "Work out the delivery charge"}</button></div>
       {current?.error && <p role="alert" className="mt-3 text-sm">{current.error}</p>}

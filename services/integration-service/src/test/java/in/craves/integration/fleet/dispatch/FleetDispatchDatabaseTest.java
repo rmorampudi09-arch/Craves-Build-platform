@@ -107,6 +107,32 @@ class FleetDispatchDatabaseTest {
     }
 
     @Test
+    void anOrderPricedByRoadPaysTheRiderOnTheRoadMetresTheCustomerWasPricedOn() {
+        // Checkout priced this delivery on 4.929 km of road (finance ROAD_ROUTE tariff). Dispatch must not measure again:
+        // a second answer (3500 m here) would pay the rider on a different distance from the one the customer paid for.
+        UUID priced = UUID.fromString("0bde0102-1111-4111-8111-111111111111");
+        UUID chef = UUID.randomUUID();
+        fleet.db.update("INSERT INTO payment_schema.finance_issued_snapshot (id, checkout_id, chef_order_id, chef_identity_id, snapshot_hash, payload) "
+            + "VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb))", UUID.randomUUID(), UUID.randomUUID(), priced, chef, "b".repeat(64),
+            "{\"deliveryQuote\":{\"distanceKm\":\"4.929\",\"distanceBasis\":\"ROAD_ROUTE\"}}");
+        fleet.db.update("INSERT INTO fleet_schema.test_mode_kitchen (chef_id) VALUES (?)", chef);
+        FleetDispatchFixtures.policy(fleet.db, "live");
+        FleetDispatchFixtures.riderOnShift(fleet, "+919800000001", KITCHEN_LAT + 0.001, KITCHEN_LNG, 5, false);
+
+        assertThatThrownBy(() -> dispatcher.run(FleetDispatchFixtures.command(priced), () -> OptionalLong.of(9000), true))
+            .isInstanceOf(DeliveryProviderTemporarilyUnavailableException.class);
+
+        Map<String, Object> trip = fleet.db.queryForMap("SELECT id, drop_distance_m FROM fleet_schema.trip WHERE chef_sub_order_id = ?", priced);
+        assertThat(trip.get("drop_distance_m")).isEqualTo(4929);
+        Map<String, Object> offer = fleet.db.queryForMap("SELECT drop_distance_m, pay_paise FROM fleet_schema.trip_offer WHERE trip_id = ?",
+            trip.get("id"));
+        assertThat(offer.get("drop_distance_m")).isEqualTo(4929);
+        // The test card: 4000 base to 2 km, then 900 paise a km. 2929 m beyond the base is 2636.1 paise, 2636.
+        assertThat(offer.get("pay_paise")).isEqualTo(6636L);
+        verifyNoInteractions(roads);
+    }
+
+    @Test
     void liveWithoutAPublishedRateCardInForceOpensNoFleetStage() {
         // Behind RATE_CARD_REQUIRED: a live policy written some other way still never offers trips on draft pay.
         fleet.db.update("INSERT INTO fleet_schema.dispatch_policy (version, status, effective_from, published_at, mode, offer_seconds, "

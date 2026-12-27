@@ -781,7 +781,13 @@ public class FleetDispatcher implements FleetStage {
         double kitchenLng = request.pickup().longitude().doubleValue();
         double dropLat = request.dropoff().latitude().doubleValue();
         double dropLng = request.dropoff().longitude().doubleValue();
-        int dropM = roads.meters(kitchenLat, kitchenLng, dropLat, dropLng);
+        // Priced by road at checkout (finance ROAD_ROUTE tariff)? Then the customer's delivery price was worked out on these
+        // metres and the rider's drop pay uses the same number: one delivery number for both. Any other order is measured now.
+        String quotedKm = jdbc.queryForList("SELECT payload->'deliveryQuote'->>'distanceKm' FROM payment_schema.finance_issued_snapshot "
+                + "WHERE chef_order_id = ? AND payload->'deliveryQuote'->>'distanceBasis' = 'ROAD_ROUTE'", String.class, command.chefSubOrderId())
+            .stream().filter(km -> km != null && km.matches("[0-9]{1,5}(\\.[0-9]{1,3})?")).findFirst().orElse(null);
+        int dropM = quotedKm != null ? new java.math.BigDecimal(quotedKm).movePointRight(3).intValue()
+            : roads.meters(kitchenLat, kitchenLng, dropLat, dropLng);
         // The stage opens with this look: its age is 0.
         List<Candidate> riders = riders(command.chefSubOrderId(), kitchenLat, kitchenLng, dropLat, dropLng, dropM, policy, Set.of(), 1, 0);
         // The whole stage has no cost guard, so no courier is asked for a quote.

@@ -39,6 +39,10 @@ public class OrderFinancialQuoteService {
     public record Response(UUID checkoutId,String requestHash,String total,List<JsonNode> snapshots) {}
     private final JdbcTemplate jdbc;private final ObjectMapper json;private final FinancePolicyService policies;private final ChefTaxProfileService taxProfiles;
     public OrderFinancialQuoteService(JdbcTemplate jdbc,ObjectMapper json,FinancePolicyService policies,ChefTaxProfileService taxProfiles){this.jdbc=jdbc;this.json=json;this.policies=policies;this.taxProfiles=taxProfiles;}
+    private in.craves.integration.fleet.client.RoadDistanceClient roads;
+    /** There with the fleet on (craves.fleet.enabled): the road distance dispatch pays the rider on. Without it a ROAD_ROUTE tariff is refused. */
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void roads(in.craves.integration.fleet.client.RoadDistanceClient roads){this.roads=roads;}
     @Transactional
     public Response quote(Request request) {
         if(request==null || request.checkoutId()==null || request.customerIdentityId()==null || request.pricedAt()==null || request.orders()==null || request.orders().isEmpty() || request.orders().size()>50)throw bad("Invalid checkout quote");
@@ -66,7 +70,13 @@ public class OrderFinancialQuoteService {
             if(policy.deliveryTariff()!=null) {
                 var coordinates=order.deliveryCoordinates();
                 if(coordinates==null)throw conflict("Verified kitchen and customer coordinates are required for the configured distance tariff");
-                deliveryQuote=policy.deliveryTariff().between(coordinate(coordinates.pickupLatitude()),coordinate(coordinates.pickupLongitude()),
+                var tariff=policy.deliveryTariff();
+                if(tariff.distanceBasis()==in.craves.integration.finance.DeliveryTariff.DistanceBasis.ROAD_ROUTE) {
+                    // One delivery number: the customer is priced on the road metres FleetDispatcher then pays the rider's drop on.
+                    if(roads==null)throw conflict("Road distance is not connected, so a delivery price by road cannot be worked out");
+                    deliveryQuote=tariff.byRoad(coordinate(coordinates.pickupLatitude()),coordinate(coordinates.pickupLongitude()),
+                        coordinate(coordinates.dropoffLatitude()),coordinate(coordinates.dropoffLongitude()),roads::meters,policy.deliveryGstPercent());
+                } else deliveryQuote=tariff.between(coordinate(coordinates.pickupLatitude()),coordinate(coordinates.pickupLongitude()),
                     coordinate(coordinates.dropoffLatitude()),coordinate(coordinates.dropoffLongitude()),policy.deliveryGstPercent());
                 delivery=LedgerMoney.parse(deliveryQuote.beforeTax());
             }

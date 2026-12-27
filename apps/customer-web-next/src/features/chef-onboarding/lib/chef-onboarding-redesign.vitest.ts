@@ -381,6 +381,21 @@ describe("Backend gap fixes", () => {
     expect(screen.queryByRole("button", { name: String(adultYear + 2) })).toBeNull();
   });
 
+  it("asks a new applicant for the PAN card and a second government ID", async () => {
+    saved.requiredDocuments = ["TAX_ID_CARD", ...saved.requiredDocuments];
+    saved.details = { ...saved.details!, proofKind: "OTHER_GOVERNMENT_ID", otherGovernmentId: "Voter ID", proofHasBack: false };
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /Identity proof/ }));
+    await screen.findByRole("heading", { name: "Identity verification" });
+    expect(screen.getByRole("heading", { name: "PAN card" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Second government ID" })).toBeTruthy();
+    // PAN and bank statement are not offered as the second ID.
+    expect(screen.getAllByRole("radio").map((radio) => radio.closest("label")?.textContent)).toEqual(["Aadhaar card", "Other government ID"]);
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Upload your PAN card.");
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
+  });
+
   it("lets an Other government ID be marked as having no back side", async () => {
     saved.details = { ...saved.details!, proofKind: "OTHER_GOVERNMENT_ID", otherGovernmentId: "Voter ID" };
     open();

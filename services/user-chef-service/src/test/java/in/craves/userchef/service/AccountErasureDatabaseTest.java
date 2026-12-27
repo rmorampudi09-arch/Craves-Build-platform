@@ -110,7 +110,7 @@ class AccountErasureDatabaseTest {
     static Details details(String email, String first, String last) {
         return new Details(email, first, last, LocalDate.of(1990, 1, 1), "Spice Kitchen", "Home food",
             "12 Rose Street", "Block B", "Near the temple", "Hyderabad", "Telangana", "500001",
-            new BigDecimal("17.4"), new BigDecimal("78.4"), ProofKind.PAN, null, "12345678901234", "te", null);
+            new BigDecimal("17.4"), new BigDecimal("78.4"), ProofKind.OTHER_GOVERNMENT_ID, "Voter ID", "12345678901234", "te", false, null);
     }
     void save(String email, String first, String last) {
         long version = onboarding.mine(person).version();
@@ -121,7 +121,7 @@ class AccountErasureDatabaseTest {
     }
     void uploadAll() {
         for (var type : List.of(KycDocumentType.KITCHEN_PHOTO_1, KycDocumentType.KITCHEN_PHOTO_2,
-            KycDocumentType.FSSAI_LICENSE, KycDocumentType.SELECTED_PROOF_FRONT)) upload(type);
+            KycDocumentType.FSSAI_LICENSE, KycDocumentType.TAX_ID_CARD, KycDocumentType.SELECTED_PROOF_FRONT)) upload(type);
     }
     /** An applicant with a saved application, uploads, a callback request, a staff review note and two extra history rows. */
     void chefApplicant() {
@@ -326,7 +326,7 @@ class AccountErasureDatabaseTest {
         jdbc.update("UPDATE chef_onboarding_draft SET fssai_reviewed_number='12345678901234',fssai_reviewed_by=?,fssai_reviewed_at=now() WHERE identity_id=?", admin.identityId(), person.identityId());
         var kycBefore = rows("chef_kyc_document WHERE identity_id=?", person.identityId());
         var oldEvidence = jdbc.queryForList("SELECT id,document_type,blob_name,status,review_reason,reviewed_by_identity_id,reviewed_at FROM chef_kyc_document WHERE identity_id=?", person.identityId());
-        assertEquals(4, oldEvidence.size());
+        assertEquals(5, oldEvidence.size());
         UUID applicationId = jdbc.queryForObject("SELECT id FROM chef_application WHERE identity_id=?", UUID.class, person.identityId());
         erase(Scope.CHEF);
         assertNotNull(jdbc.queryForObject("SELECT erased_at FROM chef_application WHERE id=?", java.sql.Timestamp.class, applicationId));
@@ -370,7 +370,7 @@ class AccountErasureDatabaseTest {
         assertEquals("12 Rose Street", saved.get("address_line1"));
         uploadAll();
         var fresh = onboarding.mine(person);
-        assertEquals(4, fresh.documents().size());
+        assertEquals(5, fresh.documents().size());
         assertTrue(fresh.documents().stream().allMatch(d -> "UPLOADED".equals(d.status())));
         assertEquals("review", fresh.resumeStep());
 
@@ -392,12 +392,12 @@ class AccountErasureDatabaseTest {
             assertNotEquals(old.get("blob_name"), text("SELECT blob_name FROM chef_kyc_document WHERE id=?", old.get("id")), "the live row now holds the new upload");
         }
         // Nothing later rewrites or deletes those history rows, a second erase included.
-        assertEquals(4, count("chef_onboarding_document_history WHERE identity_id=? AND action='REOPENED_AFTER_ERASURE'", person.identityId()));
+        assertEquals(5, count("chef_onboarding_document_history WHERE identity_id=? AND action='REOPENED_AFTER_ERASURE'", person.identityId()));
         // Even a snapshot that carried a personal key would be left alone: it is the KYC record.
         jdbc.update("INSERT INTO chef_onboarding_document_history(id,document_id,identity_id,action,snapshot) VALUES (?,?,?,'REOPENED_AFTER_ERASURE',?::jsonb)",
             UUID.randomUUID(), UUID.randomUUID(), person.identityId(), "{\"blob_name\":\"kyc/contaminated\",\"email\":\"x@example.test\"}");
         var keptRows = rows("chef_onboarding_document_history WHERE identity_id=? AND action='REOPENED_AFTER_ERASURE'", person.identityId());
-        assertEquals(5, keptRows.size());
+        assertEquals(6, keptRows.size());
         erase(Scope.CHEF);
         erase(Scope.ALL);
         assertEquals(keptRows, rows("chef_onboarding_document_history WHERE identity_id=? AND action='REOPENED_AFTER_ERASURE'", person.identityId()));

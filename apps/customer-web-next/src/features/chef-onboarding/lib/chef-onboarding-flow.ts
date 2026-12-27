@@ -2,7 +2,7 @@ import type { BankStatus } from "../../admin/finance/lib/bank-onboarding-contrac
 import { messages, type Language } from "../../../shared/i18n/language.ts";
 import type { ChefApplication } from "./chef-application-contract.ts";
 import type { OnboardingDetails, OnboardingState } from "./chef-onboarding-v2-contract.ts";
-import { proofNeedsBack } from "./chef-onboarding-v2-contract.ts";
+import { panRequired, proofChoices, proofNeedsBack } from "./chef-onboarding-v2-contract.ts";
 
 export type ChefFormSection = "personal" | "kitchen" | "documents" | "bank";
 export type ChefFormScreen = ChefFormSection | "resume" | "review" | "submitted" | "status";
@@ -49,7 +49,7 @@ const SECTION_DESCRIPTIONS = messages({
   en: {
     personal: "Tell us a little about yourself.",
     kitchen: "Tell us where you prepare your food.",
-    documents: "Upload a valid identity document.",
+    documents: "Add the documents that show who you are.",
     bank: "Add the account where you will receive your earnings.",
     review: "Please check your details before submitting.",
     resume: "Continue setting up your kitchen.",
@@ -60,7 +60,7 @@ const SECTION_DESCRIPTIONS = messages({
   te: {
     personal: "మీ గురించి కొంచెం చెప్పండి.",
     kitchen: "మీరు వంట ఎక్కడ చేస్తారో చెప్పండి.",
-    documents: "సరైన గుర్తింపు పత్రం అప్‌లోడ్ చేయండి.",
+    documents: "మీ గుర్తింపు పత్రాలు జోడించండి.",
     bank: "మీ సంపాదన వచ్చే బ్యాంక్ ఖాతాను జోడించండి.",
     review: "పంపే ముందు మీ వివరాలు ఒకసారి చూడండి.",
     resume: "మీ వంటగది సిద్ధం చేయడం కొనసాగించండి.",
@@ -70,7 +70,7 @@ const SECTION_DESCRIPTIONS = messages({
   kn: {
     personal: "ನಿಮ್ಮ ಬಗ್ಗೆ ಸ್ವಲ್ಪ ತಿಳಿಸಿ.",
     kitchen: "ನೀವು ಅಡುಗೆ ಎಲ್ಲಿ ಮಾಡುತ್ತೀರಿ ಎಂದು ತಿಳಿಸಿ.",
-    documents: "ಸರಿಯಾದ ಗುರುತಿನ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
+    documents: "ನಿಮ್ಮ ಗುರುತಿನ ದಾಖಲೆಗಳನ್ನು ಸೇರಿಸಿ.",
     bank: "ನಿಮ್ಮ ಗಳಿಕೆ ಬರುವ ಬ್ಯಾಂಕ್ ಖಾತೆಯನ್ನು ಸೇರಿಸಿ.",
     review: "ಕಳುಹಿಸುವ ಮೊದಲು ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಒಮ್ಮೆ ನೋಡಿ.",
     resume: "ನಿಮ್ಮ ಅಡುಗೆಮನೆ ಸಿದ್ಧಪಡಿಸುವುದನ್ನು ಮುಂದುವರಿಸಿ.",
@@ -164,6 +164,7 @@ export function completedSections(
     ),
     documents: Boolean(
       d?.proofKind &&
+      (!panRequired(state) || evidenceComplete(state, "TAX_ID_CARD")) &&
       evidenceComplete(state, "SELECTED_PROOF_FRONT") &&
       (!proofNeedsBack(d.proofKind, d.proofHasBack) || evidenceComplete(state, "SELECTED_PROOF_BACK")),
     ),
@@ -174,7 +175,7 @@ export type ChefSectionProgress = "complete" | "in-progress" | "not-started" | "
 const SECTION_DOCUMENTS: Record<ChefFormSection, readonly string[]> = {
   personal: [],
   kitchen: ["KITCHEN_PHOTO_1", "KITCHEN_PHOTO_2"],
-  documents: ["SELECTED_PROOF_FRONT", "SELECTED_PROOF_BACK"],
+  documents: ["TAX_ID_CARD", "SELECTED_PROOF_FRONT", "SELECTED_PROOF_BACK"],
   bank: [],
 };
 /** The onboarding section that owns a document type, used to explain review requests. */
@@ -444,8 +445,11 @@ export function validateChefSection(
   }
   if (section === "kitchen") return validateChefSectionAll(section, details, state, emailVerified)[0] ?? null;
   if (section === "documents") {
-    if (!details.proofKind)
-      return { field: "proofKind", message: "Choose your identity document." };
+    const pan = panRequired(state);
+    if (pan && !evidenceComplete(state, "TAX_ID_CARD"))
+      return { field: "TAX_ID_CARD", message: "Upload your PAN card." };
+    if (!proofChoices(state).some(([key]) => key === details.proofKind))
+      return { field: "proofKind", message: pan ? "Choose your second government ID." : "Choose your identity document." };
     if (details.proofKind === "OTHER_GOVERNMENT_ID" && !details.otherGovernmentId.trim())
       return { field: "otherGovernmentId", message: "Enter the government ID name." };
     if (!evidenceComplete(state, "SELECTED_PROOF_FRONT"))

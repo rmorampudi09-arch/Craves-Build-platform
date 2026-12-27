@@ -226,7 +226,7 @@ public class ChefApplicationService {
         }
         // An erased application can not be acted on (every review action is 409), so it never waits in the pending queue.
         String notErased = status == ChefApplicationStatus.PENDING ? " AND erased_at IS NULL" : "";
-        return findApplications("WHERE (status = ? OR (? = 'PENDING' AND status = 'APPROVED' AND EXISTS(SELECT 1 FROM chef_onboarding_draft d WHERE d.application_id=chef_application.id AND d.submitted=true AND ((d.details->>'fssaiNumber' IS NOT NULL AND d.fssai_reviewed_number IS DISTINCT FROM d.details->>'fssaiNumber') OR EXISTS(SELECT 1 FROM chef_kyc_document k WHERE k.application_id=chef_application.id AND k.removed_at IS NULL AND k.document_type IN ('SELECTED_PROOF_FRONT','SELECTED_PROOF_BACK','KITCHEN_PHOTO_1','KITCHEN_PHOTO_2','FSSAI_LICENSE') AND k.status <> 'APPROVED'))))) AND (status = 'APPROVED' OR NOT EXISTS (SELECT 1 FROM chef_onboarding_draft d WHERE d.application_id=chef_application.id AND d.submitted=false))" + notErased, status.name(), status.name());
+        return findApplications("WHERE (status = ? OR (? = 'PENDING' AND status = 'APPROVED' AND EXISTS(SELECT 1 FROM chef_onboarding_draft d WHERE d.application_id=chef_application.id AND d.submitted=true AND ((d.details->>'fssaiNumber' IS NOT NULL AND d.fssai_reviewed_number IS DISTINCT FROM d.details->>'fssaiNumber') OR EXISTS(SELECT 1 FROM chef_kyc_document k WHERE k.application_id=chef_application.id AND k.removed_at IS NULL AND (k.document_type IN ('SELECTED_PROOF_FRONT','SELECTED_PROOF_BACK','KITCHEN_PHOTO_1','KITCHEN_PHOTO_2','FSSAI_LICENSE') OR k.document_type='TAX_ID_CARD' AND d.details->>'panExempt' IS NULL) AND k.status <> 'APPROVED'))))) AND (status = 'APPROVED' OR NOT EXISTS (SELECT 1 FROM chef_onboarding_draft d WHERE d.application_id=chef_application.id AND d.submitted=false))" + notErased, status.name(), status.name());
     }
 
     @Transactional(readOnly = true)
@@ -321,8 +321,8 @@ public class ChefApplicationService {
 
     public Set<KycDocumentType> requiredApplicationDocuments(UUID applicationId, boolean approving) {
         var rows = jdbcTemplate.query(
-            "SELECT details->>'proofKind' AS proof, details->>'fssaiNumber' AS fssai, details->>'proofHasBack' AS has_back, submitted FROM chef_onboarding_draft WHERE application_id=?",
-            (rs,row) -> new OnboardingRequirements(rs.getString("proof"), rs.getString("fssai"), rs.getBoolean("submitted"), rs.getString("has_back")),
+            "SELECT details->>'proofKind' AS proof, details->>'fssaiNumber' AS fssai, details->>'proofHasBack' AS has_back, details->>'panExempt' AS pan_exempt, submitted FROM chef_onboarding_draft WHERE application_id=?",
+            (rs,row) -> new OnboardingRequirements(rs.getString("proof"), rs.getString("fssai"), rs.getBoolean("submitted"), rs.getString("has_back"), "true".equals(rs.getString("pan_exempt"))),
             applicationId
         );
         if (rows.isEmpty()) {
@@ -336,11 +336,12 @@ public class ChefApplicationService {
         if (approving && (!metadata.submitted() || metadata.proof() == null))
             throw ApiException.conflict("ONBOARDING_INCOMPLETE", "The Chef must complete and submit the saved onboarding application.");
         if (metadata.proof() == null)
-            return Set.of(KycDocumentType.KITCHEN_PHOTO_1, KycDocumentType.KITCHEN_PHOTO_2, KycDocumentType.FSSAI_LICENSE);
+            return metadata.panExempt() ? Set.of(KycDocumentType.KITCHEN_PHOTO_1, KycDocumentType.KITCHEN_PHOTO_2, KycDocumentType.FSSAI_LICENSE)
+                : Set.of(KycDocumentType.TAX_ID_CARD, KycDocumentType.KITCHEN_PHOTO_1, KycDocumentType.KITCHEN_PHOTO_2, KycDocumentType.FSSAI_LICENSE);
         try {
             return in.craves.userchef.onboarding.ChefOnboardingPolicy.required(
                 in.craves.userchef.onboarding.ChefOnboardingDtos.ProofKind.valueOf(metadata.proof()),
-                "false".equals(metadata.hasBack()) ? Boolean.FALSE : null
+                "false".equals(metadata.hasBack()) ? Boolean.FALSE : null, metadata.panExempt()
             );
         } catch (IllegalArgumentException ex) {
             throw ApiException.conflict("ONBOARDING_STATE_INVALID", "The saved Chef document choice is invalid.");
@@ -357,14 +358,14 @@ public class ChefApplicationService {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT EXISTS(SELECT 1 FROM chef_onboarding_draft WHERE application_id=?)",Boolean.class,applicationId));
     }
 
-    private record OnboardingRequirements(String proof, String fssai, boolean submitted, String hasBack) {}
+    private record OnboardingRequirements(String proof, String fssai, boolean submitted, String hasBack, boolean panExempt) {}
 
     private static String documentLabel(KycDocumentType type) {
         return switch (type) {
             case APPLICANT_PHOTO -> "Applicant photo";
             case GOVERNMENT_ID_FRONT -> "Government ID front";
             case GOVERNMENT_ID_BACK -> "Government ID back";
-            case TAX_ID_CARD -> "Tax ID card";
+            case TAX_ID_CARD -> "PAN card";
             case AADHAAR_CARD -> "Legacy government ID";
             case PAN_CARD -> "Legacy tax ID";
             case KITCHEN_PHOTO_1 -> "Kitchen photo 1";

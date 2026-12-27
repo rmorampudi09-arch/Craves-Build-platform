@@ -47,9 +47,13 @@ async function kitchen(page: Page) {
 
 async function identity(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Identity verification" })).toBeVisible();
-  await page.getByText("PAN card", { exact: true }).click();
   await page.locator('input[type=file][aria-label="PAN card"]').setInputFiles({ ...PNG, name: "pan.png" });
   await expect(page.getByRole("button", { name: /Remove PAN card/i })).toBeVisible();
+  await page.getByText("Aadhaar card", { exact: true }).click();
+  for (const side of ["Front side", "Back side"]) {
+    await page.locator(`input[type=file][aria-label="${side}"]`).setInputFiles({ ...PNG, name: "aadhaar.png" });
+    await expect(page.getByRole("button", { name: new RegExp(`Remove ${side}`, "i") })).toBeVisible();
+  }
   await save(page).click();
 }
 
@@ -90,7 +94,7 @@ test("new chef applies, is approved, and lands in the chef app", async ({ page, 
   expect(backend.callsTo("POST", "/api/auth/otp/send")).toHaveLength(1);
 
   // What the chef submitted is what the server stored.
-  expect(backend.details).toMatchObject({ firstName: "E2E", lastName: "Chef", dateOfBirth: "1990-06-15", kitchenName: "E2E Test Kitchen", postalCode: "500072", proofKind: "PAN" });
+  expect(backend.details).toMatchObject({ firstName: "E2E", lastName: "Chef", dateOfBirth: "1990-06-15", kitchenName: "E2E Test Kitchen", postalCode: "500072", proofKind: "AADHAAR" });
   // FSSAI is added later, before the first dish goes live.
   expect(backend.details?.fssaiNumber ?? "").toBe("");
 });

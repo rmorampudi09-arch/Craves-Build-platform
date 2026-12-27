@@ -61,6 +61,7 @@ type Words = (typeof WORDS)["en"];
 type Status = Pick<DocumentRow, "subtitle" | "chip">;
 
 const ORDER = [
+  "TAX_ID_CARD",
   "SELECTED_PROOF_FRONT",
   "SELECTED_PROOF_BACK",
   "FSSAI",
@@ -78,6 +79,8 @@ function proofName(details: Details, words: Words): string {
 
 function titleOf(documentType: string, details: Details, words: Words): string {
   switch (documentType) {
+    case "TAX_ID_CARD":
+      return words.PAN;
     case "SELECTED_PROOF_FRONT":
       return format(words.front, { proof: proofName(details, words) });
     case "SELECTED_PROOF_BACK":
@@ -96,7 +99,7 @@ function titleOf(documentType: string, details: Details, words: Words): string {
 }
 
 const kindOf = (documentType: string): DocumentKind =>
-  documentType.startsWith("SELECTED_PROOF_")
+  documentType === "TAX_ID_CARD" || documentType.startsWith("SELECTED_PROOF_")
     ? "id"
     : documentType.startsWith("KITCHEN_PHOTO_")
       ? "photo"

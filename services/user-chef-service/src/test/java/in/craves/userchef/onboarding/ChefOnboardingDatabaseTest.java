@@ -76,6 +76,9 @@ class ChefOnboardingDatabaseTest {
         var version=service.mine(user).version();
         return run(()->service.save(user,new SaveRequest(version,ChefOnboardingPolicyTest.details(proof,licence))));
     }
+    /** Driving licence: a second ID with no back side, so PAN + one file. */
+    static final ProofKind ONE_FILE=ProofKind.OTHER_GOVERNMENT_ID;
+    void ids() { upload(KycDocumentType.TAX_ID_CARD);upload(KycDocumentType.SELECTED_PROOF_FRONT); }
     void upload(KycDocumentType type) {
         run(()->applications.uploadDocument(user,type,new MockMultipartFile("file","photo.jpg","image/jpeg",new byte[]{1,2,3,4})));
     }
@@ -107,7 +110,7 @@ class ChefOnboardingDatabaseTest {
         var agent=new CurrentUser(UUID.randomUUID(),"agent","+919000000002",List.of("FSSAI_ADMIN"));
         when(storage.downloadKycDocument(any(),any(),any(),any(),anyLong())).thenReturn(new BlobDocumentStorageService.StoredDocumentBytes("photo.jpg","image/jpeg",new byte[]{1}));
         assertEquals("FSSAI_DESK_ACCESS_REQUIRED",assertThrows(ApiException.class,()->desk.chefs(user)).getCode());
-        save(ProofKind.PAN,null);photos();
+        save(ONE_FILE,null);photos();
         var unfinished=desk.chef(agent,user.identityId());
         assertEquals("REGISTRATION",unfinished.chef().status());
         assertFalse(unfinished.chef().ready());
@@ -120,7 +123,7 @@ class ChefOnboardingDatabaseTest {
         assertNotNull(unfinished.details().kitchenName());
         assertEquals(2,unfinished.documents().size());
         assertEquals("DESK_REGISTRATION_INCOMPLETE",assertThrows(ApiException.class,()->desk.complete(agent,user.identityId(),"12345678901234")).getCode());
-        upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        ids();
         run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         assertEquals("FSSAI_MISSING",desk.chef(agent,user.identityId()).chef().status());
         assertEquals("DESK_FSSAI_NUMBER_INVALID",assertThrows(ApiException.class,()->desk.complete(agent,user.identityId(),"123")).getCode());
@@ -145,25 +148,31 @@ class ChefOnboardingDatabaseTest {
         desk.complete(agent,user.identityId(),"12345678901234");
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM notification_outbox WHERE event_type='CHEF_KITCHEN_READY' AND user_identity_id=?",Integer.class,user.identityId()));
     }
-    @Test void panNeedsFourNewEvidenceFilesAndOnlyFinalAdminApprovalEnablesChef() {
-        save(ProofKind.PAN,"12345678901234");photos();
+    @Test void panAndSecondIdAreBothRequiredAndEachIsApprovedBeforeTheChef() {
+        save(ONE_FILE,"12345678901234");photos();
         UUID applicationId=service.mine(user).application().id();
         assertThrows(ApiException.class,()->run(()->applications.approve(admin,applicationId)));
         upload(KycDocumentType.FSSAI_LICENSE);upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        assertTrue(service.mine(user).requiredDocuments().contains("TAX_ID_CARD"));
+        assertEquals("documents",service.mine(user).resumeStep());
+        assertEquals("PAN_CARD_REQUIRED",assertThrows(ApiException.class,()->run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"))).getCode());
+        upload(KycDocumentType.TAX_ID_CARD);
         assertEquals("review",service.mine(user).resumeStep());
         var version=service.mine(user).version();
         run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(version,true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         assertThrows(ApiException.class,()->run(()->applications.approve(admin,applicationId)));
         for(var document:service.mine(user).documents())
-            run(()->review.approve(admin,applicationId,document.id()));
+            if(document.documentType()!=KycDocumentType.TAX_ID_CARD) run(()->review.approve(admin,applicationId,document.id()));
+        assertEquals("CHEF_REQUIRED_DOCUMENTS_NOT_APPROVED",assertThrows(ApiException.class,()->run(()->applications.approve(admin,applicationId))).getCode());
+        run(()->review.approve(admin,applicationId,service.mine(user).documents().stream().filter(d->d.documentType()==KycDocumentType.TAX_ID_CARD).findFirst().orElseThrow().id()));
         run(()->service.reviewAction(admin,applicationId,new ReviewAction(service.mine(user).version(),"VERIFY_FSSAI","Checked official registration record","12345678901234",null)));
         assertEquals("APPROVED",run(()->applications.approve(admin,applicationId)).status().name());
         assertTrue(service.mine(user).legacy());
-        assertEquals(4,jdbc.queryForObject("SELECT count(*) FROM chef_kyc_document WHERE application_id=?",Integer.class,applicationId));
-        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM chef_kyc_document WHERE application_id=? AND document_type IN ('APPLICANT_PHOTO','TAX_ID_CARD','SELECTED_PROOF_BACK')",Integer.class,applicationId));
+        assertEquals(5,jdbc.queryForObject("SELECT count(*) FROM chef_kyc_document WHERE application_id=?",Integer.class,applicationId));
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM chef_kyc_document WHERE application_id=? AND document_type IN ('APPLICANT_PHOTO','SELECTED_PROOF_BACK')",Integer.class,applicationId));
     }
     @Test void chefWithoutFssaiIsApprovedThenAddsItBeforeGoingLive() {
-        save(ProofKind.PAN,null);photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,null);photos();ids();
         assertEquals("review",service.mine(user).resumeStep());
         var submitted=run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         UUID id=submitted.application().id();
@@ -173,27 +182,27 @@ class ChefOnboardingDatabaseTest {
         assertFalse(sellingApproved(),"approved, but may not sell before FSSAI is verified");
         assertFalse(applications.listApplications(admin,ChefApplicationStatus.PENDING).stream().anyMatch(a->id.equals(a.id())),"nothing to review until a number is added");
         // Submitted details stay locked; only the FSSAI number can be added.
-        assertEquals("ONBOARDING_ALREADY_SUBMITTED",assertThrows(ApiException.class,()->save(ProofKind.PAN,null)).getCode());
-        assertEquals("FSSAI_NUMBER_INVALID",assertThrows(ApiException.class,()->save(ProofKind.PAN,"123")).getCode());
+        assertEquals("ONBOARDING_ALREADY_SUBMITTED",assertThrows(ApiException.class,()->save(ONE_FILE,null)).getCode());
+        assertEquals("FSSAI_NUMBER_INVALID",assertThrows(ApiException.class,()->save(ONE_FILE,"123")).getCode());
         var base=ChefOnboardingPolicyTest.details(ProofKind.AADHAAR,"12345678901234");
         var other=new Details(base.email(),"Someone","Else",base.dateOfBirth(),"Other kitchen",null,"Elsewhere",null,null,base.city(),base.state(),
-            base.postalCode(),base.latitude(),base.longitude(),base.proofKind(),null,base.fssaiNumber(),base.language(),null);
+            base.postalCode(),base.latitude(),base.longitude(),base.proofKind(),null,base.fssaiNumber(),base.language(),null,null);
         State added=run(()->service.saveDraft(user,new SaveRequest(service.mine(user).version(),other)));
         assertEquals("12345678901234",added.details().fssaiNumber());
-        assertEquals(ProofKind.PAN,added.details().proofKind());
-        assertEquals(ChefOnboardingPolicyTest.details(ProofKind.PAN,null).kitchenName(),added.details().kitchenName());
+        assertEquals(ONE_FILE,added.details().proofKind());
+        assertEquals(ChefOnboardingPolicyTest.details(ONE_FILE,null).kitchenName(),added.details().kitchenName());
         assertTrue(added.submitted());
         assertEquals("APPROVED",added.application().status().name());
         assertTrue(applications.listApplications(admin,ChefApplicationStatus.PENDING).stream().anyMatch(a->id.equals(a.id())),"the added number waits for Craves to check it");
         // A typo can be corrected until Craves has checked the number; after that it is locked.
-        assertEquals("12345678901235",save(ProofKind.PAN,"12345678901235").details().fssaiNumber());
+        assertEquals("12345678901235",save(ONE_FILE,"12345678901235").details().fssaiNumber());
         assertFalse(sellingApproved(),"saved, not verified");
         run(()->service.reviewAction(admin,id,new ReviewAction(service.mine(user).version(),"VERIFY_FSSAI","Checked official registration record","12345678901235",null)));
         assertTrue(service.mine(user).progress().fssaiVerified());
         assertTrue(sellingApproved());
         assertEquals("Craves has verified your FSSAI number. You can now make your dishes live.",jdbc.queryForObject(
             "SELECT body FROM notification_outbox WHERE event_type='CHEF_FSSAI_VERIFIED' AND user_identity_id=? AND status='PENDING'",String.class,user.identityId()));
-        assertEquals("REVIEWED_FSSAI_LOCKED",assertThrows(ApiException.class,()->save(ProofKind.PAN,"12345678901234")).getCode());
+        assertEquals("REVIEWED_FSSAI_LOCKED",assertThrows(ApiException.class,()->save(ONE_FILE,"12345678901234")).getCode());
         assertFalse(applications.listApplications(admin,ChefApplicationStatus.PENDING).stream().anyMatch(a->id.equals(a.id())));
     }
     /** Whether the signed approval list that Catalog's selling check is built from includes this Chef. */
@@ -213,25 +222,27 @@ class ChefOnboardingDatabaseTest {
             return false;
         } catch(java.io.IOException e) { throw new IllegalStateException(e); }
     }
-    @Test void aadhaarCannotSubmitWithoutItsBackButBankStatementIsSingleFile() {
-        save(ProofKind.AADHAAR,"12345678901234");photos();upload(KycDocumentType.FSSAI_LICENSE);upload(KycDocumentType.SELECTED_PROOF_FRONT);
+    @Test void aadhaarCannotSubmitWithoutItsBackAndPanOrBankStatementIsNoSecondId() {
+        save(ProofKind.AADHAAR,"12345678901234");photos();upload(KycDocumentType.FSSAI_LICENSE);ids();
         assertEquals("documents",service.mine(user).resumeStep());
         assertThrows(ApiException.class,()->run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test")));
         upload(KycDocumentType.SELECTED_PROOF_BACK);
         assertEquals("review",service.mine(user).resumeStep());
         user=new CurrentUser(UUID.randomUUID(),"bank","+919000000002",List.of("CUSTOMER"));
-        save(ProofKind.BANK_STATEMENT,"12345678901234");photos();upload(KycDocumentType.FSSAI_LICENSE);upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        for(var kind:List.of(ProofKind.PAN,ProofKind.BANK_STATEMENT))
+            assertEquals("SECOND_ID_REQUIRED",assertThrows(ApiException.class,()->save(kind,"12345678901234")).getCode());
+        save(ONE_FILE,"12345678901234");photos();upload(KycDocumentType.FSSAI_LICENSE);ids();
         assertEquals("review",service.mine(user).resumeStep());
         assertThrows(ApiException.class,()->upload(KycDocumentType.SELECTED_PROOF_BACK));
     }
     @Test void versionAndProofLocksPreventStaleTabsOrMismatchedDocuments() {
-        save(ProofKind.PAN,null);
+        save(ONE_FILE,null);
         long staleVersion=service.mine(user).version();
-        save(ProofKind.PAN,null);
-        assertThrows(ApiException.class,()->run(()->service.save(user,new SaveRequest(staleVersion,ChefOnboardingPolicyTest.details(ProofKind.PAN,null)))));
-        upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,null);
+        assertThrows(ApiException.class,()->run(()->service.save(user,new SaveRequest(staleVersion,ChefOnboardingPolicyTest.details(ONE_FILE,null)))));
+        ids();
         assertThrows(ApiException.class,()->save(ProofKind.AADHAAR,null));
-        assertEquals(ProofKind.PAN,service.mine(user).details().proofKind());
+        assertEquals(ONE_FILE,service.mine(user).details().proofKind());
     }
     @Test void existingApprovedChefCompletesAddedEvidenceWithoutLosingApprovalOrOldDocuments() {
         UUID id=UUID.randomUUID();
@@ -243,6 +254,7 @@ class ChefOnboardingDatabaseTest {
         jdbc.update("INSERT INTO chef_kyc_document(id,application_id,identity_id,document_type,original_file_name,blob_container,blob_name,content_type,file_size_bytes,status) VALUES (?,?,?,'GOVERNMENT_ID_FRONT','old.jpg','documents','historical','image/jpeg',20,'APPROVED')",old,id,user.identityId());
         assertFalse(service.mine(user).legacy());
         assertEquals("personal",service.mine(user).resumeStep());
+        assertFalse(service.mine(user).requiredDocuments().contains("TAX_ID_CARD"),"already registered: the old single proof is enough");
         save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.FSSAI_LICENSE);upload(KycDocumentType.SELECTED_PROOF_FRONT);
         assertThrows(ApiException.class,()->run(()->review.approve(admin,id,service.mine(user).documents().stream()
             .filter(document -> document.documentType()==KycDocumentType.KITCHEN_PHOTO_1).findFirst().orElseThrow().id())));
@@ -269,9 +281,9 @@ class ChefOnboardingDatabaseTest {
             assertFalse(service.mine(user).legacy());
             assertEquals("personal",service.mine(user).resumeStep());
             assertThrows(ApiException.class,()->run(()->applications.approve(admin,id)));
-            save(ProofKind.BANK_STATEMENT,"12345678901234");photos();upload(KycDocumentType.FSSAI_LICENSE);
+            save(ONE_FILE,"12345678901234");photos();upload(KycDocumentType.FSSAI_LICENSE);
             assertEquals("documents",service.mine(user).resumeStep());
-            upload(KycDocumentType.SELECTED_PROOF_FRONT);
+            ids();
             run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
             for(var document:service.mine(user).documents()) run(()->review.approve(admin,id,document.id()));
             run(()->service.reviewAction(admin,id,new ReviewAction(service.mine(user).version(),"VERIFY_FSSAI","Checked official registration record","12345678901234",null)));
@@ -282,7 +294,7 @@ class ChefOnboardingDatabaseTest {
     @Test void deferredBankAllowsSubmissionRetryReviewAndApprovalWithoutBankProvider() {
         service=onboardingService(false);
         when(bank.requireEnrollment(anyString(),anyString())).thenThrow(new ApiException(503,"BANK_ENROLLMENT_UNAVAILABLE","Provider disabled"));
-        save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,"12345678901234");photos();ids();
         var before=service.mine(user);
         assertFalse(before.bankEnrollmentRequired());
         var request=new ChefOnboardingController.SubmitRequest(before.version(),true,ChefOnboardingService.TERMS_VERSION);
@@ -301,7 +313,7 @@ class ChefOnboardingDatabaseTest {
     }
     @Test void deferredBankStillRequiresTermsVerifiedEmailCompleteProofAndCurrentVersion() {
         service=onboardingService(false);
-        save(ProofKind.AADHAAR,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ProofKind.AADHAAR,"12345678901234");photos();ids();
         var version=service.mine(user).version();
         assertThrows(ApiException.class,()->run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(version,true,ChefOnboardingService.TERMS_VERSION),"Bearer test")));
         upload(KycDocumentType.SELECTED_PROOF_BACK);
@@ -314,26 +326,26 @@ class ChefOnboardingDatabaseTest {
         assertFalse(service.mine(user).submitted());verifyNoInteractions(bank);
     }
     @Test void deferredBankCorrectionResubmitsAndPreservesExistingEnrollmentReference() {
-        save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,"12345678901234");photos();ids();
         var submitted=run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         UUID savedBank=jdbc.queryForObject("SELECT bank_enrollment_id FROM chef_onboarding_draft WHERE identity_id=?",UUID.class,user.identityId());
         service=onboardingService(false);clearInvocations(bank);
         run(()->service.reviewAction(admin,submitted.application().id(),new ReviewAction(submitted.version(),"REQUEST_INFORMATION","Clarify kitchen details",null,List.of("kitchen"))));
-        save(ProofKind.PAN,"12345678901234");
+        save(ONE_FILE,"12345678901234");
         var resubmitted=run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         assertTrue(resubmitted.submitted());assertEquals("PENDING",resubmitted.progress().status());
         assertEquals(savedBank,jdbc.queryForObject("SELECT bank_enrollment_id FROM chef_onboarding_draft WHERE identity_id=?",UUID.class,user.identityId()));
         verifyNoInteractions(bank);
     }
     @Test void requiredBankModeStillRejectsProviderOutageAndAdvertisesRequirement() {
-        save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,"12345678901234");photos();ids();
         assertTrue(service.mine(user).bankEnrollmentRequired());
         when(bank.requireEnrollment(anyString(),anyString())).thenThrow(new ApiException(503,"BANK_ENROLLMENT_UNAVAILABLE","Provider unavailable"));
         assertThrows(ApiException.class,()->run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test")));
         assertFalse(service.mine(user).submitted());
     }
     @Test void partialBasicDraftSavesWithoutVerifyingEmailOrCreatingApplication() {
-        Details partial=new Details("", "Only", "",null,null,null,null,null,null,null,null,null,null,null,null,null,null,"en",null);
+        Details partial=new Details("", "Only", "",null,null,null,null,null,null,null,null,null,null,null,null,null,null,"en",null,null);
         State first=run(()->service.saveDraft(user,new SaveRequest(0L,partial)));
         assertEquals("personal",first.resumeStep());assertNull(first.application().id());
         assertEquals("Only",service.mine(user).details().firstName());
@@ -349,7 +361,7 @@ class ChefOnboardingDatabaseTest {
         assertNull(row().details());
         assertEquals("signed-in",draft.step());assertEquals("NOT_STARTED",draft.reviewStatus());
         assertEquals("+919000000000",draft.phoneNumber());assertNull(draft.firstName());assertNull(draft.email());
-        Details partial=new Details("Stuck@Example.test","Stuck","Chef",null,null,null,null,null,null,null,null,null,null,null,null,null,null,"en",null);
+        Details partial=new Details("Stuck@Example.test","Stuck","Chef",null,null,null,null,null,null,null,null,null,null,null,null,null,null,"en",null,null);
         run(()->service.saveDraft(user,new SaveRequest(0L,partial)));
         assertEquals(1,service.drafts(admin).stream().filter(d->d.applicant().identityId().equals(user.identityId())).count());
         draft=listed();
@@ -360,11 +372,11 @@ class ChefOnboardingDatabaseTest {
             user.identityId(),"stuck@example.test");
         assertTrue(listed().emailVerified());
         assertThrows(ApiException.class,()->service.drafts(user));
-        save(ProofKind.PAN,"12345678901234");
+        save(ONE_FILE,"12345678901234");
         draft=listed();
         assertNotNull(draft.applicationId());assertEquals("+919000000000",draft.phoneNumber());
         assertEquals("kitchen-photos",draft.step());assertFalse(draft.emailVerified());
-        photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        photos();ids();
         run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         assertNull(listed());
     }
@@ -380,14 +392,14 @@ class ChefOnboardingDatabaseTest {
         return service.applicants(includeSubmitted).stream().filter(d->d.identityId().equals(user.identityId())).findFirst().orElse(null);
     }
     @Test void applicantsIncludesSubmittedWhenAsked() {
-        save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,"12345678901234");photos();ids();
         run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         assertNull(listed());
         assertNull(applicant(false));
         assertEquals("waiting",applicant(true).step());
     }
     @Test void applicantsCarriesKitchenCityAndPincode() {
-        save(ProofKind.PAN,null);
+        save(ONE_FILE,null);
         DraftApplicant a=applicant(false);
         assertEquals("Kitchen",a.kitchenName());assertEquals("Hyderabad",a.city());assertEquals("500001",a.postalCode());
         assertEquals("Kitchen",listed().kitchenName());
@@ -433,13 +445,40 @@ class ChefOnboardingDatabaseTest {
             """);
         assertTrue(new ChefSignupAlertStore(jdbc).find(user.identityId()).orElseThrow().muted());
     }
+    /** V26 re-run by hand: Flyway ran it on an empty table. */
+    @Test void panMigrationSparesRegisteredChefsAndCarriesUnfinishedOnesOver() throws Exception {
+        var registered=user;
+        save(ONE_FILE,null);photos();ids();
+        run(()->service.submit(registered,new ChefOnboardingController.SubmitRequest(service.mine(registered).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
+        jdbc.update("UPDATE chef_kyc_document SET removed_at=now() WHERE identity_id=? AND document_type='TAX_ID_CARD'",registered.identityId());
+        var people=new java.util.LinkedHashMap<ProofKind,CurrentUser>();
+        for(var kind:List.of(ProofKind.PAN,ProofKind.BANK_STATEMENT)) {
+            user=new CurrentUser(UUID.randomUUID(),"old-"+kind,"+919000000004",List.of("CUSTOMER"));people.put(kind,user);
+            save(ONE_FILE,null);photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+            jdbc.update("UPDATE chef_onboarding_draft SET details=details || jsonb_build_object('proofKind',?::text) WHERE identity_id=?",kind.name(),user.identityId());
+        }
+        try(var sql=getClass().getResourceAsStream("/db/migration/V26__chef_pan_and_second_id.sql")) {
+            String script=new String(sql.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+            tx.executeWithoutResult(status->jdbc.execute(script));
+        }
+        assertEquals("waiting",service.mine(registered).resumeStep());
+        assertFalse(service.mine(registered).requiredDocuments().contains("TAX_ID_CARD"));
+        var pan=service.mine(people.get(ProofKind.PAN));
+        assertNull(pan.details().proofKind());assertEquals("documents",pan.resumeStep());
+        assertTrue(pan.documents().stream().anyMatch(d->d.documentType()==KycDocumentType.TAX_ID_CARD),"the PAN they uploaded is kept");
+        var bankStatement=service.mine(people.get(ProofKind.BANK_STATEMENT));
+        assertNull(bankStatement.details().proofKind());
+        assertTrue(bankStatement.documents().stream().noneMatch(d->d.documentType()==KycDocumentType.SELECTED_PROOF_FRONT || d.documentType()==KycDocumentType.TAX_ID_CARD));
+        user=people.get(ProofKind.PAN);save(ONE_FILE,null);upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        assertEquals("review",service.mine(user).resumeStep());
+    }
     @Test void visitOnlyApplicantIsSignedIn() {
         service.mine(user);
         DraftApplicant a=applicant(true);
         assertEquals("signed-in",a.step());assertNull(a.kitchenName());assertNull(a.city());assertNull(a.postalCode());
     }
     @Test void termsAndBankEnrollmentAreRequiredByServerAndCorrectionKeepsDecisionHistory() {
-        save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,"12345678901234");photos();ids();
         long version=service.mine(user).version();
         assertThrows(ApiException.class,()->run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(version,false,ChefOnboardingService.TERMS_VERSION),"Bearer test")));
         when(bank.requireEnrollment(anyString(),anyString())).thenThrow(ApiException.conflict("BANK_ENROLLMENT_REQUIRED","Missing bank"));
@@ -451,17 +490,17 @@ class ChefOnboardingDatabaseTest {
         assertEquals(submitted.version(),retried.version());
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM chef_onboarding_action_audit WHERE identity_id=? AND action='SUBMITTED'",Integer.class,user.identityId()));
         assertEquals(ChefOnboardingService.TERMS_VERSION,jdbc.queryForObject("SELECT terms_version FROM chef_onboarding_draft WHERE identity_id=?",String.class,user.identityId()));
-        assertThrows(ApiException.class,()->save(ProofKind.PAN,"12345678901234"));
+        assertThrows(ApiException.class,()->save(ONE_FILE,"12345678901234"));
         State correction=run(()->service.reviewAction(admin,submitted.application().id(),new ReviewAction(submitted.version(),"REQUEST_INFORMATION","Clarify your kitchen description",null,List.of("kitchen","documents"))));
         assertEquals("MORE_INFORMATION_REQUIRED",correction.progress().status());
         assertFalse(correction.submitted());
         assertThrows(ApiException.class,()->run(()->applications.reject(admin,submitted.application().id(),new in.craves.userchef.web.ApiDtos.AdminDecisionRequest("Corrections have not been resubmitted"))));
-        save(ProofKind.PAN,"12345678901234");
+        save(ONE_FILE,"12345678901234");
         assertEquals("MORE_INFORMATION_REQUIRED",service.mine(user).progress().status());
         assertTrue(jdbc.queryForObject("SELECT count(*) FROM chef_onboarding_action_audit WHERE identity_id=?",Integer.class,user.identityId())>=3);
     }
     @Test void explicitCorrectionReopensRejectedApplicationAndRetainsRejectionEvidence() {
-        save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,"12345678901234");photos();ids();
         var before=service.mine(user);
         assertThrows(ApiException.class,()->run(()->applications.reject(admin,before.application().id(),new in.craves.userchef.web.ApiDtos.AdminDecisionRequest("Draft must not be rejected"))));
         var submitted=run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(before.version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
@@ -474,7 +513,7 @@ class ChefOnboardingDatabaseTest {
         assertFalse(reopened.submitted());
     }
     @Test void uploadRemovalIsOwnedVersionedAndPreservesHistory() {
-        save(ProofKind.PAN,null);photos();
+        save(ONE_FILE,null);photos();
         var before=service.mine(user);var document=before.documents().getFirst();
         assertThrows(ApiException.class,()->run(()->service.removeDocument(user,document.id(),before.version()-1)));
         State removed=run(()->service.removeDocument(user,document.id(),before.version()));
@@ -484,7 +523,7 @@ class ChefOnboardingDatabaseTest {
     }
 
     @Test void reviewerRequestsNameSectionsAndApplicantSeesReferenceAndCallbackAfterReload() {
-        save(ProofKind.PAN,"12345678901234");photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        save(ONE_FILE,"12345678901234");photos();ids();
         assertTrue(service.mine(user).application().referenceCode().matches("CRV-[0-9]{5,}"));
         Help help=run(()->service.requestHelp(user,new HelpRequest(UUID.randomUUID(),"Please call me about FSSAI")));
         var reloaded=service.mine(user).callbackRequest();
@@ -504,26 +543,26 @@ class ChefOnboardingDatabaseTest {
         var base=ChefOnboardingPolicyTest.details(ProofKind.OTHER_GOVERNMENT_ID,"12345678901234");
         java.util.function.Function<Boolean,Details> withBack=back->new Details(base.email(),base.firstName(),base.lastName(),base.dateOfBirth(),
             base.kitchenName(),base.kitchenDescription(),base.addressLine1(),null,null,base.city(),base.state(),base.postalCode(),
-            base.latitude(),base.longitude(),base.proofKind(),base.otherGovernmentId(),base.fssaiNumber(),base.language(),back);
+            base.latitude(),base.longitude(),base.proofKind(),base.otherGovernmentId(),base.fssaiNumber(),base.language(),back,null);
         run(()->service.save(user,new SaveRequest(0L,withBack.apply(false))));
-        photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        photos();ids();
         assertEquals(Boolean.FALSE,service.mine(user).details().proofHasBack());
         assertEquals("review",service.mine(user).resumeStep());
         assertFalse(service.mine(user).requiredDocuments().contains("SELECTED_PROOF_BACK"));
         var minor=new Details(base.email(),base.firstName(),base.lastName(),java.time.LocalDate.now().minusYears(16),base.kitchenName(),
             null,base.addressLine1(),null,null,base.city(),base.state(),base.postalCode(),base.latitude(),base.longitude(),
-            base.proofKind(),base.otherGovernmentId(),base.fssaiNumber(),base.language(),false);
+            base.proofKind(),base.otherGovernmentId(),base.fssaiNumber(),base.language(),false,null);
         var error=assertThrows(ApiException.class,()->run(()->service.saveDraft(user,new SaveRequest(service.mine(user).version(),minor))));
         assertEquals("APPLICANT_UNDER_18",error.getCode());
     }
     @Test void mapPinWithSevenDecimalsSubmitsAndReachesAdminPendingQueue() {
-        var base=ChefOnboardingPolicyTest.details(ProofKind.PAN,"12345678901234");
+        var base=ChefOnboardingPolicyTest.details(ONE_FILE,"12345678901234");
         var pinned=new Details(base.email(),base.firstName(),base.lastName(),base.dateOfBirth(),base.kitchenName(),
             base.kitchenDescription(),base.addressLine1(),null,null,base.city(),base.state(),base.postalCode(),
             new BigDecimal("17.4398715"),new BigDecimal("78.4482946"),base.proofKind(),base.otherGovernmentId(),
-            base.fssaiNumber(),base.language(),null);
+            base.fssaiNumber(),base.language(),null,null);
         run(()->service.save(user,new SaveRequest(0L,pinned)));
-        photos();upload(KycDocumentType.SELECTED_PROOF_FRONT);
+        photos();ids();
         assertEquals(0,new BigDecimal("17.439872").compareTo(service.mine(user).details().latitude()));
         var submitted=run(()->service.submit(user,new ChefOnboardingController.SubmitRequest(service.mine(user).version(),true,ChefOnboardingService.TERMS_VERSION),"Bearer test"));
         assertTrue(submitted.submitted());
@@ -560,7 +599,7 @@ class ChefOnboardingDatabaseTest {
         jdbc.update("UPDATE chef_application SET status='APPROVED', reviewed_at=now() WHERE identity_id=?",user.identityId());
     }
     @Test void servesApprovedApplicantsKitchenPhoto() {
-        save(ProofKind.PAN,"12345678901234");photos();approveDirectly();
+        save(ONE_FILE,"12345678901234");photos();approveDirectly();
         var photo=kitchenPhotos().approvedKitchenPhoto(user.identityId(),1);
         assertTrue(photo.isPresent());
         assertEquals("image/jpeg",photo.get().contentType());
@@ -568,20 +607,20 @@ class ChefOnboardingDatabaseTest {
         assertTrue(kitchenPhotos().approvedKitchenPhoto(user.identityId(),2).isPresent());
     }
     @Test void hidesPhotosOfPendingApplication() {
-        save(ProofKind.PAN,"12345678901234");photos();
+        save(ONE_FILE,"12345678901234");photos();
         assertTrue(kitchenPhotos().approvedKitchenPhoto(user.identityId(),1).isEmpty());
         verify(storage,never()).downloadKycDocument(anyString(),anyString(),anyString(),anyString(),anyLong());
     }
     @Test void skipsRemovedAndRejectedPhotos() {
-        save(ProofKind.PAN,"12345678901234");photos();approveDirectly();
+        save(ONE_FILE,"12345678901234");photos();approveDirectly();
         jdbc.update("UPDATE chef_kyc_document SET removed_at=now() WHERE identity_id=? AND document_type='KITCHEN_PHOTO_1'",user.identityId());
         jdbc.update("UPDATE chef_kyc_document SET status='REJECTED' WHERE identity_id=? AND document_type='KITCHEN_PHOTO_2'",user.identityId());
         assertTrue(kitchenPhotos().approvedKitchenPhoto(user.identityId(),1).isEmpty());
         assertTrue(kitchenPhotos().approvedKitchenPhoto(user.identityId(),2).isEmpty());
     }
     @Test void neverServesNonKitchenDocuments() {
-        save(ProofKind.PAN,"12345678901234");
-        upload(KycDocumentType.FSSAI_LICENSE);upload(KycDocumentType.SELECTED_PROOF_FRONT);approveDirectly();
+        save(ONE_FILE,"12345678901234");
+        upload(KycDocumentType.FSSAI_LICENSE);ids();approveDirectly();
         var photos=kitchenPhotos();
         for(int slot=0;slot<=3;slot++) assertTrue(photos.approvedKitchenPhoto(user.identityId(),slot).isEmpty());
         verify(storage,never()).downloadKycDocument(anyString(),anyString(),anyString(),anyString(),anyLong());

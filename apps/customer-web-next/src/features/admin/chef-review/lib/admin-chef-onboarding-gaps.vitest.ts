@@ -93,6 +93,27 @@ describe("Admin approval explains what is still needed", () => {
     expect(screen.getByText(/FSSAI callback: SUP-1001 · OPEN/)).toBeTruthy();
   });
 
+  it("keeps approval locked until the PAN card and the second ID are both approved", async () => {
+    reviewFixtures(false);
+    const path = `/api/admin/chef-onboarding/applications/${APP}`;
+    const onboarding = routes.get(path) as { requiredDocuments: string[]; details: object };
+    routes.set(path, { ...onboarding, requiredDocuments: ["TAX_ID_CARD", ...onboarding.requiredDocuments],
+      details: { ...onboarding.details, proofKind: "OTHER_GOVERNMENT_ID", otherGovernmentId: "Voter ID", proofHasBack: false } });
+    const evidencePath = `/api/admin/chef-reviews/${APP}/evidence-status`;
+    const evidence = routes.get(evidencePath) as object[];
+    const pan = { ...evidence[0], id: "33333339-3333-4333-8333-333333333333", documentType: "TAX_ID_CARD", originalFileName: "pan.jpg" };
+    routes.set(evidencePath, [...evidence, { ...pan, status: "UPLOADED", reviewedAt: null }]);
+    render(createElement(AdminChefReviewDetails, { applicationId: APP, onboardingV2Enabled: true }));
+    expect(await screen.findByText("Needed: Every required document approved (3/4)")).toBeTruthy();
+    expect(screen.getByText("PAN card")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Approve Chef application" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    routes.set(evidencePath, [...evidence, pan]);
+    render(createElement(AdminChefReviewDetails, { applicationId: APP, onboardingV2Enabled: true }));
+    expect(await screen.findByText("Done: Every required document approved (4/4)")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Approve Chef application" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("does not copy FSSAI evidence into the whole-application rejection reason", async () => {
     reviewFixtures(false);
     render(createElement(AdminChefReviewDetails, { applicationId: APP, onboardingV2Enabled: true }));

@@ -78,7 +78,7 @@ export function AdminChefReviewDetails({ applicationId, onboardingV2Enabled = fa
   const REQUIREMENTS: readonly (readonly [string, string])[] = onboarding && !onboarding.legacy
     ? onboarding.requiredDocuments.map(type => {
         const proof = PROOF_OPTIONS.find(([key]) => key === onboarding.details?.proofKind)?.[1] ?? "Selected document";
-        const labels: Record<string, string> = { SELECTED_PROOF_FRONT: proof + (onboarding.details?.proofKind === "PAN" || onboarding.details?.proofKind === "BANK_STATEMENT" ? "" : " — front"),
+        const labels: Record<string, string> = { TAX_ID_CARD: "PAN card", SELECTED_PROOF_FRONT: proof + (onboarding.details?.proofKind === "PAN" || onboarding.details?.proofKind === "BANK_STATEMENT" ? "" : " — front"),
           SELECTED_PROOF_BACK: proof + " — back", KITCHEN_PHOTO_1: "Kitchen photo 1", KITCHEN_PHOTO_2: "Kitchen photo 2", FSSAI_LICENSE: "FSSAI registration / licence" };
         return [type, labels[type] ?? type] as const;
       }) : LEGACY_REQUIREMENTS;

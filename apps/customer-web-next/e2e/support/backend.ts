@@ -46,8 +46,8 @@ export class FakeBackend {
   completeDraft(): this {
     this.signedIn = true;
     this.version = 6;
-    this.details = { email: this.identity.email, firstName: "E2E", lastName: "Chef", dateOfBirth: "1990-01-01", kitchenName: "E2E Test Kitchen", kitchenDescription: "Synthetic kitchen", addressLine1: "Flat 101", addressLine2: "KPHB Colony", landmark: null, city: "Hyderabad", state: "Telangana", postalCode: "500072", latitude: 17.4948, longitude: 78.4001, proofKind: "PAN", otherGovernmentId: null, fssaiNumber: "12345678901234", language: "en", proofHasBack: null };
-    for (const type of ["KITCHEN_PHOTO_1", "KITCHEN_PHOTO_2", "SELECTED_PROOF_FRONT"]) this.addDocument(type, `${type.toLowerCase()}.jpg`);
+    this.details = { email: this.identity.email, firstName: "E2E", lastName: "Chef", dateOfBirth: "1990-01-01", kitchenName: "E2E Test Kitchen", kitchenDescription: "Synthetic kitchen", addressLine1: "Flat 101", addressLine2: "KPHB Colony", landmark: null, city: "Hyderabad", state: "Telangana", postalCode: "500072", latitude: 17.4948, longitude: 78.4001, proofKind: "OTHER_GOVERNMENT_ID", otherGovernmentId: "Voter ID", fssaiNumber: "12345678901234", language: "en", proofHasBack: false };
+    for (const type of ["KITCHEN_PHOTO_1", "KITCHEN_PHOTO_2", "TAX_ID_CARD", "SELECTED_PROOF_FRONT"]) this.addDocument(type, `${type.toLowerCase()}.jpg`);
     return this;
   }
 
@@ -94,12 +94,12 @@ export class FakeBackend {
     if (!d.firstName || !d.dateOfBirth) return "personal";
     if (!d.kitchenName || !d.postalCode || d.latitude == null) return "kitchen";
     if (!has("KITCHEN_PHOTO_1") || !has("KITCHEN_PHOTO_2")) return "kitchen-photos";
-    if (!d.proofKind || !has("SELECTED_PROOF_FRONT")) return "documents";
+    if (!d.proofKind || !has("TAX_ID_CARD") || !has("SELECTED_PROOF_FRONT")) return "documents";
     return "review";
   }
 
   state(): Json {
-    const required = ["KITCHEN_PHOTO_1", "KITCHEN_PHOTO_2", "SELECTED_PROOF_FRONT"];
+    const required = ["KITCHEN_PHOTO_1", "KITCHEN_PHOTO_2", "TAX_ID_CARD", "SELECTED_PROOF_FRONT"];
     if (this.details?.proofKind === "AADHAAR") required.push("SELECTED_PROOF_BACK");
     return {
       enabled: true, legacy: false, version: this.version, resumeStep: this.resumeStep(), submitted: this.submitted,

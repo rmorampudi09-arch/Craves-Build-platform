@@ -6,7 +6,8 @@ This module changes onboarding for every Chef: new, pending, rejected, and alrea
 
 - Personal details: name, DOB, the authenticated phone number, and an email verified through the existing Craves email OTP flow.
 - Kitchen: name, description, pickup address/location, and exactly two photo slots.
-- Selected proof: Aadhaar or another government ID requires front/back. PAN or bank statement is a single-file alternative, as explicitly selected by the user.
+- Identity (since 28 December 2026): a PAN card (`TAX_ID_CARD`, one file) and a second government ID (the selected proof: Aadhaar front/back, or another government ID). The admin approves each file. Chefs who had registered before the rule keep their single proof: migration V26 marks them `panExempt` in the draft details, and only the server sets it.
+- Selected proof before that rule: Aadhaar or another government ID requires front/back. PAN or bank statement was a single-file alternative.
 - A missing FSSAI document saves progress and resumes the FSSAI screen at every Chef entry. Learning or support does not complete the document requirement.
 - FSSAI step offers licence upload, language-specific learning, and Craves help.
 - The existing admin Chef approval is still the final decision. No new finance approval is introduced.
@@ -53,7 +54,7 @@ The existing service README and .env examples remain the source for database, st
 1. New chef personal details save only after the current email verification passes; no alternate SMS implementation is added.
 2. Kitchen details and two images persist. PDF cannot fill either kitchen-photo slot.
 3. No FSSAI: save, sign out, sign in and open Chef Mode. Resume at FSSAI with saved details.
-4. PAN and bank statement each show one proof slot. Aadhaar/other ID show two.
+4. The PAN card shows one slot, and is required. Then only Aadhaar and other government ID are offered: Aadhaar shows two slots, other ID two unless it has no back side.
 5. Direct API submission and direct admin approval fail when FSSAI or required evidence is missing.
 6. Duplicate help submission returns the same open case. Admin sees the saved contact, DOB, kitchen, location, language and message snapshot.
 7. Unpublished content is absent from Chef learning. Publishing only affects the selected language.

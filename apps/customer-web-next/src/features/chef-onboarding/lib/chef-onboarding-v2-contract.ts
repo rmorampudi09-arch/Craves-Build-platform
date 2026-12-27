@@ -141,6 +141,16 @@ export const EMPTY_ONBOARDING: OnboardingDetails = {
   language: "en",
   proofHasBack: null,
 };
+/** A new application needs the PAN card and a second government ID; chefs registered before that rule keep one proof. */
+export function panRequired(state: Pick<OnboardingState, "requiredDocuments"> | null): boolean {
+  return Boolean(state?.requiredDocuments.includes("TAX_ID_CARD"));
+}
+/** With the PAN card asked separately, the chosen proof has to be another government ID. */
+export function proofChoices(state: Pick<OnboardingState, "requiredDocuments"> | null) {
+  return panRequired(state)
+    ? PROOF_OPTIONS.filter(([key]) => key === "AADHAAR" || key === "OTHER_GOVERNMENT_ID")
+    : PROOF_OPTIONS;
+}
 export function proofNeedsBack(proof: ProofKind | null, hasBack: boolean | null = null): boolean {
   return proof === "AADHAAR" || (proof === "OTHER_GOVERNMENT_ID" && hasBack !== false);
 }

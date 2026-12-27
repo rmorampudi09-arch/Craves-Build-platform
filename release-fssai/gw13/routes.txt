@@ -1,0 +1,188 @@
+@opr45 {
+	method GET
+	path_regexp opr45 (?i)^/api/v1/admin/access/people/?$
+}
+handle @opr45 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr45_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr45_0 Content-Type `application/json`
+		header @sr45_0 Cache-Control `private, no-store`
+		respond @sr45_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/admin/access/people?{query}
+		import toh auth
+	}
+}
+@opr46 {
+	method POST
+	path_regexp opr46 (?i)^/api/v1/admin/access/(?P<action>grant|remove|confirm)/?$
+}
+handle @opr46 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr46_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr46_0 Content-Type `application/json`
+		header @sr46_0 Cache-Control `private, no-store`
+		respond @sr46_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		request_body {
+			max_size 65536
+		}
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/admin/access/{re.opr46.action}?{query}
+		import toh auth
+	}
+}
+@opr47 {
+	method POST
+	path_regexp opr47 (?i)^/api/v1/auth/desk\-password/(?P<step>start|finish)/?$
+}
+handle @opr47 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		request_header -X-Craves-Shift-Credential
+		request_body {
+			max_size 16384
+		}
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/auth/desk-password/{re.opr47.step}?{query}
+		import toh auth
+	}
+}
+@opr48 {
+	method GET
+	path_regexp opr48 (?i)^/api/v1/fssai\-desk/chefs/?$
+}
+handle @opr48 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr48_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr48_0 Content-Type `application/json`
+		header @sr48_0 Cache-Control `private, no-store`
+		respond @sr48_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/fssai-desk/chefs?{query}
+		import toh user-chef
+	}
+}
+@opr49 {
+	method GET
+	path_regexp opr49 (?i)^/api/v1/fssai\-desk/chefs/(?P<id>[^/]+)/?$
+}
+handle @opr49 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr49_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr49_0 Content-Type `application/json`
+		header @sr49_0 Cache-Control `private, no-store`
+		respond @sr49_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/fssai-desk/chefs/{re.opr49.id}?{query}
+		import toh user-chef
+	}
+}
+@opr50 {
+	method GET
+	path_regexp opr50 (?i)^/api/v1/fssai\-desk/chefs/(?P<id>[^/]+)/documents/(?P<doc>[^/]+)/?$
+}
+handle @opr50 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr50_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr50_0 Content-Type `application/json`
+		header @sr50_0 Cache-Control `private, no-store`
+		respond @sr50_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/fssai-desk/chefs/{re.opr50.id}/documents/{re.opr50.doc}?{query}
+		import toh user-chef
+	}
+}
+@opr51 {
+	method GET
+	path_regexp opr51 (?i)^/api/v1/fssai\-desk/chefs/(?P<id>[^/]+)/folder/?$
+}
+handle @opr51 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr51_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr51_0 Content-Type `application/json`
+		header @sr51_0 Cache-Control `private, no-store`
+		respond @sr51_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/fssai-desk/chefs/{re.opr51.id}/folder?{query}
+		import toh user-chef
+	}
+}
+@opr52 {
+	method POST
+	path_regexp opr52 (?i)^/api/v1/fssai\-desk/chefs/(?P<id>[^/]+)/certificate/?$
+}
+handle @opr52 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr52_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr52_0 Content-Type `application/json`
+		header @sr52_0 Cache-Control `private, no-store`
+		respond @sr52_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		request_body {
+			max_size 11534336
+		}
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/fssai-desk/chefs/{re.opr52.id}/certificate?{query}
+		import toh user-chef
+	}
+}
+@opr53 {
+	method POST
+	path_regexp opr53 (?i)^/api/v1/fssai\-desk/chefs/(?P<id>[^/]+)/complete/?$
+}
+handle @opr53 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr53_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr53_0 Content-Type `application/json`
+		header @sr53_0 Cache-Control `private, no-store`
+		respond @sr53_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		request_body {
+			max_size 65536
+		}
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/fssai-desk/chefs/{re.opr53.id}/complete?{query}
+		import toh user-chef
+	}
+}

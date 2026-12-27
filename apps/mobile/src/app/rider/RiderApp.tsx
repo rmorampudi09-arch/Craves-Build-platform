@@ -6,6 +6,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {colors, loadRiderTheme, themedStyles, useRiderTheme} from '../../features/rider/theme';
 import {RiderStringsProvider} from '../../features/rider/strings/StringsProvider';
+import {AppErrorBoundary} from '../../shared/components/AppErrorBoundary';
 import {appQueryClient} from '../query';
 import {store} from '../store/store';
 import {RiderNavigator} from './RiderNavigator';
@@ -38,7 +39,9 @@ export function RiderApp() {
           <QueryClientProvider client={appQueryClient}>
             <RiderStringsProvider>
               <RiderStatusBar />
-              <SessionRoot />
+              <AppErrorBoundary>
+                <SessionRoot />
+              </AppErrorBoundary>
             </RiderStringsProvider>
           </QueryClientProvider>
         </Provider>

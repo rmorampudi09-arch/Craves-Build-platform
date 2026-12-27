@@ -17,12 +17,15 @@ class DeliveryStatusResponsePrivacyTest {
         assertThat(componentNames)
             // deliveryCode is on purpose: the customer tells it to the Craves rider at the door.
             .contains("orderId", "deliveryJobId", "providerId", "status", "trackingUrl", "deliveryCode",
-                "courierLocation", "routePath")
+                // kitchenPin is 100 m from the real kitchen; the kitchen's own place never appears here.
+                "courierLocation", "routePath", "kitchenPin")
             .doesNotContain(
                 "providerDeliveryId",
                 "providerOrderId",
                 "rawPayload",
                 "payload",
+                "pickupLatitude",
+                "pickupLongitude",
                 "signatureHash"
             );
     }

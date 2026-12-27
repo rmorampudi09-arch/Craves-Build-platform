@@ -30,11 +30,17 @@ class DeliveryCourierPositionDatabaseTest {
     // Recent, so positions pass the query service's age gate.
     private static final Instant T0 = Instant.now().minusSeconds(120).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 
+    /** The kitchen of every order here; the rider positions and PATH below are kilometres away from it. */
+    private static final KitchenPrivacy.Point KITCHEN = new KitchenPrivacy.Point(17.30, 78.30);
+    /** 17.40000, 78.40000 to 17.41000, 78.41000. */
+    private static final String PATH = "_meiB_oo}Mo}@o}@";
+
     private JdbcTemplate jdbc;
     private DeliveryStatusUpdateService updates;
     private DeliveryStatusQueryService query;
     private final UUID customer = UUID.randomUUID();
     private final UUID jobId = UUID.randomUUID();
+    private final UUID kitchenId = UUID.randomUUID();
     private UUID orderId;
 
     @BeforeEach
@@ -57,22 +63,22 @@ class DeliveryCourierPositionDatabaseTest {
 
     @Test
     void sameStatusEventStoresPositionAndPath() {
-        var result = send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), "abc");
+        var result = send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
 
         assertEquals("NO_CHANGE", result.result());
         DeliveryStatusResponse response = get();
         assertEquals(17.4, response.courierLocation().latitude());
         assertEquals(78.4, response.courierLocation().longitude());
         assertEquals(T0.plusSeconds(30), response.courierLocation().observedAt());
-        assertEquals("abc", response.routePath());
+        assertEquals(PATH, response.routePath());
         assertEquals(0, jdbc.queryForObject(
             "SELECT count(*) FROM order_schema.order_delivery_status_history WHERE order_id = ?", Integer.class, orderId));
     }
 
     @Test
     void olderPositionDoesNotReplaceNewer() {
-        send("PICKED_UP", T0.plusSeconds(60), "17.5", "78.5", T0.plusSeconds(60), "abc");
-        send("PICKED_UP", T0.plusSeconds(45), "17.4", "78.4", T0.plusSeconds(45), "abc");
+        send("PICKED_UP", T0.plusSeconds(60), "17.5", "78.5", T0.plusSeconds(60), PATH);
+        send("PICKED_UP", T0.plusSeconds(45), "17.4", "78.4", T0.plusSeconds(45), PATH);
 
         assertEquals(17.5, get().courierLocation().latitude());
         assertEquals(T0.plusSeconds(60), get().courierLocation().observedAt());
@@ -80,27 +86,27 @@ class DeliveryCourierPositionDatabaseTest {
 
     @Test
     void eventWithoutPathKeepsStoredPath() {
-        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), "abc");
+        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
         send("PICKED_UP", T0.plusSeconds(40), "17.5", "78.5", T0.plusSeconds(40), null);
 
         assertEquals(17.5, get().courierLocation().latitude());
-        assertEquals("abc", get().routePath());
+        assertEquals(PATH, get().routePath());
     }
 
     @Test
     void statusEventWithoutPositionKeepsPosition() {
-        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), "abc");
+        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
         send("IN_TRANSIT", T0.plusSeconds(50), null, null, null, null);
 
         DeliveryStatusResponse response = get();
         assertEquals("IN_TRANSIT", response.status());
         assertNotNull(response.courierLocation());
-        assertEquals("abc", response.routePath());
+        assertEquals(PATH, response.routePath());
     }
 
     @Test
     void hiddenBeforePickupAndAfterDelivery() {
-        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), "abc");
+        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
         for (String status : new String[] {"COURIER_ASSIGNED", "DELIVERED"}) {
             jdbc.update("UPDATE order_schema.customer_order SET delivery_status = ? WHERE id = ?", status, orderId);
             assertNull(get().courierLocation(), status);
@@ -113,8 +119,8 @@ class DeliveryCourierPositionDatabaseTest {
         UUID other = order("borzo", "IN_TRANSIT", UUID.randomUUID());
         jdbc.update("""
             UPDATE order_schema.customer_order SET delivery_courier_latitude = 17.4, delivery_courier_longitude = 78.4,
-                delivery_courier_location_observed_at = ?, delivery_route_polyline = 'abc' WHERE id = ?
-            """, Timestamp.from(T0), other);
+                delivery_courier_location_observed_at = ?, delivery_route_polyline = ? WHERE id = ?
+            """, Timestamp.from(T0), PATH, other);
 
         DeliveryStatusResponse response = query.getForCustomer(principal(customer), other);
         assertNull(response.courierLocation());
@@ -124,7 +130,7 @@ class DeliveryCourierPositionDatabaseTest {
     @Test
     void handoffClearsPositionAndPath() {
         jdbc.update("UPDATE order_schema.customer_order SET delivery_status = 'COURIER_ASSIGNED' WHERE id = ?", orderId);
-        send("COURIER_ASSIGNED", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), "abc");
+        send("COURIER_ASSIGNED", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
         assertNotNull(jdbc.queryForObject(
             "SELECT delivery_route_polyline FROM order_schema.customer_order WHERE id = ?", String.class, orderId));
 
@@ -147,7 +153,7 @@ class DeliveryCourierPositionDatabaseTest {
         UUID job = jdbc.queryForObject("SELECT delivery_job_id FROM order_schema.customer_order WHERE id = ?", UUID.class, id);
         var data = new DeliveryStatusChangedData(job, id, id, "craves_fleet", "trip-1", "IN_TRANSIT", null,
             T0.plusSeconds(30), null, null, null, null, null, null, null,
-            new BigDecimal("17.4"), new BigDecimal("78.4"), T0.plusSeconds(30), "abc");
+            new BigDecimal("17.4"), new BigDecimal("78.4"), T0.plusSeconds(30), PATH);
         var result = updates.accept(new EventEnvelope<>(UUID.randomUUID(), "DELIVERY_STATUS_CHANGED", "1.0", data.observedAt(),
             id, null, "integration-service", "delivery-job/" + job, data), "{}");
 
@@ -158,14 +164,14 @@ class DeliveryCourierPositionDatabaseTest {
             "SELECT count(*) FROM order_schema.order_delivery_status_history WHERE order_id = ?", Integer.class, id));
         var response = query.getForCustomer(principal(customer), id);
         assertEquals(17.4, response.courierLocation().latitude());
-        assertEquals("abc", response.routePath());
+        assertEquals(PATH, response.routePath());
     }
 
     @Test
     void positionEventOnOrderWithoutDeliveryStatus() {
         jdbc.update("UPDATE order_schema.customer_order SET delivery_status = NULL, delivery_status_observed_at = NULL WHERE id = ?", orderId);
 
-        var result = send("IN_TRANSIT", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), "abc");
+        var result = send("IN_TRANSIT", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
 
         assertEquals(false, result.applied());
         var row = jdbc.queryForMap("""
@@ -181,7 +187,7 @@ class DeliveryCourierPositionDatabaseTest {
 
     @Test
     void deliveredEventClearsPositionAndPath() {
-        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), "abc");
+        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
         send("DELIVERED", T0.plusSeconds(60), null, null, null, null);
 
         DeliveryStatusResponse response = get();
@@ -190,7 +196,7 @@ class DeliveryCourierPositionDatabaseTest {
         assertNull(response.routePath());
         assertPositionColumnsNull();
 
-        send("DELIVERED", T0.plusSeconds(70), "17.5", "78.5", T0.plusSeconds(70), "abc");
+        send("DELIVERED", T0.plusSeconds(70), "17.5", "78.5", T0.plusSeconds(70), PATH);
         assertPositionColumnsNull();
     }
 
@@ -198,15 +204,60 @@ class DeliveryCourierPositionDatabaseTest {
     void staleLocationIsHidden() {
         jdbc.update("""
             UPDATE order_schema.customer_order SET delivery_courier_latitude = 17.4, delivery_courier_longitude = 78.4,
-                delivery_courier_location_observed_at = ?, delivery_route_polyline = 'abc' WHERE id = ?
-            """, Timestamp.from(Instant.now().minusSeconds(360)), orderId);
+                delivery_courier_location_observed_at = ?, delivery_route_polyline = ? WHERE id = ?
+            """, Timestamp.from(Instant.now().minusSeconds(360)), PATH, orderId);
         assertNull(get().courierLocation());
         assertNull(get().routePath());
 
         jdbc.update("UPDATE order_schema.customer_order SET delivery_courier_location_observed_at = ? WHERE id = ?",
             Timestamp.from(Instant.now().minusSeconds(60)), orderId);
         assertNotNull(get().courierLocation());
-        assertEquals("abc", get().routePath());
+        assertEquals(PATH, get().routePath());
+    }
+
+    @Test
+    void theKitchenPinIsMovedAndStaysPutAcrossOrders() {
+        UUID other = order("borzo", "IN_TRANSIT", UUID.randomUUID());
+        var pin = get().kitchenPin();
+
+        assertEquals(100, KitchenPrivacy.metres(KITCHEN, new KitchenPrivacy.Point(pin.latitude(), pin.longitude())), 1);
+        assertEquals(pin, query.getForCustomer(principal(customer), other).kitchenPin());
+    }
+
+    @Test
+    void theKitchenPinShowsOnlyWhileTheFoodIsOnTheWay() {
+        for (String status : new String[] {"COURIER_ASSIGNED", "AT_PICKUP", "DELIVERED"}) {
+            jdbc.update("UPDATE order_schema.customer_order SET delivery_status = ? WHERE id = ?", status, orderId);
+            assertNull(get().kitchenPin(), status);
+        }
+        for (String gone : new String[] {"NULL", "0"}) {
+            jdbc.update("UPDATE order_schema.customer_order SET delivery_status = 'IN_TRANSIT', pickup_latitude = " + gone
+                + ", pickup_longitude = " + gone + " WHERE id = ?", orderId);
+            assertNull(get().kitchenPin(), gone);
+        }
+    }
+
+    @Test
+    void theRiderAtTheKitchenIsShownAtThePinAndThePathStartsFurtherOn() {
+        // The kitchen's door, about 111 m, 442 m and 1.1 km north of it.
+        String fromTheDoor = "_|qhB_~{|MgE?wQ?od@?";
+        send("PICKED_UP", T0.plusSeconds(30), "17.3000", "78.3000", T0.plusSeconds(30), fromTheDoor);
+
+        DeliveryStatusResponse response = get();
+        assertEquals(response.kitchenPin().latitude(), response.courierLocation().latitude());
+        assertEquals(response.kitchenPin().longitude(), response.courierLocation().longitude());
+        assertEquals(T0.plusSeconds(30), response.courierLocation().observedAt());
+        // From the point 442 m out: what is left never shows where the ride began.
+        assertEquals("_urhB_~{|Mod@?", response.routePath());
+    }
+
+    @Test
+    void withoutAKnownKitchenTheRiderAndThePathStayHidden() {
+        send("PICKED_UP", T0.plusSeconds(30), "17.4", "78.4", T0.plusSeconds(30), PATH);
+        jdbc.update("UPDATE order_schema.customer_order SET pickup_longitude = NULL WHERE id = ?", orderId);
+
+        assertNull(get().courierLocation());
+        assertNull(get().routePath());
     }
 
     private void assertPositionColumnsNull() {
@@ -252,11 +303,12 @@ class DeliveryCourierPositionDatabaseTest {
             INSERT INTO order_schema.customer_order (id, customer_identity_id, kitchen_id, chef_identity_id, status,
                 prep_time_minutes, accepted_at, ready_at, food_subtotal, platform_fee, tax_amount, delivery_fee, grand_total,
                 delivery_job_id, delivery_provider_id, delivery_provider_delivery_id, delivery_status,
-                delivery_status_observed_at)
+                delivery_status_observed_at, pickup_latitude, pickup_longitude)
             VALUES (?, ?, ?, ?, 'CHEF_ACCEPTED', 20, now(), now() + interval '20 minutes', 100, 0, 0, 0, 100,
-                ?, ?, ?, ?, ?)
-            """, id, customer, UUID.randomUUID(), UUID.randomUUID(),
-            job, provider, "craves_fleet".equals(provider) ? "trip-1" : "borzo-1", status, Timestamp.from(T0));
+                ?, ?, ?, ?, ?, ?, ?)
+            """, id, customer, kitchenId, UUID.randomUUID(),
+            job, provider, "craves_fleet".equals(provider) ? "trip-1" : "borzo-1", status, Timestamp.from(T0),
+            KITCHEN.latitude(), KITCHEN.longitude());
         return id;
     }
 }

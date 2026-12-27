@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Deploy one app (admin, auth or user-chef) to production from a commit on main. Image only; no setting is touched.
+# Deploy one app (admin, auth, user-chef or integration) to production from a commit on main. Image only; no setting is touched.
 #   bash rel.sh status                 what the three apps run now (read-only)
 #   bash rel.sh admin <main commit>    admin.craves.in (Dockerfile.admin; build settings read from the live web app, as go-live.sh does)
 #   bash rel.sh auth <main commit>
 #   bash rel.sh user-chef <main commit>
+#   bash rel.sh integration <main commit>
 # Follows docs/runbooks/deploy-container-apps.md. Prints no secret value.
 set -euo pipefail
 SUB=cae6fb0e-2208-4485-abb7-df794a122536; RG=rg-craves-prod; ACR=cravesacrcae6fb
@@ -17,12 +18,13 @@ state() {
 az account set -s "$SUB"
 APP=${1:-}
 case "$APP" in
-status) for a in admin auth user-chef; do echo "== $a: $(image $a | sed 's#.*/craves/##')"; state $a; done
+status) for a in admin auth user-chef integration; do echo "== $a: $(image $a | sed 's#.*/craves/##')"; state $a; done
   echo "$(curl -s -m 20 -o /dev/null -w '%{http_code}' https://admin.craves.in/admin || true) https://admin.craves.in/admin"; exit 0 ;;
 admin) IMG=craves/admin-web; DIR=apps/customer-web-next ;;
 auth) IMG=craves/auth-service; DIR=services/auth-service ;;
 user-chef) IMG=craves/user-chef-service; DIR=services/user-chef-service ;;
-*) sed -n '2,7p' "$0"; exit 2 ;;
+integration) IMG=craves/integration-service; DIR=services/integration-service ;;
+*) sed -n '2,8p' "$0"; exit 2 ;;
 esac
 SHA=${2:?give the commit on main}
 [ ${#SHA} -eq 40 ] || { echo "give the full 40-character commit id"; exit 1; }

@@ -19,6 +19,8 @@ const publicKitchenProfileSchema = z.object({
   state: z.string().nullable(),
   status: kitchenStatusSchema,
   createdAt: z.string().min(1).nullable(),
+  // Absent from an older backend, and from a kitchen whose number Craves has not verified yet.
+  fssaiNumber: z.string().nullish(),
 });
 
 const publicMenuItemImageSchema = z.object({
@@ -82,6 +84,8 @@ export interface CustomerKitchenProfile {
   kitchenName: string;
   displayName: string | null;
   biography: string | null;
+  /** The kitchen's FSSAI number as Craves verified it (14 digits), or null. */
+  fssaiNumber: string | null;
   location: {
     areaName: string | null;
     city: string | null;
@@ -242,6 +246,8 @@ export function mapCustomerKitchenProfile(
     kitchenName: kitchen.kitchenName,
     displayName: kitchen.displayName,
     biography: kitchen.description,
+    fssaiNumber:
+      kitchen.fssaiNumber && /^[0-9]{14}$/.test(kitchen.fssaiNumber) ? kitchen.fssaiNumber : null,
     location: {
       areaName: kitchen.areaName,
       city: kitchen.city,

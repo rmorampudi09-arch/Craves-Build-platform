@@ -295,6 +295,9 @@ function ChefProfilePage() {
               ) : null}
             </>
           ) : null}
+          {profile.fssaiNumber ? (
+            <p className="mt-2 text-xs font-semibold text-[#1A1A1A]">FSSAI No. {profile.fssaiNumber}</p>
+          ) : null}
           {dishes.length > 0 && delivery !== "no" && delivery !== "no-address" ? <StartGroupOrderButton kitchenId={profile.id} kitchenName={name} /> : null}
           {delivery === "no" || delivery === "no-address" ? (
             // Said plainly, and Add stays off while the kitchen is out of reach.

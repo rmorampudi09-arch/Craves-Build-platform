@@ -69,4 +69,22 @@ class InternalChefKitchenPhotoControllerTest {
         assertEquals(400, error.getStatus());
         verify(service, never()).approvedKitchenPhoto(any(), anyInt());
     }
+
+    @Test
+    void returnsTheVerifiedFssaiNumber() {
+        when(service.verifiedFssaiNumber(identityId)).thenReturn(Optional.of("12345678901234"));
+
+        assertEquals(java.util.Map.of("fssaiNumber", "12345678901234"), controller.getFssaiNumber("secret", identityId));
+        verify(authorizer).requireValid("secret");
+    }
+
+    @Test
+    void noVerifiedFssaiNumberIsNotFound() {
+        when(service.verifiedFssaiNumber(identityId)).thenReturn(Optional.empty());
+
+        ApiException error = assertThrows(ApiException.class, () -> controller.getFssaiNumber("secret", identityId));
+
+        assertEquals(404, error.getStatus());
+        assertEquals("FSSAI_NUMBER_NOT_FOUND", error.getCode());
+    }
 }

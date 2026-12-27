@@ -20,7 +20,7 @@ describe("public kitchen profile BFF", () => {
     const response = await read(KITCHEN);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ id: KITCHEN, kitchenName: "Asha's Kitchen", displayName: null, description: null, areaName: null, city: "Hyderabad", state: "Telangana", status: "ACTIVE", createdAt: null, chefPhotoUrl: null, kitchenPhotoUrls: ["https://craves.in/k1.jpg"] });
+    expect(await response.json()).toEqual({ id: KITCHEN, kitchenName: "Asha's Kitchen", displayName: null, description: null, areaName: null, city: "Hyderabad", state: "Telangana", status: "ACTIVE", createdAt: null, chefPhotoUrl: null, kitchenPhotoUrls: ["https://craves.in/k1.jpg"], fssaiNumber: null });
     expect(upstream).toHaveBeenCalledWith(`/catalog/kitchens/${KITCHEN}`);
   });
 

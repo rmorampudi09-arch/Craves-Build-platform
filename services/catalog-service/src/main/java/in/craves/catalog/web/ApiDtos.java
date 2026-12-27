@@ -95,7 +95,9 @@ public final class ApiDtos {
         SocialLinks socialLinks,
         // Chef and internal (order-service) reads only; null, so omitted from JSON, on public reads.
         @JsonInclude(JsonInclude.Include.NON_NULL) Boolean autoAcceptOrders,
-        @JsonInclude(JsonInclude.Include.NON_NULL) Integer defaultPrepMinutes
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer defaultPrepMinutes,
+        // The chef's FSSAI number as Craves verified it; left out of the JSON until there is one.
+        @JsonInclude(JsonInclude.Include.NON_NULL) String fssaiNumber
     ) {
         public KitchenProfileResponse {
         kitchenPhotoUrls = kitchenPhotoUrls == null ? List.of() : List.copyOf(kitchenPhotoUrls);
@@ -105,7 +107,7 @@ public final class ApiDtos {
             return new KitchenProfileResponse(
                 id, identityId, kitchenName, displayName, description, phoneNumber, email, addressLine1, addressLine2, landmark,
                 areaName, city, state, postalCode, latitude, longitude, status, createdAt, updatedAt,
-                chefPhotoUrl, kitchenPhotoUrl, kitchenPhotoUrls, cuisines, serviceAreas, socialLinks, null, null
+                chefPhotoUrl, kitchenPhotoUrl, kitchenPhotoUrls, cuisines, serviceAreas, socialLinks, null, null, fssaiNumber
             );
         }
     }

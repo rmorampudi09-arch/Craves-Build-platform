@@ -50,6 +50,8 @@ public class FssaiDeskService {
     private final ChefDocumentReviewService documentReview;
     private final BlobDocumentStorageService storage;
     private final TransactionTemplate tx;
+    /** A chef page asks for each photo separately: the files of a chef just opened are served without loading the whole list again. */
+    private final java.util.Map<UUID, java.util.Map.Entry<Instant, ChefDetails>> opened = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** `status`: REGISTRATION (not submitted), FSSAI_MISSING, FSSAI_TO_VERIFY or COMPLETED. `step`: where an unsubmitted chef stopped. */
     public record Chef(UUID identityId, UUID applicationId, String firstName, String lastName, String phoneNumber, String email,
@@ -111,11 +113,15 @@ public class FssaiDeskService {
         Details details = details(identityId);
         List<Document> documents = chef.applicationId() == null ? List.of()
             : applications.listApplicationEvidence(chef.applicationId()).stream().map(d -> document(chef, d)).toList();
-        return new ChefDetails(chef, details, documents, "COMPLETED".equals(chef.status()) ? null : blockedBy(chef));
+        ChefDetails found = new ChefDetails(chef, details, documents, "COMPLETED".equals(chef.status()) ? null : blockedBy(chef));
+        opened.put(identityId, java.util.Map.entry(Instant.now(), found));
+        return found;
     }
 
     public Download document(CurrentUser user, UUID identityId, UUID documentId) {
-        ChefDetails found = chef(user, identityId);
+        requireDesk(user);
+        var recent = opened.get(identityId);
+        ChefDetails found = recent != null && recent.getKey().isAfter(Instant.now().minusSeconds(120)) ? recent.getValue() : chef(user, identityId);
         Document document = found.documents().stream().filter(d -> d.id().equals(documentId)).findFirst()
             .orElseThrow(() -> ApiException.notFound("DESK_DOCUMENT_NOT_FOUND", "This file was not found."));
         StoredDocumentBytes stored = documentReview.download(reviewer(user), found.chef().applicationId(), documentId);

@@ -36,3 +36,24 @@ it("shows no reference chip when there is no digest", () => {
   render(createElement(ErrorPage, { error: new Error("client"), reset: vi.fn() }));
   expect(screen.queryByText(/Reference:/)).toBeNull();
 });
+
+it("reports the error to Craves's own log, but not when the device is offline", async () => {
+  const sendBeacon = vi.fn<(url: string, body: Blob) => boolean>(() => true);
+  vi.stubGlobal("navigator", { sendBeacon });
+  render(createElement(ErrorPage, { error: Object.assign(new TypeError("boom"), { digest: "77" }), reset: vi.fn() }));
+  expect(sendBeacon).toHaveBeenCalledTimes(1);
+  expect(sendBeacon.mock.calls[0][0]).toBe("/api/client-errors");
+  expect(JSON.parse(await sendBeacon.mock.calls[0][1].text())).toMatchObject({
+    app: "web",
+    name: "render_error",
+    errorType: "TypeError",
+    detail: "boom",
+    attributes: { digest: "77" },
+  });
+
+  cleanup();
+  sendBeacon.mockClear();
+  vi.stubGlobal("navigator", { onLine: false, sendBeacon });
+  render(createElement(ErrorPage, { error: new Error("network"), reset: vi.fn() }));
+  expect(sendBeacon).not.toHaveBeenCalled();
+});

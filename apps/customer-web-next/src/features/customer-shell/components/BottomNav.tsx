@@ -50,6 +50,7 @@ const HIDDEN_PATH_PREFIXES = [
   "/confirmation",
   "/chef",
   "/admin",
+  "/fssai",
   "/contact",
   "/privacy",
   "/terms",

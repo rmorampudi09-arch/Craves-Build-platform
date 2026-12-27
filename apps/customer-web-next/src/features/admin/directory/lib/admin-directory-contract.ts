@@ -105,7 +105,7 @@ export function parseAdminDirectorySearch(value: unknown): AdminDirectorySearchR
   const root = record(value);
   const correlationId = uuid(root?.correlationId);
   const queryType = text(root?.queryType, 40);
-  if (!root || !correlationId || !queryType || !Array.isArray(root.hits) || root.hits.length > 20) return null;
+  if (!root || !correlationId || !queryType || !Array.isArray(root.hits) || root.hits.length > 200) return null; // 200: names for one page of the All users list
   const hits: AdminDirectoryHit[] = [];
   for (const raw of root.hits) {
     const hit = record(raw);

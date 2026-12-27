@@ -7,7 +7,7 @@ import { getSession, loadSession, subscribeSession, type CravesUser } from "@/fe
 import { AssistantAvatar, SupportChat, type SupportChatRole } from "./SupportChat";
 
 // These pages already show the chat (/assistant is the chat itself, framed by the landing page), or are admin.
-const HIDDEN_PATH_PREFIXES = ["/support", "/chef/support", "/assistant", "/admin"];
+const HIDDEN_PATH_PREFIXES = ["/support", "/chef/support", "/assistant", "/admin", "/fssai"];
 // The customer app keeps the assistant on Profile only, so it never sits over dishes, the cart or Pay.
 const CUSTOMER_APP_PREFIXES = [
   "/home", "/search", "/discover", "/chefs", "/kitchen", "/kitchens", "/dish", "/food", "/cart", "/checkout", "/payment",

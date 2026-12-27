@@ -46,6 +46,19 @@ class OcrServiceTest {
     }
 
     @Test
+    void keepsOnlyAnAccountNumberOfBankLengthAndTellsTheReaderWhichNumberItIs() throws Exception {
+        azure.expect(requestTo("https://ocr.test/openai/deployments/vision/chat/completions?api-version=2024-10-21"))
+            .andExpect(jsonPath("$.messages[0].content").value(org.hamcrest.Matchers.containsString("never the Customer ID, CIF number")))
+            .andRespond(withSuccess(reply(Map.of("documentType", "BANK", "accountNumber", "1234 5678-9012", "ifsc", "SBIN0001234")), MediaType.APPLICATION_JSON));
+        azure.expect(requestTo("https://ocr.test/openai/deployments/vision/chat/completions?api-version=2024-10-21"))
+            .andRespond(withSuccess(reply(Map.of("documentType", "BANK", "accountNumber", "CIF 88123", "ifsc", "SBIN0001234")), MediaType.APPLICATION_JSON));
+        assertThat(service(5).read(person, "CHEF_DOCUMENT", "image/jpeg", JPEG).fields())
+            .containsExactlyInAnyOrderEntriesOf(Map.of("documentType", "BANK", "accountNumber", "123456789012", "ifsc", "SBIN0001234"));
+        assertThat(service(5).read(person, "RIDER_DOCUMENT", "image/jpeg", JPEG).fields()).doesNotContainKey("accountNumber");
+        azure.verify();
+    }
+
+    @Test
     void readsAMenuInTeluguWithPricesAndDropsRowsWithoutAName() throws Exception {
         azure.expect(requestTo("https://ocr.test/openai/deployments/vision/chat/completions?api-version=2024-10-21"))
             .andRespond(withSuccess(reply(Map.of("items", java.util.List.of(

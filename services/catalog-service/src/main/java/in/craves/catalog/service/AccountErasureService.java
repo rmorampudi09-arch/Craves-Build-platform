@@ -112,7 +112,7 @@ public class AccountErasureService {
                SET kitchen_name = ?, display_name = NULL, description = NULL, phone_number = NULL, email = NULL,
                    address_line1 = ?, address_line2 = NULL, landmark = NULL, area_name = NULL, city = ?, state = ?,
                    postal_code = NULL, latitude = NULL, longitude = NULL, social_links = '{}'::jsonb, service_areas = '[]'::jsonb,
-                   chef_photo_url = NULL, kitchen_photo_url = NULL, kitchen_photo_2_url = NULL, status = 'INACTIVE',
+                   chef_photo_url = NULL, kitchen_photo_url = NULL, kitchen_photo_2_url = NULL, fssai_number = NULL, status = 'INACTIVE',
                    kitchen_photos_imported_at = COALESCE(kitchen_photos_imported_at, now()), updated_at = now()
              WHERE identity_id = ?
                AND (kitchen_photos_imported_at IS NULL OR (kitchen_name, display_name, description, phone_number, email, address_line1, address_line2, landmark, area_name, city, state,

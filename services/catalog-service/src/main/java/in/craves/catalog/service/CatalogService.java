@@ -638,7 +638,8 @@ public class CatalogService {
             fromJson(rs.getString("service_areas"), STRING_LIST),
             fromJson(rs.getString("social_links"), SOCIAL_LINKS),
             rs.getBoolean("auto_accept_orders"),
-            integerOrNull(rs, "default_prep_minutes")
+            integerOrNull(rs, "default_prep_minutes"),
+            rs.getString("fssai_number")
         );
     }
 

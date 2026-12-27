@@ -59,6 +59,27 @@ class DeliveryTariffDatabaseTest {
             assertEquals(before,service.current().revision());
         }
     }
+    @Test void roadTariffSwitchesOnOnceRoadDistanceIsConnectedAndPricesTheMeasuredRoadMetres(){
+        var roads=org.mockito.Mockito.mock(in.craves.integration.fleet.client.RoadDistanceClient.class);
+        org.mockito.Mockito.when(roads.meters(org.mockito.ArgumentMatchers.anyDouble(),org.mockito.ArgumentMatchers.anyDouble(),
+            org.mockito.ArgumentMatchers.anyDouble(),org.mockito.ArgumentMatchers.anyDouble())).thenReturn(1113);
+        f.policies=new FinancePolicyService(f.jdbc,f.json,true,true,false,false,true);f.policies.roadDistance(roads);
+        var draft=f.tx.execute(s->f.policies.draft(f.admin,new FinancePolicyService.DraftRequest(policy("20.00",DeliveryTariff.DistanceBasis.ROAD_ROUTE),"Synthetic road tariff test")));
+        long revision=f.policies.current().revision();
+        f.tx.execute(s->f.policies.activate(f.admin,draft.id(),new FinancePolicyService.ActivateRequest(revision,draft.contentHash(),"Synthetic source certification")));
+        f.quotes=new OrderFinancialQuoteService(f.jdbc,f.json,f.policies,f.profiles);
+        long before=f.count("finance_checkout_quote");
+        // Without the road-distance client nothing is priced: no straight line stands in for the road.
+        assertThrows(RuntimeException.class,()->f.tx.execute(s->f.quotes.quote(request(new OrderFinancialQuoteService.DeliveryCoordinates("0","0","0","0.01")))));
+        assertEquals(before,f.count("finance_checkout_quote"));
+        f.quotes.roads(roads);
+        var quote=f.tx.execute(s->f.quotes.quote(request(new OrderFinancialQuoteService.DeliveryCoordinates("0","0","0","0.01"))));
+        var snapshot=quote.snapshots().getFirst();
+        // 1.113 km by road on ₹20 for the first km and ₹10 a km: the number dispatch reads back for the rider's pay.
+        assertEquals("21.13",snapshot.path("delivery").asText());
+        assertEquals("1.113",snapshot.path("deliveryQuote").path("distanceKm").asText());
+        assertEquals("ROAD_ROUTE",snapshot.path("deliveryQuote").path("distanceBasis").asText());
+    }
     @Test void historicalPolicyAndRequestJsonDoNotGainNullFields(){
         assertFalse(f.json.valueToTree(FinancePolicy.launchDraft()).has("deliveryTariff"));
         assertFalse(f.json.valueToTree(f.input(UUID.randomUUID(),f.chef)).has("deliveryCoordinates"));

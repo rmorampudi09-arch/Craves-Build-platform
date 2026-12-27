@@ -75,7 +75,9 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Permissions-Policy", value: "geolocation=(self), camera=(), microphone=()" }
+          { key: "Permissions-Policy", value: "geolocation=(self), camera=(), microphone=()" },
+          // craves.in is served over HTTPS only. 180 days, this host only (no includeSubDomains, no preload).
+          { key: "Strict-Transport-Security", value: "max-age=15552000" }
         ],
       },
       {

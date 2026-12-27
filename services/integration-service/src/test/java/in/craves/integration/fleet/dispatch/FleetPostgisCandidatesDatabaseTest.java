@@ -201,17 +201,17 @@ class FleetPostgisCandidatesDatabaseTest {
         assertThat(List.copyOf(lines)).anyMatch(line -> line.contains("todayFirst=true")).anyMatch(line -> line.contains("todayFirst=false"));
     }
 
-    /** The three looks FleetDispatchStatementsDatabaseTest counts (12, 4, 17), with twelve riders in the band. */
+    /** The three looks FleetDispatchStatementsDatabaseTest counts (13, 4, 17), with twelve riders in the band. */
     @Test
     void onCostsWhatOffCostsAndShadowOneStatementMoreALookThatRanks() {
         assumePostgis();
         for (int i = 1; i <= 12; i++) {
             rider(KITCHEN_LAT + 0.0005 * i, KITCHEN_LNG, 5);
         }
-        assertThat(looks("off")).containsExactly(12, 4, 17);
+        assertThat(looks("off")).containsExactly(13, 4, 17);
         List<String> off = List.copyOf(statementText);
         assertThat(off).noneMatch(text -> text.contains("ST_"));
-        assertThat(looks("on")).containsExactly(12, 4, 17);
+        assertThat(looks("on")).containsExactly(13, 4, 17);
         // The same statements in the same order; the candidate statement of each look that ranks (2) with one more condition.
         List<String> on = List.copyOf(statementText);
         assertThat(on).hasSameSizeAs(off);
@@ -223,7 +223,7 @@ class FleetPostgisCandidatesDatabaseTest {
             }
         }
         assertThat(widened).isEqualTo(2);
-        assertThat(looks("shadow")).containsExactly(13, 4, 18);
+        assertThat(looks("shadow")).containsExactly(14, 4, 18);
     }
 
     @Test

@@ -50,11 +50,13 @@ public class FssaiDeskService {
     private final ChefDocumentReviewService documentReview;
     private final BlobDocumentStorageService storage;
     private final TransactionTemplate tx;
+    /** A chef page asks for each photo separately: the files of a chef just opened are served without loading the whole list again. */
+    private final java.util.Map<UUID, java.util.Map.Entry<Instant, ChefDetails>> opened = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** `status`: REGISTRATION (not submitted), FSSAI_MISSING, FSSAI_TO_VERIFY or COMPLETED. `step`: where an unsubmitted chef stopped. */
     public record Chef(UUID identityId, UUID applicationId, String firstName, String lastName, String phoneNumber, String email,
         String kitchenName, String city, String status, String step, String fssaiNumber, Instant startedAt, Instant lastActivityAt,
-        Instant completedAt) {}
+        Instant completedAt, boolean ready) {}
     /** `fileName` is the name the file downloads with: the chef's name, then what it is. */
     public record Document(UUID id, String type, String fileName, String contentType, String status) {}
     /** `blockedBy` says why "Mark completed" is not possible yet; null when it is, or when the chef is completed. */
@@ -81,7 +83,7 @@ public class FssaiDeskService {
             // "waiting" is the only step of a submitted application (ChefOnboardingPolicy.resume).
             String status = !"waiting".equals(a.step()) ? "REGISTRATION" : fssai == null ? "FSSAI_MISSING" : "FSSAI_TO_VERIFY";
             all.add(new Chef(a.identityId(), a.applicationId(), a.firstName(), a.lastName(), a.phoneNumber(), a.email(), a.kitchenName(),
-                a.city(), status, a.step(), fssai, a.startedAt(), a.lastActivityAt(), null));
+                a.city(), status, a.step(), fssai, a.startedAt(), a.lastActivityAt(), null, false));
         }
         // shortcut: newest 2000 approved chefs; add paging when Craves has more.
         all.addAll(jdbc.query("""
@@ -100,9 +102,21 @@ public class FssaiDeskService {
                     rs.getString("last_name"), rs.getString("phone_number"), rs.getString("email"), rs.getString("kitchen"), rs.getString("city"),
                     verified ? "COMPLETED" : fssai == null ? "FSSAI_MISSING" : "FSSAI_TO_VERIFY", "approved", fssai,
                     instant(rs.getTimestamp("created_at")), active != null ? active : instant(rs.getTimestamp("updated_at")),
-                    !verified ? null : approved != null && fssaiAt != null && approved.isAfter(fssaiAt) ? approved : fssaiAt);
+                    !verified ? null : approved != null && fssaiAt != null && approved.isAfter(fssaiAt) ? approved : fssaiAt, false);
             }));
-        return all;
+        var ready = new java.util.HashSet<>(jdbc.queryForList("SELECT identity_id FROM fssai_desk_ready", UUID.class));
+        return all.stream().map(c -> !ready.contains(c.identityId()) ? c : new Chef(c.identityId(), c.applicationId(), c.firstName(), c.lastName(),
+            c.phoneNumber(), c.email(), c.kitchenName(), c.city(), c.status(), c.step(), c.fssaiNumber(), c.startedAt(), c.lastActivityAt(),
+            c.completedAt(), true)).toList();
+    }
+
+    /** The star in the list: an agent marks a chef as ready to start the licence application, or takes the mark off. Every agent sees it. */
+    public boolean ready(CurrentUser user, UUID identityId, boolean on) {
+        requireDesk(user);
+        if (on) jdbc.update("INSERT INTO fssai_desk_ready (identity_id, marked_by) VALUES (?, ?) ON CONFLICT DO NOTHING", identityId, user.identityId());
+        else jdbc.update("DELETE FROM fssai_desk_ready WHERE identity_id = ?", identityId);
+        opened.remove(identityId);
+        return on;
     }
 
     public ChefDetails chef(CurrentUser user, UUID identityId) {
@@ -111,11 +125,15 @@ public class FssaiDeskService {
         Details details = details(identityId);
         List<Document> documents = chef.applicationId() == null ? List.of()
             : applications.listApplicationEvidence(chef.applicationId()).stream().map(d -> document(chef, d)).toList();
-        return new ChefDetails(chef, details, documents, "COMPLETED".equals(chef.status()) ? null : blockedBy(chef));
+        ChefDetails found = new ChefDetails(chef, details, documents, "COMPLETED".equals(chef.status()) ? null : blockedBy(chef));
+        opened.put(identityId, java.util.Map.entry(Instant.now(), found));
+        return found;
     }
 
     public Download document(CurrentUser user, UUID identityId, UUID documentId) {
-        ChefDetails found = chef(user, identityId);
+        requireDesk(user);
+        var recent = opened.get(identityId);
+        ChefDetails found = recent != null && recent.getKey().isAfter(Instant.now().minusSeconds(120)) ? recent.getValue() : chef(user, identityId);
         Document document = found.documents().stream().filter(d -> d.id().equals(documentId)).findFirst()
             .orElseThrow(() -> ApiException.notFound("DESK_DOCUMENT_NOT_FOUND", "This file was not found."));
         StoredDocumentBytes stored = documentReview.download(reviewer(user), found.chef().applicationId(), documentId);
@@ -200,7 +218,7 @@ public class FssaiDeskService {
         jdbc.query("SELECT id FROM chef_application WHERE id=? FOR UPDATE", (rs, row) -> rs.getObject(1, UUID.class), applicationId);
         var drafts = jdbc.query("SELECT details->>'fssaiNumber', fssai_reviewed_number, version FROM chef_onboarding_draft WHERE identity_id=? AND submitted FOR UPDATE",
             (rs, row) -> new Object[] {rs.getString(1), rs.getString(2), rs.getLong(3)}, identityId);
-        if (drafts.isEmpty()) throw ApiException.conflict("DESK_REGISTRATION_INCOMPLETE", blockedBy(new Chef(identityId, null, null, null, null, null, null, null, "REGISTRATION", null, null, null, null, null)));
+        if (drafts.isEmpty()) throw ApiException.conflict("DESK_REGISTRATION_INCOMPLETE", blockedBy(new Chef(identityId, null, null, null, null, null, null, null, "REGISTRATION", null, null, null, null, null, false)));
         Object[] draft = drafts.getFirst();
         long version = (Long) draft[2];
         if (!fssaiNumber.equals(draft[0])) {

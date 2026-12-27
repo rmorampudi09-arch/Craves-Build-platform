@@ -9,13 +9,13 @@ const fail = (status: number, code: string, message?: string) => NextResponse.js
 type Context = { params: Promise<{ path: string[] }> };
 
 /** The FSSAI desk's server routes: each one maps to exactly one backend route, and nothing else is forwarded. */
-function chefPath(path: string[]): { upstream: string; kind: "list" | "chef" | "document" | "folder" | "certificate" | "complete" } | null {
+function chefPath(path: string[]): { upstream: string; kind: "list" | "chef" | "document" | "folder" | "certificate" | "complete" | "ready" } | null {
   if (path[0] !== "chefs") return null;
   if (path.length === 1) return { upstream: "/fssai-desk/chefs", kind: "list" };
   if (!isUuid(path[1])) return null;
   const base = `/fssai-desk/chefs/${path[1]}`;
   if (path.length === 2) return { upstream: base, kind: "chef" };
-  if (path.length === 3 && (path[2] === "folder" || path[2] === "certificate" || path[2] === "complete")) return { upstream: `${base}/${path[2]}`, kind: path[2] };
+  if (path.length === 3 && (path[2] === "folder" || path[2] === "certificate" || path[2] === "complete" || path[2] === "ready")) return { upstream: `${base}/${path[2]}`, kind: path[2] };
   if (path.length === 4 && path[2] === "documents" && isUuid(path[3])) return { upstream: `${base}/documents/${path[3]}`, kind: "document" };
   return null;
 }
@@ -35,7 +35,7 @@ function unavailable(error: unknown): NextResponse {
 
 export async function GET(request: NextRequest, context: Context) {
   const target = chefPath((await context.params).path);
-  if (!target || target.kind === "certificate" || target.kind === "complete") return fail(404, "NOT_FOUND");
+  if (!target || target.kind === "certificate" || target.kind === "complete" || target.kind === "ready") return fail(404, "NOT_FOUND");
   try {
     if (target.kind === "list" || target.kind === "chef") return await relay(await authenticatedApiFetch(request, target.upstream, {}, 30_000));
     // A chef's files: one upload is at most 10 MB; the folder holds all of them.
@@ -74,6 +74,12 @@ export async function POST(request: NextRequest, context: Context) {
       if (typeof input?.fssaiNumber !== "string" || !/^[0-9]{14}$/.test(input.fssaiNumber)) return fail(400, "DESK_FSSAI_NUMBER_INVALID", "Enter the 14-digit FSSAI number from the certificate.");
       return await relay(await authenticatedApiFetch(bounded, target.upstream, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fssaiNumber: input.fssaiNumber }) }, 40_000));
+    }
+    if (target?.kind === "ready") {
+      const input = await bounded.json().catch(() => null) as { ready?: unknown } | null;
+      if (typeof input?.ready !== "boolean") return fail(400, "INVALID_REQUEST");
+      return await relay(await authenticatedApiFetch(bounded, target.upstream, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ready: input.ready }) }, 20_000));
     }
     if (target?.kind === "certificate") {
       const file = (await bounded.formData().catch(() => null))?.get("file");

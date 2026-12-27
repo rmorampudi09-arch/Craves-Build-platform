@@ -8,7 +8,7 @@ import { card, DeskPage, field, light, muted } from "./desk-shell";
 
 const RED = "#f62e18";
 const pct = (value: number, of: number) => `${of ? (value / of) * 100 : 0}%`;
-type Tab = "progress" | "completed";
+type Tab = "progress" | "ready" | "completed";
 
 /** Every chef for the FSSAI agents: totals, three true-to-scale graphs that open the lists, and the two lists. */
 export function DeskDashboard() {
@@ -38,7 +38,9 @@ export function DeskDashboard() {
   const growthAxis = axis(Math.max(...weeks.map((week) => week.all), 0));
   const stageTop = axis(Math.max(...stages.map((stage) => stage.count), 0)).top;
   const needle = query.trim().toLowerCase();
-  const rows = all.filter((chef) => isCompleted(chef) === (tab === "completed"))
+  const readyCount = all.filter((chef) => chef.ready && !isCompleted(chef)).length;
+  // A starred chef stays in In progress and also shows under Ready to start.
+  const rows = all.filter((chef) => isCompleted(chef) === (tab === "completed") && (tab !== "ready" || chef.ready))
     .filter((chef) => !needle || `${chefName(chef)} ${chef.phoneNumber ?? ""} ${chef.kitchenName ?? ""}`.toLowerCase().includes(needle));
 
   function open(next: Tab) {
@@ -46,9 +48,19 @@ export function DeskDashboard() {
     lists.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }
 
+  /** Stars or unstars a chef for every agent. The star changes at once and goes back if Craves could not save it. */
+  async function star(chef: DeskChef) {
+    const set = (ready: boolean) => setChefs((list) => list?.map((item) => item.identityId === chef.identityId ? { ...item, ready } : item) ?? null);
+    set(!chef.ready);
+    const response = await fetch(`/api/fssai/chefs/${chef.identityId}/ready`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ready: !chef.ready }) }).catch(() => null);
+    if (response?.ok) return setMessage("");
+    set(Boolean(chef.ready));
+    setMessage("The star was not saved. Check your connection and try again.");
+  }
+
   function downloadCsv() {
     const url = URL.createObjectURL(new Blob([chefsCsv(rows)], { type: "text/csv;charset=utf-8" }));
-    const link = Object.assign(document.createElement("a"), { href: url, download: `craves-chefs-${tab === "completed" ? "completed" : "in-progress"}-${new Date().toISOString().slice(0, 10)}.csv` });
+    const link = Object.assign(document.createElement("a"), { href: url, download: `craves-chefs-${tab === "completed" ? "completed" : tab === "ready" ? "ready-to-start" : "in-progress"}-${new Date().toISOString().slice(0, 10)}.csv` });
     document.body.appendChild(link); link.click(); link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -154,8 +166,8 @@ export function DeskDashboard() {
 
       <section ref={lists} className={`${card} flex scroll-mt-4 flex-col gap-5`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div role="group" aria-label="Choose a list" className="flex gap-1 rounded-[14px] bg-white/[0.08] p-1">
-            {([["progress", `In progress (${inProgress})`], ["completed", `Completed (${completed})`]] as const).map(([key, words]) =>
+          <div role="group" aria-label="Choose a list" className="flex flex-wrap gap-1 rounded-[14px] bg-white/[0.08] p-1">
+            {([["progress", `In progress (${inProgress})`], ["ready", `★ Ready to start (${readyCount})`], ["completed", `Completed (${completed})`]] as const).map(([key, words]) =>
               <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
                 className={`min-h-[44px] rounded-[10px] px-5 text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f62e18] ${tab === key ? "bg-white text-black" : "text-white"}`}>{words}</button>)}
           </div>
@@ -169,26 +181,34 @@ export function DeskDashboard() {
         </div>
         <p className={`text-[15px] leading-snug ${muted}`}>{tab === "progress"
           ? "Chefs who still have something pending: registration not finished, kitchen not fully set, or FSSAI number not yet given or verified. Open a chef to see everything they gave us."
+          : tab === "ready" ? "Chefs an agent has starred as ready to start the FSSAI licence application. They also stay in In progress until they are marked completed. Click a star again to take it off."
           : "Chefs whose kitchen is fully set and whose FSSAI number is verified. Nothing more is needed from them."}</p>
         {rows.length === 0
-          ? <p className="rounded-[14px] bg-white/[0.08] p-5 text-center text-base">{needle ? "No chefs match this search. Clear the search to see the full list." : tab === "progress" ? "No chef is in progress right now." : "No chef is completed yet."}</p>
+          ? <p className="rounded-[14px] bg-white/[0.08] p-5 text-center text-base">{needle ? "No chefs match this search. Clear the search to see the full list." : tab === "progress" ? "No chef is in progress right now." : tab === "ready" ? "No chef is starred yet. Click the star beside a chef in In progress when they are ready to start." : "No chef is completed yet."}</p>
           : <div className="overflow-x-auto rounded-[14px] border border-white/15">
-            <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left text-[15px]">
+            <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-left text-[15px]">
               <thead><tr>{["Chef", "Kitchen", "Status", "FSSAI number", tab === "completed" ? "Completed" : "Last active", "Details"].map((heading) =>
                 <th key={heading} scope="col" className={`border-b border-white/15 bg-white/[0.08] px-4 py-3 text-[13px] font-semibold ${muted}`}>{heading}</th>)}</tr></thead>
               <tbody>{rows.map((chef) => <tr key={chef.identityId} className="hover:bg-white/5 [&:last-child>*]:border-b-0">
                 <th scope="row" className="border-b border-white/15 px-4 py-3 font-normal">
-                  <Link href={`/fssai/desk/${chef.identityId}`} className="font-semibold">{chefName(chef)}</Link>
-                  <div className={`text-sm ${muted}`}>{chef.phoneNumber ?? "Phone not saved"}</div>
+                  <div className="flex items-center gap-2">
+                    {!isCompleted(chef) && <button type="button" aria-pressed={Boolean(chef.ready)} onClick={() => void star(chef)}
+                      aria-label={`${chefName(chef)}: ready to start the FSSAI licence`} title={chef.ready ? "Ready to start. Click to take the star off." : "Mark as ready to start the FSSAI licence"}
+                      className={`flex h-11 w-11 flex-none items-center justify-center rounded-full text-[26px] leading-none hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f62e18] ${chef.ready ? "text-[#f62e18]" : "text-white/50"}`}>{chef.ready ? "★" : "☆"}</button>}
+                    <div>
+                      <Link href={`/fssai/desk/${chef.identityId}`} className="font-semibold">{chefName(chef)}</Link>
+                      <div className={`text-sm ${muted}`}>{chef.phoneNumber ?? "Phone not saved"}</div>
+                    </div>
+                  </div>
                 </th>
                 <td className="border-b border-white/15 px-4 py-3">{chef.kitchenName ?? "Not entered yet"}<div className={`text-sm ${muted}`}>{chef.city ?? ""}</div></td>
                 <td className="border-b border-white/15 px-4 py-3">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] px-3.5 py-2 text-sm font-semibold">
+                  <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-white/[0.08] px-3.5 py-2 text-sm font-semibold">
                     <span aria-hidden="true" className="h-2 w-2 flex-none rounded-full" style={{ background: isCompleted(chef) ? "#ffffff" : RED }} />{statusWords(chef)}
                   </span>
                 </td>
                 <td className="border-b border-white/15 px-4 py-3 tabular-nums">{chef.fssaiNumber ?? "Not given"}</td>
-                <td className={`border-b border-white/15 px-4 py-3 ${muted}`}>{indiaDate(tab === "completed" ? chef.completedAt : chef.lastActivityAt)}</td>
+                <td className={`whitespace-nowrap border-b border-white/15 px-4 py-3 ${muted}`}>{indiaDate(tab === "completed" ? chef.completedAt : chef.lastActivityAt)}</td>
                 <td className="border-b border-white/15 px-4 py-2"><Link href={`/fssai/desk/${chef.identityId}`} aria-label={`Open details of ${chefName(chef)}`} className={light}>Open</Link></td>
               </tr>)}</tbody>
             </table>

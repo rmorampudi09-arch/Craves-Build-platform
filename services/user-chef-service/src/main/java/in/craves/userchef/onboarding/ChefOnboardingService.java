@@ -330,15 +330,17 @@ public class ChefOnboardingService {
                 rs.getObject("application_id",UUID.class),rs.getTimestamp("started_at").toInstant(),rs.getTimestamp("active_at").toInstant(),
                 rs.getString("first_name"),rs.getString("last_name"),rs.getString("email"),rs.getString("phone"),rs.getBoolean("email_verified"),
                 rs.getBoolean("submitted")),includeSubmitted);
-        int[] lookups={0};
-        return rows.stream().map(r->{
+        var lookups=new java.util.concurrent.atomic.AtomicInteger();
+        // Each row costs a query and often an Auth call: four at a time, so a long list does not load one row after another.
+        var pool=new java.util.concurrent.ForkJoinPool(4);
+        try { return pool.submit(()->rows.parallelStream().map(r->{
             List<in.craves.userchef.web.ApiDtos.KycDocumentResponse> docs=r.applicationId()==null ? List.of()
                 : applications.listApplicationEvidence(r.applicationId());
             String step=r.details()==null ? "signed-in" : ChefOnboardingPolicy.resume(r.details(),docs,
                 r.submitted() && !"MORE_INFORMATION_REQUIRED".equals(r.reviewStatus()));
             String phone=r.phone(), firstName=r.firstName(), lastName=r.lastName();
             // Older forms never stored the sign-in phone: Auth has it. shortcut: 200 lookups per load, batch if lists grow.
-            if ((phone==null || firstName==null && lastName==null) && lookups[0]++<200) {
+            if ((phone==null || firstName==null && lastName==null) && lookups.getAndIncrement()<200) {
                 var contact=auth.contact(r.identityId());
                 if (contact!=null) {
                     if (phone==null) phone=contact.phoneNumber();
@@ -349,7 +351,8 @@ public class ChefOnboardingService {
             return new AdminDraft(new DraftApplicant(r.identityId(),firstName,lastName,r.email(),r.emailVerified(),phone,step,
                 r.reviewStatus(),r.applicationId(),r.startedAt(),r.lastActivityAt(),
                 d==null ? null : d.kitchenName(),d==null ? null : d.city(),d==null ? null : d.postalCode()),d);
-        }).toList();
+        }).toList()).join(); }
+        finally { pool.shutdown(); }
     }
 
     @Transactional

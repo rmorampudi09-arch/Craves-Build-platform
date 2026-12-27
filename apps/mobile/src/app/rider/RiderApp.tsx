@@ -1,13 +1,12 @@
 import React, {useEffect} from 'react';
-import {StatusBar, View} from 'react-native';
+import {StatusBar} from 'react-native';
 import {Provider} from 'react-redux';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {ProblemCard} from '../../features/rider/components/StateCard';
-import {colors, loadRiderTheme, spacing, themedStyles, useRiderTheme} from '../../features/rider/theme';
+import {colors, loadRiderTheme, themedStyles, useRiderTheme} from '../../features/rider/theme';
 import {RiderStringsProvider} from '../../features/rider/strings/StringsProvider';
-import {CrashBoundary} from '../../shared/components/CrashBoundary';
+import {AppErrorBoundary} from '../../shared/components/AppErrorBoundary';
 import {appQueryClient} from '../query';
 import {store} from '../store/store';
 import {RiderNavigator} from './RiderNavigator';
@@ -27,13 +26,6 @@ function SessionRoot() {
   );
 }
 
-/** A crash in any screen shows the usual "didn't load" card with Try again, in the rider's language. */
-const crashed = (retry: () => void) => (
-  <View style={styles.crashed}>
-    <ProblemCard error={undefined} onRetry={retry} testID="rider-crashed" />
-  </View>
-);
-
 /** The rider app's root. Same providers as AppProviders, without the customer favourites sync. */
 export function RiderApp() {
   useEffect(() => {
@@ -47,9 +39,9 @@ export function RiderApp() {
           <QueryClientProvider client={appQueryClient}>
             <RiderStringsProvider>
               <RiderStatusBar />
-              <CrashBoundary fallback={crashed}>
+              <AppErrorBoundary>
                 <SessionRoot />
-              </CrashBoundary>
+              </AppErrorBoundary>
             </RiderStringsProvider>
           </QueryClientProvider>
         </Provider>
@@ -58,7 +50,4 @@ export function RiderApp() {
   );
 }
 
-const styles = themedStyles(c => ({
-  root: {flex: 1, backgroundColor: c.ground},
-  crashed: {flex: 1, justifyContent: 'center', padding: spacing.lg},
-}));
+const styles = themedStyles(c => ({root: {flex: 1, backgroundColor: c.ground}}));

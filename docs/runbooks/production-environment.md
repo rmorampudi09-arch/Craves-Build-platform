@@ -17,8 +17,8 @@ Checked on 11 Dec 2026: a read-only inventory of the subscription (resources, Co
 | Public entry | The `gateway` app (Caddy: responses carry `server: Caddy` or `via: 1.1 Caddy`) holds the custom domains `craves.in`, `www`, `api`, `admin` and `voice.craves.in`, each bound since 23 Dec 2026 to an Azure-managed certificate (`mc-craves-in`, `mc-www-craves-in`, `mc-api-craves-in`, `mc-admin-craves-in`, `mc-voice-craves-in`; issued by DigiCert, renewed by Azure). Until then they used uploaded Let's Encrypt certificates (`craves-in`, `www-craves-in`, `api-craves-in`, `admin-craves-in`, `voice-craves-in`) that expire on 14 and 15 Feb 2027 and that nothing renews; those are still in the environment, unused, as the way back. The new ones were issued with HTTP validation. Microsoft's documented setup for a subdomain is a CNAME straight to the app's generated name, and `www`, `api`, `admin` and `voice` point at `vm.craves.in` instead; issuance passed that way, so a renewal should too, but it is not the documented path. Azure renews by itself while each address stays reachable over HTTP and any CAA record on `craves.in` allows `digicert.com` (there is none today). If a certificate still ends on 23 Jun 2027 in late May 2027, its renewal failed: re-submit that managed certificate, or point the four CNAMEs at the `gateway` app's generated name. On 25 Dec 2026 all five addresses still served the new certificates; a one-time scheduled Claude task looks at the dates on 20 May 2027 and tells the owner. The archived `gateway` definition names the uploaded ones: do not apply it without updating `customDomains`. No Front Door in this subscription, and DNS points straight at the environment, so `X-Azure-FDID` never arrives |
 | API Management | None since 24 Dec 2026: `apim-craves-cae6fb` was deleted on 23 Dec at 18:36 UTC, with the owner's go-ahead. It was a BasicV2 instance created on 27 Nov 2026 with one catch-all API, `craves`, that forwarded every method and path to the `gateway` app's own address with the `X-Craves-Gw` key header (named value `gw-key`). Nothing used it: no DNS record or app setting pointed at it, the gateway sent it nothing, and of 368 calls in its 26 days none was answered successfully. Azure's record gave one hour to restore it, not the 48 hours its documentation gives, so it is gone for good. The `gateway` and `gw` apps still carry the `APIM_KEY` setting (secret `apim-key`) and the rule that accepts that header on the default hostname; both are unused and can go with the next gateway image |
 | Container registry | `cravesacrcae6fb` (`cravesacrcae6fb.azurecr.io`); images are `craves/<repository>:<12-character commit>` |
-| PostgreSQL | `pg-craves-prod` (server type and databases not checked). Since 23 Dec 2026 the only firewall rule is `apps-nat` (20.219.4.48): the rule for the old VM (20.235.67.50) was removed. Maintenance window since 23 Dec: Tuesday 20:30 UTC (Wednesday 02:00 IST) |
-| Backups | Not checked. The VM's nightly dump job (section "Backups and recovery" under "Previous") ended with the VM; find out how `pg-craves-prod` is backed up and test a restore before relying on it |
+| PostgreSQL | `pg-craves-prod`: Flexible Server, General Purpose `Standard_D2ds_v5`, PostgreSQL 16, 64 GB, no high availability (read 26 Dec 2026). Its databases: `craves_auth_db`, `craves_business_db`, `craves_integration_db`, `craves_advanced_db`, `craves_referral_db`. Since 23 Dec 2026 the only firewall rule is `apps-nat` (20.219.4.48): the rule for the old VM (20.235.67.50) was removed. Maintenance window since 23 Dec: Tuesday 20:30 UTC (Wednesday 02:00 IST) |
+| Backups | Automatic, by Azure: 7 days of point-in-time restore, kept in this region only (geo-redundant backup is off). On 26 Dec 2026 the earliest restore point was 19 Dec 2026, 17:52 UTC. A restore has not been tested: it makes a second server that is billed while it exists. The VM's nightly dump job (section "Backups and recovery" under "Previous") ended with the VM, so nothing older than 7 days is kept |
 | Key Vault | `kv-craves-cae6fb` |
 | Managed identity | `id-craves-apps` (which apps use it: not checked) |
 | Service Bus | `sb-craves-cae6fb` |
@@ -44,8 +44,8 @@ What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `noti
 | `admin` | `craves/admin-web:18b40afa6d1f` | 24 Dec 2026, 17:14 IST (#830); previous `5eab02b17bfa` |
 | `auth` | `craves/auth-service:3538abb38694` | 7 Dec 2026 |
 | `catalog` | `craves/catalog-service:5eab02b17bfa` | 23 Dec 2026 (#822); previous `26a0c84ea0d8` |
-| `user-chef` | `craves/user-chef-service:26a0c84ea0d8` | 30 Nov 2026; settings changed on 23 Dec 2026 (below) and on 24 Dec 2026 (`CRAVES_KITCHENLAUNCHALERTS_RADIUSMETERS` = `5000`; an image from #833 or later has it built in), not in the archived definition |
-| `voice` | `craves/voice-support-gateway:26a0c84ea0d8` | 30 Nov 2026 ; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
+| `user-chef` | `craves/user-chef-service:2965145487c6` | 25 Dec 2026, 10:01 IST (#817; read live on 26 Dec, the release was not recorded here at the time); previous `26a0c84ea0d8` of 30 Nov 2026; settings changed on 23 Dec 2026 (below) and on 24 Dec 2026 (`CRAVES_KITCHENLAUNCHALERTS_RADIUSMETERS` = `5000`; an image from #833 or later has it built in), not in the archived definition |
+| `voice` | `craves/voice-support-gateway:2965145487c6` | 25 Dec 2026, 10:06 IST (#817; read live on 26 Dec, the release was not recorded here at the time); previous `26a0c84ea0d8` of 30 Nov 2026; `VOICE_LIVE_ENDPOINT` changed on 23 Dec 2026 (row "Voice AI"), not in the archived definition |
 | `order` | `craves/order-service:5eab02b17bfa` | 23 Dec 2026 (#822, V47 to V50); previous `d2f5d9e7f42c`; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `subscription` | `craves/subscription-service:508ea3c7ffa9` | 24 Dec 2026, 19:29 IST (#833); previous `33fd23f6ec00`; settings changed on 23 Dec 2026 (below), not in the archived definition |
 | `integration` | `craves/integration-service:18b40afa6d1f` | 24 Dec 2026, 09:47 IST (#830, V213; also carries #825); previous `5eab02b17bfa` (#822, V212); settings changed on 23 Dec 2026 (below), not in the archived definition. Its 02:00 IST courier score job failed every night from 16 Dec to the run of 24 Dec (a stored average of 100.00000000000001 broke the 0 to 100 check); the fix (#825) is live since 24 Dec 2026, and the run of 25 Dec at 02:00 IST completed (`archivedScores=4, providersProcessed=1, providerDaysFolded=2`) |
@@ -53,7 +53,7 @@ What runs (11 Dec 2026; `web`, `admin`, `catalog`, `order`, `integration`, `noti
 | `referral`, `referral-members` | `craves/referral-service:6d47888df723` | 5 Nov 2026 (#618) |
 | `advanced` | `craves/advanced-features-service:c944c7a79aa9` | 24 Dec 2026, 02:06 IST (#828); previous `ce0d7109546a` (#826), `5eab02b17bfa` (#822) and `b56289584150`; settings changed on 23 Dec 2026 (below), not in the archived definition. `CRAVES_ADV_SEARCH_EMBEDDINGS_URL` is set; search by meaning starts by itself when 20 dishes are on sale (`docs/runbooks/dish-search.md`, step 5) |
 | `delivery-intel` | `craves/delivery-intelligence-admin:d6e77ecfe4fe` | 30 Oct 2026 |
-| `valhalla` | `ghcr.io/valhalla/valhalla-scripted:latest` (not from this registry) | not built from this repo; added 7 Dec 2026 |
+| `valhalla` | `ghcr.io/valhalla/valhalla-scripted`, pinned by digest (`sha256:d6e6a155…`, read 26 Dec 2026; not from this registry) | not built from this repo; added 7 Dec 2026 |
 
 Settings changed by hand on 23 Dec 2026. None is in the archived app definitions, so applying one of those puts the old value back:
 
@@ -89,6 +89,56 @@ Finance settings saved in admin on 24 Dec 2026, about 08:07 IST (version 3 to 4)
 Taking the road as 1.3 times the straight line, the delivery price is ₹40 up to 3 km by road and then ₹7 a km: the same as the rider's pay since V213. Change one and the other must follow. The farthest delivery is 5 km in a straight line, about 6.5 km by road, since 24 Dec 2026, 17:44 IST (version 5; before: 50 km). The same 5 km is written in the website, the Craves app, meal plans (`subscription`) and the kitchen-opened alert (`user-chef`): change them together.
 
 The image tags of 24 Dec are not in the archived app definitions.
+
+### Read-only checks (audit of 26 Dec 2026)
+
+Run in Cloud Shell on 26 Dec 2026, 17:30 IST, from a team account. Each only reads, changes nothing and costs nothing; run them again after any change.
+
+What they showed:
+
+- **Backups and server:** in the rows "PostgreSQL" and "Backups" above.
+- **Replicas:** all 17 apps run at least 1 and at most 1.
+- **Images:** as in the table above, after correcting `user-chef`, `voice` and `valhalla`.
+- **Environment:** `CRAVES_ENVIRONMENT` is `prodlow` on every service, so the runtime lock applies.
+- **Chef acceptance worker: on since 26 Dec 2026, about 18:07 IST** (owner's decision that day). `CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED` = `true` on `order`, revision `order--0000011` (before: `order--0000010`), read back healthy with one replica. A chef now gets the new-order notice and the reminders at 10 and 20 minutes, kitchen auto-accept works, and an order nobody answers in 30 minutes is declined and its refund asked for. Before the change the read showed `CRAVES_DOMAIN_EVENT_ENABLED_TYPES` with `REFUND_REQUESTED` and `CRAVES_NOTIFICATION_OUTBOX_DISPATCHER_ENABLED` = `true` on `order`. Undo: `az containerapp update -g rg-craves-prod -n order --set-env-vars CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED=false`. The sentence above that says it was not set describes 25 Dec.
+- **Off:** no app sets a token revocation or auth rate limit switch (they need Redis).
+- **Old subscription 34eefd95:** the account used sees only this subscription, so what is left there is still not checked.
+- **Riders:** on `integration`, `CRAVES_FLEET_ENABLED`, `CRAVES_FLEET_RIDER_API_ENABLED`, `CRAVES_FLEET_LOCATION_INGEST_ENABLED` and `CRAVES_FLEET_CUSTOMER_POSITION_ENABLED` are `true`; `CRAVES_FLEET_TEST_MODE` and `CRAVES_FLEET_PAYOUT_EXECUTION_ENABLED` are `false`.
+- **Meal plans:** on `subscription`, the billing generator, billing publisher, occurrence generator, capacity projection, order request worker and order publisher are on.
+- **Empty values:** on `integration`, `CRAVES_RAZORPAY_WEBHOOK_INGRESS_ENABLED`, `CRAVES_DELIVERY_COMMAND_WEBHOOK_PROCESSING_ENABLED` and `CRAVES_DELIVERY_WEBHOOK_PROCESSING_ENABLED` are set to an empty value. What the services do with that is not checked.
+- **Test sign-in left set:** on `auth`, `CRAVES_OTP_TEST_ENABLED` and `CRAVES_EMAIL_TEST_ENABLED` are `true`, with the test code and the 210 test numbers as plain values, not secrets. `CRAVES_OTP_TEST_EXPIRES_AT` is 11 Oct 2026, so `CentralOtpTestBypass` refuses every test sign-in; a new expiry would switch it back on. To close that, set the two `*_TEST_ENABLED` switches to `false` and remove `CRAVES_OTP_TEST_CODE`. Keep the two whitelists: `CentralOtpTestBypass` uses them to keep the test numbers out of real SMS even when the bypass is off.
+- **Service Bus** (`sb-craves-cae6fb`, Standard): topic `craves-domain-events` has the seven subscriptions the code uses by default; the two `-v3` session subscriptions do not exist and their switches are off. Queues: `delivery-command`, `notification-command`, `payment-command`, `subscription-schedule`. No `fleet-timers` queue (`CRAVES_FLEET_TIMERS` is off). Nothing waiting and nothing dead-lettered anywhere.
+
+```bash
+# 1. Backups: server size, how many days are kept, the earliest point a restore can go back to.
+az postgres flexible-server show -g rg-craves-prod -n pg-craves-prod \
+  --query "{sku:sku.name,tier:sku.tier,backup:backup,ha:highAvailability.mode}"
+
+# 2. Each app's image and replica limits.
+az containerapp list -g rg-craves-prod -o table \
+  --query "[].{app:name,min:properties.template.scale.minReplicas,max:properties.template.scale.maxReplicas,image:properties.template.containers[0].image}"
+
+# 3. Which switches are set on each app. Prints on/off settings only; a setting that reads a secret prints no value.
+for a in $(az containerapp list -g rg-craves-prod --query "[].name" -o tsv); do
+  echo "== $a"
+  az containerapp show -g rg-craves-prod -n "$a" -o tsv \
+    --query "properties.template.containers[0].env[?contains(name,'ENABLED')||contains(name,'MODE')||name=='CRAVES_ENVIRONMENT'].[name,value]"
+done
+
+# 4. Service Bus: the code expects topic craves-domain-events and queues notification-command, delivery-command, fleet-timers.
+az servicebus topic subscription list -g rg-craves-prod --namespace-name sb-craves-cae6fb \
+  --topic-name craves-domain-events -o table --query "[].{subscription:name,waiting:countDetails.activeMessageCount,dead:countDetails.deadLetterMessageCount}"
+az servicebus queue list -g rg-craves-prod --namespace-name sb-craves-cae6fb -o table \
+  --query "[].{queue:name,waiting:countDetails.activeMessageCount,dead:countDetails.deadLetterMessageCount}"
+```
+
+What to look for:
+
+- **Backups:** `backupRetentionDays` and `earliestRestoreDate` present means Azure keeps automatic backups. A restore has still not been tested; a test makes a second server that is billed while it exists.
+- **Switches:** the code's default for most background workers is off (`application.yml` of each service). A worker missing from the output is off in production. Check at least `CRAVES_ENVIRONMENT` (must start with `prod`, or the runtime lock does nothing), `CRAVES_FLEET_ENABLED` on `integration`, and `CRAVES_CHEF_ACCEPTANCE_WORKER_ENABLED` on `order`.
+- **Service Bus:** a subscription or queue the code names but the output lacks means those messages go nowhere. A `dead` count above zero means messages failed and were set aside.
+
+The gateway's Caddy config and the app definitions are still only in `mig-work.tgz` (row "Storage accounts"). They hold secret values and this repository is public: do not commit them as they are. Putting a copy with the secret values removed into the repository is open work.
 
 The delivery worker sends waiting email and push requests that are less than a day old; older ones stay unsent (rule in `NotificationDeliveryRepository.claim`). From switching it on until 23:45 IST it sent no email. Mind the email limit (row "Email" above). On 24 Dec one email request failed all 8 attempts, from 18:09 to 19:13 IST. The worker logs `Email delivery failed requestId= attempt=` without the reason and stores it in the database (`notification_request.last_error`, and `channel_delivery_dead_letter` after the last attempt), which was not read. The recipient lookup reached `auth`, which logged no rejection, so a recipient with no verified email address is the likeliest cause (not proven).
 

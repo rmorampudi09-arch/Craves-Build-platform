@@ -76,8 +76,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Permissions-Policy", value: "geolocation=(self), camera=(), microphone=()" },
-          // Front Door sent this and has not been in the path since 28 Nov 2026. Browsers ignore it over plain http (local dev).
-          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          // craves.in is served over HTTPS only. 180 days, this host only (no includeSubDomains, no preload).
+          { key: "Strict-Transport-Security", value: "max-age=15552000" }
         ],
       },
       {

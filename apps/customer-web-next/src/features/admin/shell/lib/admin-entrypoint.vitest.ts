@@ -42,8 +42,6 @@ describe("Legacy administrator entry points on the customer site", () => {
     vi.stubEnv("CRAVES_ADMIN_PORTAL", "true");
     expect((await proxy(new NextRequest("https://admin.craves.in/admin"))).headers.get("x-middleware-next")).toBe("1");
     expect((await proxy(new NextRequest("https://admin.craves.in/sign-in?returnTo=%2Fadmin"))).headers.get("x-middleware-next")).toBe("1");
-    expect((await proxy(new NextRequest("https://admin.craves.in/api/page-errors", { method: "POST" }))).headers.get("x-middleware-next")).toBe("1");
-    expect((await proxy(new NextRequest("https://admin.craves.in/api/cart", { method: "POST" }))).status).toBe(404);
   });
 
   it("sends signed-in visitors from the landing page to /home without touching other paths", async () => {

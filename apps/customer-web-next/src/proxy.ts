@@ -75,8 +75,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const allowedPage = path === "/admin" || path.startsWith("/admin/") || path === "/sign-in";
-  // /api/page-errors: the error pages report an admin page crash as they do a customer one.
-  const allowedApi = path === "/api/admin" || path.startsWith("/api/admin/") || path === "/api/auth" || path.startsWith("/api/auth/") || path === "/api/page-errors";
+  const allowedApi = path === "/api/admin" || path.startsWith("/api/admin/") || path === "/api/auth" || path.startsWith("/api/auth/");
   if (allowedPage || allowedApi) return NextResponse.next();
 
   if (path.startsWith("/api/")) {

@@ -1,13 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
-import { reportPageError } from "@/shared/utils/report-page-error";
 
 /** Shown when the root layout itself crashes, where app/error.tsx cannot run. Inline styles: the layout's CSS may not have loaded. */
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => reportPageError(error), [error]);
-
+export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <html lang="en">
       <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", padding: 16, textAlign: "center", fontFamily: "system-ui, sans-serif", color: "#1A1A1A" }}>

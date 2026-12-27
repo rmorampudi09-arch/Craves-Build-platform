@@ -5,5 +5,6 @@ export const metadata: Metadata = { title: "FSSAI desk | Craves", robots: { inde
 
 /** The FSSAI desk: for Craves' licence partner only, so it is kept out of search and has no customer navigation. */
 export default function FssaiLayout({ children }: Readonly<{ children: ReactNode }>) {
-  return children;
+  // The site makes headings black by default; on the black desk they are white.
+  return <div className="[&_:is(h1,h2,h3)]:text-white">{children}</div>;
 }

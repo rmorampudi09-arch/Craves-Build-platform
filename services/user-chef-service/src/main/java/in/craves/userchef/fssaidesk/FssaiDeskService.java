@@ -56,7 +56,7 @@ public class FssaiDeskService {
     /** `status`: REGISTRATION (not submitted), FSSAI_MISSING, FSSAI_TO_VERIFY or COMPLETED. `step`: where an unsubmitted chef stopped. */
     public record Chef(UUID identityId, UUID applicationId, String firstName, String lastName, String phoneNumber, String email,
         String kitchenName, String city, String status, String step, String fssaiNumber, Instant startedAt, Instant lastActivityAt,
-        Instant completedAt) {}
+        Instant completedAt, boolean ready) {}
     /** `fileName` is the name the file downloads with: the chef's name, then what it is. */
     public record Document(UUID id, String type, String fileName, String contentType, String status) {}
     /** `blockedBy` says why "Mark completed" is not possible yet; null when it is, or when the chef is completed. */
@@ -83,7 +83,7 @@ public class FssaiDeskService {
             // "waiting" is the only step of a submitted application (ChefOnboardingPolicy.resume).
             String status = !"waiting".equals(a.step()) ? "REGISTRATION" : fssai == null ? "FSSAI_MISSING" : "FSSAI_TO_VERIFY";
             all.add(new Chef(a.identityId(), a.applicationId(), a.firstName(), a.lastName(), a.phoneNumber(), a.email(), a.kitchenName(),
-                a.city(), status, a.step(), fssai, a.startedAt(), a.lastActivityAt(), null));
+                a.city(), status, a.step(), fssai, a.startedAt(), a.lastActivityAt(), null, false));
         }
         // shortcut: newest 2000 approved chefs; add paging when Craves has more.
         all.addAll(jdbc.query("""
@@ -102,9 +102,21 @@ public class FssaiDeskService {
                     rs.getString("last_name"), rs.getString("phone_number"), rs.getString("email"), rs.getString("kitchen"), rs.getString("city"),
                     verified ? "COMPLETED" : fssai == null ? "FSSAI_MISSING" : "FSSAI_TO_VERIFY", "approved", fssai,
                     instant(rs.getTimestamp("created_at")), active != null ? active : instant(rs.getTimestamp("updated_at")),
-                    !verified ? null : approved != null && fssaiAt != null && approved.isAfter(fssaiAt) ? approved : fssaiAt);
+                    !verified ? null : approved != null && fssaiAt != null && approved.isAfter(fssaiAt) ? approved : fssaiAt, false);
             }));
-        return all;
+        var ready = new java.util.HashSet<>(jdbc.queryForList("SELECT identity_id FROM fssai_desk_ready", UUID.class));
+        return all.stream().map(c -> !ready.contains(c.identityId()) ? c : new Chef(c.identityId(), c.applicationId(), c.firstName(), c.lastName(),
+            c.phoneNumber(), c.email(), c.kitchenName(), c.city(), c.status(), c.step(), c.fssaiNumber(), c.startedAt(), c.lastActivityAt(),
+            c.completedAt(), true)).toList();
+    }
+
+    /** The star in the list: an agent marks a chef as ready to start the licence application, or takes the mark off. Every agent sees it. */
+    public boolean ready(CurrentUser user, UUID identityId, boolean on) {
+        requireDesk(user);
+        if (on) jdbc.update("INSERT INTO fssai_desk_ready (identity_id, marked_by) VALUES (?, ?) ON CONFLICT DO NOTHING", identityId, user.identityId());
+        else jdbc.update("DELETE FROM fssai_desk_ready WHERE identity_id = ?", identityId);
+        opened.remove(identityId);
+        return on;
     }
 
     public ChefDetails chef(CurrentUser user, UUID identityId) {

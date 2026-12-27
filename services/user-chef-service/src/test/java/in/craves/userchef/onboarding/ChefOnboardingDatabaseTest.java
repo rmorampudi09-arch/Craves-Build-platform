@@ -110,6 +110,11 @@ class ChefOnboardingDatabaseTest {
         save(ProofKind.PAN,null);photos();
         var unfinished=desk.chef(agent,user.identityId());
         assertEquals("REGISTRATION",unfinished.chef().status());
+        assertFalse(unfinished.chef().ready());
+        desk.ready(agent,user.identityId(),true);desk.ready(agent,user.identityId(),true);
+        assertTrue(desk.chef(agent,user.identityId()).chef().ready());
+        desk.ready(agent,user.identityId(),false);
+        assertFalse(desk.chef(agent,user.identityId()).chef().ready());
         assertEquals("documents",unfinished.chef().step());
         assertNotNull(unfinished.blockedBy());
         assertNotNull(unfinished.details().kitchenName());

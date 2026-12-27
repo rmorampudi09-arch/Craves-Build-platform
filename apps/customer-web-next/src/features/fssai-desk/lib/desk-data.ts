@@ -5,6 +5,8 @@ export const deskChefSchema = z.object({
   identityId: z.string().uuid(), applicationId: z.string().uuid().nullable(), firstName: text, lastName: text, phoneNumber: text, email: text,
   kitchenName: text, city: text, status: z.enum(["REGISTRATION", "FSSAI_MISSING", "FSSAI_TO_VERIFY", "COMPLETED"]), step: text, fssaiNumber: text,
   startedAt: z.string().datetime({ offset: true }), lastActivityAt: z.string().datetime({ offset: true }), completedAt: z.string().datetime({ offset: true }).nullable(),
+  // The agents' star: ready to start the licence application. Absent from a backend older than the star.
+  ready: z.boolean().optional(),
 });
 export type DeskChef = z.infer<typeof deskChefSchema>;
 export const deskChefsSchema = z.array(deskChefSchema).max(5000);

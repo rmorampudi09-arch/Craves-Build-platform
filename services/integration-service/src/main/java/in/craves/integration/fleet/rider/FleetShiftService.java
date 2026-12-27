@@ -288,10 +288,14 @@ public class FleetShiftService {
                 + " FOR UPDATE", UUID.class, identityId))
             .stream().findFirst().orElseThrow(() -> credential != null ? credentialInvalid() : applicant ? FleetApiException.forbidden()
                 : new FleetApiException(403, "NOT_A_RIDER", "This account is not a Craves rider."));
-        if (applicant) {
+        // The Play reviewers' test rider: no ops to approve each reviewer's phone, so the one in use takes over as well.
+        if (applicant || riderId.toString().equals(properties.reviewRiderId())) {
             UUID phone = deviceId(riderId, device.installationId());
             jdbc.update("UPDATE fleet_schema.rider_device SET state = 'REPLACED' WHERE rider_id = ? AND id <> ? AND state <> 'REPLACED'",
                 riderId, phone);
+            // As when ops approves a phone: a shift left open on the earlier one ends (an applicant has none).
+            jdbc.update("UPDATE fleet_schema.rider_shift SET credential_revoked_at = now() WHERE rider_id = ? AND device_id <> ? "
+                + "AND ended_at IS NULL AND credential_revoked_at IS NULL", riderId, phone);
             jdbc.update("INSERT INTO fleet_schema.rider_device (id, rider_id, fcm_token, app_version, model, state) VALUES (?, ?, ?, ?, ?, 'BOUND') "
                 + "ON CONFLICT (id) DO UPDATE SET fcm_token = excluded.fcm_token, app_version = excluded.app_version, model = excluded.model, "
                 + "last_seen_at = now(), state = 'BOUND'", phone, riderId, device.fcmToken(), device.appVersion(), device.model().trim());

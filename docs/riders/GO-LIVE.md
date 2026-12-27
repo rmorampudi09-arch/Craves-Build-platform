@@ -259,6 +259,7 @@ The pilot doesn't need these. Each setting is off until set, so a deploy changes
 | `CRAVES_CENTRAL_OTP_CLIENT_IP_HEADER` | empty: the caller's address is unknown, so there is no per-IP limit | The header with the caller's address. In production: `X-Azure-SocketIP`, the address of the connection Front Door received. Never `X-Azure-ClientIP`: Microsoft notes the caller can overwrite it. Set without `CRAVES_CENTRAL_OTP_FORWARDING_IPS`, auth-service refuses to start. |
 | `CRAVES_CENTRAL_OTP_FORWARDING_IPS` | empty | The web server's outbound addresses, comma-separated: today `20.198.84.102` (`docs/runbooks/production-environment.md`). Every web sign-in comes from there, so for these the address the web server sends in `X-Craves-Client-Ip` counts instead: the browser's `X-Azure-SocketIP` as Front Door gave it to the web server, the only header it forwards. Anyone else's `X-Craves-Client-Ip` is ignored. A value that isn't an IP address stops auth-service from starting, and so does removing this while the header is set: remove the header first. |
 | `CRAVES_MSG91_RIDER_OTP_TEMPLATE_ID` | empty: riders get the usual template | The MSG91 template for rider sign-ins. With it, the rider app reads the code with no tap. |
+| `CRAVES_PLAY_REVIEW_PHONE` and `CRAVES_PLAY_REVIEW_CODE` | empty: every sign-in needs its SMS | One number (`+91` and 10 digits) whose rider sign-ins also accept this fixed 6-digit code, for Google's reviewer (below). Set both or neither: with one, or a typo, auth-service refuses to start. |
 
 **The limits.** They come on top of today's 100 codes a minute for everyone and 5 an hour per phone. A refused request counts nowhere and gets `429 OTP_RATE_LIMIT`, as today.
 - Sending codes: 20 an hour per address, and 10 an hour per rider app install (the app sends its install ID from this release on; no setting needed).
@@ -298,6 +299,15 @@ The per-IP limit holds only for callers that come through Front Door: one that c
 3. Once DLT approves it, add the same text in MSG91 as an OTP template with that DLT template ID.
 4. Set `CRAVES_MSG91_RIDER_OTP_TEMPLATE_ID` on auth-service to the new MSG91 template ID (24 characters). Only the rider app sends `X-Craves-App: rider`, so only its sign-ins use the new template, and only they are told to read the code with no tap. The web and older rider apps keep the usual template and the one-tap Allow sheet.
 5. Sign in on a rider phone with the live APK: the code fills in by itself, with no Allow sheet. If it doesn't (a wrong hash or text), the rider can still type the code: remove the setting, fix the template and try again. A demo or debug build has another hash.
+
+**Google Play's reviewer.** Google can't receive our SMS, and rejects an app it can't sign in to. One test rider therefore also signs in with a fixed code, from any phone.
+1. Choose a number that is only ever a rider's. The code is refused while that account is not an approved rider's, or also holds a chef or staff role (`Play review sign-in refused` in the auth-service log). It does open the customer account on the same number, so use one with no orders or addresses that matter, and never give it a chef or staff role later: a phone the reviewer left signed in would get that role too.
+2. The owner of the number signs in to the rider app with their SMS code and applies. Ops approve the rider in the console, with the documents' expiry dates.
+3. On auth-service, set `CRAVES_PLAY_REVIEW_PHONE` and `CRAVES_PLAY_REVIEW_CODE`, both as Container App secrets. Use a random code, not a pattern, and keep both out of the repo, pull requests and chat.
+4. On integration-service, set `CRAVES_FLEET_REVIEW_RIDER_ID` to that rider's ID: whichever phone signs in becomes the rider's phone, and a shift left open on the last one ends. Without it, a second reviewer's phone gets `DEVICE_NOT_BOUND`.
+5. Sign in with the code on a phone that never had this rider, and go online. Then put the number and the code in Play Console, App content, Sign in details.
+
+The SMS still goes to the number at each sign-in, so its owner sees every use. The limits above still hold: 5 codes an hour, 5 tries each. Google checks every update, so leave it on while the app is on Play. If the code leaks, change it here and in Play Console; to stop it, remove both settings.
 
 ## Stopping
 

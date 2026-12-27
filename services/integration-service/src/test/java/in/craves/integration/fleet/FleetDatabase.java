@@ -69,7 +69,7 @@ public final class FleetDatabase {
     public static FleetProperties properties(boolean testMode, boolean callbackUploads, String privacyNotice, boolean riderChoices) {
         return new FleetProperties(true, true, false, false, testMode, null, null, null, "documents", "+914012345678",
             "https://chat.whatsapp.com/riders", "1.0.0", "Group accident cover, ₹10 lakh, 24×7", false, 10, callbackUploads,
-            privacyNotice, privacyNotice == null ? null : "https://craves.in/riders/privacy/{language}", riderChoices);
+            privacyNotice, privacyNotice == null ? null : "https://craves.in/riders/privacy/{language}", riderChoices, null);
     }
 
     public UUID rider(String name, String phone) {

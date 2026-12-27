@@ -39,8 +39,10 @@ import org.springframework.test.web.servlet.ResultActions;
 @ContextConfiguration(classes = {FleetRiderController.class, FleetRiderService.class, FleetShiftService.class, FleetPolicyStore.class,
     FleetAdminController.class, FleetAdminService.class, RiderJoinsExitsExport.class, FleetApiAdvice.class, WebSecurityConfiguration.class,
     CravesJwtAuthenticationFilter.class, FleetRiderApiDatabaseTest.Database.class})
-@TestPropertySource(properties = {"craves.fleet.enabled=true", "craves.fleet.rider-api-enabled=true"})
+@TestPropertySource(properties = {"craves.fleet.enabled=true", "craves.fleet.rider-api-enabled=true",
+    "craves.fleet.review-rider-id=" + FleetDeviceApiDatabaseTest.REVIEW_RIDER})
 class FleetDeviceApiDatabaseTest {
+    static final String REVIEW_RIDER = "7d0c1f8e-5b1a-4c1e-9a55-2f6d3c0b9e11";
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @MockBean JwtVerifier verifier;
@@ -136,6 +138,34 @@ class FleetDeviceApiDatabaseTest {
             FleetShiftService.deviceId(rider, "phone-a-0001"))).isEqualTo("token-1");
     }
 
+    /** Each Play reviewer brings a phone we never saw: it takes over at once, and a shift left open on the last one ends. */
+    @Test
+    void theReviewRidersPhoneIsWhicheverSignedInLast() throws Exception {
+        UUID rider = UUID.fromString(REVIEW_RIDER);
+        db.update("DELETE FROM fleet_schema.rider_shift WHERE rider_id = ?", rider);
+        db.update("DELETE FROM fleet_schema.rider_device WHERE rider_id = ?", rider);
+        db.update("DELETE FROM fleet_schema.rider WHERE id = ?", rider);
+        String token = rider(rider).token();
+        UUID first = FleetShiftService.deviceId(rider, "phone-a-0001");
+        UUID second = FleetShiftService.deviceId(rider, "phone-b-0002");
+        register(token, null, "phone-a-0001", "token-a", "1.4.13").andExpect(status().isNoContent());
+        String credential = FleetShiftService.newCredential();
+        db.update("INSERT INTO fleet_schema.rider_shift (id, rider_id, device_id, credential_hash, credential_expires_at) "
+            + "VALUES (?, ?, ?, ?, now() + INTERVAL '12 hours')", UUID.randomUUID(), rider, first, FleetShiftService.hash(credential));
+        register(token, null, "phone-a-0001", "token-a2", "1.4.13").andExpect(status().isNoContent());
+        register(null, credential, "phone-a-0001", "token-a3", "1.4.13").andExpect(status().isNoContent());
+
+        register(token, null, "phone-b-0002", "token-b", "1.4.13").andExpect(status().isNoContent());
+        assertThat(state(second)).isEqualTo("BOUND");
+        assertThat(state(first)).isEqualTo("REPLACED");
+        register(null, credential, "phone-a-0001", "token-a4", "1.4.13").andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("SHIFT_CREDENTIAL_INVALID"));
+        register(token, null, "phone-a-0001", "token-a5", "1.4.13").andExpect(status().isNoContent());
+        assertThat(state(first)).as("back on the first phone").isEqualTo("BOUND");
+        assertThat(db.queryForObject("SELECT count(*) FROM fleet_schema.rider_device WHERE rider_id = ? AND state = 'BOUND'", Integer.class,
+            rider)).isEqualTo(1);
+    }
+
     ResultActions register(String token, String credential, String installation, String fcmToken, String appVersion) throws Exception {
         var request = post("/api/v1/rider/devices").contentType(MediaType.APPLICATION_JSON).content("{\"installationId\":\"" + installation
             + "\",\"fcmToken\":\"" + fcmToken + "\",\"appVersion\":\"" + appVersion + "\",\"model\":\"Redmi Note 13\"}");
@@ -150,8 +180,11 @@ class FleetDeviceApiDatabaseTest {
     }
 
     Rider rider() {
+        return rider(UUID.randomUUID());
+    }
+
+    Rider rider(UUID rider) {
         UUID identity = UUID.randomUUID();
-        UUID rider = UUID.randomUUID();
         String phone = FleetRiderApiDatabaseTest.phone();
         db.update("INSERT INTO fleet_schema.rider (id, identity_id, name, phone, status, created_by) VALUES (?, ?, 'Ravi Kumar', ?, 'ACTIVE', ?)",
             rider, identity, phone, UUID.randomUUID());

@@ -60,6 +60,7 @@ class CentralOtpTest {
     int count(String scope) {
         return db.queryForObject("SELECT coalesce(sum(count),0) FROM auth_phone_otp_limits WHERE scope=?", Integer.class, scope);
     }
+    static PlayReviewSignIn reviewOff() { return new PlayReviewSignIn(null, null, "", ""); }
     static MockHttpServletRequest from(String... headers) {
         var request = new MockHttpServletRequest();
         for (int i = 0; i < headers.length; i += 2) { request.addHeader(headers[i], headers[i + 1]); }
@@ -205,7 +206,7 @@ class CentralOtpTest {
     @Test void controllerCountsTheCallersBucketsAndOnlyARiderSendAsksForTheRiderTemplate() {
         var provider=mock(CentralOtpProvider.class); var identity=mock(CentralOtpIdentity.class);
         when(provider.send(phone,true)).thenReturn(true);
-        var controller=new CentralOtpController(store,provider,identity,new CentralOtpCaller("X-Azure-SocketIP","20.198.84.102"),true);
+        var controller=new CentralOtpController(store,provider,identity,new CentralOtpCaller("X-Azure-SocketIP","20.198.84.102"),reviewOff(),true);
         var web=controller.send(new CentralOtpController.SendRequest("9876543210","91",null),
                 from("X-Azure-SocketIP","203.0.113.7","X-Craves-Installation-Id","a1b2c3d4e5f60718")).getBody();
         assertFalse(web.autoRead()); verify(provider).send(phone,false);
@@ -240,7 +241,7 @@ class CentralOtpTest {
     }
     @Test void controllerNeverIssuesIdentityForWrongOrStaleProviderProof() {
         var provider=mock(CentralOtpProvider.class); var identity=mock(CentralOtpIdentity.class);
-        var controller=new CentralOtpController(store,provider,identity,new CentralOtpCaller("",""),true);
+        var controller=new CentralOtpController(store,provider,identity,new CentralOtpCaller("",""),reviewOff(),true);
         var sent=controller.send(new CentralOtpController.SendRequest("9876543210","91",null),from()).getBody();
         doThrow(AuthException.badRequest("OTP_INVALID","Incorrect code")).when(provider).verify(phone,"000000");
         assertThrows(AuthException.class, () -> controller.verify(new CentralOtpController.VerifyRequest(sent.challengeId(),"000000"),from()));
@@ -252,7 +253,7 @@ class CentralOtpTest {
     }
     @Test void disabledFeatureNeverSendsOrTouchesIdentity() {
         var provider=mock(CentralOtpProvider.class); var identity=mock(CentralOtpIdentity.class);
-        var controller=new CentralOtpController(store,provider,identity,new CentralOtpCaller("",""),false);
+        var controller=new CentralOtpController(store,provider,identity,new CentralOtpCaller("",""),reviewOff(),false);
         assertThrows(AuthException.class, () -> controller.send(new CentralOtpController.SendRequest("9876543210","91",null),from()));
         verifyNoInteractions(provider,identity);
     }

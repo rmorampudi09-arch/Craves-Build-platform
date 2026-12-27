@@ -498,7 +498,7 @@ public class AdminDirectoryService {
             case "PHONE" -> maskPhone(phone == null ? query : phone);
             case "EMAIL" -> maskEmail(email == null ? query : email);
             case "ID" -> maskUuid(query);
-            default -> "Exact name match";
+            default -> "Start of a name";
         };
     }
 

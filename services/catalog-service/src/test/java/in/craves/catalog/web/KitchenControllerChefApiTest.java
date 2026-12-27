@@ -241,7 +241,8 @@ class KitchenControllerChefApiTest {
             UUID.randomUUID(), UUID.randomUUID(), "K", null, null, null, null, "A", null, null, null, "Hyderabad", "Telangana", null,
             null, null, KitchenStatus.ACTIVE, Instant.now(), Instant.now(),
             "https://cdn.example/chef.jpg", "https://cdn.example/kitchen.jpg", List.of("https://cdn.example/kitchen.jpg"),
-            List.of("Andhra"), List.of("Kondapur"), new SocialLinks("https://instagram.com/k", null, null, null), null, null
+            List.of("Andhra"), List.of("Kondapur"), new SocialLinks("https://instagram.com/k", null, null, null), null, null,
+            null
         );
     }
 }

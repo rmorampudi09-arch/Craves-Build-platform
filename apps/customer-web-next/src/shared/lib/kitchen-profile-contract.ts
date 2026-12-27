@@ -14,6 +14,8 @@ export type KitchenProfile = {
   createdAt: string | null;
   chefPhotoUrl: string | null;
   kitchenPhotoUrls: string[];
+  // The kitchen's FSSAI number as Craves verified it (14 digits); null until there is one.
+  fssaiNumber: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,5 +40,6 @@ export function parseKitchenProfile(value: unknown): KitchenProfile | null {
   return {
     id: raw.id, kitchenName, ...text as Record<keyof typeof text, string | null>, status: raw.status as KitchenStatus, createdAt,
     chefPhotoUrl: safeChefPhotoUrl(raw.chefPhotoUrl), kitchenPhotoUrls: [...new Set(photos)].slice(0, MAX_PHOTOS),
+    fssaiNumber: typeof raw.fssaiNumber === "string" && /^[0-9]{14}$/.test(raw.fssaiNumber) ? raw.fssaiNumber : null,
   };
 }

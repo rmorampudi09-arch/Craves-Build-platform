@@ -429,6 +429,9 @@ export function CustomerKitchenProfileScreen() {
                   This kitchen has not added a public story yet.
                 </Text>
               )}
+              {profile.fssaiNumber ? (
+                <Text style={styles.bodyText}>FSSAI No. {profile.fssaiNumber}</Text>
+              ) : null}
             </View>
 
             <View style={styles.trustCard}>

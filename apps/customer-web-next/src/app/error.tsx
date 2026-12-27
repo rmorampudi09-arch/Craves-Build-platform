@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyState } from "@/shared/ui/feedback/EmptyState";
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
@@ -9,6 +9,20 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   const reference = error.digest;
   // Read once on mount (the page is client-only), so the copy matches the likely cause.
   const [offline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+
+  // Tell Craves's own log what broke (POST /api/client-errors). Being offline is not a fault, and a failed send is fine.
+  useEffect(() => {
+    if (offline) return;
+    const report = JSON.stringify({
+      app: "web",
+      name: "render_error",
+      errorType: error.name,
+      detail: error.message,
+      route: window.location.pathname,
+      attributes: { digest: error.digest ?? null },
+    });
+    navigator.sendBeacon?.("/api/client-errors", new Blob([report], { type: "application/json" }));
+  }, [error, offline]);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-white px-4">

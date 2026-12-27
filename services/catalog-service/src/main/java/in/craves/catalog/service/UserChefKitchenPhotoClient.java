@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -65,6 +67,38 @@ public class UserChefKitchenPhotoClient {
             throw new IllegalStateException("user-chef sent a kitchen photo that is not a JPEG/PNG up to 10 MiB");
         }
         return Optional.of(new Photo(data, type));
+    }
+
+    private static final Pattern FSSAI_NUMBER = Pattern.compile("\"fssaiNumber\"\\s*:\\s*\"([0-9]{14})\"");
+
+    /** Empty when the chef has no verified FSSAI number; throws when user-chef cannot answer (asked again later). */
+    public Optional<String> fetchFssaiNumber(UUID identityId) {
+        if (!configured()) {
+            throw new IllegalStateException("user-chef internal URL/secret is not configured");
+        }
+        String base = properties.getInternalBaseUrl().trim();
+        if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/internal/v1/chef-kitchen-photos/fssai-number?identityId=" + identityId))
+            .timeout(Duration.ofSeconds(10))
+            .header("X-Craves-Internal-Secret", properties.getInternalSecret().trim())
+            .GET()
+            .build();
+        HttpResponse<String> response;
+        try {
+            response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException ex) {
+            throw new IllegalStateException("user-chef FSSAI number request failed", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("user-chef FSSAI number request was interrupted", ex);
+        }
+        if (response.statusCode() == 404) return Optional.empty();
+        if (response.statusCode() != 200) {
+            throw new IllegalStateException("user-chef answered " + response.statusCode() + " for an FSSAI number");
+        }
+        // Anything but 14 digits is not an FSSAI number, so it is not shown.
+        Matcher number = FSSAI_NUMBER.matcher(response.body() == null ? "" : response.body());
+        return number.find() ? Optional.of(number.group(1)) : Optional.empty();
     }
 
     public record Photo(byte[] data, String contentType) {

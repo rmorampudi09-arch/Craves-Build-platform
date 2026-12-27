@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {CustomerProfileStackParamList} from '../../../app/navigation/types';
@@ -94,6 +94,18 @@ export function CustomerSettingsRouteScreen() {
                 title="Privacy & Security"
                 subtitle="Password, biometric login and account security"
                 onPress={() => navigation.navigate('CustomerSettingsPrivacySecurity')}
+              />
+              <View style={styles.divider} />
+              {/* Google Play asks for a way to start account deletion from inside the app. */}
+              <SettingsRow
+                icon="trash"
+                title="Delete account"
+                subtitle="Opens craves.in to ask for your account to be deleted"
+                onPress={() => {
+                  Linking.openURL('https://craves.in/account-deletion').catch(() =>
+                    Alert.alert('Could not open the page', 'Go to craves.in/account-deletion in your browser.'),
+                  );
+                }}
               />
             </View>
 

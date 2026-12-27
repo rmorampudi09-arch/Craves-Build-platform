@@ -120,10 +120,45 @@ public class KitchenPhotoImporter {
                 log.warn("Kitchen photo import failed, retried at next start: {}", ex.getClass().getSimpleName());
             }
         });
+        background.submit(() -> {
+            importFssaiNumber(kitchenId);
+        });
+    }
+
+    /** Kitchens with no FSSAI number yet ask user-chef for the verified one, oldest first, at most 500 per start. */
+    public void importFssaiNumbers() {
+        int set = 0;
+        for (UUID kitchenId : jdbcTemplate.queryForList(
+            "SELECT id FROM catalog_schema.kitchen_profile WHERE fssai_number IS NULL ORDER BY created_at LIMIT " + BACKFILL_LIMIT, UUID.class)) {
+            if (importFssaiNumber(kitchenId)) set++;
+        }
+        log.info("kitchen FSSAI numbers set for {} kitchens", set);
+    }
+
+    /**
+     * True when the kitchen got its number. A chef with no verified number, or user-chef not answering, leaves it empty
+     * and the kitchen is asked about again at the next start. Never throws.
+     */
+    // shortcut: a number is fetched once and not refreshed, re-fetch on a schedule if chefs start changing licences.
+    public boolean importFssaiNumber(UUID kitchenId) {
+        try {
+            UUID identityId = jdbcTemplate.queryForList(
+                "SELECT identity_id FROM catalog_schema.kitchen_profile WHERE id = ? AND fssai_number IS NULL", UUID.class, kitchenId
+            ).stream().findFirst().orElse(null);
+            if (identityId == null) return false;
+            Optional<String> number = client.fetchFssaiNumber(identityId);
+            return number.isPresent() && jdbcTemplate.update(
+                "UPDATE catalog_schema.kitchen_profile SET fssai_number = ? WHERE id = ? AND fssai_number IS NULL", number.get(), kitchenId
+            ) == 1;
+        } catch (RuntimeException ex) {
+            log.warn("Kitchen FSSAI number import failed, asked again at next start: {}", ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
+        if (client.configured()) background.submit(this::importFssaiNumbers); // needs no media storage
         if (!client.configured() || !media.configured()) {
             log.info("Kitchen photo import is off: user-chef internal URL/secret or media storage is not configured");
             return;

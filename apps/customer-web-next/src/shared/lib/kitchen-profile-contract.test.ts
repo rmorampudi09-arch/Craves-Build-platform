@@ -14,8 +14,11 @@ const kitchen = {
 test("keeps the public fields, https-only unique kitchen photos and a safe chef photo", () => {
   assert.deepEqual(parseKitchenProfile(kitchen), {
     id: kitchen.id, kitchenName: "Asha's Kitchen", displayName: "Asha", description: null, areaName: "Kondapur", city: "Hyderabad", state: "Telangana",
-    status: "ACTIVE", createdAt: null, chefPhotoUrl: "https://craves.in/media/chef.jpg", kitchenPhotoUrls: ["https://craves.in/media/k1.jpg", "https://craves.in/media/k3.jpg"],
+    status: "ACTIVE", createdAt: null, chefPhotoUrl: "https://craves.in/media/chef.jpg", kitchenPhotoUrls: ["https://craves.in/media/k1.jpg", "https://craves.in/media/k3.jpg"], fssaiNumber: null,
   });
+  // Shown only when it is the 14 digits of an FSSAI number.
+  assert.equal(parseKitchenProfile({ ...kitchen, fssaiNumber: "12345678901234" })?.fssaiNumber, "12345678901234");
+  assert.equal(parseKitchenProfile({ ...kitchen, fssaiNumber: "1234 <b>" })?.fssaiNumber, null);
   const many = Array.from({ length: 20 }, (_, i) => `https://craves.in/media/k${i}.jpg`);
   assert.equal(parseKitchenProfile({ ...kitchen, kitchenPhotoUrls: many })?.kitchenPhotoUrls.length, 12);
   const bare = parseKitchenProfile({ id: kitchen.id, kitchenName: "K", status: "DRAFT", createdAt: "2026-10-01T00:00:00Z", chefPhotoUrl: "javascript:alert(1)" });

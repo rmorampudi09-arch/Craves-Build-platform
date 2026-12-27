@@ -118,7 +118,8 @@ class PublicCatalogControllerPrivacyTest {
             Instant.now(), Instant.now(),
             "https://cdn.example/chef.jpg", "https://cdn.example/kitchen.jpg",
             List.of("https://cdn.example/kitchen.jpg", "https://cdn.example/kitchen-2.jpg"), List.of("Andhra"), List.of("Kondapur"),
-            new SocialLinks("https://instagram.com/ravi", null, null, null), true, 30
+            new SocialLinks("https://instagram.com/ravi", null, null, null), true, 30,
+            "12345678901234"
         );
     }
 
@@ -132,6 +133,7 @@ class PublicCatalogControllerPrivacyTest {
         assertThat(response.kitchenPhotoUrls()).containsExactly("https://cdn.example/kitchen.jpg", "https://cdn.example/kitchen-2.jpg");
         assertThat(response.cuisines()).containsExactly("Andhra");
         assertThat(response.serviceAreas()).containsExactly("Kondapur");
+        assertThat(response.fssaiNumber()).isEqualTo("12345678901234");
         assertThat(response.socialLinks().instagram()).isEqualTo("https://instagram.com/ravi");
         assertThat(response.autoAcceptOrders()).isNull();
         assertThat(response.defaultPrepMinutes()).isNull();

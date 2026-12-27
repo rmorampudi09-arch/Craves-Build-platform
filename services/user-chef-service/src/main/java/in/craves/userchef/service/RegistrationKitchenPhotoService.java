@@ -47,4 +47,22 @@ public class RegistrationKitchenPhotoService {
             "KITCHEN_PHOTO_" + slot
         ).stream().findFirst();
     }
+
+    /** The FSSAI number the desk verified for an approved chef; catalog shows it on the kitchen's public page. */
+    public Optional<String> verifiedFssaiNumber(UUID identityId) {
+        return jdbcTemplate.query(
+            """
+                SELECT d.fssai_reviewed_number
+                FROM chef_application a
+                JOIN chef_onboarding_draft d ON d.application_id = a.id
+                WHERE a.identity_id = ?
+                  AND a.status = 'APPROVED'
+                  AND a.erased_at IS NULL
+                  AND d.fssai_reviewed_number IS NOT NULL
+                  AND d.details->>'fssaiNumber' = d.fssai_reviewed_number
+                """,
+            (rs, row) -> rs.getString(1),
+            identityId
+        ).stream().findFirst();
+    }
 }

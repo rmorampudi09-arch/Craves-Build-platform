@@ -121,7 +121,8 @@ public class PublicCatalogController {
             kitchen.serviceAreas(),
             kitchen.socialLinks(),
             null,
-            null
+            null,
+            kitchen.fssaiNumber()
         );
     }
 

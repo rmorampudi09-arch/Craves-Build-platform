@@ -150,4 +150,28 @@ class KitchenPhotoImporterTest {
         assertEquals(1, result.imported());
         assertEquals(1, result.failed());
     }
+
+    @Test
+    void aKitchenWithNoFssaiNumberGetsTheVerifiedOne() {
+        when(jdbc.queryForList(startsWith("SELECT identity_id FROM catalog_schema.kitchen_profile WHERE id = ? AND fssai_number IS NULL"),
+            eq(UUID.class), eq(kitchenId))).thenReturn(List.of(identityId));
+        when(client.fetchFssaiNumber(identityId)).thenReturn(Optional.of("12345678901234"));
+        when(jdbc.update(startsWith("UPDATE catalog_schema.kitchen_profile SET fssai_number = ?"), eq("12345678901234"), eq(kitchenId)))
+            .thenReturn(1);
+
+        assertTrue(importer.importFssaiNumber(kitchenId));
+    }
+
+    @Test
+    void noVerifiedNumberOrAFailedCallLeavesTheKitchenToBeAskedAgain() {
+        when(jdbc.queryForList(startsWith("SELECT identity_id FROM catalog_schema.kitchen_profile WHERE id = ? AND fssai_number IS NULL"),
+            eq(UUID.class), eq(kitchenId))).thenReturn(List.of(identityId));
+        when(client.fetchFssaiNumber(identityId)).thenReturn(Optional.empty());
+        assertFalse(importer.importFssaiNumber(kitchenId));
+
+        when(client.fetchFssaiNumber(identityId)).thenThrow(new IllegalStateException("down"));
+        assertFalse(importer.importFssaiNumber(kitchenId));
+
+        verify(jdbc, never()).update(startsWith("UPDATE catalog_schema.kitchen_profile SET fssai_number"), any(), any());
+    }
 }

@@ -94,4 +94,22 @@ class UserChefKitchenPhotoClientTest {
         body.set(new byte[10 * 1024 * 1024 + 1]);
         assertThrows(IllegalStateException.class, () -> client().fetch(identityId, 1));
     }
+
+    @Test
+    void fetchesTheVerifiedFssaiNumberAndNothingThatIsNotFourteenDigits() {
+        contentType.set("application/json");
+        body.set("{\"fssaiNumber\":\"12345678901234\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(java.util.Optional.of("12345678901234"), client().fetchFssaiNumber(identityId));
+        assertEquals("/internal/v1/chef-kitchen-photos/fssai-number?identityId=" + identityId, seenPath.get());
+        assertEquals("synthetic-secret", seenSecret.get());
+
+        body.set("{\"fssaiNumber\":\"12 34\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(java.util.Optional.empty(), client().fetchFssaiNumber(identityId));
+
+        status.set(404);
+        assertEquals(java.util.Optional.empty(), client().fetchFssaiNumber(identityId));
+
+        status.set(500);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> client().fetchFssaiNumber(identityId));
+    }
 }

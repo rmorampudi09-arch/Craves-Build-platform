@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import in.craves.integration.config.WebSecurityConfiguration;
 import in.craves.integration.fleet.FleetApiAdvice;
+import in.craves.integration.fleet.FleetDatabase;
 import in.craves.integration.fleet.FleetPolicyStore;
+import in.craves.integration.fleet.FleetProperties;
 import in.craves.integration.fleet.FleetRoleClient;
 import in.craves.integration.fleet.FleetStorage;
 import in.craves.integration.fleet.admin.FleetAdminController;
@@ -26,6 +28,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
@@ -38,11 +42,17 @@ import org.springframework.test.web.servlet.ResultActions;
 @WebMvcTest(controllers = {FleetRiderController.class, FleetAdminController.class})
 @ContextConfiguration(classes = {FleetRiderController.class, FleetRiderService.class, FleetShiftService.class, FleetPolicyStore.class,
     FleetAdminController.class, FleetAdminService.class, RiderJoinsExitsExport.class, FleetApiAdvice.class, WebSecurityConfiguration.class,
-    CravesJwtAuthenticationFilter.class, FleetRiderApiDatabaseTest.Database.class})
-@TestPropertySource(properties = {"craves.fleet.enabled=true", "craves.fleet.rider-api-enabled=true",
-    "craves.fleet.review-rider-id=" + FleetDeviceApiDatabaseTest.REVIEW_RIDER})
+    CravesJwtAuthenticationFilter.class, FleetRiderApiDatabaseTest.Database.class, FleetDeviceApiDatabaseTest.WithReviewRider.class})
+@TestPropertySource(properties = {"craves.fleet.enabled=true", "craves.fleet.rider-api-enabled=true"})
 class FleetDeviceApiDatabaseTest {
     static final String REVIEW_RIDER = "7d0c1f8e-5b1a-4c1e-9a55-2f6d3c0b9e11";
+
+    static class WithReviewRider {
+        @Bean @Primary FleetProperties reviewRiderProperties() {
+            return FleetDatabase.properties(true, false, null, false, REVIEW_RIDER);
+        }
+    }
+
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @MockBean JwtVerifier verifier;

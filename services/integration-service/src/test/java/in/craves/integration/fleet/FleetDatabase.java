@@ -67,9 +67,15 @@ public final class FleetDatabase {
 
     /** riderChoices: breaks while online and distance choices (Phase 4, CRAVES_FLEET_RIDER_CHOICES_ENABLED). */
     public static FleetProperties properties(boolean testMode, boolean callbackUploads, String privacyNotice, boolean riderChoices) {
+        return properties(testMode, callbackUploads, privacyNotice, riderChoices, null);
+    }
+
+    /** reviewRiderId: the test rider Google Play's reviewers sign in as (CRAVES_FLEET_REVIEW_RIDER_ID); null for none. */
+    public static FleetProperties properties(boolean testMode, boolean callbackUploads, String privacyNotice, boolean riderChoices,
+                                             String reviewRiderId) {
         return new FleetProperties(true, true, false, false, testMode, null, null, null, "documents", "+914012345678",
             "https://chat.whatsapp.com/riders", "1.0.0", "Group accident cover, ₹10 lakh, 24×7", false, 10, callbackUploads,
-            privacyNotice, privacyNotice == null ? null : "https://craves.in/riders/privacy/{language}", riderChoices, null);
+            privacyNotice, privacyNotice == null ? null : "https://craves.in/riders/privacy/{language}", riderChoices, reviewRiderId);
     }
 
     public UUID rider(String name, String phone) {

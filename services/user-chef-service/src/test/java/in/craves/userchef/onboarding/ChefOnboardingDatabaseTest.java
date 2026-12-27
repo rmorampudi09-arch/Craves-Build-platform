@@ -560,7 +560,7 @@ class ChefOnboardingDatabaseTest {
         var pinned=new Details(base.email(),base.firstName(),base.lastName(),base.dateOfBirth(),base.kitchenName(),
             base.kitchenDescription(),base.addressLine1(),null,null,base.city(),base.state(),base.postalCode(),
             new BigDecimal("17.4398715"),new BigDecimal("78.4482946"),base.proofKind(),base.otherGovernmentId(),
-            base.fssaiNumber(),base.language(),null,null);
+            base.fssaiNumber(),base.language(),base.proofHasBack(),null);
         run(()->service.save(user,new SaveRequest(0L,pinned)));
         photos();ids();
         assertEquals(0,new BigDecimal("17.439872").compareTo(service.mine(user).details().latitude()));

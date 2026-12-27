@@ -280,7 +280,7 @@ class AccountErasureDatabaseTest {
         String draft = text("SELECT details::text FROM chef_onboarding_draft WHERE identity_id=?", person.identityId());
         for (String leaked : List.of("amma@example.test", "Lakshmi", "Devi", "Spice Kitchen", "Rose Street", "Hyderabad", "500001", "1990-01-01"))
             assertFalse(draft.contains(leaked), leaked);
-        assertTrue(draft.contains("12345678901234") && draft.contains("PAN") && draft.contains("\"te\""), "evidence references stay");
+        assertTrue(draft.contains("12345678901234") && draft.contains("Voter ID") && draft.contains("\"te\""), "evidence references stay");
         assertEquals("Deleted", text("SELECT phone_number FROM chef_onboarding_visit WHERE identity_id=?", person.identityId()));
         var help = jdbc.queryForMap("SELECT phone_number,message,details::text AS details,status,case_number FROM chef_onboarding_help WHERE identity_id=?", person.identityId());
         assertEquals(DELETED, help.get("phone_number"));

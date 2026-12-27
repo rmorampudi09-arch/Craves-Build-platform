@@ -75,8 +75,8 @@ export function parseExplorerResult(value: unknown, dataset: Dataset): ExplorerR
     const a = object(v); if (!a || !id(a.id) || !clean(a.label,240) || !clean(a.status,40) || !STATUS.test(a.status) || !time(a.createdAt) || !time(a.updatedAt)) return null;
     for (const k of ["identityId","customerId","chefId","kitchenId","checkoutId"]) if (a[k] !== null && !id(a[k])) return null;
     if (!nullable(a.phone,40) || !nullable(a.email,320) || !nullable(a.city,120) || !Array.isArray(a.roles) || a.roles.length > 32 || !a.roles.every(v => clean(v,40) && STATUS.test(v))) return null;
-    // Fail closed if an upstream accidentally returns unmasked contacts.
-    if (a.phone !== null && !/^•••• .{0,4}$/.test(String(a.phone))) return null;
+    // Phone is shown in full (owner decision 25 Dec 2026); the masked form stays valid until every service is redeployed. Email must stay masked.
+    if (a.phone !== null && !/^(?:•••• .{0,4}|\+?\d{6,15})$/.test(String(a.phone))) return null;
     if (a.email !== null && !/^.{0,1}•••(?:@•••)?$/u.test(String(a.email))) return null;
     if (a.orderSource !== null && !["ON_DEMAND","SUBSCRIPTION"].includes(String(a.orderSource))) return null;
     if (!(a.amount === null || (typeof a.amount === "string" && /^\d{1,12}\.\d{2}$/.test(a.amount)))) return null;

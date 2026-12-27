@@ -8,7 +8,7 @@ export function AdminExplorerSession({children}:{children:ReactNode}) {
 export function useExplorerSession(){return useContext(Context);}
 export function ExplorerPurpose(){
   const {reason,setReason}=useExplorerSession();
-  return <label className="ex-purpose"><span>Purpose for opening records <small>Recorded in the access audit</small></span>
+  return <label className="ex-purpose"><span>Purpose for opening records (optional) <small>Recorded in the access audit</small></span>
     <input value={reason} onChange={e=>setReason(e.target.value.replace(/[\r\n]/g," "))} maxLength={500} placeholder="For example: Review onboarding progress for this week's operations"/>
-    <small>Enter 10–500 characters once for this workspace session. Do not include secrets or customer contact details. Counts do not require a record-access purpose.</small></label>;
+    <small>Optional. Type 10–500 characters to record your own purpose for this session. Do not include secrets or customer contact details.</small></label>;
 }

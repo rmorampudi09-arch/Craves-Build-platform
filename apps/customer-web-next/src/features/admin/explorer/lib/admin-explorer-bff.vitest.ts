@@ -27,4 +27,14 @@ describe("Explorer same-origin BFF",()=>{
   vi.stubGlobal("fetch",vi.fn(async(input:RequestInfo|URL)=>String(input).endsWith('/auth/me')?Response.json({identity:{status:"ACTIVE",roles:["PLATFORM_ADMIN"]}}):Response.json({secret:"provider-credential"},{status:500})));
   const r=await POST(request({...EMPTY_FILTERS,mode:"summary"}),params);expect(r.status).toBe(503);expect(JSON.stringify(await r.json())).not.toContain("provider-credential");
  });
+ it.each([[true,"Asha Rao"],[false,"Unnamed user"]])("fills user names from User/Chef, and keeps the list when that lookup fails (%s)",async(ok,label)=>{
+  vi.stubEnv("CRAVES_API_BASE_URL","https://api.example.test/api/v1");
+  const row={id,identityId:id,label:"Unnamed user",status:"ACTIVE",createdAt:"2026-09-10T12:00:00Z",updatedAt:"2026-09-10T12:00:00Z",phone:"+919999991111",email:null,city:null,roles:["CUSTOMER"],orderSource:null,amount:null,currency:null,customerId:null,chefId:null,kitchenId:null,checkoutId:null};
+  const hit={entityType:"CUSTOMER",identityId:id,recordId:id,displayName:"Asha Rao",secondaryLabel:"Customer account",status:"ACTIVE_PROFILE",matchField:"ID",maskedMatchValue:"00000000…0001"};
+  vi.stubGlobal("fetch",vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{const url=String(input);
+   if(url.endsWith('/auth/me'))return Response.json({identity:{status:"ACTIVE",roles:["PLATFORM_ADMIN"]}});
+   if(url.endsWith('/admin/directory/search')){expect(JSON.parse(String(init?.body))).toEqual({query:id});return ok?Response.json({correlationId:id,queryType:"UUID",hits:[hit]}):Response.json({code:"x"},{status:400});}
+   return Response.json({...response(),total:1,populationTotal:1,statuses:[{key:"ACTIVE",count:1}],trend:[{fromDate:"2026-09-10",toDate:"2026-09-10",count:1}],rows:[row],mode:"records"});}));
+  const r=await POST(request({...EMPTY_FILTERS,mode:"records",reason:"Review customer onboarding"}),params);expect(r.status).toBe(200);expect((await r.json()).rows[0].label).toBe(label);
+ });
 });

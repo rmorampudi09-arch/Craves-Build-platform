@@ -13,7 +13,7 @@ SELECT a.id, a.id AS identity_id, COALESCE(NULLIF(a.display_name,''),'Unnamed us
  NULL::uuid AS customer_id, NULL::uuid AS chef_id, NULL::uuid AS kitchen_id, NULL::uuid AS checkout_id
  FROM auth_identity a
         """;
-    static final String SEARCH="(lower(v.label) LIKE ? ESCAPE '!' OR lower(COALESCE(v.email,'')) LIKE ? ESCAPE '!' OR lower(COALESCE(v.phone,'')) LIKE ? ESCAPE '!' OR v.id::text = ?)";
+    static final String SEARCH="(lower(v.label) LIKE ? ESCAPE '!' OR lower(COALESCE(v.email,'')) LIKE ? ESCAPE '!' OR lower(COALESCE(v.phone,'')) LIKE ? ESCAPE '!' OR v.id::text = ANY(string_to_array(?, ',')))"; // one ID, or several comma-separated (the admin web sends the accounts whose profile name matched)
     static final String FACET="EXISTS (SELECT 1 FROM auth_identity_role f WHERE f.identity_id=v.id AND f.role_code=?)";
     static List<Object> searchArgs(String s) { return List.of(ExplorerQuery.like(s), ExplorerQuery.like(s), ExplorerQuery.like(s), s); }
     private ExplorerDomain() {}

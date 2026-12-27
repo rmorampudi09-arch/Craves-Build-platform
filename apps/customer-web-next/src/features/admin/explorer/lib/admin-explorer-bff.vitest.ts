@@ -1,7 +1,7 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {NextRequest} from "next/server";
 import {POST} from "../../../../app/api/admin/explorer/[dataset]/route";
-import {EMPTY_FILTERS} from "./admin-explorer";
+import {EMPTY_FILTERS,parseExplorerResult} from "./admin-explorer";
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
 const id="00000000-0000-4000-8000-000000000001";
 function request(body:unknown,origin="https://admin.example.test"){
@@ -36,5 +36,19 @@ describe("Explorer same-origin BFF",()=>{
    if(url.endsWith('/admin/directory/search')){expect(JSON.parse(String(init?.body))).toEqual({query:id});return ok?Response.json({correlationId:id,queryType:"UUID",hits:[hit]}):Response.json({code:"x"},{status:400});}
    return Response.json({...response(),total:1,populationTotal:1,statuses:[{key:"ACTIVE",count:1}],trend:[{fromDate:"2026-09-10",toDate:"2026-09-10",count:1}],rows:[row],mode:"records"});}));
   const r=await POST(request({...EMPTY_FILTERS,mode:"records",reason:"Review customer onboarding"}),params);expect(r.status).toBe(200);expect((await r.json()).rows[0].label).toBe(label);
+ });
+ it("finds a name that only the customer profile holds",async()=>{
+  vi.stubEnv("CRAVES_API_BASE_URL","https://api.example.test/api/v1");
+  const row={id,identityId:id,label:"Unnamed user",status:"ACTIVE",createdAt:"2026-09-10T20:00:00Z",updatedAt:"2026-09-10T20:00:00Z",phone:"+919999991111",email:null,city:null,roles:["CUSTOMER"],orderSource:null,amount:null,currency:null,customerId:null,chefId:null,kitchenId:null,checkoutId:null};
+  const hit={entityType:"CUSTOMER",identityId:id,recordId:id,displayName:"Asha Rao",secondaryLabel:"Customer account",status:"ACTIVE_PROFILE",matchField:"NAME",maskedMatchValue:"Start of a name"};
+  const searches:string[]=[];
+  vi.stubGlobal("fetch",vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{const url=String(input);
+   if(url.endsWith('/auth/me'))return Response.json({identity:{status:"ACTIVE",roles:["PLATFORM_ADMIN"]}});
+   if(url.endsWith('/admin/directory/search'))return Response.json({correlationId:id,queryType:"NAME",hits:[hit]});
+   const search=JSON.parse(String(init?.body)).search as string;searches.push(search);
+   return search===id?Response.json({...response(),total:1,populationTotal:1,statuses:[{key:"ACTIVE",count:1}],trend:[{fromDate:"2026-09-01",toDate:"2026-09-30",count:1}],rows:[row],mode:"records"}):Response.json({...response(),mode:"records"});}));
+  const r=await POST(request({...EMPTY_FILTERS,search:"asha",mode:"records",reason:"Review customer onboarding"}),params);expect(r.status).toBe(200);
+  const body=await r.json();expect(searches).toEqual(["asha",id]);
+  expect(parseExplorerResult(body,"users")).toMatchObject({total:1,populationTotal:1,statuses:[{key:"ACTIVE",count:1}],trend:[{fromDate:"2026-09-11",toDate:"2026-09-11",count:1}],rows:[{id,label:"Asha Rao"}]});
  });
 });

@@ -18,7 +18,7 @@ public record ExplorerQuery(LocalDate from, LocalDate to, String status, String 
         if (r == null) throw new IllegalArgumentException("A query is required");
         LocalDate from = date(r.fromDate()), to = date(r.toDate());
         if (from != null && to != null && from.isAfter(to)) throw new IllegalArgumentException("Start date must precede end date");
-        String status = text(r.status(), 40), search = text(r.search(), 160).toLowerCase(Locale.ROOT), facet = text(r.facet(), 120);
+        String status = text(r.status(), 40), search = text(r.search(), 400).toLowerCase(Locale.ROOT), facet = text(r.facet(), 120);
         if (!status.isEmpty() && !status.matches("[A-Z][A-Z0-9_]{0,39}")) throw new IllegalArgumentException("Invalid status");
         if (dataset.equals("users") && !facet.isEmpty() && !facet.matches("[A-Z][A-Z0-9_]{0,39}")) throw new IllegalArgumentException("Invalid role");
         if (dataset.equals("orders") && !Set.of("", "ON_DEMAND", "SUBSCRIPTION").contains(facet)) throw new IllegalArgumentException("Invalid order source");

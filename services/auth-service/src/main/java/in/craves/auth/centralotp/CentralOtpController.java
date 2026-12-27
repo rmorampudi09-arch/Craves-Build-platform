@@ -33,12 +33,13 @@ public class CentralOtpController {
     private final CentralOtpProvider provider;
     private final CentralOtpIdentity identity;
     private final CentralOtpCaller callers;
+    private final PlayReviewSignIn review;
     private final boolean enabled;
 
     public CentralOtpController(CentralOtpStore store, CentralOtpProvider provider, CentralOtpIdentity identity,
-            CentralOtpCaller callers, @Value("${CRAVES_CENTRAL_OTP_ENABLED:false}") boolean enabled) {
+            CentralOtpCaller callers, PlayReviewSignIn review, @Value("${CRAVES_CENTRAL_OTP_ENABLED:false}") boolean enabled) {
         this.store = store; this.provider = provider; this.identity = identity; this.callers = callers;
-        this.enabled = enabled;
+        this.review = review; this.enabled = enabled;
     }
 
     @PostMapping("/send")
@@ -46,7 +47,7 @@ public class CentralOtpController {
         if (!enabled) { throw CentralOtpProvider.unavailable(); }
         var claim = store.send("+" + request.countryCode() + request.phoneNumber(), request.challengeId(), callers.of(http));
         boolean autoRead;
-        try { autoRead = provider.send(claim.phone(), "rider".equals(http.getHeader("X-Craves-App"))); }
+        try { autoRead = provider.send(claim.phone(), fromRiderApp(http)); }
         catch (AuthException failure) { store.finish(claim, "FAILED"); throw failure; }
         if (!store.finish(claim, "ACTIVE")) { throw CentralOtpStore.restart(); }
         return response(new Sent(claim.challenge(), claim.expiresAt(), claim.resendAt(), autoRead));
@@ -56,13 +57,21 @@ public class CentralOtpController {
     public ResponseEntity<Verified> verify(@Valid @RequestBody VerifyRequest request, HttpServletRequest http) {
         if (!enabled) { throw CentralOtpProvider.unavailable(); }
         var claim = store.verify(request.challengeId(), callers.of(http));
-        try { provider.verify(claim.phone(), request.otp()); }
+        try {
+            if (!review.accepts(claim.phone(), request.otp(), fromRiderApp(http))) {
+                provider.verify(claim.phone(), request.otp());
+            }
+        }
         catch (AuthException failure) {
             store.finish(claim, "OTP_INVALID".equals(failure.getCode()) ? "ACTIVE" : "FAILED");
             throw failure;
         }
         if (!store.finish(claim, "CONSUMED")) { throw CentralOtpStore.restart(); }
         return response(new Verified(identity.issue(claim.phone())));
+    }
+
+    private static boolean fromRiderApp(HttpServletRequest http) {
+        return "rider".equals(http.getHeader("X-Craves-App"));
     }
 
     private static <T> ResponseEntity<T> response(T value) {

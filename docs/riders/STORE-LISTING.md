@@ -111,7 +111,7 @@ Collected means sent to Craves servers. "Shared" means sent to a party other tha
 
 ## 5. Notes for the reviewer
 
-**Sign-in:** a test rider phone number and OTP [ops to provide]. The account must be ACTIVE, with published rates, and its phone binding cleared or the reviewer's phone approved by ops (`DEVICE_NOT_BOUND` otherwise). Offers come only near Craves kitchens in Hyderabad, so a reviewer elsewhere sees Home but no offers; a screen recording of a trip helps [TO CONFIRM: make one].
+**Sign-in:** the test rider's phone number and fixed code, set up as in `GO-LIVE.md` §11 ("Google Play's reviewer"). The account must be ACTIVE, with published rates. Offers come only near Craves kitchens in Hyderabad, so a reviewer elsewhere sees Home but no offers; a screen recording of a trip helps [TO CONFIRM: make one].
 
 **Location only while online.** The location service starts only from the Go Online tap and stops at Go offline; the app never asks for background location.
 

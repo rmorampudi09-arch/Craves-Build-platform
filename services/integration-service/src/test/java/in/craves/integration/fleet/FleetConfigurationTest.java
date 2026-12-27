@@ -105,6 +105,16 @@ class FleetConfigurationTest {
         });
     }
 
+    /** The Play reviewers' rider: nobody unless set (application.yml passes an empty value on). */
+    @Test
+    void theReviewRiderIsReadFromItsSetting() {
+        String rider = "7d0c1f8e-5b1a-4c1e-9a55-2f6d3c0b9e11";
+        runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.review-rider-id=" + rider).run(context ->
+            assertThat(context.getBean(FleetProperties.class).reviewRiderId()).isEqualTo(rider));
+        runner.withPropertyValues("craves.fleet.enabled=true", "craves.fleet.review-rider-id=").run(context ->
+            assertThat(context.getBean(FleetProperties.class).reviewRiderId()).isNullOrEmpty());
+    }
+
     /** Switches read through a setter: off unless set, and Spring does call the setter. */
     @Test
     void theOfferExpiryWakeIsOffUnlessSwitchedOn() {

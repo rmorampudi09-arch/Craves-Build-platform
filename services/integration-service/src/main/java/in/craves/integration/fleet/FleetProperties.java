@@ -18,6 +18,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * the privacy notice in force and where its text is; riders accept a new version before they continue. Unset: no notice.
  * riderChoicesEnabled (Phase 4, off) lets riders take a break while online and choose the farthest pickup and drop they
  * hear of (features.riderChoices); dispatch honours the distances only while it is on.
+ * reviewRiderId is the test rider Google Play's reviewers sign in as (unset: nobody): any phone may be that rider's.
  */
 @ConfigurationProperties("craves.fleet")
 public record FleetProperties(
@@ -39,7 +40,8 @@ public record FleetProperties(
     boolean callbackUploadsEnabled,
     String privacyNoticeVersion,
     String privacyNoticeUrl,
-    boolean riderChoicesEnabled
+    boolean riderChoicesEnabled,
+    String reviewRiderId
 ) {
     public FleetProperties {
         // rider_privacy_acceptance.version is VARCHAR(40): a longer version could never be accepted and would hold every rider.

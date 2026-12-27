@@ -280,6 +280,7 @@ One bound phone per rider. `installationId` is the rider app's Android `ANDROID_
 - The rider's first installation is BOUND. The same installation again updates `fcm_token`, `app_version`, `model` and `last_seen_at`.
 - Any other installation is stored PENDING_APPROVAL and answered 409 `DEVICE_NOT_BOUND`. A REPLACED phone that registers again goes back to PENDING_APPROVAL.
 - Ops approves it (`POST .../devices/{deviceId}/approve`): it becomes the one BOUND phone, the old one REPLACED, and an open shift's credential is revoked (the old phone gets a stop on its next `/locations`).
+- The one exception is the test rider for Google Play's reviewers (`CRAVES_FLEET_REVIEW_RIDER_ID`, unset by default; `GO-LIVE.md` §11): the phone that signed in last is the BOUND one at once, with no ops.
 - With the shift credential instead of a JWT, the rider is the credential's (it must be live, else 401 `SHIFT_CREDENTIAL_INVALID`).
 
 Offer pushes go to the BOUND phone's `fcm_token`.

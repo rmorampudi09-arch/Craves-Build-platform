@@ -5,7 +5,7 @@ import {colors} from './tokens';
 /**
  * Outfit, the app-wide font the user chose from the font demo (2026-10-14).
  * MainApplication registers it natively with real 400/600/700 files, so fontWeight works.
- * On iOS the name is unregistered and text falls back to the system face.
+ * On iOS the same three files are app resources listed under UIAppFonts in Info.plist.
  */
 export const APP_FONT_FAMILY = 'Outfit';
 

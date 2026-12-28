@@ -168,6 +168,7 @@ jobs:
           done
           test -s "$APP/main.jsbundle"
           test -s "$APP/PrivacyInfo.xcprivacy"
+          for font in $(read_key UIAppFonts | grep ttf); do test -s "$APP/$font"; done
           # Sign-in uses Firebase, which needs the file of exactly this app.
           test "$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP/GoogleService-Info.plist")" = com.cravesapp
 

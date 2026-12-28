@@ -21,18 +21,28 @@ Keep the mapping file of every build you hand out: it turns a crash stack trace 
 
 ## One-tap install (the newest live build)
 
-After every live manual run on `main`, the job **ship-rider-app** replaces the APK on the pre-release **delivery-app-latest**, so one link always installs the newest live build:
+After every live manual run on `main`, the job **ship-rider-app** replaces the APK in Craves' own media storage (`stcravesmediacae6fb`, container `media`, blob `apps/craves-delivery-app.apk`), so one link always installs the newest live build:
 
-`https://github.com/rmorampudi09-arch/Craves-Build-platform/releases/download/delivery-app-latest/craves-delivery-app.apk`
+`https://craves.in/rider` (307 to `https://craves.in/media/apps/craves-delivery-app.apk`)
 
-- **Once per phone:** open `craves.in/rider` (the QR on the rider flyers), which redirects to this link, and add it to the home screen (Chrome ⋮ → Add to home screen). The first install asks to allow "Install unknown apps" for Chrome, and Chrome may say the file type can be harmful; choose Download anyway. The repository is public, so no GitHub sign-in is needed.
+**The download never names or passes through GitHub** (owner's rule, 28 Dec 2026): no release asset, no redirect to the code host.
+
+- **Once per phone:** open `craves.in/rider` (the QR on the rider flyers) and add it to the home screen (Chrome ⋮ → Add to home screen). The first install asks to allow "Install unknown apps" for Chrome, and Chrome may say the file type can be harmful; choose Download anyway.
 - **Every new build:** tap the icon, then Install. It updates over the last build because the signing key never changes.
-- The release's title and notes name the build (version, versionCode, commit, run); the run summary prints the link. The tag `delivery-app-latest` stays on the commit where it was first made: read the notes, not the tag. Earlier builds and every mapping file stay in the run artifacts for 14 days.
-- Why the names avoid "rider": one repository secret's value is `rider` (the build summary shows the package as `com.cravesapp.***`). GitHub hides a secret's value wherever it appears in logs and summaries, and drops any job output that contains it. So the job finds the APK, bundle and mapping in the downloaded artifacts instead of being told their names, and the tag and file name leave the word out so the printed link stays readable.
+- The run summary names the build (version, versionCode). Earlier builds and every mapping file stay in the run artifacts for 14 days.
+- Why the names avoid "rider": one repository secret's value is `rider` (the build summary shows the package as `com.cravesapp.***`). GitHub hides a secret's value wherever it appears in logs and summaries, and drops any job output that contains it. So the job finds the APK, bundle and mapping in the downloaded artifacts instead of being told their names, and the file name leaves the word out.
 
 **A build for Play only:** tick `play_only` on the manual run (`gh workflow run rider-apk.yml --ref main -f api_mode=live -f play_only=true`). It makes the same signed bundle and APK, but leaves this link and `craves-delivery-app.json` as they are, so riders on 1.4.11 or older aren't asked to update.
 
-The step needs nothing to set up. The job has its own token (`contents: write` for the release, `id-token: write` for Play); the build job, which also runs for pull requests, stays read-only.
+The step needs two repository secrets, each a write-only link (SAS, permissions create + write, one blob only) made in Cloud Shell:
+
+```bash
+for f in apk json; do
+  echo "https://stcravesmediacae6fb.blob.core.windows.net/media/apps/craves-delivery-app.$f?$(az storage blob generate-sas --account-name stcravesmediacae6fb -c media -n apps/craves-delivery-app.$f --permissions cw --expiry 2028-12-31T00:00Z --https-only --auth-mode key -o tsv)"
+done
+```
+
+The first line is `DELIVERY_APP_APK_UPLOAD_URL`, the second `DELIVERY_APP_VERSION_UPLOAD_URL`. They expire on 31 Dec 2028; rotating the storage key ends them sooner. Without them the job fails before it uploads anything. The job's token only reads the repository (`id-token: write` is for Play).
 
 ### Updates are required
 
@@ -43,7 +53,7 @@ Beside the APK, ship-rider-app writes `craves-delivery-app.json` (`{"versionName
 - **Raising versionName forces the update:** every older app shows "Please update the app before your next shift" with an **Update now** button that opens `craves.in/rider`. Never during a shift or a trip (`domain/gate.ts`).
 - **A rebuild with the same versionName forces nothing.** Raise the version only when riders must move to it.
 - The file is written only after the APK upload succeeds, so no app asks for a version the link can't give yet.
-- If the file can't be read (offline, GitHub or craves.in down), the server's `minAppVersion` alone applies. `CRAVES_FLEET_MIN_APP_VERSION` on integration-service stays the hard control, and the only one that reaches apps older than 1.3.4.
+- If the file can't be read (offline, craves.in down), the server's `minAppVersion` alone applies. `CRAVES_FLEET_MIN_APP_VERSION` on integration-service stays the hard control, and the only one that reaches apps older than 1.3.4.
 
 ## Mock or live
 

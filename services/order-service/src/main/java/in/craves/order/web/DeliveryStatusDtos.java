@@ -20,8 +20,13 @@ public final class DeliveryStatusDtos {
         String deliveryCode,
         // Only while a Craves rider carries the order (picked up to drop); customer endpoint only.
         CourierLocationResponse courierLocation,
-        String routePath
+        String routePath,
+        // Only from pick up to drop: 100 m from the real kitchen, never the kitchen itself.
+        KitchenPinResponse kitchenPin
     ) {
+    }
+
+    public record KitchenPinResponse(double latitude, double longitude) {
     }
 
     public record CourierLocationResponse(double latitude, double longitude, Instant observedAt) {

@@ -136,6 +136,29 @@
             "nullable": true,
             "pattern": "^[0-9]{4}$",
             "description": "Code the customer tells a Craves rider at the door. Set only while a Craves rider (providerId craves_fleet) carries the order (PICKED_UP, IN_TRANSIT, AT_DROPOFF) and the code is not yet used; always null for Borzo and Pidge."
+          },
+          "courierLocation": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourierLocationResponse"
+              }
+            ],
+            "description": "Last position of the Craves rider, at most 5 minutes old and only from PICKED_UP to AT_DROPOFF. Within 300 m of kitchenPin it is the pin itself: the kitchen is a home."
+          },
+          "routePath": {
+            "type": "string",
+            "nullable": true,
+            "description": "Encoded polyline (five decimals) of the road to the customer. The part within 300 m of kitchenPin is left out."
+          },
+          "kitchenPin": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KitchenPinResponse"
+              }
+            ],
+            "description": "Where to draw the kitchen from PICKED_UP to AT_DROPOFF: a fixed spot 100 m from where it really is. The real place is never sent."
           }
         }
       },
@@ -167,6 +190,47 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CourierLocationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "latitude",
+          "longitude",
+          "observedAt"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "KitchenPinResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
           }
         }
       }

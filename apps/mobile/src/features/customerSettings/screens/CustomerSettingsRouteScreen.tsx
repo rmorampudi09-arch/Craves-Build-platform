@@ -1,5 +1,5 @@
 import React from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {CustomerProfileStackParamList} from '../../../app/navigation/types';
@@ -88,12 +88,15 @@ export function CustomerSettingsRouteScreen() {
                 subtitle="Home, Work and others"
                 onPress={() => navigation.navigate('CustomerAddresses')}
               />
-              <SettingsRow
-                icon="bell"
-                title="Notifications"
-                subtitle="Order and meal plan alerts"
-                onPress={() => navigation.navigate('CustomerSettingsNotifications')}
-              />
+              {/* Phone notices are Android only so far (pushNotices.ts): on an iPhone the page would have nothing to switch. */}
+              {Platform.OS === 'android' ? (
+                <SettingsRow
+                  icon="bell"
+                  title="Notifications"
+                  subtitle="Order and meal plan alerts"
+                  onPress={() => navigation.navigate('CustomerSettingsNotifications')}
+                />
+              ) : null}
             </View>
 
             <Text accessibilityRole="header" style={styles.sectionEyebrow}>SUPPORT & LEGAL</Text>

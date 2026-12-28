@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import {spacing} from '../../../design/tokens';
@@ -110,7 +110,8 @@ export function ChefAppPreferencesScreen() {
         query={prefs.query}>
         {() => (
           <ListGroup>
-            {channelRow('PUSH', 'Push notifications')}
+            {/* Phone notices are Android only so far (pushNotices.ts). */}
+            {Platform.OS === 'android' ? channelRow('PUSH', 'Push notifications') : null}
             <ListRow right={comingSoonChip} subtitle="Payouts and account alerts" title="SMS" />
             {channelRow('EMAIL', 'Email', 'Statements and updates')}
           </ListGroup>

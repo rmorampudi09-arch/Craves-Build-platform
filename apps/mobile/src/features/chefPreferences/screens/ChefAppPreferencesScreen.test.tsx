@@ -1,4 +1,5 @@
 import React from 'react';
+import {Platform} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AppApiError} from '../../../core/http/apiError';
@@ -55,6 +56,7 @@ async function mount() {
 describe('ChefAppPreferencesScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.replaceProperty(Platform, 'OS', 'android');
     mockPrefs.list.mockResolvedValue([{channel: 'EMAIL', enabled: false, updatedAt: null}]);
     mockSettings.get.mockResolvedValue({autoAcceptOrders: false, defaultPrepMinutes: 20});
   });
@@ -77,6 +79,13 @@ describe('ChefAppPreferencesScreen', () => {
     expect(ui.byPrefix('Theme')).toBeUndefined();
     expect(ui.lines().filter(line => line === 'Coming soon')).toHaveLength(4);
     expect(ui.anyText(/English/)).toBe(true);
+  });
+
+  it('has no push switch on an iPhone, where phone notices do not work yet', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    await mount();
+    expect(ui.switchFor('Push notifications')).toBeUndefined();
+    expect(ui.switchFor('Email')).toBeDefined();
   });
 
   it('saves a notification channel and puts the switch back when the save fails', async () => {

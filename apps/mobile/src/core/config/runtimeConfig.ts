@@ -60,7 +60,7 @@ function resolveApiBaseUrl(
 
   if (!candidate) {
     throw new RuntimeConfigurationError(
-      'CRAVES_API_BASE_URL is not configured for this Android build.',
+      'CRAVES_API_BASE_URL is not configured for this build.',
     );
   }
 

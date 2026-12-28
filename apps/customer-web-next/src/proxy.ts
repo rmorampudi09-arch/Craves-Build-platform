@@ -6,11 +6,11 @@ import { FRONT_DOOR_ID_HEADER, frontDoorCheckMisconfigured, frontDoorOriginDecis
 
 let originCheckMisconfiguredLogged = false;
 // The newest live rider APK (docs/riders/RELEASE.md, "One-tap install") and its version, which an older app reads to ask
-// the rider to update before the next shift; the Play Store listing once there is one.
-const RIDER_RELEASE = "https://github.com/rmorampudi09-arch/Craves-Build-platform/releases/download/delivery-app-latest";
+// the rider to update before the next shift. Both are files in Craves' own media storage, served on craves.in: the
+// download must never name or pass through the code host.
 const RIDER_LINKS = new Map([
-  ["/rider", `${RIDER_RELEASE}/craves-delivery-app.apk`],
-  ["/rider/version", `${RIDER_RELEASE}/craves-delivery-app.json`],
+  ["/rider", "/media/apps/craves-delivery-app.apk"],
+  ["/rider/version", "/media/apps/craves-delivery-app.json"],
 ]);
 
 // Answer only our Front Door (src/shared/lib/front-door-origin.ts). Off unless CRAVES_FRONT_DOOR_CHECK is set.
@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest) {
     // point somewhere else later without a reprint.
     const riderLink = RIDER_LINKS.get(path);
     if (riderLink && ["GET", "HEAD"].includes(request.method)) {
-      const response = NextResponse.redirect(riderLink, 307);
+      const response = NextResponse.redirect(new URL(riderLink, "https://craves.in"), 307);
       response.headers.set("Cache-Control", "private, no-store, max-age=0");
       return response;
     }

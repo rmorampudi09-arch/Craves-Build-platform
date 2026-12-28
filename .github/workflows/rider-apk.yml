@@ -11,8 +11,8 @@ name: Craves Rider APK
 # one, so it can never replace or pass for the rider app; a check below fails a live APK that isn't com.cravesapp.rider.
 # Optional secrets: RIDER_GOOGLE_SERVICES_JSON (real Firebase config for the rider app),
 # RIDER_KEYSTORE_BASE64 + RIDER_KEYSTORE_PASSWORD + RIDER_KEY_ALIAS (a fixed signing key).
-# After a live run from main, ship-rider-app puts the APK at one fixed link (release delivery-app-latest, the "one-tap
-# install"), then its version beside it, which makes every older app ask for the update before the next shift, and, with
+# After a live run from main, ship-rider-app puts the APK at one fixed link on craves.in (Craves' media storage, the
+# "one-tap install"; needs DELIVERY_APP_APK_UPLOAD_URL + DELIVERY_APP_VERSION_UPLOAD_URL), then its version beside it, which makes every older app ask for the update before the next shift, and, with
 # RIDER_PLAY_WIF_PROVIDER + RIDER_PLAY_SERVICE_ACCOUNT set, sends the bundle to Play internal testing.
 
 on:
@@ -390,7 +390,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
       id-token: write
 
     steps:
@@ -400,47 +400,34 @@ jobs:
           path: ship
           merge-multiple: true
 
-      - name: Put the APK at the one-tap link (release delivery-app-latest)
+      - name: Put the APK at the one-tap link (craves.in/rider)
         if: ${{ !inputs.play_only }}
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          # Write-only links to the two files in Craves' media storage (docs/riders/RELEASE.md, "One-tap install").
+          APK_UPLOAD_URL: ${{ secrets.DELIVERY_APP_APK_UPLOAD_URL }}
+          VERSION_UPLOAD_URL: ${{ secrets.DELIVERY_APP_VERSION_UPLOAD_URL }}
           VERSION: ${{ needs.build-rider-apk.outputs.version }}
           RUN_NUMBER: ${{ github.run_number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SHA: ${{ github.sha }}
           PLAY_ON: ${{ vars.RIDER_PLAY_WIF_PROVIDER != '' && vars.RIDER_PLAY_SERVICE_ACCOUNT != '' }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           apks=(ship/*.apk)
           [[ ${#apks[@]} -eq 1 ]] || { echo "ERROR: expected 1 APK in the build's artifacts, found ${#apks[@]}: ${apks[*]:-none}" >&2; exit 1; }
-          # The tag and file name avoid the word in that secret, so the link is not shown as *** in the log and summary.
-          tag=delivery-app-latest
-          asset=craves-delivery-app.apk
-          # One file name for every build, so the link never changes; the title and notes say which build it is.
-          cp "${apks[0]}" "ship/$asset"
-          title="Craves Rider $VERSION (build $RUN_NUMBER)"
-          notes="Newest live rider app: $VERSION, versionCode $RUN_NUMBER, commit ${SHA:0:9}, built $(date -u '+%d %b %Y %H:%M') UTC by $RUN_URL. It installs over the last build (same signing key). The tag stays where it was first made; this text names the build. Earlier builds and every mapping file: the run artifacts, kept 14 days."
-          if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" "ship/$asset" --clobber
-            gh release edit "$tag" --title "$title" --notes "$notes" --prerelease
-          else
-            # A pre-release, so it never becomes the repository's "Latest" release.
-            gh release create "$tag" "ship/$asset" --target "$SHA" --title "$title" --notes "$notes" --prerelease
-          fi
+          [[ -n "${APK_UPLOAD_URL:-}" && -n "${VERSION_UPLOAD_URL:-}" ]] || { echo 'ERROR: set the secrets DELIVERY_APP_APK_UPLOAD_URL and DELIVERY_APP_VERSION_UPLOAD_URL (docs/riders/RELEASE.md, "One-tap install").' >&2; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]] || { echo "ERROR: '$VERSION' is not a version the app can compare" >&2; exit 1; }
+          # One file name for every build, so the link never changes. The download is never published on GitHub.
+          put() { curl --fail-with-body --silent --show-error -X PUT -H 'x-ms-version: 2021-08-06' -H 'x-ms-blob-type: BlockBlob' -H "x-ms-blob-content-type: $1" -H 'x-ms-blob-cache-control: no-store' --data-binary "@$2" "$3"; }
+          put application/vnd.android.package-archive "${apks[0]}" "$APK_UPLOAD_URL"
           # The version older apps compare themselves with (craves.in/rider/version, riderApi.live.ts). Only after the APK
           # is up, so no app asks for an update the link can't give yet.
-          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]] || { echo "ERROR: '$VERSION' is not a version the app can compare" >&2; exit 1; }
           jq -nc --arg name "$VERSION" --argjson code "$RUN_NUMBER" '{versionName: $name, versionCode: $code}' > ship/craves-delivery-app.json
-          gh release upload "$tag" ship/craves-delivery-app.json --clobber
-          link="$GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag/$asset"
-          echo "One-tap install: $link"
+          put application/json ship/craves-delivery-app.json "$VERSION_UPLOAD_URL"
           {
-            echo "**One-tap install of $title:** $link"
+            echo "**One-tap install of Craves Rider $VERSION (build $RUN_NUMBER):** https://craves.in/rider"
             echo
-            echo "Open it on a phone signed in to GitHub; the same link always installs the newest live build."
+            echo "The same link always installs the newest live build."
             echo "Apps older than $VERSION now ask the rider to update before the next shift (never during one)."
             if [[ "$PLAY_ON" != true ]]; then
               echo

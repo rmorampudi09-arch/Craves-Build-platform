@@ -60,6 +60,7 @@ import {
   type CartMutationOutcome,
 } from '../../cart/state/cartMutations';
 import {formatDishDetailPrice} from '../../dishDetail/dishDetailPurchase';
+import {KITCHEN_OFFLINE_LABEL} from '../../chefDiscovery/chefDiscoveryPresentation';
 import {CustomerChefFace} from '../../customerShell/components/CustomerChefFace';
 import {KitchenImageCarousel} from '../../home/components/KitchenImageCarousel';
 import {CustomerFavoriteHeartButton} from '../../favorites/components/CustomerFavoriteHeartButton';
@@ -294,6 +295,7 @@ export function CustomerKitchenProfileScreen() {
   const handleCartOutcome = (outcome: CartMutationOutcome) => {
     if (outcome.status === 'FAILED') {
       setInteractionNotice(outcome.error.message);
+      if (outcome.error.code === 'KITCHEN_OFFLINE') void availabilityQuery.refetch();
       return;
     }
     if (outcome.status === 'APPLIED') {
@@ -481,10 +483,12 @@ export function CustomerKitchenProfileScreen() {
   const initials = getCustomerKitchenInitials(profile);
   const showDescriptionToggle = (profile.biography?.length ?? 0) > 180;
   const dishCount = profile.menuItems.length;
+  // Closed, paused or outside its hours: the menu is only to look at. The server refuses the order too.
+  const kitchenOffline = availabilityQuery.data ? !availabilityQuery.data.availableNow : profile.closed;
   const facts = [
     `${dishCount} ${dishCount === 1 ? 'dish' : 'dishes'}`,
     getCustomerKitchenFoodMixLabel(profile.menuItems),
-    formatCustomerKitchenPrepRange(profile.menuItems, busyMinutes),
+    kitchenOffline ? null : formatCustomerKitchenPrepRange(profile.menuItems, busyMinutes),
   ].filter(Boolean);
   const subtitle = [
     profile.displayName && profile.displayName !== profile.kitchenName ? profile.kitchenName : null,
@@ -587,28 +591,18 @@ export function CustomerKitchenProfileScreen() {
                   fallback={<Text style={styles.avatarInitials}>{initials}</Text>}
                 />
               </View>
-              {availabilityQuery.available && availabilityQuery.data ? (
+              {kitchenOffline || availabilityQuery.data ? (
                 <View
                   style={[
                     styles.currentAvailabilityBadge,
-                    availabilityQuery.data.availableNow
-                      ? styles.currentAvailabilityOpen
-                      : styles.currentAvailabilityClosed,
+                    kitchenOffline ? styles.currentAvailabilityClosed : styles.currentAvailabilityOpen,
                   ]}>
                   <Text
                     style={[
                       styles.currentAvailabilityText,
-                      availabilityQuery.data.availableNow
-                        ? styles.currentAvailabilityOpenText
-                        : styles.currentAvailabilityClosedText,
+                      kitchenOffline ? styles.currentAvailabilityClosedText : styles.currentAvailabilityOpenText,
                     ]}>
-                    {availabilityQuery.data.availableNow
-                      ? 'Available now'
-                      : availabilityQuery.data.paused
-                        ? 'Paused'
-                        : !availabilityQuery.data.acceptingOrders
-                          ? 'Not accepting orders'
-                          : 'Closed right now'}
+                    {kitchenOffline ? KITCHEN_OFFLINE_LABEL : 'Available now'}
                   </Text>
                 </View>
               ) : null}
@@ -625,7 +619,7 @@ export function CustomerKitchenProfileScreen() {
                   ))}
                 </View>
               ) : null}
-              {busyMinutes > 0 ? (
+              {busyMinutes > 0 && !kitchenOffline ? (
                 <View style={styles.busyLine}>
                   <Icon color={colors.warningText} name="clock" size={16} surface={false} />
                   <Text style={styles.busyText}>
@@ -633,7 +627,7 @@ export function CustomerKitchenProfileScreen() {
                   </Text>
                 </View>
               ) : null}
-              {groupOrdersOn && dishCount > 0 ? (
+              {groupOrdersOn && dishCount > 0 && !kitchenOffline ? (
                 <Pressable
                   accessibilityHint="Start a group order from this kitchen, or join one with a code"
                   accessibilityRole="button"
@@ -643,7 +637,7 @@ export function CustomerKitchenProfileScreen() {
                   <Text style={styles.groupButtonText}>Order with friends</Text>
                 </Pressable>
               ) : null}
-              {partyOrdersOn && dishCount > 0 ? (
+              {partyOrdersOn && dishCount > 0 && !kitchenOffline ? (
                 <Pressable
                   accessibilityHint="Ask this kitchen for a price for a big order on a day you choose"
                   accessibilityRole="button"
@@ -843,6 +837,7 @@ export function CustomerKitchenProfileScreen() {
                           cartLine={cartLine}
                           busy={busy}
                           extraMinutes={busyMinutes}
+                          kitchenOffline={kitchenOffline}
                           favorite={isFavoriteMenuItem(favorites.data, item.id)}
                           favoritePending={toggleFavorite.isPending}
                           favoriteDisabled={favorites.sessionRequired}

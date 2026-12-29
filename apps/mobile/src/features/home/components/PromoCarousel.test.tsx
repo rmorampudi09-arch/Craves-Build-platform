@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Animated, FlatList } from 'react-native';
-import { PromoCarousel, PROMO_AUTO_ADVANCE_MS } from './HomePromoAndKitchens';
+import { PromoCarousel, PROMO_AUTO_ADVANCE_MS } from './PromoCarousel';
 
 jest.mock('../../../design/reducedMotion', () => ({
   useReducedMotionPreference: () => false,

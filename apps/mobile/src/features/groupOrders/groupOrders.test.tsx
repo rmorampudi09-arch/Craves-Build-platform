@@ -152,6 +152,19 @@ describe('group orders', () => {
     expect(api.delete).toHaveBeenCalledWith(`${BASE}/${GROUP}/my-items/${DISH}`);
   });
 
+  it('offers no dishes from a kitchen its chef has closed', async () => {
+    mockKitchen.mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: {closed: true, kitchenName: 'sai', displayName: null, menuItems: [{id: DISH, itemName: 'Chicken biryani', price: {amount: 180, currency: 'INR'}, images: []}]},
+    });
+    api.get.mockImplementation((url: string) => Promise.resolve({data: url === BASE ? [{id: GROUP, kitchenId: KITCHEN, title: 'sai group order', status: 'OPEN', youAreHost: true}] : view()}));
+    await mount();
+    await press('sai group order');
+    await press('Add dishes');
+    expect(lines()).toContain('This kitchen has no dishes to order right now.');
+  });
+
   it("shows the server's reason when it refuses, and the lock switch follows the group", async () => {
     api.get.mockImplementation((url: string) => Promise.resolve({data: url === BASE ? [{id: GROUP, kitchenId: KITCHEN, title: 'sai group order', status: 'OPEN', youAreHost: true}] : view()}));
     await mount();

@@ -4,7 +4,6 @@ import {
   Animated,
   Easing,
   FlatList,
-  Image,
   Pressable,
   RefreshControl,
   StatusBar,
@@ -16,7 +15,6 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
-import {BlurTargetView} from 'expo-blur';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -39,31 +37,18 @@ import {
 } from '../../../design/tokens';
 import {Button} from '../../../shared/components/Button';
 import {EmptyIllustration} from '../../../shared/components/EmptyIllustration';
-import {comingSoonTitle} from '../../customerEmptyStates/domain/customerEmptyStateModel';
 import {Icon} from '../../../shared/components/Icon';
-import {LiquidGlassSurface} from '../../../shared/components/LiquidGlassSurface';
 import {CLOUD_FILL_MS, CloudFill} from '../components/CloudFill';
 import {CATEGORY_RAIL_PINNED_LIFT, HomeCategoryRail} from '../components/HomeCategoryRail';
 import {HomeFoodTypeMenu} from '../components/HomeFoodTypeMenu';
-import {HomePromoAndKitchens} from '../components/HomePromoAndKitchens';
+import {HomeKitchenCard} from '../components/HomeKitchenCard';
+import {HomePromo} from '../components/PromoCarousel';
 import {
   OfflineNotice,
   RecoverableErrorBanner,
   TerminalState,
 } from '../../../shared/components/LifecycleStates';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
-import {launchCartFlight} from '../../cart/cartFlight';
-import {VegMark} from '../../chefShell/components/ui/VegMark';
-import {askKitchenSwitch} from '../../cart/components/KitchenSwitchDialog';
-import type {CartLine} from '../../cart/domain/cartTypes';
-import {
-  addCartItem,
-  removeCartItem,
-  setCartItemQuantity,
-  switchCartKitchen,
-  type CartMutationOutcome,
-} from '../../cart/state/cartMutations';
-import {formatDishDetailPrice} from '../../dishDetail/dishDetailPurchase';
 import {CustomerEmptyState} from '../../customerEmptyStates/components/CustomerEmptyState';
 import {customerEmptyStateAdapters} from '../../customerEmptyStates/customerEmptyStateAdapters';
 import {CustomerHeader} from '../../customerShell/components/CustomerHeader';
@@ -76,12 +61,10 @@ import {
   browsingLocationLabel,
   useCustomerHeaderState,
 } from '../../customerShell/hooks/useCustomerHeaderState';
-import {CustomerFavoriteHeartButton} from '../../favorites/components/CustomerFavoriteHeartButton';
 import {
-  isFavoriteMenuItem,
-  useCustomerFavoritesQuery,
-  useToggleCustomerFavorite,
-} from '../../favorites/query/customerFavoritesQueries';
+  useFavoriteKitchensQuery,
+  useToggleFavoriteKitchen,
+} from '../../favorites/query/homeFavoriteQueries';
 import {
   applyDishLabelFilters,
   applyHomeDiscoveryFilters,
@@ -95,37 +78,33 @@ import {
   resolveDiscoveryFilterSession,
   type DiscoveryDietOption,
 } from '../../discoveryFilters/state/discoveryFilterSlice';
-import {
-  canRequestNextSearchPage,
-  isDiscoverySearchActive,
-} from '../../discoverySearch/discoverySearchOrchestration';
 import {useDiscoverySearchSession} from '../../discoverySearch/hooks/useDiscoverySearchSession';
-import type {NearbyDish} from '../api/homeFeedApi';
-import {
-  filterHomeDishes,
-  flattenNearbyDishPages,
-  formatDishPrice,
-} from '../homePresentation';
+import {flattenNearbyDishPages} from '../homePresentation';
 import {useHomeNearbyDishesQuery} from '../query/homeFeedQueries';
 import {useDeletionStripVisible} from '../../accountDeletion/state/useDeletionStripVisible';
 import {launchAlertErrorText, useLaunchAlert} from '../api/launchAlertApi';
 import {HomeComingSoonPage} from '../components/HomeComingSoonPage';
-import {TOP_KITCHENS_PAGE_SIZE} from '../components/HomePromoAndKitchens';
-import {useNearbyChefDiscoveryQuery} from '../../chefDiscovery/query/nearbyChefDiscoveryQueries';
+import {
+  buildHomeKitchenCards,
+  flattenNearbyKitchenPages,
+  type HomeKitchenCardModel,
+} from '../../chefDiscovery/chefDiscoveryPresentation';
+import {
+  useKitchenListRefresh,
+  useNearbyChefDiscoveryQuery,
+} from '../../chefDiscovery/query/nearbyChefDiscoveryQueries';
 import {useQueryClient} from '@tanstack/react-query';
 import {homeBannerQueryKey} from '../query/homeBannerQueries';
-import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 
 const HOME_RADIUS_METERS = 5_000;
-const HOME_PAGE_SIZE = 20;
+// Same sizes as the Kitchens tab, so both tabs share their cached requests.
+const KITCHEN_PAGE_SIZE = 20;
+const DISH_PAGE_SIZE = 100;
 const LOCATION_WAIT_MS = 1500;
 /** Search pill and filter button height on the Home board. */
 const SEARCH_ROW_HEIGHT = 52;
 const HEADER_COLLAPSE_START = 10;
 const HEADER_COLLAPSE_END = 80;
-/** An add tapped on a card longer ago than this (a slow server, a kitchen-switch question) flies no photo. */
-const FLIGHT_WINDOW_MS = 8000;
-const DISH_SCRIM_HEIGHT = 110;
 const PIN_RELEASE_PX = 24;
 const RAIL_SHRINK_MS = 300;
 /** White search, food type and filter controls lift off the red band with a soft shadow. */
@@ -139,14 +118,14 @@ const WHITE_CARD_SHADOW = {
 
 type HomeFeedListItem =
   | {kind: 'categories'; key: 'categories'}
-  | {kind: 'popular-header'; key: 'popular-header'}
+  | {kind: 'kitchens-header'; key: 'kitchens-header'}
   | {kind: 'empty'; key: 'empty'}
-  | {kind: 'dish'; key: string; dish: NearbyDish};
+  | {kind: 'kitchen'; key: string; kitchen: HomeKitchenCardModel};
 
 function HomeFeedSkeleton() {
   return (
     <View
-      accessibilityLabel="Loading meals near you"
+      accessibilityLabel="Loading kitchens near you"
       accessibilityRole="progressbar"
       style={styles.skeletonWrap}>
       <View style={styles.skeletonHero} />
@@ -154,215 +133,6 @@ function HomeFeedSkeleton() {
       <View style={styles.skeletonLine} />
       <View style={styles.skeletonCard} />
       <View style={styles.skeletonCard} />
-    </View>
-  );
-}
-
-interface DishCardProps {
-  dish: NearbyDish;
-  adding: boolean;
-  cartLine: CartLine | null;
-  changingQuantity: boolean;
-  favorite: boolean;
-  favoritePending: boolean;
-  favoriteDisabled: boolean;
-  onFavoriteToggle: (dishId: string, favorite: boolean) => void;
-  onAdd: (dishId: string) => void;
-  onDecrease: (line: CartLine) => void;
-  onIncrease: (line: CartLine) => void;
-  onOpen: (dishId: string) => void;
-}
-
-function DishCard({
-  dish,
-  adding,
-  cartLine,
-  changingQuantity,
-  favorite,
-  favoritePending,
-  favoriteDisabled,
-  onFavoriteToggle,
-  onAdd,
-  onDecrease,
-  onIncrease,
-  onOpen,
-}: DishCardProps) {
-  const kitchenName = dish.kitchenDisplayName?.trim() || dish.kitchenName;
-  const imageTarget = useRef<View | null>(null);
-  const mediaRef = useRef<View | null>(null);
-  const quantity = cartLine?.quantity ?? 0;
-  const lastQuantity = useRef(quantity);
-  const flightAskedAt = useRef(0);
-  const [photoFailed, setPhotoFailed] = useState(false);
-  const spiceLabel = dish.spiceLevel
-    ? `${dish.spiceLevel.charAt(0)}${dish.spiceLevel.slice(1).toLowerCase()}`
-    : null;
-  const facts = [
-    dish.preparationTimeMinutes ? `${dish.preparationTimeMinutes} min` : null,
-    spiceLabel,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  // The photo flies to the cart only once the add has really landed, and only for a tap made here.
-  useEffect(() => {
-    if (quantity > lastQuantity.current && Date.now() - flightAskedAt.current < FLIGHT_WINDOW_MS) {
-      flightAskedAt.current = 0;
-      mediaRef.current?.measureInWindow((x, y, width, height) =>
-        launchCartFlight({imageUrl: dish.primaryImageUrl ?? null, x, y, width, height}),
-      );
-    }
-    lastQuantity.current = quantity;
-  }, [quantity, dish.primaryImageUrl]);
-
-  const add = () => {
-    flightAskedAt.current = Date.now();
-    onAdd(dish.id);
-  };
-  const increase = (line: CartLine) => {
-    flightAskedAt.current = Date.now();
-    onIncrease(line);
-  };
-
-  return (
-    <View style={styles.dishCard}>
-      <View ref={mediaRef} collapsable={false} style={styles.mediaWrap}>
-        <BlurTargetView ref={imageTarget}>
-          <Pressable
-            accessibilityHint="Opens full dish information and purchase actions"
-            accessibilityLabel={`View details for ${dish.itemName}`}
-            accessibilityRole="button"
-            onPress={() => onOpen(dish.id)}
-            style={({pressed}) => pressed && styles.dishOpenPressed}>
-            {dish.primaryImageUrl && !photoFailed ? (
-              <Image
-                accessibilityIgnoresInvertColors
-                onError={() => setPhotoFailed(true)}
-                source={{uri: dish.primaryImageUrl}}
-                resizeMode="cover"
-                style={styles.dishImage}
-              />
-            ) : (
-              <View style={styles.imageFallback}>
-                <Text style={styles.imageFallbackText}>{menuCategoryLabel(dish.category)}</Text>
-              </View>
-            )}
-          </Pressable>
-        </BlurTargetView>
-
-        {/* A dark fade under the name keeps the white text readable on any photo. */}
-        <Svg pointerEvents="none" width="100%" height={DISH_SCRIM_HEIGHT} style={styles.dishScrim}>
-          <Defs>
-            <LinearGradient id="dishScrim" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.ink} stopOpacity={0} />
-              <Stop offset="1" stopColor={colors.ink} stopOpacity={0.62} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height={DISH_SCRIM_HEIGHT} fill="url(#dishScrim)" />
-        </Svg>
-
-        <LiquidGlassSurface
-          appearance="home"
-          blurTarget={imageTarget}
-          pointerEvents="none"
-          style={styles.availabilityPill}>
-          <View style={styles.availabilityDot} />
-          <Text style={styles.glassPillText}>Available</Text>
-        </LiquidGlassSurface>
-
-        <LiquidGlassSurface
-          appearance="home"
-          blurTarget={imageTarget}
-          style={styles.favoriteGlass}>
-          <CustomerFavoriteHeartButton
-            favorite={favorite}
-            pending={favoritePending}
-            disabled={favoriteDisabled}
-            itemLabel={dish.itemName}
-            inactiveColor={colors.white}
-            onToggle={() => onFavoriteToggle(dish.id, favorite)}
-            style={styles.favoriteButton}
-          />
-        </LiquidGlassSurface>
-
-        <View pointerEvents="none" style={styles.photoText}>
-          <Text numberOfLines={1} style={styles.photoName}>
-            {dish.itemName}
-          </Text>
-          <Text numberOfLines={1} style={styles.photoKitchen}>
-            From {kitchenName}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.dishBody}>
-        <Pressable
-          accessibilityLabel={`Open ${dish.itemName}`}
-          accessibilityRole="button"
-          onPress={() => onOpen(dish.id)}
-          style={({pressed}) => [styles.dishFacts, pressed && styles.dishOpenPressed]}>
-          <VegMark type={dish.foodType} />
-          <Text style={styles.price}>{formatDishPrice(dish.price, dish.currency)}</Text>
-          {facts ? (
-            <View style={styles.detailItem}>
-              <Icon name="clock" size={iconSize.xs} color={colors.textSecondary} surface={false} />
-              <Text numberOfLines={1} style={styles.detailText}>
-                {facts}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
-
-        {cartLine && quantity > 0 ? (
-          <View
-            accessibilityLabel={`${dish.itemName} quantity ${quantity}`}
-            style={styles.quantitySelector}>
-            <Pressable
-              accessibilityLabel={`Decrease ${dish.itemName} quantity`}
-              accessibilityRole="button"
-              accessibilityState={{disabled: changingQuantity}}
-              disabled={changingQuantity}
-              onPress={() => onDecrease(cartLine)}
-              style={({pressed}) => [
-                styles.quantityButton,
-                pressed && styles.quantityButtonPressed,
-                changingQuantity && styles.quantityButtonDisabled,
-              ]}>
-              <Text style={styles.quantityButtonText}>−</Text>
-            </Pressable>
-            <Text accessibilityLiveRegion="polite" style={styles.quantityText}>
-              {quantity}
-            </Text>
-            <Pressable
-              accessibilityLabel={`Increase ${dish.itemName} quantity`}
-              accessibilityRole="button"
-              accessibilityState={{disabled: changingQuantity}}
-              disabled={changingQuantity}
-              onPress={() => increase(cartLine)}
-              style={({pressed}) => [
-                styles.quantityButton,
-                pressed && styles.quantityButtonPressed,
-                changingQuantity && styles.quantityButtonDisabled,
-              ]}>
-              <Text style={styles.quantityButtonText}>+</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <Pressable
-            accessibilityLabel={`Add ${dish.itemName} to cart`}
-            accessibilityRole="button"
-            accessibilityState={{disabled: adding, busy: adding}}
-            disabled={adding}
-            onPress={add}
-            style={({pressed}) => [styles.addButton, pressed && styles.addButtonPressed]}>
-            {adding ? (
-              <ActivityIndicator color={colors.flameRed} />
-            ) : (
-              <Text style={styles.addButtonText}>ADD</Text>
-            )}
-          </Pressable>
-        )}
-      </View>
     </View>
   );
 }
@@ -375,12 +145,11 @@ export function CustomerHomeScreen() {
   const dispatch = useAppDispatch();
   const identity = useAppSelector(state => state.auth.identity);
   const selectedLocation = useAppSelector(state => state.customerShell.selectedLocation);
-  const cartSnapshot = useAppSelector(state => state.cart.snapshot);
-  const cartMutations = useAppSelector(state => state.cart.mutations);
   const storedFilters = useAppSelector(state => state.discoveryFilters.sessions.HOME);
   const header = useCustomerHeaderState();
-  const favorites = useCustomerFavoritesQuery();
-  const toggleFavorite = useToggleCustomerFavorite();
+  const favoriteKitchens = useFavoriteKitchensQuery();
+  const toggleFavoriteKitchen = useToggleFavoriteKitchen();
+  useKitchenListRefresh();
   const bottomNavScroll = useCustomerBottomNavScroll();
   const insets = useSafeAreaInsets();
   const {width, height, fontScale} = useWindowDimensions();
@@ -394,7 +163,7 @@ export function CustomerHomeScreen() {
   const [locationSelectorVisible, setLocationSelectorVisible] = useState(false);
   const [addressEditor, setAddressEditor] = useState<DeliveryAddressEditorTarget | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
   const listRef = useRef<FlatList<HomeFeedListItem>>(null);
   // The search row spans about 12-64 dp of the list; the header morphs while it scrolls under.
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -458,7 +227,7 @@ export function CustomerHomeScreen() {
     [bottomNavScroll, scrollY],
   );
   const pinnedCategoryScrollRef = useRef(false);
-  // While the row is pinned, a new category starts its list at the first dish under the row.
+  // While the row is pinned, a new category starts its list at the first kitchen under the row.
   const selectCategory = useCallback((category: string | null) => {
     pinnedCategoryScrollRef.current =
       railOffsetRef.current > 0 && scrollOffsetRef.current >= railOffsetRef.current - 0.5;
@@ -515,29 +284,43 @@ export function CustomerHomeScreen() {
           : appliedFilters.sort === 'NAME_ASC'
             ? 'NAME_ASC'
             : 'DISTANCE_ASC';
-  const feed = useHomeNearbyDishesQuery({
+  const serverFilters = {
+    category: selectedCategory,
+    foodType: serverFoodType,
+    minPrice: appliedFilters.minPrice,
+    maxPrice: appliedFilters.maxPrice,
+    maxPreparationTimeMinutes: appliedFilters.maxPreparationTimeMinutes,
+    spiceLevel: appliedFilters.spiceLevel,
+  };
+  // The kitchens that cook what the filters ask for.
+  const feed = useNearbyChefDiscoveryQuery({
     radiusMeters: HOME_RADIUS_METERS,
-    size: HOME_PAGE_SIZE,
-    filters: {
-      query: search.query || null,
-      category: selectedCategory,
-      foodType: serverFoodType,
-      minPrice: appliedFilters.minPrice,
-      maxPrice: appliedFilters.maxPrice,
-      maxPreparationTimeMinutes: appliedFilters.maxPreparationTimeMinutes,
-      spiceLevel: appliedFilters.spiceLevel,
-      sort: serverSort,
-    },
+    size: KITCHEN_PAGE_SIZE,
+    ...serverFilters,
+    sort: serverSort === 'NAME_ASC' ? 'NAME_ASC' : 'DISTANCE_ASC',
+  });
+  // Every kitchen here, shared with the Kitchens tab. None at all = the coming-soon page.
+  const kitchenDiscovery = useNearbyChefDiscoveryQuery({
+    radiusMeters: HOME_RADIUS_METERS,
+    size: KITCHEN_PAGE_SIZE,
+  });
+  // Home shows no dishes; they give each kitchen card its time, price and missing photo, and answer what the kitchen
+  // list cannot: price and time sorts, two food types at once, and dish labels.
+  // shortcut: that covers the loaded kitchens and the first 100 dishes; have the server do it once an area has more.
+  const dishFeed = useHomeNearbyDishesQuery({
+    radiusMeters: HOME_RADIUS_METERS,
+    size: DISH_PAGE_SIZE,
+    filters: {...serverFilters, query: null, sort: serverSort},
   });
   const restorePendingRef = useRef(search.scrollOffset > 0);
 
   const dishes = useMemo(
-    () => flattenNearbyDishPages(feed.data?.pages),
-    [feed.data?.pages],
+    () => flattenNearbyDishPages(dishFeed.data?.pages),
+    [dishFeed.data?.pages],
   );
   const dishLabels = useNearbyDishLabels(dishes.map(dish => dish.id));
   const labelsForFilter = labelsForHomeFilter(dishLabels);
-  const filteredAndSortedDishes = useMemo(
+  const matchingDishes = useMemo(
     () =>
       applyDishLabelFilters(
         applyHomeDiscoveryFilters(dishes, appliedFilters),
@@ -546,59 +329,63 @@ export function CustomerHomeScreen() {
       ),
     [appliedFilters, dishes, labelsForFilter],
   );
-  const visibleDishes = useMemo(
-    () => filterHomeDishes(filteredAndSortedDishes, search.query, selectedCategory),
-    [filteredAndSortedDishes, search.query, selectedCategory],
-  );
   const labelFilterActive =
     appliedFilters.cuisineIds.length > 0 || appliedFilters.dietTags.length > 0;
+  const onlyWithDishes = labelFilterActive || appliedFilters.diets.length > 1;
+  const kitchens = useMemo(
+    () =>
+      buildHomeKitchenCards(flattenNearbyKitchenPages(feed.data?.pages), matchingDishes, {
+        orderByDishes: ['PRICE_ASC', 'PRICE_DESC', 'PREPARATION_TIME_ASC'].includes(serverSort),
+        onlyWithDishes,
+      }),
+    [feed.data?.pages, matchingDishes, onlyWithDishes, serverSort],
+  );
   // A failed page load must not retry in a loop, so an error stops the extra loading.
   const loadMoreForLabels =
-    !feed.isFetchNextPageError &&
+    !dishFeed.isFetchNextPageError &&
     shouldLoadMoreForLabelFilter({
       labelSelectionActive: labelFilterActive,
       labelsPending: dishLabels.pending,
-      hasNextPage: feed.hasNextPage,
-      isFetchingNextPage: feed.isFetchingNextPage,
-      matchingCount: visibleDishes.length,
-      loadedPages: feed.data?.pages.length ?? 0,
+      hasNextPage: dishFeed.hasNextPage,
+      isFetchingNextPage: dishFeed.isFetchingNextPage,
+      matchingCount: matchingDishes.length,
+      loadedPages: dishFeed.data?.pages.length ?? 0,
     });
-  const fetchNextFeedPage = feed.fetchNextPage;
+  const fetchNextDishPage = dishFeed.fetchNextPage;
   useEffect(() => {
-    if (loadMoreForLabels) void fetchNextFeedPage();
-  }, [loadMoreForLabels, fetchNextFeedPage]);
-  // With no meals at all there is nothing to browse: only the error and its Try again are useful.
-  const nothingLoaded = Boolean(feed.error) && dishes.length === 0;
+    if (loadMoreForLabels) void fetchNextDishPage();
+  }, [loadMoreForLabels, fetchNextDishPage]);
+  // Failed dishes only leave prices out, unless the filters need them.
+  const loadError = feed.error ?? (onlyWithDishes ? dishFeed.error : null);
+  const matchingPending =
+    onlyWithDishes &&
+    (dishFeed.isPending ||
+      loadMoreForLabels ||
+      (labelFilterActive && (dishFeed.isFetchingNextPage || dishLabels.pending)));
+  // With no kitchen at all there is nothing to browse: only the error and its Try again are useful.
+  const nothingLoaded = Boolean(loadError) && kitchens.length === 0;
   const listData = useMemo<HomeFeedListItem[]>(() => {
     if (feed.locationRequired || nothingLoaded) {
       return [{kind: 'empty', key: 'empty'}];
     }
 
-    const items: HomeFeedListItem[] = [
+    return [
       {kind: 'categories', key: 'categories'},
-      {kind: 'popular-header', key: 'popular-header'},
+      {kind: 'kitchens-header', key: 'kitchens-header'},
+      ...(kitchens.length === 0
+        ? [{kind: 'empty' as const, key: 'empty' as const}]
+        : kitchens.map(kitchen => ({
+            kind: 'kitchen' as const,
+            key: `kitchen:${kitchen.kitchenId}`,
+            kitchen,
+          }))),
     ];
-    if (visibleDishes.length === 0) {
-      items.push({kind: 'empty', key: 'empty'});
-    } else {
-      items.push(
-        ...visibleDishes.map(dish => ({
-          kind: 'dish' as const,
-          key: `dish:${dish.id}`,
-          dish,
-        })),
-      );
-    }
-    return items;
-  }, [feed.locationRequired, nothingLoaded, visibleDishes]);
+  }, [feed.locationRequired, kitchens, nothingLoaded]);
   const activeDiscoveryFilterCount = getActiveDiscoveryFilterCount(appliedFilters);
-  const cartLinesByMenuItemId = useMemo(() => {
-    const lines = new Map<string, CartLine>();
-    for (const line of cartSnapshot?.lines ?? []) {
-      lines.set(line.menuItemId, line);
-    }
-    return lines;
-  }, [cartSnapshot?.lines]);
+  const favoriteKitchenIds = useMemo(
+    () => new Set(favoriteKitchens.items.map(item => item.kitchenId)),
+    [favoriteKitchens.items],
+  );
 
   useEffect(() => {
     restorePendingRef.current = search.scrollOffset > 0;
@@ -607,7 +394,7 @@ export function CustomerHomeScreen() {
     }
   }, [search.scrollOffset, searchScopeKey]);
 
-  const queryError = feed.error ? toAppApiError(feed.error) : null;
+  const queryError = loadError ? toAppApiError(loadError) : null;
   const offline = queryError?.code === 'NETWORK_ERROR';
   // The last address is read back just after Home opens: ask for one only when none has arrived by then.
   const [locationWaitOver, setLocationWaitOver] = useState(false);
@@ -615,17 +402,9 @@ export function CustomerHomeScreen() {
     const timer = setTimeout(() => setLocationWaitOver(true), LOCATION_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
-  const initialLoading = feed.isPending && dishes.length === 0 && !feed.locationRequired;
-  const searchActive = isDiscoverySearchActive(search.query);
-  const draftSearchActive = isDiscoverySearchActive(search.draft);
-  const hasFilters = Boolean(
-    searchActive || selectedCategory || activeDiscoveryFilterCount > 0,
-  );
-  // Same query as "Kitchens near you", so the cache is shared. No kitchen at all here = the coming-soon page.
-  const kitchenDiscovery = useNearbyChefDiscoveryQuery({
-    radiusMeters: HOME_RADIUS_METERS,
-    size: TOP_KITCHENS_PAGE_SIZE,
-  });
+  const initialLoading = (feed.isPending || matchingPending) && !feed.locationRequired;
+  const hasFilters = selectedCategory !== null || activeDiscoveryFilterCount > 0;
+  const allOffline = !hasFilters && kitchens.length > 0 && kitchens.every(kitchen => !kitchen.live);
   const noKitchensHere =
     Boolean(selectedLocation) &&
     kitchenDiscovery.isSuccess &&
@@ -642,40 +421,34 @@ export function CustomerHomeScreen() {
   }, [applyStatusBar, darkStatusBar]);
 
   const retryFeed = () => {
-    feed.refetch();
-    kitchenDiscovery.refetch();
+    dishFeed.refetch();
+    // Without filters both kitchen lists are the same request.
+    if (hasFilters) kitchenDiscovery.refetch();
     void queryClient.invalidateQueries({queryKey: homeBannerQueryKey});
+    return feed.refetch();
+  };
+  // Only a pull shows the spinner; the quiet refresh on coming back does not.
+  const pullToRefresh = () => {
+    setPullRefreshing(true);
+    retryFeed().finally(() => setPullRefreshing(false));
   };
 
   const loadNextPage = useCallback(() => {
-    if (
-      canRequestNextSearchPage({
-        hasNextPage: feed.hasNextPage,
-        isFetchingNextPage: feed.isFetchingNextPage,
-        isDebouncing: search.isDebouncing,
-      })
-    ) {
+    if (feed.hasNextPage && !feed.isFetchingNextPage) {
       feed.fetchNextPage();
     }
-  }, [feed, search.isDebouncing]);
+  }, [feed]);
 
-  const resetSearchPosition = useCallback(() => {
+  const resetListPosition = useCallback(() => {
     restorePendingRef.current = false;
     listRef.current?.scrollToOffset({offset: 0, animated: false});
-  }, []);
-
-  const handleClearSearch = useCallback(() => {
-    if (feed.isFetchingNextPage) {
-      feed.cancelPendingRequest();
-    }
-    resetSearchPosition();
     search.clear();
-  }, [feed, resetSearchPosition, search]);
+  }, [search]);
 
   const openSearch = useCallback(() => {
-    handleClearSearch();
+    resetListPosition();
     navigation.navigate('CustomerHomeSearch');
-  }, [handleClearSearch, navigation]);
+  }, [navigation, resetListPosition]);
 
   const saveListOffset = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -688,7 +461,7 @@ export function CustomerHomeScreen() {
     if (
       restorePendingRef.current &&
       search.scrollOffset > 0 &&
-      visibleDishes.length > 0
+      kitchens.length > 0
     ) {
       restorePendingRef.current = false;
       requestAnimationFrame(() => {
@@ -698,84 +471,16 @@ export function CustomerHomeScreen() {
         });
       });
     }
-  }, [search.scrollOffset, visibleDishes.length]);
+  }, [kitchens.length, search.scrollOffset]);
 
-  const handleMutationOutcome = (outcome: CartMutationOutcome) => {
-    if (outcome.status === 'FAILED') {
-      setMutationError(outcome.error.message);
-    }
+  const handleFavorite = (kitchenId: string) => {
+    if (!favoriteKitchens.identityId || toggleFavoriteKitchen.isPending) return;
+    toggleFavoriteKitchen.mutate({kitchenId, favorite: favoriteKitchenIds.has(kitchenId)});
   };
 
-  const handleFavoriteToggle = useCallback(
-    (menuItemId: string, favorite: boolean) => {
-      if (favorites.sessionRequired || toggleFavorite.isPending) return;
-      setMutationError(null);
-      toggleFavorite.mutate(
-        {menuItemId, favorite},
-        {onError: () => setMutationError('Favorite could not be updated. Please try again.')},
-      );
-    },
-    [favorites.sessionRequired, toggleFavorite],
-  );
-
-  const handleAdd = (dishId: string) => {
-    setMutationError(null);
-    const dish = dishes.find(candidate => candidate.id === dishId);
-    const otherKitchen =
-      dish && cartSnapshot?.lines.find(line => line.kitchenId !== dish.kitchenId);
-    if (dish && otherKitchen && cartSnapshot) {
-      const expectedSnapshot = cartSnapshot;
-      askKitchenSwitch({
-        cartLines: expectedSnapshot.lines,
-        newDish: {
-          name: dish.itemName,
-          kitchenName: dish.kitchenDisplayName ?? dish.kitchenName,
-          priceLabel: formatDishDetailPrice(dish.price, dish.currency),
-          imageUrl: dish.primaryImageUrl,
-        },
-        onReplace: () => {
-          dispatch(
-            switchCartKitchen({
-              expectedSnapshot,
-              menuItemId: dish.id,
-              quantity: 1,
-              expectedKitchenId: dish.kitchenId,
-            }),
-          ).then(handleMutationOutcome);
-        },
-      });
-      return;
-    }
-    dispatch(addCartItem({menuItemId: dishId, quantity: 1})).then(handleMutationOutcome);
-  };
-
-  const handleIncrease = (line: CartLine) => {
-    setMutationError(null);
-    dispatch(
-      setCartItemQuantity({
-        lineId: line.lineId,
-        quantity: line.quantity + 1,
-      }),
-    ).then(handleMutationOutcome);
-  };
-
-  const handleDecrease = (line: CartLine) => {
-    setMutationError(null);
-    if (line.quantity <= 1) {
-      dispatch(removeCartItem({lineId: line.lineId})).then(handleMutationOutcome);
-      return;
-    }
-    dispatch(
-      setCartItemQuantity({
-        lineId: line.lineId,
-        quantity: line.quantity - 1,
-      }),
-    ).then(handleMutationOutcome);
-  };
-
-  const openDishDetail = useCallback(
-    (dishId: string) => {
-      navigation.navigate('CustomerDishDetail', {menuItemId: dishId});
+  const openKitchen = useCallback(
+    (kitchenId: string) => {
+      navigation.navigate('CustomerKitchenProfile', {kitchenId});
     },
     [navigation],
   );
@@ -799,7 +504,7 @@ export function CustomerHomeScreen() {
   };
 
   const clearFilters = () => {
-    handleClearSearch();
+    resetListPosition();
     setSelectedCategory(null);
     dispatch(
       discoveryFilterActions.filtersCleared({
@@ -867,78 +572,20 @@ export function CustomerHomeScreen() {
       return (
         <TerminalState
           illustration="loadError"
-          title="Meals could not be loaded"
+          title="Kitchens could not be loaded"
           description={queryError.message}
           actionLabel="Try again"
           onAction={retryFeed}
         />
       );
     }
-    if (search.isDebouncing && draftSearchActive) {
-      return (
-        <View accessibilityLiveRegion="polite" style={styles.searchUpdating}>
-          <ActivityIndicator color={colors.flameRed} />
-          <Text style={styles.searchUpdatingText}>Updating search results…</Text>
-        </View>
-      );
-    }
-    if (hasFilters && dishes.length > 0) {
-      if (searchActive && feed.hasNextPage) {
-        return (
-          <TerminalState
-            illustration="search"
-            title="No match in the loaded results yet"
-            description="More live nearby results are available. Search the next page or clear your search."
-            actionLabel="Search next page"
-            onAction={loadNextPage}
-            secondaryActionLabel="Clear search"
-            onSecondaryAction={handleClearSearch}
-          />
-        );
-      }
-      if (searchActive) {
-        return (
-          <CustomerEmptyState
-            model={customerEmptyStateAdapters.noSearchResults(search.query)}
-            onAction={actionId => {
-              if (actionId === 'CLEAR_SEARCH') {
-                handleClearSearch();
-              } else if (actionId === 'BROWSE_MEALS') {
-                clearFilters();
-              }
-            }}
-            testID="customer-home-no-search-results"
-          />
-        );
-      }
-      // Label filters match loaded pages only: keep loading before saying nothing matches.
-      if (
-        loadMoreForLabels ||
-        (labelFilterActive && (feed.isFetchingNextPage || dishLabels.pending))
-      ) {
-        return <HomeFeedSkeleton />;
-      }
-      return (
-        <TerminalState
-          illustration="search"
-          title="No matching meals"
-          description="Try a different category or filter."
-          actionLabel="Clear filters"
-          onAction={clearFilters}
-        />
-      );
-    }
-    if (kitchenDiscovery.isPending) {
-      // Wait for the kitchen count so the coming-soon page doesn't follow a flash of this state.
-      return <HomeFeedSkeleton />;
-    }
     return (
       <TerminalState
-        illustration="comingSoonArea"
-        title={comingSoonTitle(selectedLocation?.displayName)}
-        description="Home chefs don't cook near this address yet. Try another address."
-        actionLabel="Change delivery address"
-        onAction={() => setLocationSelectorVisible(true)}
+        illustration="search"
+        title="No matching kitchens"
+        description="Try a different category or filter."
+        actionLabel="Clear filters"
+        onAction={clearFilters}
       />
     );
   })();
@@ -1017,7 +664,7 @@ export function CustomerHomeScreen() {
             </Pressable>
           </View>
 
-          <HomePromoAndKitchens diets={appliedFilters.diets} />
+          <HomePromo />
 
           {nothingLoaded ? null : (
             <View style={styles.mindHeadingRow}>
@@ -1137,11 +784,11 @@ export function CustomerHomeScreen() {
           ListFooterComponent={
             feed.isFetchingNextPage ? (
               <ActivityIndicator
-                accessibilityLabel="Loading more meals"
+                accessibilityLabel="Loading more kitchens"
                 color={colors.flameRed}
                 style={styles.footerLoader}
               />
-            ) : !feed.hasNextPage && visibleDishes.length > 0 ? (
+            ) : !feed.hasNextPage && kitchens.length > 0 ? (
               <Pressable
                 accessibilityHint="Scrolls back to the top of Home"
                 accessibilityLabel="Back to top"
@@ -1165,8 +812,8 @@ export function CustomerHomeScreen() {
           refreshControl={
             <RefreshControl
               colors={[colors.flameRed]}
-              onRefresh={retryFeed}
-              refreshing={feed.isRefetching && !feed.isFetchingNextPage}
+              onRefresh={pullToRefresh}
+              refreshing={pullRefreshing}
               tintColor={colors.flameRed}
             />
           }
@@ -1174,7 +821,7 @@ export function CustomerHomeScreen() {
             if (item.kind === 'categories') {
               return (
                 <View onLayout={event => setRailHeight(event.nativeEvent.layout.height)}>
-                  {/* The white behind the row shrinks from its top with the photos, so the dishes show through the freed strip. */}
+                  {/* The white behind the row shrinks from its top with the photos, so the kitchens show through the freed strip. */}
                   <Animated.View
                     pointerEvents="none"
                     style={[
@@ -1197,22 +844,18 @@ export function CustomerHomeScreen() {
               );
             }
 
-            if (item.kind === 'popular-header') {
+            if (item.kind === 'kitchens-header') {
               return (
                 <View>
                   <View style={styles.sectionHeadingRow}>
-                    <Text style={styles.sectionTitle}>Popular near you</Text>
-                    <Text style={styles.sectionCaption}>
-                      From home kitchens close to you
-                    </Text>
+                    <Text accessibilityRole="header" style={styles.sectionTitle}>Kitchens near you</Text>
+                    {allOffline ? (
+                      <Text style={styles.sectionCaption}>
+                        No kitchen is available right now. You can still open one to see its menu.
+                      </Text>
+                    ) : null}
                   </View>
-                  {mutationError ? (
-                    <RecoverableErrorBanner
-                      message={mutationError}
-                      style={styles.inlineNotice}
-                    />
-                  ) : null}
-                  {queryError && dishes.length > 0 ? (
+                  {queryError && kitchens.length > 0 ? (
                     offline ? (
                       <OfflineNotice
                         message={queryError.message}
@@ -1240,25 +883,13 @@ export function CustomerHomeScreen() {
               );
             }
 
-            const cartLine = cartLinesByMenuItemId.get(item.dish.id) ?? null;
             return (
-              <DishCard
-                dish={item.dish}
-                adding={cartMutations[`menu:${item.dish.id}`]?.status === 'PENDING'}
-                cartLine={cartLine}
-                changingQuantity={
-                  cartLine
-                    ? cartMutations[`line:${cartLine.lineId}`]?.status === 'PENDING'
-                    : false
-                }
-                favorite={isFavoriteMenuItem(favorites.data, item.dish.id)}
-                favoritePending={toggleFavorite.isPending}
-                favoriteDisabled={favorites.sessionRequired}
-                onFavoriteToggle={handleFavoriteToggle}
-                onAdd={handleAdd}
-                onDecrease={handleDecrease}
-                onIncrease={handleIncrease}
-                onOpen={openDishDetail}
+              <HomeKitchenCard
+                kitchen={item.kitchen}
+                favorite={favoriteKitchenIds.has(item.kitchen.kitchenId)}
+                favoritePending={toggleFavoriteKitchen.isPending}
+                onFavorite={handleFavorite}
+                onPress={openKitchen}
               />
             );
           }}
@@ -1267,7 +898,7 @@ export function CustomerHomeScreen() {
           contentContainerStyle={[
             styles.listContent,
             {paddingBottom: listBottomPadding},
-            // Always room to keep the category row pinned, even for a category with one dish or none.
+            // Always room to keep the category row pinned, even for a category with one kitchen or none.
             railOffset > 0 && listViewportHeight > 0 && {minHeight: railOffset + listViewportHeight},
           ]}
         />
@@ -1431,198 +1062,6 @@ const styles = StyleSheet.create({
   inlineNotice: {
     marginHorizontal: spacing.md,
     marginBottom: spacing.sm,
-  },
-  dishCard: {
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  dishOpenPressed: {
-    opacity: 0.88,
-  },
-  mediaWrap: {
-    position: 'relative',
-    borderRadius: 18,
-    overflow: 'hidden',
-    backgroundColor: colors.surfaceMuted,
-  },
-  dishImage: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    backgroundColor: colors.surfaceMuted,
-  },
-  imageFallback: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // Dark, so the white name, heart and pill over it stay readable.
-    backgroundColor: '#8A6F62',
-  },
-  imageFallbackText: {
-    color: colors.white,
-    fontSize: typography.body,
-    fontWeight: fontWeight.semibold,
-  },
-  dishScrim: {
-    position: 'absolute',
-    left: 0,
-    bottom: 0,
-  },
-  favoriteGlass: {
-    position: 'absolute',
-    top: spacing.xs,
-    right: spacing.xs,
-    zIndex: 4,
-    width: touchTarget.minimum,
-    height: touchTarget.minimum,
-    borderRadius: radius.pill,
-    overflow: 'hidden',
-  },
-  favoriteButton: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: 'transparent',
-  },
-  availabilityPill: {
-    position: 'absolute',
-    top: spacing.sm,
-    left: spacing.sm,
-    zIndex: 3,
-    minHeight: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    overflow: 'hidden',
-  },
-  availabilityDot: {
-    width: 8,
-    height: 8,
-    borderRadius: radius.pill,
-    backgroundColor: colors.success,
-  },
-  // The soft shadow keeps white glass text readable on pale photos and the no-photo grey.
-  glassPillText: {
-    color: colors.white,
-    fontSize: typography.small,
-    fontWeight: fontWeight.semibold,
-    textShadowColor: 'rgba(31,27,25,0.45)',
-    textShadowRadius: 4,
-    textShadowOffset: {width: 0, height: 1},
-  },
-  photoText: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    bottom: spacing.sm,
-  },
-  photoName: {
-    color: colors.white,
-    fontSize: typography.heading,
-    fontWeight: fontWeight.bold,
-  },
-  photoKitchen: {
-    color: colors.white,
-    opacity: 0.92,
-    fontSize: typography.small,
-    fontWeight: fontWeight.medium,
-  },
-  dishBody: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingTop: spacing.sm,
-  },
-  dishFacts: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  price: {
-    flexShrink: 0,
-    color: colors.espressoBrown,
-    fontSize: typography.heading,
-    fontWeight: fontWeight.extrabold,
-  },
-  detailItem: {
-    flexShrink: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-  },
-  detailText: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontSize: typography.small,
-    fontWeight: fontWeight.medium,
-  },
-  // White, not glass or red: the one solid control on the card is the one that adds to the cart.
-  addButton: {
-    height: touchTarget.minimum,
-    minWidth: 96,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.white,
-    ...WHITE_CARD_SHADOW,
-  },
-  addButtonPressed: {
-    opacity: 0.86,
-    transform: [{scale: 0.96}],
-  },
-  addButtonText: {
-    color: colors.flameRedAccessible,
-    fontSize: typography.body,
-    fontWeight: fontWeight.bold,
-    letterSpacing: 0.6,
-  },
-  quantitySelector: {
-    height: touchTarget.minimum,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radius.pill,
-    backgroundColor: colors.white,
-    ...WHITE_CARD_SHADOW,
-  },
-  quantityButton: {
-    width: 40,
-    height: touchTarget.minimum,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quantityButtonPressed: {
-    opacity: 0.6,
-  },
-  quantityButtonDisabled: {
-    opacity: 0.45,
-  },
-  quantityButtonText: {
-    color: colors.flameRedAccessible,
-    fontSize: typography.heading,
-    fontWeight: fontWeight.bold,
-  },
-  quantityText: {
-    minWidth: 20,
-    textAlign: 'center',
-    color: colors.flameRedAccessible,
-    fontSize: typography.body,
-    fontWeight: fontWeight.bold,
-  },
-  searchUpdating: {
-    minHeight: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  searchUpdatingText: {
-    color: colors.textSecondary,
-    fontSize: typography.small,
   },
   footerLoader: {
     paddingVertical: spacing.lg,

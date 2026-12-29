@@ -17,21 +17,17 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 const mockDeleteToken = jest.fn(async () => undefined);
 const mockOpened: {handler?: (message: unknown) => void} = {};
-jest.mock(
-  '@react-native-firebase/messaging',
-  () => ({
-    getMessaging: () => 'messaging',
-    getToken: jest.fn(async () => 'token-1'),
-    deleteToken: () => mockDeleteToken(),
-    getInitialNotification: jest.fn(async () => null),
-    onNotificationOpenedApp: (_messaging: unknown, handler: (message: unknown) => void) => {
-      mockOpened.handler = handler;
-      return () => undefined;
-    },
-    onTokenRefresh: jest.fn(() => () => undefined),
-  }),
-  {virtual: true},
-);
+jest.mock('@react-native-firebase/messaging', () => ({
+  getMessaging: () => 'messaging',
+  getToken: jest.fn(async () => 'token-1'),
+  deleteToken: () => mockDeleteToken(),
+  getInitialNotification: jest.fn(async () => null),
+  onNotificationOpenedApp: (_messaging: unknown, handler: (message: unknown) => void) => {
+    mockOpened.handler = handler;
+    return () => undefined;
+  },
+  onTokenRefresh: jest.fn(() => () => undefined),
+}));
 const mockPost = jest.fn(async (..._args: unknown[]) => ({}));
 jest.mock('../../../core/http/httpClient', () => ({httpClient: {post: (...args: unknown[]) => mockPost(...args), get: jest.fn(), put: jest.fn()}}));
 const mockPrefs = {list: jest.fn(), set: jest.fn()};

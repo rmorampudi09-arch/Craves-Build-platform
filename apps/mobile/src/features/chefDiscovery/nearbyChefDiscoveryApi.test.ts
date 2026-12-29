@@ -71,6 +71,7 @@ describe('P34 nearby chef discovery API', () => {
         maxPreparationTimeMinutes: null,
         spiceLevel: null,
         sort: 'DISTANCE_ASC',
+        includeOffline: true,
       },
       signal: undefined,
       dedupeKey:
@@ -98,6 +99,20 @@ describe('P34 nearby chef discovery API', () => {
     expect(result.kitchens[0]).not.toHaveProperty('rating');
     expect(result.kitchens[0]).not.toHaveProperty('deliveryEtaMinutes');
     expect(result.kitchens[0]).not.toHaveProperty('isFavorite');
+  });
+
+  it('keeps who is offline and the dish photos, and still reads a server that sends neither', async () => {
+    const dishPhotoUrls = ['https://media.craves.test/dishes/1.jpg'];
+    getMock.mockResolvedValueOnce({
+      ...response,
+      kitchens: [{...response.kitchens[0], availableNow: false, dishPhotoUrls}],
+    });
+    const [offline] = (await nearbyChefDiscoveryApi.listNearbyKitchens(request)).kitchens;
+    expect(offline).toMatchObject({availableNow: false, dishPhotoUrls});
+
+    getMock.mockResolvedValueOnce(response);
+    const [older] = (await nearbyChefDiscoveryApi.listNearbyKitchens(request)).kitchens;
+    expect(older.availableNow).toBeUndefined();
   });
 
   it('keeps the chef picture on a kitchen, and still parses one without it', async () => {

@@ -422,7 +422,7 @@ function DishPicker({group, busy, onSet}: {group: GroupOrder; busy: boolean; onS
       </View>
     );
   }
-  const dishes = kitchen.data?.menuItems ?? [];
+  const dishes = kitchen.data && !kitchen.data.closed ? kitchen.data.menuItems : [];
   if (!dishes.length) {
     return (
       <View style={styles.center}>

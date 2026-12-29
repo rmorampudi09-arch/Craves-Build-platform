@@ -1,4 +1,4 @@
-import {decodePolyline, glideDuration, pointBetween, remainingRoute} from './orderRoute';
+import {decodePolyline, glideDuration, pointBetween, pointsInView, remainingRoute, waitsAtKitchen} from './orderRoute';
 
 // ~200 m apart going north (0.0018 deg latitude is about 200 m).
 const path = [0, 1, 2, 3].map(i => ({latitude: 17.4 + i * 0.0018, longitude: 78.4}));
@@ -63,5 +63,32 @@ describe('the gliding rider pin', () => {
     expect(glideDuration(5000)).toBe(5000);
     expect(glideDuration(40)).toBe(300);
     expect(glideDuration(60_000)).toBe(5000);
+  });
+});
+
+describe('what the order map shows', () => {
+  const kitchen = {latitude: 17.5, longitude: 78.4};
+  const home = {latitude: 17.48, longitude: 78.4};
+  const halfway = {latitude: 17.49, longitude: 78.4};
+  // About 330 m from the door.
+  const nearDoor = {latitude: 17.483, longitude: 78.4};
+
+  it('knows a rider reported at the kitchen pin has not left yet', () => {
+    expect(waitsAtKitchen(kitchen, {...kitchen})).toBe(true);
+    expect(waitsAtKitchen(kitchen, halfway)).toBe(false);
+    expect(waitsAtKitchen(null, halfway)).toBe(false);
+    expect(waitsAtKitchen(kitchen, null)).toBe(false);
+  });
+
+  it('keeps the kitchen, the rider and the door in view, then moves closer near the door', () => {
+    expect(pointsInView(home, halfway, kitchen)).toEqual([home, halfway, kitchen]);
+    expect(pointsInView(home, nearDoor, kitchen)).toEqual([home, nearDoor]);
+    expect(pointsInView(home, null, null)).toEqual([home]);
+    expect(pointsInView(null, null, null)).toEqual([]);
+  });
+
+  it('keeps the kitchen in view while the rider waits there, even when the door is close', () => {
+    const closeHome = {latitude: 17.497, longitude: 78.4};
+    expect(pointsInView(closeHome, {...kitchen}, kitchen)).toHaveLength(3);
   });
 });

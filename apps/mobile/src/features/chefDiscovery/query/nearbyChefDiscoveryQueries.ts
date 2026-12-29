@@ -1,10 +1,12 @@
+import {useCallback} from 'react';
+import {AppState} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
 import {
   useInfiniteQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
 import {createPrivateQueryKey} from '../../../app/query/queryKeys';
-import {queryStaleTimes} from '../../../app/query/queryPolicy';
 import {useAppSelector} from '../../../app/store/hooks';
 import type {CustomerBrowsingLocation} from '../../customerShell/state/customerShellSlice';
 import {
@@ -15,6 +17,8 @@ import {
 const CUSTOMER_ROLE = 'CUSTOMER' as const;
 const NEARBY_CHEF_DISCOVERY_DOMAIN = 'customer-nearby-chef-discovery';
 export const NEARBY_CHEF_DISCOVERY_MAX_RETAINED_PAGES = 10;
+/** Kitchens go live and offline all day; the server also keeps a list for two minutes. */
+const KITCHEN_LIST_STALE_MS = 2 * 60_000;
 
 export const nearbyChefDiscoveryQueryPrefix = [
   'craves',
@@ -78,6 +82,23 @@ export function invalidateNearbyChefDiscoveryQueries(
     .then(() => undefined);
 }
 
+/** Reads old kitchen lists again when the person comes back to the screen or the app, so live and offline stay true. */
+export function useKitchenListRefresh(): void {
+  const queryClient = useQueryClient();
+  useFocusEffect(
+    useCallback(() => {
+      const refresh = () => {
+        void queryClient.refetchQueries({queryKey: nearbyChefDiscoveryQueryPrefix, type: 'active', stale: true});
+      };
+      refresh();
+      const subscription = AppState.addEventListener('change', state => {
+        if (state === 'active') refresh();
+      });
+      return () => subscription.remove();
+    }, [queryClient]),
+  );
+}
+
 export function useNearbyChefDiscoveryQuery(
   options: NearbyChefDiscoveryQueryOptions,
 ) {
@@ -119,7 +140,7 @@ export function useNearbyChefDiscoveryQuery(
     getNextPageParam: getNextNearbyChefDiscoveryPage,
     maxPages: NEARBY_CHEF_DISCOVERY_MAX_RETAINED_PAGES,
     enabled: queryEnabled,
-    staleTime: queryStaleTimes.discoveryMs,
+    staleTime: KITCHEN_LIST_STALE_MS,
   });
 
   return {

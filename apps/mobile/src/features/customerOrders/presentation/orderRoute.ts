@@ -77,6 +77,22 @@ export function remainingRoute(
   return [courier, ...(rest.length ? rest : [path[path.length - 1]])];
 }
 
+/** The server reports a rider who is still near the kitchen at the kitchen pin itself, because the kitchen is a home. */
+export function waitsAtKitchen(kitchen: MapPoint | null, courier: MapPoint | null): boolean {
+  return Boolean(kitchen && courier && metersBetween(kitchen, courier) < 1);
+}
+
+/** What the map keeps in view: everything, then only the rider and the door once the rider is close to it. */
+export function pointsInView(
+  home: MapPoint | null,
+  courier: MapPoint | null,
+  kitchen: MapPoint | null,
+): MapPoint[] {
+  const nearDoor =
+    home && courier && !waitsAtKitchen(kitchen, courier) && metersBetween(home, courier) < 600;
+  return [home, courier, nearDoor ? null : kitchen].filter(point => point !== null);
+}
+
 /** How long the pin takes to reach a new position: the time since the previous one, between 0.3 and 5 seconds. */
 export function glideDuration(sinceLastMs: number): number {
   return Math.min(5000, Math.max(300, sinceLastMs));

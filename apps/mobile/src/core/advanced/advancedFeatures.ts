@@ -13,7 +13,6 @@ export type AdvancedFeatureId =
   | 'saved-feed'
   | 'food-lists'
   | 'group-orders'
-  | 'personalized'
   | 'taste-data'
   | 'chef-insights'
   | 'demand-forecast'
@@ -35,7 +34,6 @@ const KNOWN_IDS: ReadonlySet<string> = new Set<AdvancedFeatureId>([
   'saved-feed',
   'food-lists',
   'group-orders',
-  'personalized',
   'taste-data',
   'chef-insights',
   'demand-forecast',

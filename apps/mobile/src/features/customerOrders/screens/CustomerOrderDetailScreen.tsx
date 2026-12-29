@@ -656,9 +656,14 @@ export function CustomerOrderDetailScreen() {
               blurred={journey.kind === 'KITCHEN'}
               courier={courier}
               routePath={routePath}
+              orderId={order.id}
               home={home}
-              // Keeps the pins above the chip in the corner.
-              bottomInset={journey.kind === 'KITCHEN' ? 0 : spacing.xl}
+              homeName={address?.recipientName}
+              kitchen={tracking.data?.kitchenPin}
+              kitchenName={order.kitchenName}
+              chefPhotoUrl={kitchen.data?.chefPhotoUrl}
+              // Keeps the pins and the names under them above the chip in the corner.
+              bottomInset={journey.kind === 'KITCHEN' ? 0 : spacing.xl + spacing.lg}
               style={[styles.map, journey.kind === 'KITCHEN' ? styles.mapKitchen : styles.mapDelivery]}>
               {journey.kind === 'KITCHEN' ? (
                 <KitchenSteps step={journey.step} countdown={journey.countdown} />

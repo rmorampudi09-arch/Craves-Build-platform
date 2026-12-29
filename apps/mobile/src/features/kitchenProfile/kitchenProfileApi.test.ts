@@ -163,6 +163,7 @@ describe('P42 customer kitchen profile API contract', () => {
       1,
       `${PUBLIC_KITCHEN_PROFILE_PATH}/${kitchenId}`,
       {
+        params: {includeOffline: true},
         signal: undefined,
         dedupeKey: `customer-kitchen-profile:${kitchenId}`,
       },
@@ -171,6 +172,7 @@ describe('P42 customer kitchen profile API contract', () => {
       2,
       `${PUBLIC_KITCHEN_PROFILE_PATH}/${kitchenId}/menu-items`,
       {
+        params: {includeOffline: true},
         signal: undefined,
         dedupeKey: `customer-kitchen-profile-menu:${kitchenId}`,
       },
@@ -285,10 +287,17 @@ describe('P42 customer kitchen profile API contract', () => {
     ]);
   });
 
-  it('fails closed for inactive or mismatched kitchen data and non-sellable menu rows', () => {
-    expect(() =>
-      mapCustomerKitchenProfile({...kitchen, status: 'INACTIVE'}, []),
-    ).toThrow('This kitchen is no longer available.');
+  it('opens a kitchen its chef closed, marked closed, with its menu', () => {
+    const closed = mapCustomerKitchenProfile({...kitchen, status: 'INACTIVE'}, [firstMenuItem]);
+    expect(closed.closed).toBe(true);
+    expect(closed.menuItems).toHaveLength(1);
+    expect(mapCustomerKitchenProfile(kitchen, []).closed).toBe(false);
+  });
+
+  it('fails closed for suspended or mismatched kitchen data and non-sellable menu rows', () => {
+    for (const status of ['SUSPENDED', 'DRAFT']) {
+      expect(() => mapCustomerKitchenProfile({...kitchen, status}, [])).toThrow('This kitchen is no longer available.');
+    }
 
     expect(() =>
       mapCustomerKitchenProfile(kitchen, [

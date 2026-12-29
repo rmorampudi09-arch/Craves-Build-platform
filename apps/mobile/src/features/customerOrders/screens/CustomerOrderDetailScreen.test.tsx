@@ -37,6 +37,7 @@ const mockTracking: CustomerOrderTracking = {
   courierLocation: null,
   deliveryCode: '4821',
   routePath: null,
+  kitchenPin: null,
 };
 const mockNavigate = jest.fn();
 const mockRefetch = jest.fn();

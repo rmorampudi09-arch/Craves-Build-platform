@@ -46,6 +46,7 @@ import {
   useCustomerOrderDetailQuery,
   useCustomerOrderTrackingQuery,
 } from '../query/customerOrdersQueries';
+import {useCustomerOrderKitchenPresentationQuery} from '../query/customerOrderCatalogQueries';
 import {appSounds} from '../../../shared/sound/appSounds';
 
 type TrackingRoute = RouteProp<CustomerOrdersStackParamList, 'CustomerOrderTracking'>;
@@ -75,6 +76,7 @@ export function CustomerOrderTrackingScreen() {
   const tracking = useCustomerOrderTrackingQuery(route.params.orderId);
   // Usually cached by the order screen; it carries the delivery address pin.
   const order = useCustomerOrderDetailQuery(route.params.orderId).data;
+  const kitchen = useCustomerOrderKitchenPresentationQuery(order?.kitchenId ?? '');
   const projection = tracking.data;
   const refetchTracking = tracking.refetch;
   const invalidOrderId = tracking.invalidOrderId;
@@ -240,12 +242,16 @@ export function CustomerOrderTrackingScreen() {
         }
         blurred={!pickedUp}
         bottomInset={24}
+        chefPhotoUrl={kitchen.data?.chefPhotoUrl}
         courier={projection.courierLocation}
         routePath={routePath}
         orderId={route.params.orderId}
         home={home}
+        homeName={address?.recipientName}
         interactive
-        style={{height: Math.round(windowHeight * 0.46)}}>
+        kitchen={projection.kitchenPin}
+        kitchenName={order?.kitchenName}
+        style={{height: Math.round(windowHeight * 0.63)}}>
         {pickedUp ? null : (
           <View pointerEvents="none" style={styles.mapLocked}>
             <View style={styles.lockedNote}>

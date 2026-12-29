@@ -10,6 +10,7 @@ let mockAskOn: boolean;
 let mockDishesFailed: boolean;
 const mockRefetchDishes = jest.fn(async () => undefined);
 const mockPage = {items: []};
+let mockKitchens: object | undefined;
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({navigate: mockNavigate, goBack: jest.fn()})}));
 jest.mock('../../../app/store/hooks', () => ({
   useAppSelector: (select: (state: unknown) => unknown) =>
@@ -17,7 +18,7 @@ jest.mock('../../../app/store/hooks', () => ({
 }));
 jest.mock('../../../shared/components/ScreenShell', () => ({ScreenShell: 'ScreenShell'}));
 jest.mock('../../../shared/components/LifecycleStates', () => ({TerminalState: 'TerminalState'}));
-jest.mock('../../chefDiscovery/query/nearbyChefDiscoveryQueries', () => ({useNearbyChefDiscoveryQuery: () => ({data: undefined, isPending: false, refetch: jest.fn(async () => undefined)})}));
+jest.mock('../../chefDiscovery/query/nearbyChefDiscoveryQueries', () => ({useNearbyChefDiscoveryQuery: () => ({data: mockKitchens, isPending: false, refetch: jest.fn(async () => undefined)})}));
 jest.mock('../../home/query/homeFeedQueries', () => ({
   useHomeNearbyDishesQuery: () => ({data: {pages: [mockPage]}, isPending: false, isError: mockDishesFailed, refetch: mockRefetchDishes}),
 }));
@@ -43,6 +44,7 @@ beforeEach(() => {
   mockSmart = null;
   mockAskOn = false;
   mockDishesFailed = false;
+  mockKitchens = undefined;
 });
 afterEach(() => act(() => tree.unmount()));
 
@@ -79,4 +81,11 @@ it('says the search failed, not that nothing matches, when the dishes did not lo
   expect(failed.props.title).toBe('Search didn’t work');
   act(() => failed.props.onAction());
   expect(mockRefetchDishes).toHaveBeenCalled();
+});
+
+it('says which kitchens are not available right now', async () => {
+  const kitchen = (id: string, availableNow: boolean) => ({id, kitchenName: `sai ${id}`, displayName: null, description: null, distanceMeters: 1200, availableNow});
+  mockKitchens = {pages: [{kitchens: [kitchen('open', true), kitchen('closed', false)]}]};
+  await search('sai');
+  expect(texts()).toEqual(expect.arrayContaining(['Kitchen · 1.2 km away', 'Kitchen · 1.2 km away · Not available right now']));
 });

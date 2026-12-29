@@ -17,7 +17,7 @@ const APPROVED = {label: 'Approved', tone: 'ready'} as const;
 const UNDER_REVIEW = {label: 'Under review', tone: 'cooking'} as const;
 const NEEDS_UPDATE = {label: 'Needs update', tone: 'new'} as const;
 
-const ORDER = ['SELECTED_PROOF_FRONT', 'SELECTED_PROOF_BACK', 'FSSAI', 'KITCHEN_PHOTO_1', 'KITCHEN_PHOTO_2'];
+const ORDER = ['TAX_ID_CARD', 'SELECTED_PROOF_FRONT', 'SELECTED_PROOF_BACK', 'FSSAI', 'KITCHEN_PHOTO_1', 'KITCHEN_PHOTO_2'];
 
 /** The ID proof the chef chose in the application, as `Aadhaar card`. */
 function proofName(details: OnboardingState['details']): string {
@@ -29,6 +29,8 @@ function proofName(details: OnboardingState['details']): string {
 
 function titleOf(document: ChefEvidence, details: OnboardingState['details']): string {
   switch (document.documentType) {
+    case 'TAX_ID_CARD':
+      return 'PAN card';
     case 'SELECTED_PROOF_FRONT':
       return `${proofName(details)} · front`;
     case 'SELECTED_PROOF_BACK':
@@ -47,7 +49,7 @@ function titleOf(document: ChefEvidence, details: OnboardingState['details']): s
 }
 
 const iconOf = (documentType: string): IconName =>
-  documentType.startsWith('SELECTED_PROOF_') ? 'id-card' : documentType.startsWith('KITCHEN_PHOTO_') ? 'image' : 'document';
+  documentType === 'TAX_ID_CARD' || documentType.startsWith('SELECTED_PROOF_') ? 'id-card' : documentType.startsWith('KITCHEN_PHOTO_') ? 'image' : 'document';
 
 function fileRow(document: ChefEvidence, details: OnboardingState['details']): DocumentRow {
   const common = {icon: iconOf(document.documentType), title: titleOf(document, details), previewId: document.id};

@@ -28,6 +28,12 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 - A kitchen that takes no orders now sits below the open ones, on Home and in Kitchens, with "Not available right now". Its page shows the menu without Add.
 - Kitchen lists refresh when the customer comes back to the screen or the app, at most every two minutes.
 
+### Next version - PAN card and a second government ID for new chefs, 28 Dec 2026 (not released)
+
+- The chef application asks for the PAN card first, then a second government ID: Aadhaar, or another ID with its name (Driving Licence, Voter ID, Passport). A bank statement is no longer offered.
+- The form follows the server's list of required documents. With the older server, and for a chef who registered before the rule, it still asks for one proof.
+- Server, website and admin side: branch `feat/chef-pan-required`. Release this app before the server: versions without the PAN card slot cannot submit a new application once the server rule is live.
+
 ### Version 1.36.58 - Finish the advanced features, 23 Dec 2026
 
 - **Release the server first.** Production already lists these features as available, so the buttons show as soon as this version is installed (`docs/runbooks/advanced-features-release.md` on `main`'s side).

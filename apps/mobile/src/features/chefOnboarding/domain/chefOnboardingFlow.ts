@@ -1,5 +1,7 @@
 import type {ChefBankStatus} from '../../chefBankOnboarding/api/chefBankOnboardingApi';
 import {
+  panRequired,
+  proofChoices,
   proofNeedsBack,
   type ChefApplicationSummary,
   type OnboardingDetails,
@@ -26,7 +28,7 @@ export const CHEF_SECTION_TITLES: Record<ChefFormScreen, string> = {
 export const CHEF_SECTION_DESCRIPTIONS: Record<ChefFormScreen, string> = {
   personal: 'Tell us a little about yourself.',
   kitchen: 'Tell us where you prepare your food.',
-  documents: 'Upload a valid identity document.',
+  documents: 'Add the documents that show who you are.',
   bank: 'Add the account where you will receive your earnings.',
   review: 'Please check your details before submitting.',
   resume: 'Continue setting up your kitchen.',
@@ -97,6 +99,7 @@ export function completedSections(
     ),
     documents: Boolean(
       d?.proofKind &&
+        (!panRequired(state) || evidenceComplete(state, 'TAX_ID_CARD')) &&
         evidenceComplete(state, 'SELECTED_PROOF_FRONT') &&
         (!proofNeedsBack(d.proofKind, d.proofHasBack) || evidenceComplete(state, 'SELECTED_PROOF_BACK')),
     ),
@@ -110,7 +113,7 @@ export type ChefSectionProgress = 'complete' | 'in-progress' | 'not-started' | '
 const SECTION_DOCUMENTS: Record<ChefFormSection, readonly string[]> = {
   personal: [],
   kitchen: ['KITCHEN_PHOTO_1', 'KITCHEN_PHOTO_2'],
-  documents: ['SELECTED_PROOF_FRONT', 'SELECTED_PROOF_BACK'],
+  documents: ['TAX_ID_CARD', 'SELECTED_PROOF_FRONT', 'SELECTED_PROOF_BACK'],
   bank: [],
 };
 export function sectionForDocument(type: string): ChefFormSection | null {
@@ -307,7 +310,11 @@ export function validateChefSection(
     return errors;
   }
   if (section === 'documents') {
-    if (!details.proofKind) return [{field: 'proofKind', message: 'Choose your identity document.'}];
+    const pan = panRequired(state);
+    if (pan && !evidenceComplete(state, 'TAX_ID_CARD'))
+      return [{field: 'TAX_ID_CARD', message: 'Upload your PAN card.'}];
+    if (!proofChoices(state).some(([key]) => key === details.proofKind))
+      return [{field: 'proofKind', message: pan ? 'Choose your second government ID.' : 'Choose your identity document.'}];
     if (details.proofKind === 'OTHER_GOVERNMENT_ID' && !details.otherGovernmentId.trim())
       return [{field: 'otherGovernmentId', message: 'Enter the government ID name.'}];
     if (!evidenceComplete(state, 'SELECTED_PROOF_FRONT'))
@@ -320,7 +327,7 @@ export function validateChefSection(
 export const INCOMPLETE_MESSAGES: Record<ChefFormSection, string> = {
   personal: 'Complete your basic details before submitting your application.',
   kitchen: 'Complete your kitchen details and add both kitchen photos before submitting.',
-  documents: 'Upload your identity document before submitting your application.',
+  documents: 'Upload your identity documents before submitting your application.',
   bank: 'Confirm your bank details before submitting your application.',
 };
 

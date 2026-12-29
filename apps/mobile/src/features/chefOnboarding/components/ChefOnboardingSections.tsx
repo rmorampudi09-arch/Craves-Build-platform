@@ -29,6 +29,8 @@ import {OlaMapPicker, type MapPoint} from '../../maps/OlaMapPicker';
 import {
   PROOF_OPTIONS,
   chefOnboardingApi,
+  panRequired,
+  proofChoices,
   proofNeedsBack,
   type CallbackRequest,
   type LearningContent,
@@ -888,6 +890,7 @@ const PROOF_SHORT: Record<ProofKind, string> = Object.fromEntries(PROOF_OPTIONS)
 
 export function ChefIdentityDetails({flow}: Props) {
   const proof = flow.details.proofKind;
+  const pan = panRequired(flow.state);
   const locked = Boolean(flow.state?.documents.some(document => document.documentType.startsWith('SELECTED_PROOF_')));
   const twoSided = proofNeedsBack(proof, flow.details.proofHasBack);
   const proofError = fieldError(flow, 'proofKind');
@@ -899,10 +902,25 @@ export function ChefIdentityDetails({flow}: Props) {
   );
   return (
     <View style={ui.stack}>
-      <Card icon="id-card" title="Document type">
+      {pan ? (
+        <Card
+          done={Boolean(flow.state && evidenceComplete(flow.state, 'TAX_ID_CARD'))}
+          icon="id-card"
+          subtitle="Every chef needs a PAN card. Upload one clear photo."
+          title="PAN card">
+          <View style={ui.fields}>
+            <Upload emptyTitle="Add PAN card" flow={flow} label="PAN card" type="TAX_ID_CARD" />
+            <Text style={ui.muted}>JPG or PNG · up to 10 MB</Text>
+          </View>
+        </Card>
+      ) : null}
+      <Card
+        icon="id-card"
+        subtitle={pan ? 'Aadhaar, Driving Licence, Voter ID or Passport.' : undefined}
+        title={pan ? 'Second government ID' : 'Document type'}>
         <View style={ui.fields}>
           <View accessibilityRole="radiogroup" style={styles.choices}>
-            {PROOF_OPTIONS.map(([key, label]) => {
+            {proofChoices(flow.state).map(([key, label]) => {
               const selected = proof === key;
               return (
                 <Choice
@@ -951,7 +969,7 @@ export function ChefIdentityDetails({flow}: Props) {
           </View>
         </Card>
       ) : null}
-      {proof ? <Note>Make sure all four corners are visible, the text is readable and there is no glare.</Note> : null}
+      {proof || pan ? <Note>Make sure all four corners are visible, the text is readable and there is no glare.</Note> : null}
     </View>
   );
 }
@@ -1029,8 +1047,9 @@ export function ChefReviewDetails({flow}: Props) {
       <ReviewCard complete={completion.documents} flow={flow} icon="id-card" section="documents">
         <Rows
           rows={[
+            ...((panRequired(saved) ? [['PAN card', uploaded('TAX_ID_CARD')]] : []) as [string, string][]),
             [
-              'Document type',
+              panRequired(saved) ? 'Second ID' : 'Document type',
               d.proofKind
                 ? d.proofKind === 'OTHER_GOVERNMENT_ID' && d.otherGovernmentId
                   ? d.otherGovernmentId

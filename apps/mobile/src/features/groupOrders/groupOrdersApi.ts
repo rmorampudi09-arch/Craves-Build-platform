@@ -1,5 +1,6 @@
 import {apiClient} from '../../core/http/apiClient';
 import {toAppApiError} from '../../core/http/apiError';
+import {formatPrice} from '../../shared/format/rupees';
 
 const BASE = '/api/v1/advanced/group-orders';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -175,7 +176,7 @@ export const groupOrdersApi = {
   },
 };
 
-export const groupMoney = (paise: number) => `₹${Number.isInteger(paise / 100) ? paise / 100 : (paise / 100).toFixed(2)}`;
+export const groupMoney = (paise: number) => formatPrice(paise / 100);
 
 /** "Open for 42 min" / "Open for 2 h 5 min"; empty once the time has passed or is unknown. */
 export function timeLeftText(joinUntil: string | null, now = Date.now()): string {

@@ -11,6 +11,7 @@ import {shouldRetryQuery} from '../../../app/query/queryPolicy';
 import {useAppSelector} from '../../../app/store/hooks';
 import {isRouteNotPublished} from '../../../core/http/routeAvailability';
 import {appSounds} from '../../../shared/sound/appSounds';
+import {chefOrderWatch} from '../../../shared/sound/chefOrderWatch';
 import {
   CHEF_NOTIFICATION_PAGE_SIZE,
   chefNotificationInboxApi,
@@ -160,7 +161,8 @@ export function ChefOperationalProvider({children}: React.PropsWithChildren) {
     refetchInterval: query =>
       getChefOrderNearRealtimeIntervalMs({
         hasIdentity: identityId !== null,
-        isAppActive: appState === 'active',
+        // With the order watch on (Android), the list keeps refreshing behind another app so a new order can ring.
+        isAppActive: appState === 'active' || chefOrderWatch.available,
         failureCount: query.state.fetchFailureCount,
         hasTimedDecision: hasTimedDecision(query.state.data),
       }),
@@ -252,6 +254,14 @@ export function ChefOperationalProvider({children}: React.PropsWithChildren) {
 
   const orders = React.useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
   useLastChanceAlarm(orders, appState === 'active');
+  React.useEffect(() => {
+    if (!identityId) return undefined;
+    void chefOrderWatch.start();
+    return () => chefOrderWatch.stop();
+  }, [identityId]);
+  React.useEffect(() => {
+    if (appState === 'active') chefOrderWatch.clearAlert();
+  }, [appState]);
   React.useEffect(() => {
     if (identityId && ordersQuery.data) void appSounds.chefOrdersSeen(identityId, ordersQuery.data);
   }, [identityId, ordersQuery.data]);

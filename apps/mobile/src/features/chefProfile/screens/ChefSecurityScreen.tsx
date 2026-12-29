@@ -69,7 +69,7 @@ export function ChefSecurityScreen() {
         ) : null}
       </ListGroup>
       <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.note}>
-        To change your mobile number, contact support. You log in with a one-time code, so there's no password to manage.
+        To change your mobile number, contact support. You can always log in with a one-time code.
       </Text>
     </ChefScreen>
   );

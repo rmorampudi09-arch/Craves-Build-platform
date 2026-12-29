@@ -3,6 +3,7 @@ import {clearPrivateQueryCache} from '../../../app/query/queryCache';
 import {appQueryClient} from '../../../app/query/queryClient';
 import type {AppDispatch} from '../../../app/store/store';
 import {cartActions} from '../../cart/state/cartSlice';
+import {dishPicks} from '../../menuOptions/state/dishPicks';
 import {customerShellActions} from '../../customerShell/state/customerShellSlice';
 import {clearPrimaryPaymentMethod} from '../../payment/state/paymentMethodSlice';
 import {authActions} from './authSlice';
@@ -39,6 +40,7 @@ export async function completeLogout(
     }
   } finally {
     dispatch(cartActions.resetCartDomain());
+    dishPicks.clear().catch(() => undefined);
     dispatch(clearPrimaryPaymentMethod());
     dispatch(customerShellActions.resetCustomerShell());
     dispatch(authActions.signedOut());

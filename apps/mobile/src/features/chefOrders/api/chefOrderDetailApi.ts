@@ -3,6 +3,7 @@ import {
   parseOptionalOrderFields,
   type ChefOperationalDeliveryPartner,
 } from '../../chefShell/api/chefOperationalApi';
+import {orderChoicesText} from '../../menuOptions/domain/menuOptions';
 import type {ChefAcceptance} from '../../../shared/chefAcceptance/chefAcceptance';
 
 // Manifest marker for the APIM coverage check; screens fall back to Coming soon at runtime.
@@ -36,6 +37,8 @@ export interface ChefOrderDetailItem {
   unitPrice: number;
   quantity: number;
   lineTotal: number;
+  /** "Spice: Hot": what the customer picked for this dish. */
+  choicesText?: string;
 }
 
 export interface ChefOrderDeliveryAddress {
@@ -193,7 +196,9 @@ function parseOrderItem(value: unknown): ChefOrderDetailItem | null {
     return null;
   }
 
+  const choicesText = orderChoicesText(raw.chosenOptions);
   return {
+    ...(choicesText ? {choicesText} : {}),
     id,
     menuItemId,
     itemName,

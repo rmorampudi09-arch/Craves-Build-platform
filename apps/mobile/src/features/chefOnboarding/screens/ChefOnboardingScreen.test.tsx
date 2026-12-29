@@ -3,6 +3,7 @@ import {Text, TextInput} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {Button} from '../../../shared/components/Button';
 import {EMPTY_ONBOARDING, chefOnboardingApi, parseOnboardingState} from '../api/chefOnboardingApi';
+import {ChefOnboardingUpload} from '../components/ChefOnboardingUpload';
 import {DateOfBirthPicker} from '../components/ChefPickers';
 import {ChefOnboardingScreen} from './ChefOnboardingScreen';
 
@@ -105,6 +106,31 @@ describe('ChefOnboardingScreen', () => {
     expect(texts()).toContain('Your kitchen');
     // Applicants are told before uploading that these two photos become public on their kitchen page.
     expect(texts()).toContain('Two clear photos of where you cook. Customers see them on your kitchen page.');
+  });
+
+  it('asks for the PAN card first, then offers only other government IDs', async () => {
+    const saved = {...EMPTY_ONBOARDING, firstName: 'Asha', lastName: 'Rao', dateOfBirth: '1990-05-01', email: 'asha@example.com', kitchenName: 'Asha’s Kitchen', addressLine1: '12 Market Road', city: 'Hyderabad', state: 'Telangana', postalCode: '500001', latitude: 17.3, longitude: 78.4};
+    const photo = (documentType: string) => ({id: documentType, documentType, originalFileName: 'a.jpg', fileSizeBytes: 10, status: 'UPLOADED', reviewReason: null});
+    api.load.mockResolvedValue(
+      state({version: 2, details: saved, requiredDocuments: ['TAX_ID_CARD', 'SELECTED_PROOF_FRONT'], documents: [photo('KITCHEN_PHOTO_1'), photo('KITCHEN_PHOTO_2')]}),
+    );
+    await render();
+    await press('Continue application');
+    expect(texts()).toEqual(expect.arrayContaining(['PAN card', 'Second government ID', 'Aadhaar card', 'Other government ID']));
+    expect(texts()).not.toContain('Bank statement');
+    expect(tree.root.findAll(node => node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === 'PAN card')).toHaveLength(0);
+    await press('Save and continue');
+    expect(texts()).toContain('Upload your PAN card.');
+
+    // The message leaves once the file is up.
+    const withPan = state({version: 3, details: saved, requiredDocuments: ['TAX_ID_CARD', 'SELECTED_PROOF_FRONT'], documents: [photo('KITCHEN_PHOTO_1'), photo('KITCHEN_PHOTO_2'), photo('TAX_ID_CARD')]});
+    api.save.mockResolvedValue(withPan);
+    api.preview.mockResolvedValue('file:///pan.jpg');
+    api.upload.mockResolvedValue('TAX_ID_CARD');
+    api.load.mockResolvedValue(withPan);
+    const upload = tree.root.findAllByType(ChefOnboardingUpload).find(node => node.props.type === 'TAX_ID_CARD')!;
+    await act(async () => upload.props.onUpload('TAX_ID_CARD', {uri: 'file:///pan.jpg', name: 'pan.jpg', type: 'image/jpeg'}));
+    expect(texts()).not.toContain('Upload your PAN card.');
   });
 
   it('shows a submitted application on its status page', async () => {

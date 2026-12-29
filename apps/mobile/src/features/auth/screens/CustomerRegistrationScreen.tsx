@@ -51,7 +51,7 @@ export function CustomerRegistrationScreen({navigation}: Props) {
 
     // Email is optional, but one that is typed must be verified first: the server refuses it otherwise.
     if (email && !emailVerified) {
-      setError('email', {type: 'manual', message: 'Verify this email below, or clear it and add it later in Profile.'});
+      setError('email', {type: 'manual', message: 'Verify this email below, or clear it and add it later in Profile.'}, {shouldFocus: true});
       return;
     }
 
@@ -74,7 +74,8 @@ export function CustomerRegistrationScreen({navigation}: Props) {
       >;
 
       for (const [field, message] of fieldEntries) {
-        setError(field, {type: 'server', message});
+        // The first one is focused, which also scrolls it into view.
+        setError(field, {type: 'server', message}, {shouldFocus: field === fieldEntries[0][0]});
       }
 
       setServerError(
@@ -108,6 +109,7 @@ export function CustomerRegistrationScreen({navigation}: Props) {
           name="firstName"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="First name"
               autoCapitalize="words"
               autoComplete="name-given"
@@ -123,6 +125,7 @@ export function CustomerRegistrationScreen({navigation}: Props) {
           name="lastName"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Last name"
               autoCapitalize="words"
               autoComplete="name-family"
@@ -138,6 +141,7 @@ export function CustomerRegistrationScreen({navigation}: Props) {
           name="email"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Email address (optional)"
               keyboardType="email-address"
               autoCapitalize="none"

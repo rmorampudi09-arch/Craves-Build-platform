@@ -70,7 +70,7 @@ describe('buildChefOrderTimeline', () => {
   it('ends a rejected or cancelled order where it stopped', () => {
     expect(summary(buildChefOrderTimeline({...base, status: 'CHEF_REJECTED', prepTimeMinutes: null}))).toEqual([
       ['Order placed', 'done', '12:08 PM'],
-      ['You rejected the order', 'done', '12:10 PM'],
+      ['You rejected the order', 'stopped', '12:10 PM'],
     ]);
     expect(buildChefOrderTimeline({...base, status: 'CANCELLED'}).map(step => step.label)).toEqual(['Order placed', 'Order cancelled']);
   });
@@ -106,13 +106,13 @@ describe('buildChefOrderTimeline', () => {
       ...base,
       status: 'CHEF_REJECTED',
       chefAcceptance: {requestedAt: null, expiresAt: null, lastChanceAt: null, rejectionCode, clockOffsetMs: 0},
-    })[1].label;
+    })[1];
 
   it('aTimedOutOrderSaysNoAnswerInTime', () => {
-    expect(rejected('CHEF_ACCEPTANCE_TIMEOUT')).toBe('No answer in time');
+    expect(rejected('CHEF_ACCEPTANCE_TIMEOUT')).toMatchObject({label: 'No answer in time', state: 'stopped'});
   });
 
   it('aDeclineStillSaysYouRejected', () => {
-    expect(rejected('CHEF_DECLINED')).toBe('You rejected the order');
+    expect(rejected('CHEF_DECLINED')).toMatchObject({label: 'You rejected the order', state: 'stopped'});
   });
 });

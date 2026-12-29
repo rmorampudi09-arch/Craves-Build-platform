@@ -1,6 +1,8 @@
 import React from 'react';
 import {uuid} from 'expo-modules-core';
 import {toAppApiError} from '../../../core/http/apiError';
+import {photoText} from '../../../core/media/photoText';
+import {readPhoto} from '../../../core/media/readPhoto';
 import {chefOnboardingApi} from '../../chefOnboarding/api/chefOnboardingApi';
 import {
   buildChefBankSubmission,
@@ -35,6 +37,8 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
   const [confirmation, setConfirmation] = React.useState('');
   const [ifsc, setIfsc] = React.useState('');
   const [consent, setConsent] = React.useState(false);
+  // The name the bank answered for what is typed. Shown first; the next press saves.
+  const [shownName, setShownName] = React.useState<string | null>(null);
   const [showAccount, setShowAccount] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -42,6 +46,8 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
   const [lookup, setLookup] = React.useState<'idle' | 'loading' | 'failed'>('idle');
   const [lookupError, setLookupError] = React.useState('');
   const [lookupRetry, setLookupRetry] = React.useState(0);
+  const [reading, setReading] = React.useState(false);
+  const [readMessage, setReadMessage] = React.useState('');
   const pending = React.useRef<ChefBankSubmission | null>(null);
   const inFlight = React.useRef(false);
 
@@ -75,13 +81,19 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
   const edit = (change: () => void) => {
     pending.current = null;
     setError(null);
+    setShownName(null);
     change();
   };
 
   const mismatch = confirmation.length > 0 && confirmation.length >= account.length && confirmation !== account;
   const matches = account.length > 0 && confirmation === account;
   const valid =
-    ACCOUNT_PATTERN.test(account) && matches && IFSC_PATTERN.test(ifsc) && branch?.ifsc === ifsc && consent && holderName.length >= 2;
+    matches &&
+    consent &&
+    holderName.length >= 2 &&
+    ACCOUNT_PATTERN.test(account) &&
+    IFSC_PATTERN.test(ifsc) &&
+    branch?.ifsc === ifsc;
 
   const clear = () => {
     pending.current = null;
@@ -91,6 +103,42 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     setConsent(false);
     setShowAccount(false);
     setError(null);
+    setShownName(null);
+  };
+
+  // Fills the account number and IFSC from a passbook or cheque photo. The chef still types the number a second time.
+  const readFromPhoto = async () => {
+    if (reading) return;
+    setReading(true);
+    setReadMessage('');
+    try {
+      const body = await readPhoto('CHEF_DOCUMENT');
+      if (body === null) return;
+      const fields = (body as {fields?: Record<string, unknown>}).fields ?? {};
+      const clean = (value: unknown) => (typeof value === 'string' ? value.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+      const readAccount = clean(fields.accountNumber);
+      const readIfsc = clean(fields.ifsc);
+      const gotAccount = ACCOUNT_PATTERN.test(readAccount);
+      const gotIfsc = IFSC_PATTERN.test(readIfsc);
+      if (gotAccount || gotIfsc) {
+        edit(() => {
+          if (gotAccount) {
+            setAccount(readAccount);
+            setConfirmation('');
+          }
+          if (gotIfsc) setIfsc(readIfsc);
+        });
+      }
+      setReadMessage(
+        gotAccount || gotIfsc
+          ? photoText.bankCheck
+          : photoText.bankNothing,
+      );
+    } catch {
+      setReadMessage(photoText.bankNothing);
+    } finally {
+      setReading(false);
+    }
   };
 
   const save = async () => {
@@ -117,6 +165,19 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     setBusy(true);
     setError(null);
     try {
+      if (!shownName) {
+        // First press: show whose account this is. If the name can't be had right now, saving goes ahead;
+        // the server checks the name before any payout.
+        const found = await chefBankOnboardingApi.nameAtBank(submission).catch(() => null);
+        if (found?.status === 'INVALID') {
+          setError('The bank could not find this account. Check the details and try again.');
+          return;
+        }
+        if (found?.status === 'FOUND') {
+          setShownName(found.name);
+          return;
+        }
+      }
       const result = await chefBankOnboardingApi.submit(submission);
       clear();
       onSaved(result);
@@ -135,6 +196,7 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     ifsc,
     consent,
     showAccount,
+    shownName,
     busy,
     error,
     branch,
@@ -151,6 +213,9 @@ export function useBankAccountForm({holderName, currentId, onSaved}: BankAccount
     toggleConsent: () => edit(() => setConsent(value => !value)),
     toggleShowAccount: () => setShowAccount(value => !value),
     retryLookup: () => setLookupRetry(count => count + 1),
+    reading,
+    readMessage,
+    readFromPhoto,
     save,
     /** Forget everything typed (the chef chose to discard it). */
     reset: clear,

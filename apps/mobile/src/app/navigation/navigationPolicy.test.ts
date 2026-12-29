@@ -16,8 +16,8 @@ describe('navigationPolicy', () => {
     });
   });
 
-  it('enables customer shell chrome for the four customer tab routes', () => {
-    for (const routeName of ['Home', 'Chefs', 'Orders', 'Profile'] as const) {
+  it('shows the menu and the floating cart on the food tabs', () => {
+    for (const routeName of ['Home', 'Chefs'] as const) {
       expect(resolveRouteChromePolicy('Customer', routeName)).toEqual({
         bottomNavigationVisible: true,
         viewCartEligible: true,
@@ -34,6 +34,10 @@ describe('navigationPolicy', () => {
       'CustomerDishIngredients',
       'CustomerKitchenProfile',
       'CustomerSupportChat',
+      'CustomerOrderReview',
+      'CustomerProfileEdit',
+      'CustomerFavorites',
+      'CustomerPaymentMethods',
       'CustomerSettingsDeleteAccount',
     ] as const) {
       expect(isCurrentImmersiveRoute(routeName)).toBe(true);
@@ -57,6 +61,17 @@ describe('navigationPolicy', () => {
       viewCartEligible: false,
       immersive: true,
     });
+  });
+
+  it('keeps the menu but not the floating cart on Orders and Profile', () => {
+    for (const routeName of ['Orders', 'CustomerOrdersRoot', 'Profile', 'CustomerProfileRoot'] as const) {
+      expect(resolveRouteChromePolicy('Customer', routeName)).toEqual({
+        bottomNavigationVisible: true,
+        viewCartEligible: false,
+        immersive: false,
+      });
+    }
+    expect(resolveRouteChromePolicy('Customer', 'Home').viewCartEligible).toBe(true);
   });
 
   it('never makes customer cart chrome eligible in the chef domain', () => {

@@ -34,6 +34,8 @@ export interface CustomerOrderItem {
   unitPrice: CustomerOrderMoney;
   quantity: number;
   lineTotal: CustomerOrderMoney;
+  /** "Spice: Hot": the choices the dish was ordered with. */
+  choicesText?: string;
 }
 
 export interface CustomerOrderDeliveryAddress {
@@ -63,6 +65,8 @@ export interface CustomerOrder {
   deliveryFee: CustomerOrderMoney;
   grandTotal: CustomerOrderMoney;
   chefResponseNote: string | null;
+  /** What the customer wrote for the chef. */
+  chefNote?: string;
   prepTimeMinutes: number | null;
   deliveryAddress: CustomerOrderDeliveryAddress | null;
   items: readonly CustomerOrderItem[];

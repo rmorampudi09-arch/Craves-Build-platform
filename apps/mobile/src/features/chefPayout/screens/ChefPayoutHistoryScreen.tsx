@@ -140,9 +140,8 @@ export function ChefPayoutHistoryScreen() {
                   {group.items.map(payout => {
                     const view = payoutStatusView(payout.status);
                     const amount = formatRupees(Number(payout.amount), {paise: true});
-                    const subtitle = [`Requested ${asked(payout.createdAt)}`, payout.transferReference ? `Bank ref ${payout.transferReference}` : null]
-                      .filter(Boolean)
-                      .join('\n');
+                    // "Requested" is for the screen reader: beside a long status it would push the time onto a line of its own.
+                    const at = new Date(payout.createdAt);
                     const look = STATUS_ICONS[view.label] ?? {icon: 'wallet' as IconName, tone: 'red' as const};
                     return (
                       <ListRow
@@ -152,7 +151,7 @@ export function ChefPayoutHistoryScreen() {
                         iconTone={look.tone}
                         onPress={() => setOpened(payout)}
                         right={<StatusChip label={view.label} tone={view.tone} />}
-                        subtitle={subtitle}
+                        subtitle={`${formatDayLabel(at, now)}, ${formatTimeOfDay(at)}`}
                         title={amount}
                       />
                     );

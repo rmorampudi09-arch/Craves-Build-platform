@@ -267,7 +267,7 @@ function MyPlanCard({subscription, onOpen}: {subscription: CustomerSubscription;
             <View style={styles.mineTitleRow}>
               <Text
                 allowFontScaling={textDefaults.allowFontScaling}
-                numberOfLines={2}
+                numberOfLines={3}
                 style={[styles.planName, styles.grow]}>
                 {name}
               </Text>

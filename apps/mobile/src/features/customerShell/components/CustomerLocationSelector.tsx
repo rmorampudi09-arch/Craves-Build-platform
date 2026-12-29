@@ -175,9 +175,9 @@ export function CustomerLocationSelector({visible, onClose}: Props) {
   const commerceSelection = route.name === 'CustomerCart';
   const selectDelivery = useDeliveryLocationSelection(commerceSelection);
   const [editorTarget, setEditorTarget] = useState<DeliveryAddressEditorTarget | null>(null);
-  const selectedAddressId = commerceSelection
-    ? cartAddress.addressId
-    : selectedLocation?.addressId ?? null;
+  // Until an address is picked for the cart, the cart delivers to the browsing location.
+  const selectedAddressId =
+    (commerceSelection ? cartAddress.addressId : null) ?? selectedLocation?.addressId ?? null;
   const customerTabs = navigation.getParent<CustomerTabsNavigation>();
 
   const openEditor = (target: DeliveryAddressEditorTarget) => {

@@ -17,6 +17,8 @@ export interface IconButtonProps {
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
+  /** Leaves the page: drawn dark, like the back arrow, not red like an action. */
+  leaves?: boolean;
   variant?: 'plain' | 'surface' | 'primary';
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -28,6 +30,7 @@ export function IconButton({
   onPress,
   disabled = false,
   loading = false,
+  leaves = icon === 'arrow-left',
   variant = 'plain',
   style,
   testID,
@@ -35,7 +38,9 @@ export function IconButton({
   const reduceMotion = useReducedMotionPreference();
   const tile = useContext(IconTileContext);
   const blocked = disabled || loading;
-  const foreground = variant === 'primary' ? colors.white : colors.flameRed;
+  // Back is navigation, not an action: the same dark arrow on every page.
+  const foreground =
+    variant === 'primary' ? colors.white : leaves ? colors.espressoBrown : colors.flameRed;
 
   return (
     <Pressable

@@ -8,7 +8,9 @@ export type InboundRouteCandidate =
   | {kind: 'CHEF'}
   | {kind: 'ORDER'; orderId: string}
   | {kind: 'OFFER'}
-  | {kind: 'KITCHEN'; kitchenId: string};
+  | {kind: 'KITCHEN'; kitchenId: string}
+  | {kind: 'DELIVERY'; orderId: string}
+  | {kind: 'NOTICES'};
 
 export type InboundRouteDestination =
   | {kind: 'CUSTOMER_HOME'}
@@ -16,7 +18,9 @@ export type InboundRouteDestination =
   | {kind: 'CUSTOMER_ORDER_DETAIL'; orderId: string}
   | {kind: 'CUSTOMER_ORDER_TRACKING'; orderId: string}
   | {kind: 'CHEF_ORDER_DETAIL'; orderId: string}
-  | {kind: 'CUSTOMER_KITCHEN_PROFILE'; kitchenId: string};
+  | {kind: 'CUSTOMER_KITCHEN_PROFILE'; kitchenId: string}
+  | {kind: 'CUSTOMER_NOTICES'}
+  | {kind: 'CHEF_NOTICES'};
 
 export type InboundAuthorizedRole = 'CUSTOMER' | 'CHEF';
 
@@ -99,6 +103,17 @@ export function resolveInboundRoute(
         };
   }
 
+  if (candidate.kind === 'DELIVERY') {
+    return {
+      status: 'NAVIGATE',
+      destination: {kind: context.authorizedRole === 'CHEF' ? 'CHEF_ORDER_DETAIL' : 'CUSTOMER_ORDER_TRACKING', orderId: candidate.orderId},
+    };
+  }
+
+  if (candidate.kind === 'NOTICES') {
+    return {status: 'NAVIGATE', destination: {kind: context.authorizedRole === 'CHEF' ? 'CHEF_NOTICES' : 'CUSTOMER_NOTICES'}};
+  }
+
   if (candidate.kind === 'CUSTOMER') {
     return context.authorizedRole === 'CUSTOMER'
       ? {status: 'NAVIGATE', destination: {kind: 'CUSTOMER_HOME'}}
@@ -134,6 +149,8 @@ export function inboundDestinationKey(destination: InboundRouteDestination): str
     case 'CUSTOMER_HOME':
       return destination.kind;
     case 'CHEF_HOME':
+    case 'CUSTOMER_NOTICES':
+    case 'CHEF_NOTICES':
       return destination.kind;
     case 'CUSTOMER_ORDER_DETAIL':
     case 'CUSTOMER_ORDER_TRACKING':

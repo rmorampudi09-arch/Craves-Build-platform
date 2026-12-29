@@ -58,6 +58,10 @@ describe('cartInteractionPolicy', () => {
     };
 
     expect(recoveredCheckoutMatchesCurrentCart(checkout, baseSnapshot)).toBe(true);
+    // The bill counts the picked choices, the cart does not.
+    const withChoices = {...checkout, foodSubtotal: {amount: '78.25', currency: 'INR'}};
+    expect(recoveredCheckoutMatchesCurrentCart(withChoices, baseSnapshot, 3000)).toBe(true);
+    expect(recoveredCheckoutMatchesCurrentCart(withChoices, baseSnapshot)).toBe(false);
     expect(
       recoveredCheckoutMatchesCurrentCart(checkout, {
         ...baseSnapshot,

@@ -45,6 +45,7 @@ export function ChefSheet({visible, onClose, title, children, footer}: ChefSheet
 
 const styles = StyleSheet.create({
   sheet: {
+    flexShrink: 1,
     gap: spacing.sm,
     paddingTop: spacing.xs,
     paddingHorizontal: spacing.md,

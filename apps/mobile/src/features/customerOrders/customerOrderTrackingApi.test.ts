@@ -74,7 +74,16 @@ describe('P55 customer delivery tracking API', () => {
       courierLocation: null,
       deliveryCode: null,
       routePath: null,
+      kitchenPin: null,
     });
+  });
+
+  it('reads where to draw the kitchen, and ignores a malformed place', () => {
+    const kitchenPin = {latitude: 17.5, longitude: 78.4};
+    expect(parseCustomerOrderTrackingResponse(tracking({kitchenPin}))?.kitchenPin).toEqual(kitchenPin);
+    for (const bad of [undefined, null, 'x', {latitude: 17.5}, {latitude: 170, longitude: 78.4}]) {
+      expect(parseCustomerOrderTrackingResponse(tracking({kitchenPin: bad}))?.kitchenPin).toBeNull();
+    }
   });
 
   it('reads the road route string, and ignores a bad one', () => {

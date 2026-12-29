@@ -79,6 +79,8 @@ export type CustomerPaymentMethodsStackParamList = {CustomerPaymentMethods: unde
 export type CustomerHomeStackParamList = {
   CustomerHomeRoot: undefined;
   CustomerHomeSearch: undefined;
+  /** `text`: what was typed in search, to start the question with. */
+  CustomerAskCraves: {text?: string} | undefined;
   CustomerNotifications: undefined;
   CustomerSettingsSubscription: NavigatorScreenParams<CustomerMealPlanStackParamList> | undefined;
   CustomerFilterSort: CustomerFilterSortRouteParams;
@@ -125,6 +127,7 @@ export type CustomerSettingsChildStackParamList = {
 export type CustomerProfileStackParamList = {
   CustomerProfileRoot: undefined;
   CustomerProfileEdit: undefined;
+  CustomerTaste: undefined;
   CustomerAddresses: undefined;
   CustomerFavorites: undefined;
   CustomerNotifications: undefined;
@@ -233,12 +236,14 @@ export type ChefProductStackParamList = {
   ChefOrderDetail: ChefOrderDetailRouteParams;
   ChefMenuItemDetail: ChefMenuItemDetailRouteParams;
   /** `copyOfMenuItemId`: open the form pre-filled from that dish ("Duplicate dish"). */
-  ChefAddMenuItem: {copyOfMenuItemId?: string} | undefined;
+  /** `prefill`: a dish read from a menu photo, for the chef to check and save. */
+  ChefAddMenuItem: {copyOfMenuItemId?: string; prefill?: {itemName: string; price: string; description: string}} | undefined;
   ChefEditMenuItem: ChefMenuItemEditRouteParams;
   /** `step: 2` opens a plan on its meals ("Schedule" on a plan card). */
   ChefMealPlanEditor: {planId?: string; step?: 2};
   ChefNotifications: undefined;
   ChefDailyLimits: {planId?: string};
+  ChefMealHours: undefined;
   ChefPlanRequests: undefined;
   ChefPlanRequest: {requestId: string};
   ChefPlanSwapQuestion: {requestId: string; suggestionId: string};

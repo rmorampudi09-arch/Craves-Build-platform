@@ -4,6 +4,7 @@ import renderer, {act} from 'react-test-renderer';
 import {SheetModal} from './SheetModal';
 
 jest.mock('../../design/reducedMotion', () => ({useReducedMotionPreference: () => true}));
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 24, bottom: 16, left: 0, right: 0})}));
 
 describe('SheetModal', () => {
   it('shows the card while visible, closes at once, and the dim closes it', () => {

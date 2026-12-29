@@ -4,6 +4,7 @@ import type {
   CustomerOrderStatus,
   CustomerOrdersSnapshot,
 } from '../domain/customerOrderTypes';
+import {formatPrice} from '../../../shared/format/rupees';
 
 export type CustomerOrdersTabKey =
   | 'ALL'
@@ -31,7 +32,6 @@ export const CUSTOMER_ORDERS_LIFECYCLE_BUCKET_BLOCKER =
   'CUSTOMER_ORDERS_LIFECYCLE_BUCKET_MAPPING_AVAILABLE';
 
 export type CustomerOrderStatusTone =
-  | 'accent'
   | 'success'
   | 'warning'
   | 'danger'
@@ -124,19 +124,19 @@ export function getCustomerOrderStatusPresentation(
     case 'CHEF_ACCEPTANCE_PENDING':
       return {label: 'Awaiting chef', tone: 'warning'};
     case 'CHEF_ACCEPTED':
-      return {label: 'Chef accepted', tone: 'accent'};
+      return {label: 'Chef accepted', tone: 'success'};
     case 'PREPARING':
-      return {label: 'Preparing', tone: 'accent'};
+      return {label: 'Preparing', tone: 'success'};
     case 'READY_FOR_PICKUP':
       return {label: 'Ready for pickup', tone: 'success'};
     case 'OUT_FOR_DELIVERY':
-      return {label: 'Item picked up', tone: 'accent'};
+      return {label: 'Item picked up', tone: 'success'};
     case 'DELIVERED':
       return {label: 'Delivered', tone: 'success'};
     case 'CHEF_REJECTED':
       return {label: 'Chef declined', tone: 'danger'};
     case 'CANCELLED':
-      return {label: 'Cancelled', tone: 'muted'};
+      return {label: 'Cancelled', tone: 'danger'};
     case 'REFUND_PENDING':
       return {label: 'Refund pending', tone: 'warning'};
     case 'REFUNDED':
@@ -212,13 +212,13 @@ export function getCustomerOrderProgressPresentation(
         label: order.prepTimeMinutes
           ? `Estimated delivery • ${order.prepTimeMinutes} min preparation`
           : 'Estimated delivery is being updated',
-        tone: 'accent',
+        tone: 'success',
         icon: 'clock',
       };
     case 'READY_FOR_PICKUP':
       return {label: 'Waiting for pickup', tone: 'success', icon: 'check'};
     case 'OUT_FOR_DELIVERY':
-      return {label: 'Delivery in progress', tone: 'accent', icon: 'clock'};
+      return {label: 'Delivery in progress', tone: 'success', icon: 'clock'};
   }
 }
 
@@ -238,16 +238,7 @@ export function getCustomerOrderReferenceAction(
 }
 
 export function formatCustomerOrderMoney(money: CustomerOrderMoney): string {
-  const numericAmount = Number(money.amount);
-  const amount = Number.isFinite(numericAmount)
-    ? numericAmount.toFixed(Number.isInteger(numericAmount) ? 0 : 2)
-    : money.amount;
-
-  if (money.currency === 'INR') {
-    return `₹${amount}`;
-  }
-
-  return `${money.currency} ${amount}`;
+  return formatPrice(money.amount, money.currency);
 }
 
 export function getCustomerOrderDisplayReference(orderId: string): string {

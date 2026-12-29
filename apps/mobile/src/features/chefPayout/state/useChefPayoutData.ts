@@ -34,6 +34,14 @@ export function useChefPayoutData() {
     staleTime: 30_000,
   });
 
+  // A failed read shows nothing: the balance above already has the deduction taken off.
+  const deductionsQuery = useQuery({
+    queryKey: key('chef-refund-deductions'),
+    queryFn: ({signal}) => chefPayoutApi.getRefundDeductions(signal),
+    enabled: identityId !== null,
+    staleTime: 30_000,
+    retry: false,
+  });
   // Newest first, whatever order the server used.
   const ledger = React.useMemo(
     () => (ledgerQuery.data ? [...ledgerQuery.data].sort((a, b) => timeOf(b) - timeOf(a)) : NO_ENTRIES),
@@ -41,8 +49,8 @@ export function useChefPayoutData() {
   );
 
   const refresh = React.useCallback(async () => {
-    await Promise.allSettled([balanceQuery.refetch(), ledgerQuery.refetch(), bank.refetch()]);
-  }, [balanceQuery, ledgerQuery, bank]);
+    await Promise.allSettled([balanceQuery.refetch(), ledgerQuery.refetch(), bank.refetch(), deductionsQuery.refetch()]);
+  }, [balanceQuery, ledgerQuery, bank, deductionsQuery]);
 
   /** After a withdrawal: read the balance again here and on Home, which keeps its own copy. */
   const afterWithdrawal = React.useCallback(async () => {
@@ -55,6 +63,7 @@ export function useChefPayoutData() {
   return {
     balance: balanceQuery.data ?? null,
     balanceStatus: balanceQuery.status,
+    refundDeductions: deductionsQuery.data ?? null,
     ledger,
     ledgerStatus: ledgerQuery.status,
     /** The most entries the server returns in one read. */

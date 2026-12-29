@@ -112,7 +112,7 @@ export function AccountRouterScreen() {
       </Text>
       <Text style={styles.text}>
         {error?.message ??
-          'We are securely confirming your account role and onboarding status.'}
+          'This takes a few seconds.'}
       </Text>
       {error ? (
         <View style={styles.actions}>

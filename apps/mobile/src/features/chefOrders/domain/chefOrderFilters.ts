@@ -92,11 +92,11 @@ export function chefOrderStatusChip(status: ChefOperationalOrderStatus): {label:
     case 'READY_FOR_PICKUP':
       return {label: 'Ready', tone: 'ready'};
     case 'OUT_FOR_DELIVERY':
-      return {label: 'On the way', tone: 'info'};
+      return {label: 'On the way', tone: 'ready'};
     case 'DELIVERED':
       return {label: 'Delivered', tone: 'ready'};
     case 'CHEF_REJECTED':
-      return {label: 'Rejected', tone: 'done'};
+      return {label: 'Rejected', tone: 'cancelled'};
     case 'CANCELLED':
     case 'REFUND_PENDING':
     case 'REFUNDED':

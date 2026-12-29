@@ -3,6 +3,7 @@ import { httpClient } from '../../../core/http/httpClient';
 import { publicApiClient } from '../../../core/http/transport';
 import type { AuthTokenResponse, Identity } from '../domain/types';
 import { authApi } from './authApi';
+import { referralInviteStorage } from '../storage/referralInviteStorage';
 
 jest.mock('../../../core/http/httpClient', () => ({
   httpClient: {
@@ -17,6 +18,10 @@ jest.mock('../../../core/http/transport', () => ({
   },
 }));
 
+jest.mock('../storage/referralInviteStorage', () => ({
+  referralInviteStorage: { read: jest.fn().mockResolvedValue(null), clear: jest.fn().mockResolvedValue(undefined) },
+}));
+
 jest.mock('../../../core/security/refreshTokenStore', () => ({
   refreshTokenStore: {
     get: jest.fn(),
@@ -25,6 +30,8 @@ jest.mock('../../../core/security/refreshTokenStore', () => ({
 
 const getMock = httpClient.get as jest.Mock;
 const postMock = publicApiClient.post as jest.Mock;
+const inviteRead = referralInviteStorage.read as jest.Mock;
+const inviteClear = referralInviteStorage.clear as jest.Mock;
 
 function createIdentity(): Identity {
   return {
@@ -126,6 +133,38 @@ describe('authApi exact auth contracts', () => {
     ).resolves.toEqual(tokens);
 
     expect(postMock).toHaveBeenCalledWith(
+      '/api/v1/auth/firebase/exchange',
+      { firebaseIdToken: 'firebase-id-token' },
+      { timeout: 10000 },
+    );
+  });
+
+  it('sends a saved chef invite with the exchange and clears it', async () => {
+    const tokens = createTokenPair();
+    const invite = { attributionToken: 'payload.sig', termsVersion: 'terms-v1' };
+    inviteRead.mockResolvedValueOnce(invite);
+    postMock.mockResolvedValue({ data: tokens });
+
+    await expect(authApi.exchangeFirebaseToken('firebase-id-token')).resolves.toEqual(tokens);
+
+    expect(postMock).toHaveBeenCalledWith(
+      '/api/v1/auth/firebase/exchange',
+      { firebaseIdToken: 'firebase-id-token', referral: { ...invite, termsAccepted: true } },
+      { timeout: 10000 },
+    );
+    expect(inviteClear).toHaveBeenCalled();
+  });
+
+  it('signs in without the invite when auth refuses it', async () => {
+    const tokens = createTokenPair();
+    inviteRead.mockResolvedValueOnce({ attributionToken: 'payload.sig', termsVersion: 'old' });
+    postMock
+      .mockRejectedValueOnce(new AppApiError('CURRENT_REFERRAL_TERMS_ACCEPTANCE_REQUIRED', 'x', 409))
+      .mockResolvedValueOnce({ data: tokens });
+
+    await expect(authApi.exchangeFirebaseToken('firebase-id-token')).resolves.toEqual(tokens);
+
+    expect(postMock).toHaveBeenLastCalledWith(
       '/api/v1/auth/firebase/exchange',
       { firebaseIdToken: 'firebase-id-token' },
       { timeout: 10000 },

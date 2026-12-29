@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {httpClient} from '../../../core/http/httpClient';
 
 export const PUBLIC_KITCHEN_PROFILE_PATH = '/api/v1/catalog/kitchens';
-export const PUBLIC_KITCHEN_AVAILABILITY_AVAILABLE = false;
+export const PUBLIC_KITCHEN_AVAILABILITY_AVAILABLE = true;
 
 const kitchenIdSchema = z.string().uuid();
 const kitchenStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'INACTIVE', 'SUSPENDED']);

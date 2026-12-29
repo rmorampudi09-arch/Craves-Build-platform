@@ -154,7 +154,7 @@ export function CustomerPaymentMethodsScreen() {
   const cartContextError = snapshotStatus === 'ERROR';
 
   return (
-    <ScreenShell edges={['top']} keyboardAvoiding={false} testID="customer-payment-methods">
+    <ScreenShell edges={['top', 'bottom']} keyboardAvoiding={false} testID="customer-payment-methods">
       <View style={styles.root}>
         <View style={styles.header}>
           <Pressable

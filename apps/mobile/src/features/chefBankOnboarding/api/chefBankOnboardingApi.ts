@@ -196,10 +196,8 @@ export function buildChefBankSubmission(input: {
   if (accountHolderName.length < 2 || accountHolderName.length > 120) {
     throw new Error('CHEF_BANK_INVALID_ACCOUNT_HOLDER');
   }
-  if (
-    !ACCOUNT_PATTERN.test(accountNumber) ||
-    accountNumber !== accountNumberConfirmation
-  ) {
+  // A bank account only: the server refuses a UPI ID.
+  if (!ACCOUNT_PATTERN.test(accountNumber) || accountNumber !== accountNumberConfirmation) {
     throw new Error('CHEF_BANK_ACCOUNT_MISMATCH');
   }
   if (!IFSC_PATTERN.test(ifsc)) {
@@ -229,7 +227,26 @@ function requireStatus(value: unknown): ChefBankStatus {
   return parsed;
 }
 
+/** A UPI ID saved while UPI was offered has no last four digits: the server sends "UPI" as the bank and the masked ID as the branch. */
+export function savedUpiId(bank: ChefBankStatus | null | undefined): string | null {
+  return bank?.bankName === 'UPI' && bank.branchName ? bank.branchName : null;
+}
+
 export const chefBankOnboardingApi = {
+  /** The name the bank holds for the details typed, or null when it can't be had right now. Nothing is saved. */
+  async nameAtBank(
+    submission: ChefBankSubmission,
+    signal?: AbortSignal,
+  ): Promise<{status: 'FOUND'; name: string} | {status: 'INVALID'} | null> {
+    const raw = asRecord(
+      await httpClient.post<unknown>(`${CHEF_BANK_ROUTE}/name`, submission, {signal}),
+    );
+    if (raw?.status === 'INVALID') return {status: 'INVALID'};
+    return raw?.status === 'FOUND' && typeof raw.nameAtBank === 'string' && raw.nameAtBank && raw.nameAtBank.length <= 200
+      ? {status: 'FOUND', name: raw.nameAtBank}
+      : null;
+  },
+
   async getStatus(signal?: AbortSignal): Promise<ChefBankStatus> {
     return requireStatus(
       await httpClient.get<unknown>(CHEF_BANK_ROUTE, {

@@ -4,6 +4,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   View,
@@ -78,7 +79,9 @@ import {
   type PublicKitchenReviewSummary,
 } from '../../reviews/api/publicKitchenReviewsApi';
 import {refreshCartSnapshot} from '../../cart/state/cartRefresh';
+import {useAdvancedFeature} from '../../../core/advanced/advancedFeatures';
 import {GroupOrdersModal, useGroupOrdersOn} from '../../groupOrders/GroupOrders';
+import {PartyOrdersFlow} from '../../partyOrders/PartyOrdersFlow';
 import {useKitchenLoad} from '../../kitchenLoad/kitchenLoad';
 import {ReviewActions} from '../../reviews/components/ReviewActions';
 import {ReportLink} from '../../trustReports/ReportLink';
@@ -148,6 +151,13 @@ export function CustomerKitchenProfileScreen() {
   const busyMinutes = useKitchenLoad(route.params.kitchenId).load.extraMinutes;
   const groupOrdersOn = useGroupOrdersOn();
   const [groupOrdersOpen, setGroupOrdersOpen] = useState(false);
+  const partyOrdersOn = useAdvancedFeature('bulk-orders');
+  const [partyOpen, setPartyOpen] = useState(false);
+  // A page over this one takes its clock colour as it opens, and those pages are white.
+  const openPage = (open: (visible: boolean) => void) => {
+    StatusBar.setBarStyle('dark-content');
+    open(true);
+  };
   const availabilityQuery = useCustomerKitchenAvailabilityQuery(
     route.params.kitchenId,
   );
@@ -492,7 +502,7 @@ export function CustomerKitchenProfileScreen() {
       accessibilityRole="button"
       onPress={() => navigation.goBack()}
       style={({pressed}) => [headerControlStyle, pressed && styles.pressed]}>
-      <Icon name="arrow-left" surface={false} color={onPhoto ? colors.white : colors.flameRed} />
+      <Icon name="arrow-left" surface={false} color={onPhoto ? colors.white : colors.espressoBrown} />
     </Pressable>
   );
   const heartButton = (
@@ -512,12 +522,14 @@ export function CustomerKitchenProfileScreen() {
       backgroundColor={colors.white}
       edges={['bottom']}
       keyboardAvoiding={false}
-      statusBarStyle={onPhoto && !stripVisible ? 'light-content' : 'dark-content'}
+      statusBarStyle={onPhoto && !stripVisible && !groupOrdersOpen && !partyOpen ? 'light-content' : 'dark-content'}
       testID="customer-kitchen-profile">
       <View style={styles.screen}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={[styles.scrollContent, cartVisible && styles.scrollContentWithCart]}
+          // A sheet opened from this page is its child: without this, a first tap in the sheet only closes the keyboard.
+          keyboardShouldPersistTaps="handled"
           onMomentumScrollEnd={handleScroll}
           onScroll={handleScroll}
           scrollEventThrottle={16}
@@ -625,10 +637,20 @@ export function CustomerKitchenProfileScreen() {
                 <Pressable
                   accessibilityHint="Start a group order from this kitchen, or join one with a code"
                   accessibilityRole="button"
-                  onPress={() => setGroupOrdersOpen(true)}
+                  onPress={() => openPage(setGroupOrdersOpen)}
                   style={({pressed}) => [styles.groupButton, pressed && styles.pressed]}>
                   <Icon color={colors.flameRedAccessible} name="account" size={20} surface={false} />
                   <Text style={styles.groupButtonText}>Order with friends</Text>
+                </Pressable>
+              ) : null}
+              {partyOrdersOn && dishCount > 0 ? (
+                <Pressable
+                  accessibilityHint="Ask this kitchen for a price for a big order on a day you choose"
+                  accessibilityRole="button"
+                  onPress={() => openPage(setPartyOpen)}
+                  style={({pressed}) => [styles.groupButton, pressed && styles.pressed]}>
+                  <Icon color={colors.flameRedAccessible} name="calendar" size={20} surface={false} />
+                  <Text style={styles.groupButtonText}>Plan a party</Text>
                 </Pressable>
               ) : null}
               {profile.biography ? (
@@ -672,10 +694,10 @@ export function CustomerKitchenProfileScreen() {
               {PUBLIC_KITCHEN_REVIEWS_AVAILABLE && reviewSummary ? (
                 <View style={styles.section}>
                   <View style={styles.reviewHeadingRow}>
-                    <View>
+                    <View style={styles.reviewHeadingCopy}>
                       <Text style={styles.sectionTitle}>Ratings & reviews</Text>
                       <Text style={styles.sectionCaption}>
-                        Published customer feedback for this kitchen
+                        From customers who ordered here
                       </Text>
                     </View>
                     {reviewSummary.reviewCount > 0 &&
@@ -919,6 +941,9 @@ export function CustomerKitchenProfileScreen() {
         startKitchen={{id: route.params.kitchenId, name: kitchenName}}
         visible={groupOrdersOpen}
       />
+      {partyOpen ? (
+        <PartyOrdersFlow kitchen={{id: route.params.kitchenId, name: kitchenName}} onClose={() => setPartyOpen(false)} />
+      ) : null}
     </ScreenShell>
   );
 }
@@ -1124,6 +1149,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
+  reviewHeadingCopy: {flex: 1, minWidth: 0},
   reviewScorePill: {
     flexShrink: 0,
     alignItems: 'flex-end',

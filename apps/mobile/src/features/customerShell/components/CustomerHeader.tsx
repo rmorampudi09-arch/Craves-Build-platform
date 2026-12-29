@@ -72,6 +72,8 @@ const HEADER_ICON_SIZE = 44;
 const COLLAPSED_GAP = spacing.xs;
 const MEAL_PLANS_ICON = iconSize.sm;
 const MEAL_PLANS_PADDING_LEFT = 10;
+/** The row shares one line with the pill and the bell, so its text keeps its size. */
+const HEADER_MAX_FONT_SCALE = 1;
 
 interface Props {
   variant?: CustomerHeaderVariant;
@@ -166,7 +168,7 @@ export function CustomerHeader({
           <View style={styles.locationCopy}>
             {/* The title fills the row and carries the chevron inline: some Android fonts
                 under-measure bold text, so a shrink-to-fit label gets cut to "Ho…". */}
-            <Text numberOfLines={1} style={[styles.locationText, styles.locationTitle, {color: palette.title}]}>
+            <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} numberOfLines={1} style={[styles.locationText, styles.locationTitle, {color: palette.title}]}>
               {locationTitle}{' '}
               <Icon
                 name="chevron-down"
@@ -175,7 +177,7 @@ export function CustomerHeader({
                 surface={false}
               />
             </Text>
-            <Text numberOfLines={1} style={[styles.locationLine, {color: palette.line}]}>
+            <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} numberOfLines={1} style={[styles.locationLine, {color: palette.line}]}>
               {locationLine}
             </Text>
           </View>
@@ -239,7 +241,7 @@ function MealPlansPill({onPress, palette}: {onPress: () => void; palette: Header
         pressed && styles.mealPlansPressed,
       ]}>
       <Icon name="calendar-check" size={MEAL_PLANS_ICON} color={palette.icon} surface={false} />
-      <Text numberOfLines={1} style={[styles.mealPlansText, {color: palette.mealText}]}>
+      <Text maxFontSizeMultiplier={1} numberOfLines={1} style={[styles.mealPlansText, {color: palette.mealText}]}>
         Meal plans
       </Text>
     </Pressable>
@@ -317,6 +319,7 @@ function CollapsingMealPlans({
         <Icon name="calendar-check" size={MEAL_PLANS_ICON} color={palette.icon} surface={false} />
       </Animated.View>
       <Animated.Text
+        maxFontSizeMultiplier={1}
         numberOfLines={1}
         style={[
           styles.mealPlansText,

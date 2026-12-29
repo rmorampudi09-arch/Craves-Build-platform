@@ -14,6 +14,7 @@ import type {EmptyIllustrationName} from '../../../shared/components/EmptyIllust
 import {Icon} from '../../../shared/components/Icon';
 import {SkeletonBlock} from '../../../shared/components/Skeleton';
 import {useChefScheduledOrdersQueue} from '../../chefScheduledOrders/query/useChefScheduledOrdersQueue';
+import {ChefPartyRequestsRow} from '../../partyOrders/ChefPartyRequestsRow';
 import {acceptReadyMinutes} from '../../chefDashboard/domain/chefDashboardPresentation';
 import {RespondTimer, useAcceptanceCountdown} from '../../chefDashboard/components/RespondTimer';
 import type {ChefOperationalOrder} from '../../chefShell/api/chefOperationalApi';
@@ -281,6 +282,7 @@ export function ChefOrdersScreen() {
     if (list.length === 0 && filter === 'NEW') {
       return (
         <>
+          <ChefPartyRequestsRow onlyWaiting />
           <EmptyState
             illustration="newOrders"
             message="New orders show up here. Keep the app open while your kitchen is open."
@@ -303,6 +305,7 @@ export function ChefOrdersScreen() {
     }
     return (
       <>
+        {filter === 'NEW' ? <ChefPartyRequestsRow onlyWaiting /> : null}
         {list.map(order => (filter === 'NEW' ? renderNew(order) : filter === 'PREPARING' ? renderPreparing(order) : renderReady(order)))}
         {filter === 'READY' ? (
           <View style={styles.tip}>
@@ -318,7 +321,12 @@ export function ChefOrdersScreen() {
 
   const body = (() => {
     if (filter === 'SCHEDULED') {
-      return <ScheduledOrdersList onOpenOrder={openOrder} onSeeNew={() => showFilter('NEW')} orders={orders} queue={scheduled} />;
+      return (
+        <>
+          <ChefPartyRequestsRow />
+          <ScheduledOrdersList onOpenOrder={openOrder} onSeeNew={() => showFilter('NEW')} orders={orders} queue={scheduled} />
+        </>
+      );
     }
     if (loading) {
       return (

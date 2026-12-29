@@ -18,7 +18,7 @@ describe('customerTabs', () => {
     ]);
     expect(CUSTOMER_TABS.map(tab => tab.label)).toEqual([
       'Home',
-      'Chefs',
+      'Kitchens',
       'Orders',
       'Profile',
     ]);
@@ -46,7 +46,7 @@ describe('customerTabs', () => {
 
   it('maps every route to an explicit accessible icon definition', () => {
     expect(getCustomerTabDefinition('Home').icon).toBe('home');
-    expect(getCustomerTabDefinition('Chefs').icon).toBe('chef');
+    expect(getCustomerTabDefinition('Chefs').icon).toBe('meal');
     expect(getCustomerTabDefinition('Orders').icon).toBe('orders');
     expect(getCustomerTabDefinition('Profile').icon).toBe('account');
   });

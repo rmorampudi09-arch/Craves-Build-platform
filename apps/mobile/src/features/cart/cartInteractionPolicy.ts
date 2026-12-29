@@ -25,16 +25,21 @@ function canonicalDecimal(value: string): string | null {
   return fractional ? `${whole}.${fractional}` : whole;
 }
 
+/** `extraPaise`: what the picked choices add; the bill counts them and the server's cart does not. */
 export function recoveredCheckoutMatchesCurrentCart(
   checkout: Pick<CheckoutSession, 'foodSubtotal' | 'createdAt'>,
   snapshot: CartSnapshot | null,
+  extraPaise = 0,
 ): boolean {
   if (!snapshot || snapshot.lines.length === 0) return true;
+  const cartSubtotal = extraPaise
+    ? ((Math.round(Number(snapshot.totals.foodSubtotal.amount) * 100) + extraPaise) / 100).toFixed(2)
+    : snapshot.totals.foodSubtotal.amount;
   if (
     checkout.foodSubtotal.currency !== snapshot.totals.foodSubtotal.currency ||
     canonicalDecimal(checkout.foodSubtotal.amount) === null ||
     canonicalDecimal(checkout.foodSubtotal.amount) !==
-      canonicalDecimal(snapshot.totals.foodSubtotal.amount)
+      canonicalDecimal(cartSubtotal)
   ) {
     return false;
   }

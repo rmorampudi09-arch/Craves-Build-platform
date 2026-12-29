@@ -132,7 +132,7 @@ export function AddressSearchStep({
           maxLength={160}
           onChangeText={onChangeQuery}
           onRightIconPress={query ? () => onChangeQuery('') : undefined}
-          placeholder="Search for area, street or landmark"
+          placeholder="Search area, street, landmark"
           returnKeyType="search"
           rightIcon={query ? 'close' : undefined}
           rightIconAccessibilityLabel="Clear search"

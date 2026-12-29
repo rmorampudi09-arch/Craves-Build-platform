@@ -2,6 +2,7 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {borderWidth, colors, fontWeight, iconSize, spacing, textDefaults, touchTarget, typography} from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
+import {photoText} from '../../../core/media/photoText';
 import {InputField} from '../../../shared/components/InputField';
 import {ChefActionButton, ChefCard} from '../../chefShell/components/ui';
 import type {BankAccountForm} from '../state/useBankAccountForm';
@@ -17,6 +18,18 @@ export function BankAccountFields({form}: {form: BankAccountForm}) {
         rightIcon="lock"
         value={form.holderName}
       />
+      <ChefActionButton
+        busy={form.reading}
+        icon="camera"
+        label={photoText.bankRead}
+        onPress={form.readFromPhoto}
+        tone="neutral"
+      />
+      {form.readMessage ? (
+        <Text accessibilityLiveRegion="polite" allowFontScaling={textDefaults.allowFontScaling} style={styles.readMessage}>
+          {form.readMessage}
+        </Text>
+      ) : null}
       <InputField
         autoComplete="off"
         autoCorrect={false}
@@ -84,10 +97,20 @@ export function BankAccountFields({form}: {form: BankAccountForm}) {
           {form.consent ? <Icon color={colors.white} name="check" size={iconSize.xs} surface={false} /> : null}
         </View>
         <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.consentText}>
-          This is my own bank account. I agree that Craves may share these details and my contact information with
-          Razorpay to validate the account and pay my earnings.
+          This is my own bank account. I agree that Craves may share these details and my
+          contact information with its payment partner to validate the account and pay my earnings.
         </Text>
       </Pressable>
+      {form.shownName ? (
+        <ChefCard style={styles.name}>
+          <Text accessibilityLiveRegion="polite" allowFontScaling={textDefaults.allowFontScaling} style={styles.branchName}>
+            Name at the bank: {form.shownName}
+          </Text>
+          <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.muted}>
+            If this is your account, save it. If not, correct the details.
+          </Text>
+        </ChefCard>
+      ) : null}
     </View>
   );
 }
@@ -103,7 +126,7 @@ export function BankAccountSubmit({form}: {form: BankAccountForm}) {
       ) : null}
       <ChefActionButton
         disabled={!form.valid || form.busy}
-        label={form.busy ? 'Checking your account…' : 'Verify and save'}
+        label={form.busy ? 'Checking your account…' : form.shownName ? 'Save' : 'Verify and save'}
         onPress={() => {
           form.save().catch(() => undefined);
         }}
@@ -113,7 +136,9 @@ export function BankAccountSubmit({form}: {form: BankAccountForm}) {
 }
 
 const styles = StyleSheet.create({
+  readMessage: {color: colors.textSecondary, fontSize: typography.small},
   form: {gap: spacing.md},
+  name: {gap: spacing.xxs, padding: spacing.sm},
   ifsc: {gap: spacing.xs},
   branch: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm},
   branchText: {flex: 1, minWidth: 0},

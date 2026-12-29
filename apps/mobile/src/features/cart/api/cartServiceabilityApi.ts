@@ -1,6 +1,6 @@
 import {httpClient} from '../../../core/http/httpClient';
 
-export const CART_MAX_DELIVERY_RADIUS_METERS = 10_000;
+export const CART_MAX_DELIVERY_RADIUS_METERS = 5_000;
 
 export interface CartDiscoveryDish {
   menuItemId: string;
@@ -82,10 +82,10 @@ export async function checkCartServiceability(
 
   const [kitchenResponse, menuResponse] = await Promise.all([
     httpClient.get<unknown>(`/api/v1/discovery/kitchens?${query}`, {
-      dedupeKey: `cart-serviceability-kitchens:${latitude}:${longitude}:10000`,
+      dedupeKey: `cart-serviceability-kitchens:${latitude}:${longitude}:5000`,
     }),
     httpClient.get<unknown>(`/api/v1/discovery/menu-items?${query}`, {
-      dedupeKey: `cart-serviceability-menu:${latitude}:${longitude}:10000`,
+      dedupeKey: `cart-serviceability-menu:${latitude}:${longitude}:5000`,
     }),
   ]);
 

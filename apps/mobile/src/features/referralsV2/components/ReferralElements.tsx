@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import Copy from 'lucide-react-native/icons/copy';
-import { iconSize } from '../../../design/tokens';
+import { iconSize, radius } from '../../../design/tokens';
 import {
   referralColors,
   referralFonts,
@@ -193,8 +193,8 @@ const styles = StyleSheet.create({
     color: referralColors.muted,
   },
   button: {
-    minHeight: 44,
-    borderRadius: 8,
+    minHeight: 48,
+    borderRadius: radius.md,
     paddingVertical: 11,
     paddingHorizontal: 14,
     backgroundColor: referralColors.red,
@@ -210,14 +210,14 @@ const styles = StyleSheet.create({
   outlineButton: {
     backgroundColor: referralColors.white,
     borderWidth: 1,
-    borderColor: '#B5BAC3',
+    borderColor: referralColors.border,
     minHeight: 40,
   },
   outlineText: { color: referralColors.ink, fontFamily: referralFonts.regular },
   pressed: { opacity: 0.8 },
   copyBox: {
     backgroundColor: referralColors.fill,
-    borderRadius: 8,
+    borderRadius: radius.md,
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 12,

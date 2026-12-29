@@ -213,7 +213,8 @@ export function ChefRegistrationScreen({navigation}: Props) {
       >;
 
       for (const [field, message] of fieldEntries) {
-        setError(field, {type: 'server', message});
+        // The first one is focused, which also scrolls it into view.
+        setError(field, {type: 'server', message}, {shouldFocus: field === fieldEntries[0][0]});
       }
 
       setServerError(
@@ -258,6 +259,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="firstName"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="First name"
               autoCapitalize="words"
               autoComplete="name-given"
@@ -273,6 +275,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="lastName"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Last name"
               autoCapitalize="words"
               autoComplete="name-family"
@@ -288,6 +291,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="email"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Chef email"
               keyboardType="email-address"
               autoCapitalize="none"
@@ -321,6 +325,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="addressLine1"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Address line 1"
               autoCapitalize="words"
               value={field.value}
@@ -335,6 +340,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="addressLine2"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Address line 2 (optional)"
               autoCapitalize="words"
               value={field.value}
@@ -349,6 +355,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="landmark"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Landmark (optional)"
               autoCapitalize="words"
               value={field.value}
@@ -363,6 +370,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="city"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="City"
               autoCapitalize="words"
               value={field.value}
@@ -377,6 +385,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="state"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="State"
               autoCapitalize="words"
               value={field.value}
@@ -391,6 +400,7 @@ export function ChefRegistrationScreen({navigation}: Props) {
           name="postalCode"
           render={({field}) => (
             <InputField
+              ref={field.ref}
               placeholder="Postal code (optional)"
               autoCapitalize="characters"
               value={field.value}

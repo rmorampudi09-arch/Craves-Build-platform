@@ -31,6 +31,7 @@ import {Icon, type IconName} from '../../../shared/components/Icon';
 import {TerminalState} from '../../../shared/components/LifecycleStates';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
 import type {CustomerNotice} from '../../customerShell/api/customerShellApi';
+import {PartyOrdersFlow} from '../../partyOrders/PartyOrdersFlow';
 import {
   CUSTOMER_NOTIFICATION_CATEGORIES,
   buildCustomerNotificationCategoryCounts,
@@ -127,6 +128,7 @@ export function CustomerNotificationsScreen() {
   const markAllRead = useMarkAllCustomerNotificationsRead();
   const pendingOpenIds = useRef(new Set<string>());
   const [selectedCategory, setSelectedCategory] = useState<CustomerNotificationCategory>('ALL');
+  const [partyOpen, setPartyOpen] = useState(false);
 
   const notices = useMemo(
     () => notificationsQuery.data ?? [],
@@ -189,6 +191,10 @@ export function CustomerNotificationsScreen() {
 
         const destination = resolveCustomerNotificationDestination(notice);
         if (!destination) {
+          return;
+        }
+        if (destination.route === 'PartyRequests') {
+          setPartyOpen(true);
           return;
         }
         if (destination.route === 'CustomerSettingsDeleteAccount') {
@@ -414,6 +420,7 @@ export function CustomerNotificationsScreen() {
           windowSize={7}
         />
       </View>
+      {partyOpen ? <PartyOrdersFlow onClose={() => setPartyOpen(false)} /> : null}
     </ScreenShell>
   );
 }

@@ -29,6 +29,7 @@ import {
 } from '../presentation/savedCatalogPresentation';
 import {CustomerFavoriteHeartButton} from './CustomerFavoriteHeartButton';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
+import {formatPrice} from '../../../shared/format/rupees';
 
 interface Props {
   dish: SavedCatalogItem;
@@ -48,10 +49,8 @@ interface Props {
   onCheckCart: () => void;
 }
 
-function formatPrice(amount: number | null, currency: string | null): string | null {
-  if (amount === null || !currency) return null;
-  const value = Number.isInteger(amount) ? amount.toFixed(0) : amount.toFixed(2);
-  return currency === 'INR' ? `₹${value}` : `${currency} ${value}`;
+function savedPrice(amount: number | null, currency: string | null): string | null {
+  return amount === null || !currency ? null : formatPrice(amount, currency);
 }
 
 function foodTypeCopy(foodType: string | null): string | null {
@@ -88,7 +87,7 @@ export function CustomerFavoriteDishCard({
   const availability = availabilityCopyForItem(dish);
   const foodType = foodTypeCopy(dish.foodType);
   const meta = [dish.category ? menuCategoryLabel(dish.category) : null, foodType].filter(Boolean).join(' · ');
-  const price = formatPrice(dish.price, dish.currency);
+  const price = savedPrice(dish.price, dish.currency);
 
   return (
     <View

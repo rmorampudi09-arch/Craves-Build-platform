@@ -60,7 +60,7 @@ const CONTROLS: Step[] = [
   {
     icon: 'calendar-remove',
     title: 'Skip a meal',
-    body: "Skip any single meal up to 24 hours before it. A skipped meal is not added back to your plan, so pause instead if you'll be away for a full day.",
+    body: "Skip any single meal before the time shown on your plan. A skipped meal is not added back to your plan, so pause instead if you'll be away for a full day.",
   },
   {
     icon: 'close',
@@ -134,8 +134,8 @@ function StepList({steps}: {steps: Step[]}) {
                   ))}
                 </View>
                 <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.body}>
-                  When your pause days run out, your plan restarts by itself. To restart sooner, tap Resume at
-                  least 24 hours before the next meal.
+                  When your pause days run out, your plan restarts by itself. To restart sooner, tap Resume
+                  before the time shown on your plan.
                 </Text>
               </>
             ) : null}
@@ -182,7 +182,7 @@ export function MealPlanHowItWorksScreen({navigation}: Props) {
             Delivery
           </Text>
           <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.body}>
-            Meals come to your saved address. You can choose from chefs within 10 km of it. Each plan's page lists
+            Meals come to your saved address. You can choose from chefs within 5 km of it. Each plan's page lists
             its own meal times and rules.
           </Text>
         </View>

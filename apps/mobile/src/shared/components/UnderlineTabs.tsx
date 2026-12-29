@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {borderWidth, colors, fontWeight, radius, spacing, textDefaults, typography} from '../../design/tokens';
 
 export interface UnderlineTab<K extends string> {
@@ -14,60 +14,92 @@ export interface UnderlineTabsProps<K extends string> {
   tabs: readonly UnderlineTab<K>[];
   selected: K;
   onSelect: (key: K) => void;
-  /** true: equal-width tabs (two or three sections). false: tabs spread across the row (four or five lists). */
+  /** true: equal-width tabs (two or three sections). false: tabs spread across the row and scroll sideways when they do not fit. */
   fill?: boolean;
   accessibilityLabel?: string;
 }
 
+/** How much of the tab before the chosen one stays visible. */
+const PEEK = 48;
+
 /** Section tabs with a red underline under the chosen one, the same on the customer and chef sides. */
 export function UnderlineTabs<K extends string>({tabs, selected, onSelect, fill = false, accessibilityLabel}: UnderlineTabsProps<K>) {
-  return (
-    <View accessibilityLabel={accessibilityLabel} accessibilityRole="tablist" style={[styles.bar, !fill && styles.spread]}>
-      {tabs.map(tab => {
-        const on = tab.key === selected;
-        return (
-          <Pressable
-            accessibilityLabel={tab.accessibilityLabel ?? tab.label}
-            accessibilityRole="tab"
-            accessibilityState={{selected: on}}
-            key={tab.key}
-            onPress={() => onSelect(tab.key)}
-            style={[styles.tab, fill && styles.fillTab, on && styles.tabOn]}>
-            <Text
-              allowFontScaling={textDefaults.allowFontScaling}
-              maxFontSizeMultiplier={1.3}
-              numberOfLines={1}
-              style={[styles.label, fill && styles.fillLabel, on && styles.labelOn]}>
-              {tab.label}
+  const scroller = React.useRef<ScrollView>(null);
+  const tabStarts = React.useRef<Partial<Record<K, number>>>({});
+  // A chosen tab that is partly off the edge slides into view, with its neighbour still peeking.
+  const showTab = React.useCallback((key: K) => {
+    const start = tabStarts.current[key];
+    if (start !== undefined) scroller.current?.scrollTo({x: Math.max(0, start - PEEK), animated: true});
+  }, []);
+  React.useEffect(() => showTab(selected), [selected, showTab]);
+  const items = tabs.map(tab => {
+    const on = tab.key === selected;
+    return (
+      <Pressable
+        accessibilityLabel={tab.accessibilityLabel ?? tab.label}
+        accessibilityRole="tab"
+        accessibilityState={{selected: on}}
+        key={tab.key}
+        onLayout={event => {
+          tabStarts.current[tab.key] = event.nativeEvent.layout.x;
+          if (on) showTab(tab.key);
+        }}
+        onPress={() => onSelect(tab.key)}
+        style={[styles.tab, fill && styles.fillTab, on && styles.tabOn]}>
+        <Text
+          allowFontScaling={textDefaults.allowFontScaling}
+          maxFontSizeMultiplier={1.3}
+          numberOfLines={1}
+          style={[styles.label, fill && styles.fillLabel, on && styles.labelOn]}>
+          {tab.label}
+        </Text>
+        {tab.count ? (
+          <View style={styles.badge}>
+            <Text allowFontScaling={false} style={styles.badgeText}>
+              {tab.count > 99 ? '99+' : tab.count}
             </Text>
-            {tab.count ? (
-              <View style={styles.badge}>
-                <Text allowFontScaling={false} style={styles.badgeText}>
-                  {tab.count > 99 ? '99+' : tab.count}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  });
+  if (fill) {
+    return (
+      <View accessibilityLabel={accessibilityLabel} accessibilityRole="tablist" style={[styles.bar, styles.row]}>
+        {items}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.bar}>
+      <ScrollView
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole="tablist"
+        contentContainerStyle={[styles.row, styles.spread]}
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        ref={scroller}
+        showsHorizontalScrollIndicator={false}>
+        {items}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  row: {flexDirection: 'row'},
   bar: {
-    flexDirection: 'row',
     backgroundColor: colors.white,
     borderBottomWidth: borderWidth.standard,
     borderBottomColor: colors.border,
   },
-  spread: {justifyContent: 'space-between', paddingHorizontal: spacing.md},
+  spread: {flexGrow: 1, justifyContent: 'space-between', gap: spacing.xs, paddingHorizontal: spacing.md},
   tab: {
     minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: spacing.xxs,
     borderBottomWidth: 3,
     borderBottomColor: 'transparent',
     marginBottom: -borderWidth.standard,

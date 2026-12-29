@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import House from 'lucide-react-native/icons/house';
 import ChefHat from 'lucide-react-native/icons/chef-hat';
+import Utensils from 'lucide-react-native/icons/utensils';
 import ClipboardList from 'lucide-react-native/icons/clipboard-list';
 import UserRound from 'lucide-react-native/icons/user-round';
 import ChartNoAxesColumnIncreasing from 'lucide-react-native/icons/chart-no-axes-column-increasing';
@@ -11,6 +12,7 @@ import { bottomMenu } from '../../design/tokens';
 const MENU_ICONS = {
   home: House,
   chef: ChefHat,
+  meal: Utensils,
   orders: ClipboardList,
   account: UserRound,
   analytics: ChartNoAxesColumnIncreasing,

@@ -15,6 +15,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import {useVideoPlayer, VideoView} from 'expo-video';
 import {toAppApiError} from '../../../core/http/apiError';
+import {photoText} from '../../../core/media/photoText';
+import {readPhoto} from '../../../core/media/readPhoto';
 import {colors, elevation, fontWeight, radius, spacing, touchTarget, typography, iconSize} from '../../../design/tokens';
 import {Button} from '../../../shared/components/Button';
 import {Icon} from '../../../shared/components/Icon';
@@ -27,6 +29,8 @@ import {OlaMapPicker, type MapPoint} from '../../maps/OlaMapPicker';
 import {
   PROOF_OPTIONS,
   chefOnboardingApi,
+  panRequired,
+  proofChoices,
   proofNeedsBack,
   type CallbackRequest,
   type LearningContent,
@@ -146,6 +150,39 @@ function Upload({
   );
 }
 
+/**
+ * "Read it from a photo" for a chef's document: the fields that could be read are handed to the form, which says
+ * whether it could use any. Nothing is saved by reading; the chef checks and can change every field.
+ */
+function ReadDocumentLink({label, disabled, onRead}: {label: string; disabled?: boolean; onRead: (fields: Record<string, unknown>) => boolean}) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const read = async () => {
+    setBusy(true);
+    setNote('');
+    try {
+      const body = await readPhoto('CHEF_DOCUMENT');
+      if (body !== null) {
+        setNote(onRead((body as {fields?: Record<string, unknown>}).fields ?? {}) ? photoText.check : photoText.nothing);
+      }
+    } catch {
+      setNote(photoText.nothing);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={ui.fields}>
+      <LinkButton disabled={disabled || busy} icon="camera" label={busy ? photoText.reading : label} onPress={read} />
+      {note ? (
+        <Text accessibilityLiveRegion="polite" style={ui.muted}>
+          {note}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /* Basic details */
 
 export function ChefBasicDetails({flow}: Props) {
@@ -153,6 +190,16 @@ export function ChefBasicDetails({flow}: Props) {
   const nameError = fieldError(flow, 'fullName');
   const dobError = fieldError(flow, 'dateOfBirth');
   const emailError = fieldError(flow, 'email');
+  const typeName = (value: string) => {
+    setName(value);
+    const trimmed = value.trim();
+    const split = trimmed.lastIndexOf(' ');
+    flow.updateDetails(previous => ({
+      ...previous,
+      firstName: split > -1 ? trimmed.slice(0, split) : trimmed,
+      lastName: split > -1 ? trimmed.slice(split + 1) : '',
+    }));
+  };
   return (
     <View style={ui.stack}>
       <Card icon="account" title="About you">
@@ -165,16 +212,7 @@ export function ChefBasicDetails({flow}: Props) {
               editable={!flow.busy}
               invalid={Boolean(nameError)}
               maxLength={120}
-              onChangeText={value => {
-                setName(value);
-                const trimmed = value.trim();
-                const split = trimmed.lastIndexOf(' ');
-                flow.updateDetails(previous => ({
-                  ...previous,
-                  firstName: split > -1 ? trimmed.slice(0, split) : trimmed,
-                  lastName: split > -1 ? trimmed.slice(split + 1) : '',
-                }));
-              }}
+              onChangeText={typeName}
               placeholder="First and last name"
               value={name}
             />
@@ -188,6 +226,19 @@ export function ChefBasicDetails({flow}: Props) {
               value={flow.details.dateOfBirth}
             />
           </FieldShell>
+          <ReadDocumentLink
+            disabled={flow.busy}
+            label={photoText.idRead}
+            onRead={fields => {
+              // From an Aadhaar or PAN photo. An under-18 or unreadable date is left for the chef to choose.
+              const readName = typeof fields.name === 'string' ? fields.name.trim().replace(/\s+/g, ' ').slice(0, 120) : '';
+              const date = typeof fields.dateOfBirth === 'string' ? fields.dateOfBirth : '';
+              const born = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= '1900-01-01' && date <= adultCutoff() ? date : '';
+              if (readName.length >= 2) typeName(readName);
+              if (born) flow.field('dateOfBirth', born);
+              return readName.length >= 2 || Boolean(born);
+            }}
+          />
         </View>
       </Card>
       <Card icon="shield" subtitle="We’ll use these for updates about your application." title="Contact details">
@@ -633,6 +684,16 @@ export function ChefFssaiDetails({flow}: {flow: FssaiFlow}) {
           ) : null}
         </View>
       </FieldShell>
+      <ReadDocumentLink
+        disabled={flow.busy}
+        label={photoText.fssaiRead}
+        onRead={fields => {
+          const number = typeof fields.fssaiNumber === 'string' ? fields.fssaiNumber.replace(/\D/g, '') : '';
+          if (number.length !== 14) return false;
+          flow.field('fssaiNumber', number);
+          return true;
+        }}
+      />
     </Card>
   );
 }
@@ -829,6 +890,7 @@ const PROOF_SHORT: Record<ProofKind, string> = Object.fromEntries(PROOF_OPTIONS)
 
 export function ChefIdentityDetails({flow}: Props) {
   const proof = flow.details.proofKind;
+  const pan = panRequired(flow.state);
   const locked = Boolean(flow.state?.documents.some(document => document.documentType.startsWith('SELECTED_PROOF_')));
   const twoSided = proofNeedsBack(proof, flow.details.proofHasBack);
   const proofError = fieldError(flow, 'proofKind');
@@ -840,10 +902,25 @@ export function ChefIdentityDetails({flow}: Props) {
   );
   return (
     <View style={ui.stack}>
-      <Card icon="id-card" title="Document type">
+      {pan ? (
+        <Card
+          done={Boolean(flow.state && evidenceComplete(flow.state, 'TAX_ID_CARD'))}
+          icon="id-card"
+          subtitle="Every chef needs a PAN card. Upload one clear photo."
+          title="PAN card">
+          <View style={ui.fields}>
+            <Upload emptyTitle="Add PAN card" flow={flow} label="PAN card" type="TAX_ID_CARD" />
+            <Text style={ui.muted}>JPG or PNG · up to 10 MB</Text>
+          </View>
+        </Card>
+      ) : null}
+      <Card
+        icon="id-card"
+        subtitle={pan ? 'Aadhaar, Driving Licence, Voter ID or Passport.' : undefined}
+        title={pan ? 'Second government ID' : 'Document type'}>
         <View style={ui.fields}>
           <View accessibilityRole="radiogroup" style={styles.choices}>
-            {PROOF_OPTIONS.map(([key, label]) => {
+            {proofChoices(flow.state).map(([key, label]) => {
               const selected = proof === key;
               return (
                 <Choice
@@ -892,7 +969,7 @@ export function ChefIdentityDetails({flow}: Props) {
           </View>
         </Card>
       ) : null}
-      {proof ? <Note>Make sure all four corners are visible, the text is readable and there is no glare.</Note> : null}
+      {proof || pan ? <Note>Make sure all four corners are visible, the text is readable and there is no glare.</Note> : null}
     </View>
   );
 }
@@ -970,8 +1047,9 @@ export function ChefReviewDetails({flow}: Props) {
       <ReviewCard complete={completion.documents} flow={flow} icon="id-card" section="documents">
         <Rows
           rows={[
+            ...((panRequired(saved) ? [['PAN card', uploaded('TAX_ID_CARD')]] : []) as [string, string][]),
             [
-              'Document type',
+              panRequired(saved) ? 'Second ID' : 'Document type',
               d.proofKind
                 ? d.proofKind === 'OTHER_GOVERNMENT_ID' && d.otherGovernmentId
                   ? d.otherGovernmentId

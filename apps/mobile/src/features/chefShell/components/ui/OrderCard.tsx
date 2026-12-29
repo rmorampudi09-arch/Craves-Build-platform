@@ -23,7 +23,8 @@ export interface OrderCardOrder {
   /** Replaces the "2 min ago" part, e.g. "Ready since 12:25 PM". */
   detail?: string;
   total?: number;
-  items: {name: string; quantity: number; foodType?: VegMarkType | null}[];
+  /** `choices` is what the customer picked with the dish, such as "Size: Half". */
+  items: {name: string; choices?: string; quantity: number; foodType?: VegMarkType | null}[];
   /** What the customer asked for, e.g. "Less spicy please". */
   note?: string;
 }
@@ -80,9 +81,17 @@ export function OrderCard({order, actions, highlighted, urgent, badge, onPress}:
               {`${item.quantity}×`}
             </Text>
             {item.foodType ? <VegMark type={item.foodType} /> : null}
-            <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={2} style={styles.itemName}>
-              {item.name}
-            </Text>
+            <View style={styles.itemCopy}>
+              <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={2} style={styles.itemName}>
+                {item.name}
+              </Text>
+              {/* No line limit: a choice cut off could be the spice or the size. */}
+              {item.choices ? (
+                <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.itemChoices}>
+                  {item.choices}
+                </Text>
+              ) : null}
+            </View>
           </View>
         ))}
       </View>
@@ -143,7 +152,9 @@ const styles = StyleSheet.create({
   items: {gap: spacing.xxs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm},
   item: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   quantity: {minWidth: 26, color: colors.textPrimary, fontSize: typography.body, fontWeight: fontWeight.extrabold},
-  itemName: {flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: typography.body},
+  itemCopy: {flex: 1, minWidth: 0},
+  itemName: {color: colors.textPrimary, fontSize: typography.body},
+  itemChoices: {color: colors.textSecondary, fontSize: typography.small},
   note: {
     flexDirection: 'row',
     alignItems: 'flex-start',

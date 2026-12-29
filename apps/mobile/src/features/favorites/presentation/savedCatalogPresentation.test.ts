@@ -55,7 +55,7 @@ describe('savedCatalogPresentation', () => {
     const copy = availabilityCopyForState('ITEM_UNAVAILABLE', null);
 
     expect(copy.title.toLowerCase()).not.toContain('sold out');
-    expect(copy.detail?.toLowerCase()).toContain('does not say why');
+    expect(copy.detail?.toLowerCase()).toBe('the dish is still saved for when it comes back.');
   });
 
   it('keeps missing and retired items visible but non-navigable', () => {

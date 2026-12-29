@@ -40,8 +40,8 @@ export function AuthRoleCards({
             style={[styles.description, compact && styles.compactDescription]}
           >
             {role === 'CUSTOMER'
-              ? 'Discover amazing food\nfrom home chefs'
-              : 'Share your passion\nand earn'}
+              ? 'Discover amazing food from home chefs'
+              : 'Share your passion and earn'}
           </Text>
         ) : null;
         return (

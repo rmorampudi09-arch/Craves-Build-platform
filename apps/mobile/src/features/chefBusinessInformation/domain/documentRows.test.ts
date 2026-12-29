@@ -20,6 +20,7 @@ const state = (overrides: Partial<OnboardingState> = {}): OnboardingState => ({
   details: {...EMPTY_ONBOARDING, proofKind: 'AADHAAR', fssaiNumber: '12345678901234'},
   application: {id: 'a1', status: 'APPROVED', rejectionReason: null, submittedAt: '2026-08-10T10:00:00Z', reviewedAt: '2026-08-13T10:00:00Z', referenceCode: null},
   documents: [],
+  requiredDocuments: [],
   supportPhone: '+918012345678',
   supportEmail: 'help@craves.in',
   callbackRequest: null,
@@ -50,6 +51,19 @@ describe('documentRows', () => {
     expect(rows[2].subtitle).toBe('1234 5678 9012 34');
     expect(rows[0].previewId).toBe('id-SELECTED_PROOF_FRONT');
     expect(rows[2].previewId).toBeNull();
+  });
+
+  it('puts the PAN card before the second ID', () => {
+    const rows = documentRows(
+      state({
+        details: {...EMPTY_ONBOARDING, proofKind: 'AADHAAR', fssaiNumber: ''},
+        documents: [evidence('SELECTED_PROOF_FRONT', 'APPROVED'), evidence('TAX_ID_CARD', 'UPLOADED')],
+      }),
+    );
+    expect(rows.map(row => [row.title, row.chip.label])).toEqual([
+      ['PAN card', 'Under review'],
+      ['Aadhaar card · front', 'Approved'],
+    ]);
   });
 
   it('leaves out FSSAI when the chef gave no number, and shows it under review until Craves verified it', () => {

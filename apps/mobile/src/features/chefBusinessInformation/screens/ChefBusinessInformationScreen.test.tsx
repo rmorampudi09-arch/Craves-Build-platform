@@ -65,6 +65,7 @@ const onboarding = (overrides: Partial<OnboardingState> = {}): OnboardingState =
   details: {...EMPTY_ONBOARDING, proofKind: 'AADHAAR', fssaiNumber: '12345678901234'},
   application: application('APPROVED'),
   documents: [doc('SELECTED_PROOF_FRONT'), doc('SELECTED_PROOF_BACK'), doc('KITCHEN_PHOTO_1')],
+  requiredDocuments: [],
   supportPhone: '+918012345678',
   supportEmail: 'help@craves.in',
   progress: {status: 'APPROVED', reason: null, nextAction: '', fssaiVerified: true, termsVersion: 'v1', sections: []},

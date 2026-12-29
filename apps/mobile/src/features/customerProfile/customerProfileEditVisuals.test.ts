@@ -22,11 +22,11 @@ describe('P65 Edit Customer Profile active/empty visuals', () => {
     expect(resolveCustomerProfileContentBottomInset(false)).toBe(0);
   });
 
-  it('uses standard customer chrome rather than creating a second edit-flow policy', () => {
+  it('hides the menu so it never covers Save changes', () => {
     expect(editRoutePolicy).toEqual({
-      bottomNavigationVisible: true,
-      viewCartEligible: true,
-      immersive: false,
+      bottomNavigationVisible: false,
+      viewCartEligible: false,
+      immersive: true,
     });
   });
 });

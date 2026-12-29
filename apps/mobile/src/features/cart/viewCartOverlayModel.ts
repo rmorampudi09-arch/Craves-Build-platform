@@ -1,5 +1,6 @@
 import type {RouteChromePolicy} from '../../app/navigation/navigationPolicy';
 import type {CartMoney} from './domain/cartTypes';
+import {formatPrice} from '../../shared/format/rupees';
 
 export interface ViewCartOverlayModel {
   itemCount: number;
@@ -19,18 +20,5 @@ export function isViewCartOverlayVisible(
 }
 
 export function formatCartMoney(money: CartMoney): string {
-  const numericAmount = Number(money.amount);
-
-  if (!Number.isFinite(numericAmount)) {
-    return `${money.currency} ${money.amount}`;
-  }
-
-  try {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: money.currency,
-    }).format(numericAmount);
-  } catch {
-    return `${money.currency} ${money.amount}`;
-  }
+  return formatPrice(money.amount, money.currency);
 }

@@ -72,6 +72,26 @@ describe('chef onboarding flow (same rules as craves.in)', () => {
     expect(firstIncompleteSection(state(), null)).toBe('review');
   });
 
+  it('asks a new applicant for the PAN card and a different government ID', () => {
+    const photos = [document('KITCHEN_PHOTO_1'), document('KITCHEN_PHOTO_2')];
+    const asked = (documents: unknown[], overrides: Record<string, unknown> = {}) =>
+      state({requiredDocuments: ['TAX_ID_CARD', 'SELECTED_PROOF_FRONT'], documents: [...photos, ...documents], ...overrides});
+    const licence = {...details, proofKind: 'OTHER_GOVERNMENT_ID' as const, otherGovernmentId: 'Driving Licence', proofHasBack: false};
+    const pan = document('TAX_ID_CARD');
+    const front = document('SELECTED_PROOF_FRONT');
+    const problem = (saved: OnboardingState) => validateChefSection('documents', saved.details!, saved, true)[0]?.field;
+
+    expect(problem(asked([front], {details: licence}))).toBe('TAX_ID_CARD');
+    expect(firstIncompleteSection(asked([front], {details: licence}), null)).toBe('documents');
+    // PAN cannot be both.
+    expect(problem(asked([pan, front]))).toBe('proofKind');
+    expect(problem(asked([pan], {details: licence}))).toBe('SELECTED_PROOF_FRONT');
+    expect(problem(asked([pan, front], {details: licence}))).toBeUndefined();
+    expect(firstIncompleteSection(asked([pan, front], {details: licence}), null)).toBe('review');
+    // A chef registered before the rule keeps the single proof.
+    expect(problem(state())).toBeUndefined();
+  });
+
   it('walks only the sections Craves flagged when changes are requested', () => {
     const flagged = state({
       progress: {status: 'MORE_INFORMATION_REQUIRED', reason: 'Clearer photos', nextAction: 'EDIT_APPLICATION', fssaiVerified: false, termsVersion: 'v1', sections: ['kitchen', 'documents']},

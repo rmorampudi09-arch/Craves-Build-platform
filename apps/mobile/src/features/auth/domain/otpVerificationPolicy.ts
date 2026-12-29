@@ -61,7 +61,8 @@ const NO_RECOVERY_CHANGE: OtpFailureRecovery = {
 };
 
 export function getOtpFailureRecovery(errorCode: string): OtpFailureRecovery {
-  if (errorCode === 'INVALID_OTP') {
+  // INVALID_OTP is raised in the app; OTP_INVALID is the server's code for a wrong one.
+  if (errorCode === 'INVALID_OTP' || errorCode === 'OTP_INVALID') {
     return {...NO_RECOVERY_CHANGE, clearCode: true};
   }
 

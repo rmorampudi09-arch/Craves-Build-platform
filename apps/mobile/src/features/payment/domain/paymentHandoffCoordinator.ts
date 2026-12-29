@@ -1,5 +1,5 @@
 import {AppApiError} from '../../../core/http/apiError';
-import type {CheckoutSession} from '../../checkout/domain/checkoutTypes';
+import {checkoutPayableTotal, type CheckoutSession} from '../../checkout/domain/checkoutTypes';
 import {paymentApi} from '../api/paymentApi';
 import type {
   PaymentMoney,
@@ -75,7 +75,7 @@ export function prepareRazorpayHostedHandoff(
       'Payment information belongs to a different checkout. Please refresh and try again.',
     );
   }
-  if (!samePaymentMoney(paymentOrder.amount, checkout.grandTotal)) {
+  if (!samePaymentMoney(paymentOrder.amount, checkoutPayableTotal(checkout))) {
     throw new AppApiError(
       'PAYMENT_AMOUNT_MISMATCH',
       'The payment amount changed. Refresh checkout before continuing.',

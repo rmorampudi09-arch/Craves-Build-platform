@@ -21,7 +21,6 @@ const mockAfterWithdrawal = jest.fn(async () => undefined);
 let mockParams: {openWithdraw?: boolean} | undefined;
 let mockData: Record<string, unknown>;
 let mockEarningsArgs: {historyFrom: Date | null} | undefined;
-let mockReviews: Record<string, unknown>;
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate, setParams: mockSetParams}),
@@ -42,7 +41,6 @@ jest.mock('../state/useChefEarningsData', () => ({
     return mockData;
   },
 }));
-jest.mock('../../reviews/query/useChefReviewPreview', () => ({useChefReviewPreview: () => mockReviews}));
 jest.mock('../api/chefPayoutApi', () => ({
   ...jest.requireActual('../api/chefPayoutApi'),
   chefPayoutApi: {requestWithdrawal: jest.fn()},
@@ -201,7 +199,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockParams = undefined;
   mockData = baseData();
-  mockReviews = {available: true, isPending: false, summary: {overallAverage: 4.6, reviewCount: 32}};
   request.mockResolvedValue({id: 'payout'});
 });
 afterEach(() => act(() => tree.unmount()));
@@ -216,14 +213,9 @@ describe('ChefEarningsScreen', () => {
         '₹3,450.00',
         '₹1,390', // 800 + 440 + 150 in the last 7 days; the 999 on 2 Oct is outside
         '▲ 39% vs last week', // 1,390 against 999
-        '▲ 2', // 3 delivered against the 1 of the week before
+        '3 orders delivered (▲ 2) · Average order ₹463', // 3 against the 1 of the week before
         'You earned',
-        'Orders delivered',
-        '₹463',
-        'Average order',
-        '4.6 ★',
-        'Rating · 32 reviews',
-        'Earned each day',
+        '7 Oct – 13 Oct',
         'Top dishes',
         'Orders this week',
         'Bank account',
@@ -231,9 +223,9 @@ describe('ChefEarningsScreen', () => {
         'Statements',
       ]),
     );
-    expect(allText()).toContain('3');
     expect(button('This week').props.accessibilityState).toMatchObject({selected: true});
-    // Not "on hold": the earnings are more than what can be withdrawn, but the balance is not held.
+    // Not "on hold": the earnings are more than what can be withdrawn, but the balance is not held. The rest is on its way.
+    expect(hasText('₹420.00 still to come')).toBe(true);
     expect(allText().some(text => text.includes('on hold'))).toBe(false);
   });
 
@@ -241,6 +233,7 @@ describe('ChefEarningsScreen', () => {
     mockData = baseData({balance: balance({onHold: true, available: '0.00', outstanding: '420.00'})});
     mount();
     expect(hasText('₹420.00 on hold until the latest orders are settled')).toBe(true);
+    expect(hasText('₹420.00 still to come')).toBe(false);
     expect(hasText('Your balance is on hold right now. Please contact Craves support.')).toBe(true);
     expect(disabled('Withdraw')).toBe(true);
   });
@@ -249,7 +242,7 @@ describe('ChefEarningsScreen', () => {
     mount();
     await press('Today');
     expect(hasText('₹150')).toBe(true);
-    expect(hasText('1')).toBe(true);
+    expect(hasText('1 order delivered · Average order ₹150')).toBe(true);
     expect(hasText('₹1,390')).toBe(false);
     expect(hasText('Orders today')).toBe(true);
     expect(hasText('Dum biriyani')).toBe(false);
@@ -425,13 +418,6 @@ describe('ChefEarningsScreen', () => {
     expect(hasText('Monthly statements are coming soon.')).toBe(true);
   });
 
-  it('hides the rating when the reviews are not published for the app yet', () => {
-    mockReviews = {available: false, isPending: false, summary: null};
-    mount();
-    expect(allText().some(text => text.startsWith('Rating'))).toBe(false);
-    expect(hasText('Orders delivered')).toBe(true);
-  });
-
   it('shows an empty kitchen as a designed page with one next step, not a wall of zeros', async () => {
     mockData = baseData({
       balance: balance({available: '0.00', outstanding: '0.00'}),
@@ -439,11 +425,10 @@ describe('ChefEarningsScreen', () => {
       orders: [],
       bank: {state: 'NOT_SUBMITTED'},
     });
-    mockReviews = {available: true, isPending: false, summary: {overallAverage: null, reviewCount: 0}};
     mount();
     expect(hasText('₹0.00')).toBe(true);
     expect(hasText('No sales yet')).toBe(true);
-    expect(hasText('Earned each day')).toBe(false);
+    expect(hasText('You earned')).toBe(false);
     expect(hasText('Top dishes')).toBe(false);
     await press('Go to your menu');
     expect(mockNavigate).toHaveBeenCalledWith('Menu');
@@ -471,8 +456,8 @@ describe('ChefEarningsScreen', () => {
     // The list reaches back to 2 Oct: the week itself is whole, but the week before may be cut off,
     // so no percentage and no order change are shown against it.
     expect(hasText('Based on your latest 200 earnings.')).toBe(false);
-    expect(allText().some(text => text.includes('vs last week') || text === '▲ 2')).toBe(false);
-    expect(hasText('Orders delivered')).toBe(true);
+    expect(allText().some(text => text.includes('▲'))).toBe(false);
+    expect(hasText('You earned')).toBe(true);
     act(() => tree.unmount());
 
     // Reaching back only to 8 Oct, the week itself is cut off too, and the screen says so.
@@ -486,8 +471,7 @@ describe('ChefEarningsScreen', () => {
     mockData = baseData({ordersStatus: 'error', orders: []});
     mount();
     expect(hasText("We couldn't load your orders.")).toBe(true);
-    expect(hasText('Orders delivered')).toBe(false);
-    expect(hasText('Average order')).toBe(false);
+    expect(hasText('You earned')).toBe(false);
     await press('Try again');
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
@@ -495,7 +479,7 @@ describe('ChefEarningsScreen', () => {
   it('keeps showing the orders it has when a later read fails', () => {
     mockData = baseData({ordersStatus: 'error'});
     mount();
-    expect(hasText('Orders delivered')).toBe(true);
+    expect(hasText('You earned')).toBe(true);
     expect(hasText("We couldn't load your orders.")).toBe(false);
   });
 
@@ -591,8 +575,8 @@ describe('ChefEarningsScreen', () => {
       mockData = unknown();
       mount();
       expect(hasText('Showing your latest orders only.')).toBe(true);
-      expect(hasText('Orders delivered')).toBe(true);
-      expect(hasText('▲ 2')).toBe(false); // 3 delivered now, 1 before: not known to be the whole week before
+      // 3 delivered now, 1 before: not known to be the whole week before, so no "(▲ 2)".
+      expect(hasText('3 orders delivered · Average order ₹463')).toBe(true);
       expect(hasText('▲ 39% vs last week')).toBe(true); // from the earnings list, which reaches back
     });
 
@@ -622,7 +606,7 @@ describe('ChefEarningsScreen', () => {
       mockData = baseData({coversFrom: () => true});
       mount();
       expect(hasText('Showing your latest orders only.')).toBe(false);
-      expect(hasText('▲ 2')).toBe(true);
+      expect(hasText('3 orders delivered (▲ 2) · Average order ₹463')).toBe(true);
     });
   });
 
@@ -653,5 +637,15 @@ describe('ChefEarningsScreen', () => {
     await act(async () => tree.root.findAll(node => node.props.accessibilityLabel === 'Close' && typeof node.props.onPress === 'function')[0].props.onPress());
     await settle();
     expect(mockNavigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows refunds taken from earnings only to a chef who has one', () => {
+    mount();
+    expect(allText().some(text => text.includes('refunds taken'))).toBe(false);
+    act(() => tree.unmount());
+    mockData = baseData({refundDeductions: {total: '150.00', owed: '50.00', count: 2}});
+    mount();
+    expect(allText().some(text => text.includes('in refunds taken from your earnings'))).toBe(true);
+    expect(allText().some(text => text.startsWith('2 orders were refunded') && text.includes('will come out of your next payout'))).toBe(true);
   });
 });

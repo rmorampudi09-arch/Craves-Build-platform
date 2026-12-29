@@ -67,24 +67,6 @@ const SORT_ROWS: readonly SortRowDefinition[] = [
     supportedOnChefs: true,
   },
   {
-    key: 'popular',
-    label: 'Most Popular',
-    description: 'Coming soon.',
-    value: null,
-  },
-  {
-    key: 'rating',
-    label: 'Rating',
-    description: 'Coming soon.',
-    value: null,
-  },
-  {
-    key: 'delivery',
-    label: 'Delivery Time',
-    description: 'Coming soon.',
-    value: null,
-  },
-  {
     key: 'price-low',
     label: 'Price: Low to High',
     description: 'Cheapest meals first.',
@@ -316,7 +298,6 @@ export function CustomerFilterSortScreen() {
   return (
     <ScreenShell
       edges={['top', 'bottom']}
-      keyboardAvoiding={false}
       testID="customer-filter-sort">
       <View style={styles.root}>
         <View style={styles.header}>
@@ -349,10 +330,11 @@ export function CustomerFilterSortScreen() {
 
         <ScrollView
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Sort by</Text>
-            <Text style={styles.sectionHint}>Choose one ordering option.</Text>
+            <Text style={styles.sectionHint}>Choose one.</Text>
             <View style={styles.card}>
               {SORT_ROWS.map((row, index) => {
                 const supported =
@@ -391,7 +373,7 @@ export function CustomerFilterSortScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Price range</Text>
             <Text style={styles.sectionHint}>
-              Optional current Catalog price limits.
+              Leave empty for any price.
             </Text>
             {capabilities.supportsPriceRange ? (
               <View style={styles.inputGrid}>
@@ -424,7 +406,7 @@ export function CustomerFilterSortScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Preparation time</Text>
             <Text style={styles.sectionHint}>
-              Optional maximum preparation time in minutes.
+              Longest time you want to wait, in minutes.
             </Text>
             {capabilities.supportsPreparationTimeFilter ? (
               <TextInput
@@ -447,7 +429,7 @@ export function CustomerFilterSortScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Spice level</Text>
             <Text style={styles.sectionHint}>
-              Match the current Catalog spice level.
+              How hot you like it.
             </Text>
             {capabilities.supportsSpiceFilter ? (
               <View style={styles.chipRow}>
@@ -521,7 +503,7 @@ export function CustomerFilterSortScreen() {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Diet</Text>
-            <Text style={styles.sectionHint}>Select any dietary constraints that apply.</Text>
+            <Text style={styles.sectionHint}>Choose any that apply.</Text>
             {capabilities.supportsDiet ? (
               <View style={styles.card}>
                 {dietRows.map((row, index) => {
@@ -538,7 +520,7 @@ export function CustomerFilterSortScreen() {
                         index > 0 && styles.optionDivider,
                         pressed && styles.optionPressed,
                       ]}>
-                      <Text style={styles.optionLabel}>{row.label}</Text>
+                      <Text style={[styles.optionLabel, styles.optionCopy]}>{row.label}</Text>
                       <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
                         {selected ? <Icon name="check" size={iconSize.xs} color={colors.white} /> : null}
                       </View>
@@ -559,7 +541,7 @@ export function CustomerFilterSortScreen() {
 
         <View style={styles.footer}>
           <Button
-            accessibilityHint="Commits this draft once and returns to the originating discovery list"
+            accessibilityHint="Applies your choices and goes back to the list"
             label="Apply Filters"
             onPress={applyFilters}
             testID="apply-discovery-filters"

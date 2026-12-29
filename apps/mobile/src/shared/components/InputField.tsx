@@ -36,6 +36,8 @@ export interface InputFieldProps extends TextInputProps {
   disabled?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
   inputStyle?: StyleProp<TextStyle>;
+  /** The text box itself: a form passes its field ref here so the first field with an error is focused and scrolled to. */
+  ref?: React.Ref<TextInput>;
 }
 
 export function InputField({
@@ -55,6 +57,7 @@ export function InputField({
   onBlur,
   editable,
   accessibilityLabel,
+  ref,
   ...props
 }: InputFieldProps) {
   const [focused, setFocused] = useState(false);
@@ -96,6 +99,7 @@ export function InputField({
         ) : null}
         <TextInput
           {...props}
+          ref={ref}
           accessibilityLabel={accessibilityLabel ?? label}
           accessibilityState={{disabled}}
           allowFontScaling={textDefaults.allowFontScaling}

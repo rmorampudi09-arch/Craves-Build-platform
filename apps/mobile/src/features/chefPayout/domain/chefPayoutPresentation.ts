@@ -1,4 +1,4 @@
-import type {ChefBankStatus} from '../../chefBankOnboarding/api/chefBankOnboardingApi';
+import {savedUpiId, type ChefBankStatus} from '../../chefBankOnboarding/api/chefBankOnboardingApi';
 import type {StatusChipTone} from '../../chefShell/components/ui/StatusChip';
 import type {ChefEarningStatus, ChefFinanceBalance} from '../api/chefPayoutApi';
 
@@ -73,7 +73,8 @@ const REFUSED_BANK_STATES = new Set(['VALIDATION_FAILED', 'NAME_MISMATCH', 'APPL
 export function bankSummaryLine(bank: ChefBankStatus | null): string {
   if (!bank) return 'Where your money goes';
   if (bank.state === 'VERIFIED') {
-    return `${bank.bankName ? `${bank.bankName} ` : ''}••${bank.lastFour ?? ''} · verified`;
+    const upiId = savedUpiId(bank);
+    return upiId ? `UPI ${upiId} · verified` : `${bank.bankName ? `${bank.bankName} ` : ''}••${bank.lastFour ?? ''} · verified`;
   }
   if (NEEDS_BANK_STATES.has(bank.state)) return 'Add where your money goes';
   return REFUSED_BANK_STATES.has(bank.state) ? "Couldn't verify. Check the details." : 'Checking your account…';
@@ -118,6 +119,12 @@ export function withdrawBlockedReason(balance: ChefFinanceBalance, bank: ChefBan
 export function onHoldAmount(balance: ChefFinanceBalance): number {
   const held = balance.onHold ? Math.round(Number(balance.outstanding) * 100) / 100 : 0;
   return held > 0 ? held : 0;
+}
+
+/** Earned, but not in `available` yet: still in its waiting time, or already on its way to the bank. */
+export function comingAmount(balance: ChefFinanceBalance): number {
+  const coming = Math.round((Number(balance.outstanding) - Number(balance.available)) * 100) / 100;
+  return !balance.onHold && coming > 0 ? coming : 0;
 }
 
 /** Newest-first rows under `October`-style headings (the year is added only for another year). */

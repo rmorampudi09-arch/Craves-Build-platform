@@ -45,7 +45,7 @@ const order = {
   total: 220,
   items: [
     {name: LONG_DISH, quantity: 2, foodType: 'NON_VEG' as const},
-    {name: 'Lemon rice', quantity: 1, foodType: 'VEG' as const},
+    {name: 'Lemon rice', choices: 'Size: Full · Extras: Raita, Papad · Spice: Hot', quantity: 1, foodType: 'VEG' as const},
   ],
   note: 'Less spicy please',
 };
@@ -82,6 +82,8 @@ describe('Chef UI kit', () => {
     const dish = tree.root.findAllByType(Text).find(n => textOf(n) === LONG_DISH);
     expect(LONG_DISH).toHaveLength(60);
     expect(dish?.props.numberOfLines).toBeGreaterThan(0);
+    const choices = tree.root.findAllByType(Text).find(n => textOf(n) === 'Size: Full · Extras: Raita, Papad · Spice: Hot');
+    expect(choices?.props.numberOfLines).toBeUndefined();
     expect(text.join(' ')).not.toMatch(/NON_VEG|VEG\b/);
   });
 

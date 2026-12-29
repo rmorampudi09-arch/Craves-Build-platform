@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useNavigation, type NavigationProp} from '@react-navigation/native';
 import type {ChefProfileStackParamList} from '../../../app/navigation/types';
 import {useAppDispatch, useAppSelector} from '../../../app/store/hooks';
@@ -24,9 +24,10 @@ import {switchChefToCustomerRole} from '../state/chefProfileRoleSwitch';
 import {useChefOnboardingState} from '../state/useChefOnboardingState';
 import {useChefRead} from '../state/useChefRead';
 import {useKitchenOpenState} from '../state/useKitchenOpenState';
+import {CustomerChefFace} from '../../customerShell/components/CustomerChefFace';
 
 // shortcut: written here, not read from the app, so it must be bumped with versionName in android/app/build.gradle.
-export const CHEF_APP_VERSION = '1.36.43';
+export const CHEF_APP_VERSION = '1.36.58';
 
 
 type Dialog = 'switch' | 'logout' | null;
@@ -92,15 +93,16 @@ export function ChefProfileScreen() {
       withTabBar>
       <ChefCard style={styles.identity}>
         <View style={styles.avatarWrap}>
-          {kitchen?.chefPhotoUrl ? (
-            <Image accessibilityIgnoresInvertColors source={{uri: kitchen.chefPhotoUrl}} style={styles.avatar} />
-          ) : (
-            <View style={[styles.avatar, styles.avatarLetter]}>
-              <Text allowFontScaling={false} style={styles.avatarText}>
-                {name.charAt(0).toUpperCase()}
-              </Text>
-            </View>
-          )}
+          <View style={[styles.avatar, styles.avatarLetter]}>
+            <CustomerChefFace
+              fallback={
+                <Text allowFontScaling={false} style={styles.avatarText}>
+                  {name.charAt(0).toUpperCase()}
+                </Text>
+              }
+              url={kitchen?.chefPhotoUrl}
+            />
+          </View>
           <Pressable
             accessibilityLabel="Change your photo"
             accessibilityRole="button"
@@ -257,7 +259,7 @@ const styles = StyleSheet.create({
   identity: {alignItems: 'center', gap: spacing.xxs, paddingVertical: spacing.lg},
   avatarWrap: {width: AVATAR + 2 * OVERFLOW, height: AVATAR + OVERFLOW, marginBottom: spacing.xs - OVERFLOW},
   avatar: {position: 'absolute', top: 0, left: OVERFLOW, width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2},
-  avatarLetter: {alignItems: 'center', justifyContent: 'center', backgroundColor: colors.flameRedAccessible},
+  avatarLetter: {overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.flameRedAccessible},
   avatarText: {color: colors.white, fontSize: typography.title, fontWeight: fontWeight.bold},
   cameraTap: {
     position: 'absolute',

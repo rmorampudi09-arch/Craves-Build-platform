@@ -15,6 +15,7 @@ import type {
   DayCredit,
   PublicSubscriptionPolicy,
 } from '../api/customerSubscriptionApi';
+import {formatPrice} from '../../../shared/format/rupees';
 
 export type Tone = 'neutral' | 'success' | 'warning' | 'error' | 'info';
 
@@ -54,14 +55,7 @@ function toIsoDate(day: Date): string {
 }
 
 export function formatPlanPrice(amount: number | string, currency: string): string {
-  const prefix = currency === 'INR' ? '₹' : `${currency} `;
-  const value = Number(amount);
-  if (!Number.isFinite(value)) {
-    return `${prefix}${amount}`;
-  }
-  const [whole, paise] = Math.abs(value).toFixed(2).split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${value < 0 ? '-' : ''}${prefix}${grouped}${paise === '00' ? '' : `.${paise}`}`;
+  return formatPrice(amount, currency);
 }
 
 export function formatMealPlanDate(iso: string, style: 'long' | 'short'): string {

@@ -4,6 +4,7 @@ import {useAdvancedFeature} from '../../core/advanced/advancedFeatures';
 import {apiClient} from '../../core/http/apiClient';
 import {borderWidth, colors, fontWeight, iconSize, radius, spacing, touchTarget, typography} from '../../design/tokens';
 import {Icon} from '../../shared/components/Icon';
+import {formatPrice} from '../../shared/format/rupees';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** The server sends up to 10 regulars and up to 3 alternatives; the app never shows more. */
@@ -134,7 +135,7 @@ export function opensAgainText(nextAvailabilityAt: string | null, now = new Date
   return `at ${hour % 12 || 12}:${String(next.getMinutes()).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
 }
 
-const rupees = (paise: number) => `₹${Number.isInteger(paise / 100) ? paise / 100 : (paise / 100).toFixed(2)}`;
+const rupees = (paise: number) => formatPrice(paise / 100);
 
 /** Under one saved dish: "You ordered it N times", and for a dish that is not cooking, when its kitchen opens and what it cooks now. */
 export function SavedDishExtras({

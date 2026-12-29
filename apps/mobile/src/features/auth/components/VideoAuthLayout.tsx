@@ -81,6 +81,12 @@ export function VideoAuthLayout({
   const [copyHeight, setCopyHeight] = useState(0);
   const offsetRef = useRef(0);
   const expanded = raised || keyboardOpen;
+  // The forms open tall enough for their last button, but never over the back button or the clock.
+  const tallest = 1 - (insets.top + spacing.sm * 2 + touchTarget.minimum) / areaHeight;
+  const fitCopy = (fraction: number) =>
+    welcome ? fraction : Math.max(fraction, Math.min(tallest, copyHeight / areaHeight));
+  const raisedFraction = fitCopy(loginPanelFractions.raised);
+  const keyboardFraction = fitCopy(loginPanelFractions.keyboard);
   // A third of the screen hides the welcome button on short screens, behind 3-button bars and with large text.
   const restingFraction = welcome
     ? Math.min(
@@ -89,19 +95,19 @@ export function VideoAuthLayout({
       )
     : loginPanelFractions.resting;
   const panelFraction = keyboardOpen
-    ? loginPanelFractions.keyboard
+    ? keyboardFraction
     : raised
-    ? loginPanelFractions.raised
+    ? raisedFraction
     : restingFraction;
   // The sheet keeps its tallest height and slides on the native driver, so the
   // move stays smooth while the video decodes; resting hides its lower part.
   const sheetHeight =
     areaHeight *
-    (keyboardOpen ? loginPanelFractions.keyboard : loginPanelFractions.raised);
+    (keyboardOpen ? keyboardFraction : raisedFraction);
   const hiddenBelow = (fraction: number) =>
     keyboardOpen
       ? 0
-      : Math.max(0, areaHeight * (loginPanelFractions.raised - fraction));
+      : Math.max(0, areaHeight * (raisedFraction - fraction));
   const offset = hiddenBelow(panelFraction);
   offsetRef.current = offset;
   const slide = useRef(
@@ -110,8 +116,12 @@ export function VideoAuthLayout({
   const fitted = useRef(false);
   useEffect(() => {
     lastPanelFraction = panelFraction;
+  }, [panelFraction]);
+  // Only Welcome rests at its copy's height. On the forms, measuring the copy must not cut the opening slide short.
+  const restingCopyHeight = welcome ? copyHeight : 0;
+  useEffect(() => {
     // The first measured fit corrects the resting height before anyone sees it move.
-    const firstFit = !fitted.current && copyHeight > 0;
+    const firstFit = !fitted.current && restingCopyHeight > 0;
     if (firstFit) {
       fitted.current = true;
     }
@@ -127,7 +137,7 @@ export function VideoAuthLayout({
     });
     move.start();
     return () => move.stop();
-  }, [slide, offset, panelFraction, reduceMotion, copyHeight]);
+  }, [slide, offset, reduceMotion, restingCopyHeight]);
   const raise = (next: boolean) => {
     if (next !== raised) {
       setRaised(next);
@@ -167,7 +177,11 @@ export function VideoAuthLayout({
           : undefined
       }
     >
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle="light-content" />
+      {/* A keyboard that gets shorter while open sends no event; without this the video shows in the gap. */}
+      {androidKeyboardPadding > 0 ? (
+        <View pointerEvents="none" style={[styles.keyboardGap, { height: androidKeyboardPadding }]} />
+      ) : null}
       <View
         testID="auth-video-window"
         style={styles.area}
@@ -268,6 +282,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     overflow: 'hidden',
   },
+  keyboardGap: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#FEFEFF' },
   scroll: { flex: 1 },
   content: {
     width: '100%',

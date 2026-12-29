@@ -10,13 +10,20 @@ const MIN_BAR = spacing.xxs;
 /** More bars than this and the labels no longer fit under them; the tapped bar still names itself above. */
 const MAX_LABELLED_BARS = 14;
 
-/** One bar per day. Tap a bar to read that day's amount and open that day's orders; Today (the last bar) is lit at first. */
-export function EarnedEachDayCard({
-  byDay,
+/**
+ * What the period earned, in one card: the amount, the orders behind it, then one bar per day. Tap a bar to read that
+ * day's amount and open that day's orders; Today (the last bar) is lit at first.
+ */
+export function EarnedCard({
+  summary: {earned, delivered, deliveredChange, averageOrder, byDay},
+  trend,
   caption,
   onSelectDay,
 }: {
-  byDay: EarningsSummary['byDay'];
+  summary: EarningsSummary;
+  /** "▲ 12% vs last week"; left out when there is nothing to compare with. */
+  trend?: {text: string; up: boolean};
+  /** The days shown, e.g. "7 Oct – 13 Oct". */
   caption: string;
   onSelectDay: (index: number) => void;
 }) {
@@ -24,41 +31,59 @@ export function EarnedEachDayCard({
   const selected = picked !== null && picked < byDay.length ? picked : byDay.length - 1;
   const top = Math.max(...byDay.map(day => day.amount), 1);
   const day = byDay[selected];
+  const moved = deliveredChange ? ` (${deliveredChange > 0 ? '▲' : '▼'} ${Math.abs(deliveredChange)})` : '';
   return (
     <ChefCard style={styles.card}>
-      <View style={styles.between}>
-        <SectionHeader title="Earned each day" />
-        <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={1} style={styles.caption}>
-          {picked === null ? caption : `${day.label} · ${formatRupeesExact(day.amount)}`}
+      <View>
+        <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.caption}>
+          You earned
+        </Text>
+        <Text adjustsFontSizeToFit allowFontScaling={textDefaults.allowFontScaling} numberOfLines={1} style={styles.earned}>
+          {formatRupees(earned)}
+        </Text>
+        {trend ? (
+          <Text allowFontScaling={textDefaults.allowFontScaling} style={[styles.trend, trend.up ? styles.up : styles.down]}>
+            {trend.text}
+          </Text>
+        ) : null}
+        <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.caption}>
+          {`${delivered} ${delivered === 1 ? 'order' : 'orders'} delivered${moved}${delivered > 0 ? ` · Average order ${formatRupees(averageOrder)}` : ''}`}
         </Text>
       </View>
-      <View style={styles.chart}>
-        {byDay.map((item, index) => (
-          <Pressable
-            key={index}
-            accessibilityLabel={`${item.label}, ${formatRupeesExact(item.amount)}`}
-            accessibilityRole="button"
-            accessibilityState={{selected: index === selected}}
-            onPress={() => {
-              setPicked(index);
-              onSelectDay(index);
-            }}
-            style={styles.column}>
-            <View
-              style={[
-                styles.bar,
-                {height: Math.max(MIN_BAR, (item.amount / top) * BAR_AREA)},
-                index === selected ? styles.barOn : styles.barOff,
-              ]}
-            />
-            {byDay.length <= MAX_LABELLED_BARS ? (
-              <Text allowFontScaling={false} numberOfLines={1} style={styles.barLabel}>
-                {item.label}
-              </Text>
-            ) : null}
-          </Pressable>
-        ))}
-      </View>
+      {byDay.length > 1 ? (
+        <>
+          <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={1} style={styles.caption}>
+            {picked === null ? caption : `${day.label} · ${formatRupeesExact(day.amount)}`}
+          </Text>
+          <View style={styles.chart}>
+            {byDay.map((item, index) => (
+              <Pressable
+                key={index}
+                accessibilityLabel={`${item.label}, ${formatRupeesExact(item.amount)}`}
+                accessibilityRole="button"
+                accessibilityState={{selected: index === selected}}
+                onPress={() => {
+                  setPicked(index);
+                  onSelectDay(index);
+                }}
+                style={styles.column}>
+                <View
+                  style={[
+                    styles.bar,
+                    {height: Math.max(MIN_BAR, (item.amount / top) * BAR_AREA)},
+                    index === selected ? styles.barOn : styles.barOff,
+                  ]}
+                />
+                {byDay.length <= MAX_LABELLED_BARS ? (
+                  <Text allowFontScaling={false} numberOfLines={1} style={styles.barLabel}>
+                    {item.label}
+                  </Text>
+                ) : null}
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
     </ChefCard>
   );
 }
@@ -138,7 +163,10 @@ export function OrdersSplitCard({title, split}: {title: string; split: EarningsS
 
 const styles = StyleSheet.create({
   card: {gap: spacing.sm},
-  between: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm},
+  earned: {color: colors.textPrimary, fontSize: typography.title, fontWeight: fontWeight.extrabold},
+  trend: {fontSize: typography.small, fontWeight: fontWeight.bold},
+  up: {color: colors.successText},
+  down: {color: colors.flameRedAccessible},
   caption: {flexShrink: 1, color: colors.textSecondary, fontSize: typography.small},
   chart: {height: BAR_AREA + spacing.lg, flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xxs},
   column: {flex: 1, minHeight: BAR_AREA + spacing.lg, justifyContent: 'flex-end', alignItems: 'stretch', gap: spacing.xxs},

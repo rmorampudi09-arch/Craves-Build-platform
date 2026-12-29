@@ -42,6 +42,7 @@ export type IconName =
   | 'info'
   | 'gps'
   | 'plus'
+  | 'minus'
   | 'close'
   | 'work'
   | 'edit'
@@ -71,6 +72,7 @@ export type IconName =
   | 'send'
   | 'refresh'
   | 'volume'
+  | 'office'
   | 'download';
 
 interface Props {
@@ -123,6 +125,7 @@ const GLYPHS: Record<IconName, string> = {
   info: 'information-outline',
   gps: 'crosshairs-gps',
   plus: 'plus',
+  minus: 'minus',
   close: 'close',
   work: 'briefcase-outline',
   edit: 'pencil-outline',
@@ -152,6 +155,7 @@ const GLYPHS: Record<IconName, string> = {
   send: 'send',
   refresh: 'refresh',
   volume: 'volume-high',
+  office: 'office-building-outline',
   download: 'tray-arrow-down',
 };
 

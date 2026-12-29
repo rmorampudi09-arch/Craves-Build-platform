@@ -193,7 +193,7 @@ export function ScheduledOrdersList({queue, orders, onOpenOrder, onSeeNew}: Sche
                   iconTone="red"
                   key={`${item.scheduleRequestId}:${item.orderId}`}
                   onPress={() => onOpenOrder(item.orderId)}
-                  right={<StatusChip label="Confirmed" tone="info" />}
+                  right={<StatusChip label="Confirmed" tone="ready" />}
                   subtitle={[shortOrderNumber(item.orderId), itemsSummary(live?.items)].filter(Boolean).join(' · ')}
                   title={when}
                 />

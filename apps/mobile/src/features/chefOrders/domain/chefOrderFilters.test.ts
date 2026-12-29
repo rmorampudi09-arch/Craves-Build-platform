@@ -139,9 +139,9 @@ describe('Past orders', () => {
     expect(chefOrderStatusChip('CHEF_ACCEPTANCE_PENDING')).toEqual({label: 'New', tone: 'new'});
     expect(chefOrderStatusChip('PREPARING')).toEqual({label: 'Preparing', tone: 'cooking'});
     expect(chefOrderStatusChip('READY_FOR_PICKUP')).toEqual({label: 'Ready', tone: 'ready'});
-    expect(chefOrderStatusChip('OUT_FOR_DELIVERY')).toEqual({label: 'On the way', tone: 'info'});
+    expect(chefOrderStatusChip('OUT_FOR_DELIVERY')).toEqual({label: 'On the way', tone: 'ready'});
     expect(chefOrderStatusChip('DELIVERED')).toEqual({label: 'Delivered', tone: 'ready'});
-    expect(chefOrderStatusChip('CHEF_REJECTED')).toEqual({label: 'Rejected', tone: 'done'});
+    expect(chefOrderStatusChip('CHEF_REJECTED')).toEqual({label: 'Rejected', tone: 'cancelled'});
     expect(chefOrderStatusChip('CANCELLED')).toEqual({label: 'Cancelled', tone: 'cancelled'});
     expect(chefOrderStatusChip('PAID')).toEqual({label: 'Paid', tone: 'info'});
     expect(chefOrderStatusChip('PAYMENT_PENDING')).toEqual({label: 'Waiting for payment', tone: 'info'});
@@ -202,6 +202,6 @@ describe('missed orders', () => {
   });
 
   it('aDeclinedOrderStaysRejected', () => {
-    expect(chefOrderChip(rejected('CHEF_DECLINED'))).toEqual({label: 'Rejected', tone: 'done'});
+    expect(chefOrderChip(rejected('CHEF_DECLINED'))).toEqual({label: 'Rejected', tone: 'cancelled'});
   });
 });

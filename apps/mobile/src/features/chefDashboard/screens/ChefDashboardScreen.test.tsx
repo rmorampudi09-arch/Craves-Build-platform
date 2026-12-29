@@ -174,7 +174,7 @@ describe('Home: new orders', () => {
     expect(hasText('#009B2E1C')).toBe(false);
     expect(hasText('₹220')).toBe(true);
     expect(hasText(/^Priya S\. · KPHB Colony · /)).toBe(true);
-    expect(pressables('Accept · ready in 20 min')).toHaveLength(1);
+    expect(pressables('Accept · 20 min')).toHaveLength(1);
     expect(pressables('Reject order #000DF94B')).toHaveLength(1);
     await press('2 new orders');
     expect(mockNavigate).toHaveBeenCalledWith('Orders', {screen: 'ChefOrdersNew'});
@@ -184,12 +184,12 @@ describe('Home: new orders', () => {
     mockModel = baseModel({pendingOrders: []});
     await mount();
     expect(hasText('Needs you now')).toBe(false);
-    expect(pressables('Accept · ready in 20 min')).toHaveLength(0);
+    expect(pressables('Accept · 20 min')).toHaveLength(0);
   });
 
   it('accepts through the existing accept action', async () => {
     await mount();
-    await press('Accept · ready in 20 min');
+    await press('Accept · 20 min');
     expect(mockAccept).toHaveBeenCalledTimes(1);
     expect(mockAccept).toHaveBeenCalledWith(NEW_ID);
   });
@@ -197,7 +197,7 @@ describe('Home: new orders', () => {
   it('disables Accept and Reject while the order is being accepted', async () => {
     mockNewActions = {...mockNewActions, actionStateByOrder: {[NEW_ID]: 'accepting'}};
     await mount();
-    expect(pressables('Accept · ready in 20 min')[0].props.disabled).toBe(true);
+    expect(pressables('Accept · 20 min')[0].props.disabled).toBe(true);
     expect(pressables('Reject order #000DF94B')[0].props.disabled).toBe(true);
   });
 

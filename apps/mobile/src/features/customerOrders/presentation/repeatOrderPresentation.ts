@@ -1,5 +1,6 @@
 import type {FavoriteHomeCard} from '../../favorites/api/favoriteHomeFeedApi';
 import type {RepeatOrderCandidate} from '../api/repeatOrdersApi';
+import {formatPrice} from '../../../shared/format/rupees';
 
 export interface RepeatOrderRankContext {
   favoriteKitchenIds: ReadonlySet<string>;
@@ -64,13 +65,7 @@ export function repeatOrderBasketSummary(candidate: RepeatOrderCandidate): strin
 }
 
 export function previousOrderTotalLabel(candidate: RepeatOrderCandidate): string {
-  const amount = Number(candidate.previousOrderTotal);
-  const value = Number.isFinite(amount)
-    ? new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(amount)
-    : candidate.previousOrderTotal;
-  return candidate.previousOrderCurrency === 'INR'
-    ? `Previous total ₹${value}`
-    : `Previous total ${candidate.previousOrderCurrency} ${value}`;
+  return `Previous total ${formatPrice(candidate.previousOrderTotal, candidate.previousOrderCurrency)}`;
 }
 
 export function familiarityLabel(candidate: RepeatOrderCandidate): string {

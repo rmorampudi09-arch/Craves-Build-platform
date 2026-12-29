@@ -15,7 +15,7 @@ import {Icon} from '../../../shared/components/Icon';
 import {ChefActionButton} from '../../chefShell/components/ui';
 import {formatRupees} from '../../chefShell/domain/chefFormat';
 import type {ChefFinanceBalance} from '../api/chefPayoutApi';
-import type {WithdrawBlock} from '../domain/chefPayoutPresentation';
+import {comingAmount, type WithdrawBlock} from '../domain/chefPayoutPresentation';
 
 export interface EarningsBalanceCardProps {
   /** Null until the balance loads, and when it cannot be read. */
@@ -43,6 +43,7 @@ export function EarningsBalanceCard({
   onHistory,
 }: EarningsBalanceCardProps) {
   const needsBank = block?.kind === 'bank';
+  const coming = balance ? comingAmount(balance) : 0;
   const lines = [
     block?.text,
     onHold > 0 ? `${formatRupees(onHold, {paise: true})} on hold until the latest orders are settled` : null,
@@ -53,13 +54,20 @@ export function EarningsBalanceCard({
       <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.label}>
         Available to withdraw
       </Text>
-      <Text
-        adjustsFontSizeToFit
-        allowFontScaling={textDefaults.allowFontScaling}
-        numberOfLines={1}
-        style={styles.amount}>
-        {balance ? formatRupees(Number(balance.available), {paise: true}) : '—'}
-      </Text>
+      <View>
+        <Text
+          adjustsFontSizeToFit
+          allowFontScaling={textDefaults.allowFontScaling}
+          numberOfLines={1}
+          style={styles.amount}>
+          {balance ? formatRupees(Number(balance.available), {paise: true}) : '—'}
+        </Text>
+        {coming > 0 ? (
+          <Text allowFontScaling={textDefaults.allowFontScaling} style={styles.label}>
+            {`${formatRupees(coming, {paise: true})} still to come`}
+          </Text>
+        ) : null}
+      </View>
       <View style={styles.buttons}>
         <ChefActionButton
           disabled={needsBank ? false : !balance || block !== null || locked}

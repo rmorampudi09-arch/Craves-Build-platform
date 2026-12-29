@@ -67,6 +67,13 @@ const routePathSchema = z
   .catch(null)
   .transform(value => value ?? null);
 
+/** A bad place must not hide the delivery status, so it reads as no kitchen on the map. */
+const kitchenPinSchema = z
+  .object({latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180)})
+  .nullish()
+  .catch(null)
+  .transform(value => value ?? null);
+
 const trackingSchema = z.object({
   orderId: z.string().uuid(),
   deliveryJobId: z.string().uuid().nullable(),
@@ -78,6 +85,7 @@ const trackingSchema = z.object({
   courierLocation: courierLocationSchema,
   deliveryCode: deliveryCodeSchema,
   routePath: routePathSchema,
+  kitchenPin: kitchenPinSchema,
 });
 
 export function parseCustomerOrderTrackingResponse(

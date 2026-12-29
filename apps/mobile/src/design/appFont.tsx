@@ -1,5 +1,6 @@
 import React, {useContext, type ComponentType} from 'react';
-import {StyleSheet, type StyleProp, type TextStyle} from 'react-native';
+import {StyleSheet, type StyleProp, type TextInputProps, type TextStyle} from 'react-native';
+import {colors} from './tokens';
 
 /**
  * Outfit, the app-wide font the user chose from the font demo (2026-10-14).
@@ -44,9 +45,10 @@ export function installAppFont(): void {
   }
   textModule.default = Object.assign(AppText, BaseText);
 
-  const BaseTextInput: ComponentType<StyledProps> = textInputModule.default;
+  const BaseTextInput: ComponentType<StyledProps & Pick<TextInputProps, 'cursorColor' | 'selectionHandleColor'>> = textInputModule.default;
   function AppTextInput(props: StyledProps) {
-    return <BaseTextInput {...props} style={withAppFont(props.style)} />;
+    // The caret would otherwise take Android's default teal.
+    return <BaseTextInput cursorColor={colors.flameRed} selectionHandleColor={colors.flameRed} {...props} style={withAppFont(props.style)} />;
   }
   // Keeps statics such as TextInput.State, which keyboard libraries call.
   textInputModule.default = Object.assign(AppTextInput, BaseTextInput);

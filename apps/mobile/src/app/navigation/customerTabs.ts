@@ -11,7 +11,8 @@ export interface CustomerTabDefinition {
 /** Ordered product contract for the customer bottom navigation. */
 export const CUSTOMER_TABS: readonly CustomerTabDefinition[] = [
   {routeName: 'Home', label: 'Home', icon: 'home'},
-  {routeName: 'Chefs', label: 'Chefs', icon: 'chef'},
+  // Route keeps its old name; people see Kitchens (owner's pick, 7 Dec 2026: fork and knife).
+  {routeName: 'Chefs', label: 'Kitchens', icon: 'meal'},
   {routeName: 'Orders', label: 'Orders', icon: 'orders'},
   {routeName: 'Profile', label: 'Profile', icon: 'account'},
 ] as const;

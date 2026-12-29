@@ -1,7 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -247,6 +246,7 @@ export function CustomerProfileEditScreen() {
       case 'error':
         return (
           <TerminalState
+            illustration="loadError"
             actionLabel="Try again"
             description="Check your connection and try loading your profile again."
             onAction={() => profileQuery.refetch().catch(() => undefined)}
@@ -257,30 +257,26 @@ export function CustomerProfileEditScreen() {
   })();
 
   return (
-    <ScreenShell edges={['top']} keyboardAvoiding={false} testID="customer-profile-edit">
-      {/* Edge-to-edge Android no longer shrinks the window for the keyboard, so the screen makes room itself. */}
-      <KeyboardAvoidingView behavior="padding" style={styles.root}>
-        <View style={styles.header}>
-          <Pressable
-            accessibilityLabel="Back to profile"
-            accessibilityRole="button"
-            hitSlop={spacing.sm}
-            onPress={handleBack}
-            style={({pressed}) => [styles.backButton, pressed && styles.pressed]}>
-            <Icon name="arrow-left" color={colors.espressoBrown} size={iconSize.md} />
-          </Pressable>
-          <Text accessibilityRole="header" style={styles.title}>Edit Profile</Text>
-          <View style={styles.headerSpacer} />
-        </View>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          onScroll={bottomNavScroll.onScroll}
-          scrollEventThrottle={bottomNavScroll.scrollEventThrottle}
-          showsVerticalScrollIndicator={false}>
-          {body}
-        </ScrollView>
-      </KeyboardAvoidingView>
+    <ScreenShell edges={['top', 'bottom']} testID="customer-profile-edit">
+      <View style={styles.header}>
+        <Pressable
+          accessibilityLabel="Back to profile"
+          accessibilityRole="button"
+          hitSlop={spacing.sm}
+          onPress={handleBack}
+          style={({pressed}) => [styles.backButton, pressed && styles.pressed]}>
+          <Icon name="arrow-left" color={colors.espressoBrown} size={iconSize.md} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.title}>Edit Profile</Text>
+      </View>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        onScroll={bottomNavScroll.onScroll}
+        scrollEventThrottle={bottomNavScroll.scrollEventThrottle}
+        showsVerticalScrollIndicator={false}>
+        {body}
+      </ScrollView>
     </ScreenShell>
   );
 }
@@ -306,12 +302,10 @@ const styles = StyleSheet.create({
   pressed: {opacity: 0.72},
   title: {
     flex: 1,
-    textAlign: 'center',
     color: colors.espressoBrown,
     fontSize: typography.heading,
     fontWeight: fontWeight.bold,
   },
-  headerSpacer: {width: touchTarget.minimum},
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: spacing.md,

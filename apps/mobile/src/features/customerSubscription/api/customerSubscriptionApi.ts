@@ -195,7 +195,7 @@ export const customerSubscriptionApi = {
     return parseMany(publicSubscriptionPlanSchema, response, 'Meal plans');
   },
 
-  /** Plans whose chef is within 10 km of the location; the server applies the radius. */
+  /** Plans whose chef is within 5 km of the location; the server applies the radius. */
   async listNearbyPlans(
     location: {latitude: number; longitude: number},
     signal?: AbortSignal,

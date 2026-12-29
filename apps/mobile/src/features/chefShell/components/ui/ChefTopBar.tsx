@@ -32,7 +32,7 @@ export function ChefTopBar({title, subtitle, onBack, backIcon = 'arrow-left', ri
   return (
     <View style={styles.bar}>
       {onBack ? (
-        <IconButton icon={backIcon} accessibilityLabel={backIcon === 'close' ? 'Close' : 'Go back'} onPress={onBack} />
+        <IconButton icon={backIcon} accessibilityLabel={backIcon === 'close' ? 'Close' : 'Go back'} leaves onPress={onBack} />
       ) : null}
       <View style={styles.titleBlock}>
         <Text

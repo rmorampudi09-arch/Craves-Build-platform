@@ -1,6 +1,6 @@
 import {AppApiError} from '../../../core/http/apiError';
 import {httpClient} from '../../../core/http/httpClient';
-import {fetchOrderReceiptPdf, shareOrderReceipt} from './customerOrderReceiptApi';
+import {emailOrderReceipt, fetchOrderReceiptPdf, shareOrderReceipt} from './customerOrderReceiptApi';
 
 jest.mock('../../../core/http/httpClient', () => ({
   httpClient: {get: jest.fn(), post: jest.fn()},
@@ -15,6 +15,7 @@ jest.mock('expo-file-system', () => ({
     return file;
   }),
 }));
+jest.mock('../../../core/http/correlation', () => ({createCorrelationId: () => 'k1'}));
 jest.mock('expo-sharing', () => ({shareAsync: jest.fn(async () => undefined)}));
 
 const post = httpClient.post as jest.Mock;
@@ -93,5 +94,28 @@ describe('fetchOrderReceiptPdf', () => {
     get.mockResolvedValueOnce(download());
 
     await expect(fetchOrderReceiptPdf(ORDER)).rejects.toMatchObject({code: 'INVALID_DOCUMENT_PDF'});
+  });
+});
+
+describe('emailOrderReceipt', () => {
+  const EMAIL = {id: 'e1', status: 'QUEUED', errorCode: null};
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('emails the finished PDF and waits until the mail service took it', async () => {
+    post.mockResolvedValueOnce(doc('READY')).mockResolvedValueOnce(EMAIL);
+    get.mockResolvedValueOnce([EMAIL]).mockResolvedValueOnce([{...EMAIL, status: 'ACCEPTED'}]);
+    const result = emailOrderReceipt(ORDER);
+    await jest.advanceTimersByTimeAsync(2_000);
+    await expect(result).resolves.toBeUndefined();
+    expect(post).toHaveBeenLastCalledWith(`/api/v1/documents/${DOC}/email`, {}, {headers: {'Idempotency-Key': 'mobile-email-k1'}});
+  });
+
+  it('says what to do when the email is not verified', async () => {
+    post.mockResolvedValueOnce(doc('READY')).mockResolvedValueOnce(EMAIL);
+    get.mockResolvedValueOnce([{...EMAIL, status: 'FAILED', errorCode: 'VERIFIED_EMAIL_REQUIRED'}]);
+    const result = expect(emailOrderReceipt(ORDER)).rejects.toThrow('Add and verify your email in Profile first.');
+    await jest.advanceTimersByTimeAsync(1_000);
+    await result;
   });
 });

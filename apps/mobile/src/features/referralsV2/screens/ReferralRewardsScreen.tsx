@@ -32,6 +32,7 @@ import {
   type ReferralOverview,
   type ReferralReward,
 } from '../api/referralRewardsApi';
+import {formatPrice} from '../../../shared/format/rupees';
 
 type SettingsNavigation =
   NativeStackNavigationProp<CustomerProfileStackParamList>;
@@ -48,7 +49,7 @@ const REFERRAL_UNAVAILABLE_COPY =
 
 function formatPaise(value: string): string {
   const paise = Number(value);
-  return Number.isFinite(paise) ? `₹${(paise / 100).toFixed(2)}` : '—';
+  return Number.isFinite(paise) ? formatPrice(paise / 100) : '—';
 }
 
 function formatDate(value: string): string {

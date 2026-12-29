@@ -4,6 +4,7 @@ import { refreshTokenStore } from '../../../core/security/refreshTokenStore';
 import type { AuthTokenResponse, Identity } from '../domain/types';
 import { z } from 'zod';
 import { AppApiError } from '../../../core/http/apiError';
+import { referralInviteStorage } from '../storage/referralInviteStorage';
 
 const challengeSchema = z.object({
   challengeId: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
@@ -109,11 +110,21 @@ export const authApi = {
   async exchangeFirebaseToken(
     firebaseIdToken: string,
   ): Promise<AuthTokenResponse> {
-    const response = await publicApiClient.post<AuthTokenResponse>(
-      `${authPath}/firebase/exchange`,
-      { firebaseIdToken },
-      { timeout: 10000 },
-    );
+    const invite = await referralInviteStorage.read();
+    const exchange = (body: object) =>
+      publicApiClient.post<AuthTokenResponse>(`${authPath}/firebase/exchange`, body, { timeout: 10000 });
+    let response;
+    if (invite) {
+      // Auth uses the invite only when this sign-in creates the account; a refused invite must never block sign-in.
+      try {
+        response = await exchange({ firebaseIdToken, referral: { ...invite, termsAccepted: true } });
+      } catch {
+        response = await exchange({ firebaseIdToken });
+      }
+      await referralInviteStorage.clear();
+    } else {
+      response = await exchange({ firebaseIdToken });
+    }
     return response.data;
   },
   async me(): Promise<Identity> {

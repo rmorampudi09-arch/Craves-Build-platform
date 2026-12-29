@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {AppApiError, toAppApiError} from '../../../core/http/apiError';
+import {createCorrelationId} from '../../../core/http/correlation';
 import {httpClient} from '../../../core/http/httpClient';
 
 // The same Craves PDF service the website uses (notification-service, PDF documents module).
@@ -54,12 +55,40 @@ async function settle(document: ReceiptDocument): Promise<ReceiptDocument> {
   return current;
 }
 
-/** Makes (or reuses) the order's receipt PDF and returns its bytes, checked to be the whole PDF. */
-export async function fetchOrderReceiptPdf(orderId: string): Promise<Uint8Array> {
+async function readyReceipt(orderId: string): Promise<ReceiptDocument> {
   let ready = await settle(await createReceipt(orderId, false));
   if (ready.status === 'FAILED') ready = await settle(await createReceipt(orderId, true));
   if (ready.status === 'FAILED') throw new AppApiError('DOCUMENT_FAILED', FAILED_MESSAGE);
+  return ready;
+}
 
+const EMAIL_MAX_WAIT_MS = 20_000;
+const emailSchema = z.object({id: z.string(), status: z.string(), errorCode: z.string().nullish()});
+
+/** Sends the receipt to the person's own verified email (the server knows the address; the app never sends one). */
+export async function emailOrderReceipt(orderId: string): Promise<void> {
+  const ready = await readyReceipt(orderId);
+  const path = `${DOCUMENTS_PATH}/${ready.id}`;
+  const sent = emailSchema.parse(
+    await httpClient.post<unknown>(`${path}/email`, {}, {headers: {'Idempotency-Key': `mobile-email-${createCorrelationId()}`}}),
+  );
+  const deadline = Date.now() + EMAIL_MAX_WAIT_MS;
+  while (Date.now() < deadline) {
+    await wait(POLL_MS);
+    const emails = z.array(emailSchema).parse(await httpClient.get<unknown>(`${path}/emails`));
+    const email = emails.find(item => item.id === sent.id);
+    if (email?.status === 'ACCEPTED') return;
+    if (email?.errorCode === 'VERIFIED_EMAIL_REQUIRED') {
+      throw new AppApiError('DOCUMENT_EMAIL_NOT_VERIFIED', 'Add and verify your email in Profile first.');
+    }
+    if (email?.status === 'FAILED') throw new AppApiError('DOCUMENT_EMAIL_FAILED', "Couldn't send the email. Try again.");
+  }
+  // Still queued: it goes out on its own, so this is not a failure.
+}
+
+/** Makes (or reuses) the order's receipt PDF and returns its bytes, checked to be the whole PDF. */
+export async function fetchOrderReceiptPdf(orderId: string): Promise<Uint8Array> {
+  const ready = await readyReceipt(orderId);
   const data = await httpClient.get<ArrayBuffer>(`${DOCUMENTS_PATH}/${ready.id}/download`, {
     responseType: 'arraybuffer',
     headers: {Accept: 'application/pdf'},

@@ -45,4 +45,6 @@ export interface CustomerOrderTracking {
   deliveryCode: string | null;
   /** Google encoded polyline (precision 5) of the road path kitchen to house; null when unknown. */
   routePath: string | null;
+  /** Where to draw the kitchen: 100 m from the real one, only from pick up to drop. */
+  kitchenPin: {latitude: number; longitude: number} | null;
 }

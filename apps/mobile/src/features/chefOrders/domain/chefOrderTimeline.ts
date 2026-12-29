@@ -4,7 +4,7 @@ import type {ChefOrderDetail, ChefOrderDetailStatus} from '../api/chefOrderDetai
 
 export interface ChefOrderTimelineStep {
   label: string;
-  state: 'done' | 'now' | 'todo';
+  state: 'done' | 'now' | 'todo' | 'stopped';
   /** The time the step happened, and anything worth knowing about it. */
   detail?: string;
 }
@@ -48,7 +48,7 @@ export function buildChefOrderTimeline(order: ChefOrderDetail): ChefOrderTimelin
               ? 'No answer in time'
               : 'You rejected the order'
             : 'Order cancelled',
-        state: 'done',
+        state: 'stopped',
         detail: clock(order.updatedAt),
       },
     ];

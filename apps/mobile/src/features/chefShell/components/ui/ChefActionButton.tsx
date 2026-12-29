@@ -74,7 +74,7 @@ export function ChefActionButton({
       ) : (
         <View style={styles.row}>
           {icon ? <Icon color={foreground} name={icon} size={iconSize.sm} surface={false} /> : null}
-          <Text allowFontScaling={textDefaults.allowFontScaling} numberOfLines={2} style={[styles.label, {color: foreground}]}>
+          <Text allowFontScaling={textDefaults.allowFontScaling} maxFontSizeMultiplier={1.15} numberOfLines={2} style={[styles.label, {color: foreground}]}>
             {label}
           </Text>
         </View>

@@ -35,6 +35,7 @@ import {OrderMap} from '../components/OrderMap';
 import {decodePolyline} from '../presentation/orderRoute';
 import {getCustomerOrderJourney, hasLeftKitchen} from '../presentation/customerOrderJourney';
 import {
+  CUSTOMER_DELIVERY_LIVE_POLL_INTERVAL_MS,
   CUSTOMER_DELIVERY_POLL_INTERVAL_MS,
   formatCustomerDeliveryTimestamp,
   getCustomerDeliveryStatusPresentation,
@@ -45,6 +46,7 @@ import {
   useCustomerOrderDetailQuery,
   useCustomerOrderTrackingQuery,
 } from '../query/customerOrdersQueries';
+import {useCustomerOrderKitchenPresentationQuery} from '../query/customerOrderCatalogQueries';
 import {appSounds} from '../../../shared/sound/appSounds';
 
 type TrackingRoute = RouteProp<CustomerOrdersStackParamList, 'CustomerOrderTracking'>;
@@ -74,6 +76,7 @@ export function CustomerOrderTrackingScreen() {
   const tracking = useCustomerOrderTrackingQuery(route.params.orderId);
   // Usually cached by the order screen; it carries the delivery address pin.
   const order = useCustomerOrderDetailQuery(route.params.orderId).data;
+  const kitchen = useCustomerOrderKitchenPresentationQuery(order?.kitchenId ?? '');
   const projection = tracking.data;
   const refetchTracking = tracking.refetch;
   const invalidOrderId = tracking.invalidOrderId;
@@ -100,6 +103,7 @@ export function CustomerOrderTrackingScreen() {
   );
 
   const deliveryStatus = projection?.status;
+  const riderOnMap = Boolean(projection?.courierLocation);
   useEffect(() => {
     if (deliveryStatus) void appSounds.orderStatusSeen(`delivery:${route.params.orderId}`, deliveryStatus);
   }, [deliveryStatus, route.params.orderId]);
@@ -117,9 +121,10 @@ export function CustomerOrderTrackingScreen() {
 
     const intervalId = setInterval(() => {
       refetchTracking().then(() => undefined);
-    }, CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
+    }, riderOnMap ? CUSTOMER_DELIVERY_LIVE_POLL_INTERVAL_MS : CUSTOMER_DELIVERY_POLL_INTERVAL_MS);
     return () => clearInterval(intervalId);
   }, [
+    riderOnMap,
     appState,
     pollingBlockedByError,
     terminal,
@@ -237,11 +242,16 @@ export function CustomerOrderTrackingScreen() {
         }
         blurred={!pickedUp}
         bottomInset={24}
+        chefPhotoUrl={kitchen.data?.chefPhotoUrl}
         courier={projection.courierLocation}
         routePath={routePath}
+        orderId={route.params.orderId}
         home={home}
+        homeName={address?.recipientName}
         interactive
-        style={{height: Math.round(windowHeight * 0.46)}}>
+        kitchen={projection.kitchenPin}
+        kitchenName={order?.kitchenName}
+        style={{height: Math.round(windowHeight * 0.63)}}>
         {pickedUp ? null : (
           <View pointerEvents="none" style={styles.mapLocked}>
             <View style={styles.lockedNote}>

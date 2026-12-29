@@ -93,6 +93,7 @@ export type OnboardingState = {
   details: OnboardingDetails | null;
   application: ChefApplicationSummary;
   documents: ChefEvidence[];
+  requiredDocuments: string[];
   supportPhone: string;
   supportEmail: string;
   progress?: {
@@ -138,6 +139,17 @@ export const EMPTY_ONBOARDING: OnboardingDetails = {
 
 export function proofNeedsBack(proof: ProofKind | null, hasBack: boolean | null = null): boolean {
   return proof === 'AADHAAR' || (proof === 'OTHER_GOVERNMENT_ID' && hasBack !== false);
+}
+
+/** A new application needs the PAN card and a second government ID; chefs registered before that rule keep one proof. */
+export function panRequired(state: Pick<OnboardingState, 'requiredDocuments'> | null): boolean {
+  return Boolean(state?.requiredDocuments.includes('TAX_ID_CARD'));
+}
+/** With the PAN card asked separately, the chosen proof has to be another government ID. */
+export function proofChoices(state: OnboardingState | null) {
+  return panRequired(state)
+    ? PROOF_OPTIONS.filter(([key]) => key === 'AADHAAR' || key === 'OTHER_GOVERNMENT_ID')
+    : PROOF_OPTIONS;
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -251,6 +263,9 @@ export function parseOnboardingState(value: unknown): OnboardingState | null {
     details,
     application,
     documents: documents as ChefEvidence[],
+    requiredDocuments: Array.isArray(raw.requiredDocuments)
+      ? raw.requiredDocuments.filter((type): type is string => typeof type === 'string')
+      : [],
     supportPhone: raw.supportPhone,
     supportEmail: raw.supportEmail,
     callbackRequest,

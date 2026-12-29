@@ -3,6 +3,7 @@ import {Text, TextInput} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {Button} from '../../../shared/components/Button';
 import {EMPTY_ONBOARDING, chefOnboardingApi, parseOnboardingState} from '../api/chefOnboardingApi';
+import {ChefOnboardingUpload} from '../components/ChefOnboardingUpload';
 import {DateOfBirthPicker} from '../components/ChefPickers';
 import {ChefOnboardingScreen} from './ChefOnboardingScreen';
 
@@ -120,6 +121,16 @@ describe('ChefOnboardingScreen', () => {
     expect(tree.root.findAll(node => node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === 'PAN card')).toHaveLength(0);
     await press('Save and continue');
     expect(texts()).toContain('Upload your PAN card.');
+
+    // The message leaves once the file is up.
+    const withPan = state({version: 3, details: saved, requiredDocuments: ['TAX_ID_CARD', 'SELECTED_PROOF_FRONT'], documents: [photo('KITCHEN_PHOTO_1'), photo('KITCHEN_PHOTO_2'), photo('TAX_ID_CARD')]});
+    api.save.mockResolvedValue(withPan);
+    api.preview.mockResolvedValue('file:///pan.jpg');
+    api.upload.mockResolvedValue('TAX_ID_CARD');
+    api.load.mockResolvedValue(withPan);
+    const upload = tree.root.findAllByType(ChefOnboardingUpload).find(node => node.props.type === 'TAX_ID_CARD')!;
+    await act(async () => upload.props.onUpload('TAX_ID_CARD', {uri: 'file:///pan.jpg', name: 'pan.jpg', type: 'image/jpeg'}));
+    expect(texts()).not.toContain('Upload your PAN card.');
   });
 
   it('shows a submitted application on its status page', async () => {

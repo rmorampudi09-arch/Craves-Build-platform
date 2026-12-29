@@ -325,6 +325,7 @@ export function useChefOnboarding() {
       if (!next.documents.some(item => item.id === uploadedId && item.documentType === type && item.status !== 'REJECTED'))
         throw new Error('The upload could not be confirmed. Reload your application before retrying.');
       accept(next);
+      setFieldErrors(errors => errors.filter(item => item.field !== type));
     } catch (failure) {
       throw new Error(errorText(failure, 'Upload failed. Please try again.'));
     } finally {

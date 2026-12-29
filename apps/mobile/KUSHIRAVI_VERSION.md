@@ -32,6 +32,7 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 - The chef application asks for the PAN card first, then a second government ID: Aadhaar, or another ID with its name (Driving Licence, Voter ID, Passport). A bank statement is no longer offered.
 - The form follows the server's list of required documents. With the older server, and for a chef who registered before the rule, it still asks for one proof.
+- An "Upload your ..." message at the bottom of the form now goes away as soon as that file is uploaded.
 - Server, website and admin side: branch `feat/chef-pan-required`. Release this app before the server: versions without the PAN card slot cannot submit a new application once the server rule is live.
 
 ### Version 1.36.58 - Finish the advanced features, 23 Dec 2026

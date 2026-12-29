@@ -15,8 +15,8 @@ export const metadata = {
   openGraph: { title: "Deliver with Craves in Hyderabad", description, url, images: [shareImage] },
 };
 
-// Absolute on purpose: /rider answers with the app file itself (src/proxy.ts), so it must be a plain link, never next/link.
-const riderApp = `${siteUrl}/rider`;
+// The rider app has been on Google Play since 29 Dec 2026. Ads open this page, so the button goes to the listing, not to the app file.
+const riderApp = "https://play.google.com/store/apps/details?id=com.cravesapp.rider";
 const link = "font-semibold text-[#F62E18] underline";
 
 // Pay and payout facts are the rate card in force (integration V213) and the rider app's own wording
@@ -29,7 +29,7 @@ const faq = [
   ["What do I need to join?", "An Android phone, a petrol or electric bike or scooter, and photos of your driving licence, vehicle insurance, PAN card and bank proof. You must be 18 or older."],
   ["Can I say no to an order?", "Yes. Every order shows the pay before you accept, and you can decline it."],
   ["Where does Craves deliver?", "In Hyderabad. You collect home-cooked food from a home chef's kitchen and deliver it to a customer nearby."],
-  ["How do I join?", "Download the Craves Riders app from craves.in/rider, sign in with your mobile number and send your documents from the app. A person at Craves checks them, usually within a day."],
+  ["How do I join?", "Get the Craves Riders app from Google Play, sign in with your mobile number and send your documents from the app. A person at Craves checks them, usually within a day."],
 ] as const;
 
 export default function DeliveryPartnersPage() {
@@ -49,12 +49,11 @@ export default function DeliveryPartnersPage() {
       <PolicySection title="Get the Craves Riders app">
         <p>
           <a className="inline-block rounded-full bg-[#F62E18] px-6 py-3 font-semibold text-white" href={riderApp}>
-            Download the Craves Riders app
+            Get the Craves Riders app on Google Play
           </a>
         </p>
         <p>
-          The app is for Android phones. It downloads from craves.in, and your phone asks you to allow the install. It is a different app
-          from the Craves app for ordering food.
+          The app is for Android phones. It is a different app from the Craves app for ordering food.
         </p>
       </PolicySection>
 
@@ -91,7 +90,7 @@ export default function DeliveryPartnersPage() {
       <PolicySection title="How to join">
         <PolicyList>
           <li>
-            Download the app from <a className={link} href={riderApp}>craves.in/rider</a>.
+            Get the app from <a className={link} href={riderApp}>Google Play</a>.
           </li>
           <li>Sign in with your mobile number and the code sent by SMS.</li>
           <li>Send photos of your documents and a selfie from the app.</li>

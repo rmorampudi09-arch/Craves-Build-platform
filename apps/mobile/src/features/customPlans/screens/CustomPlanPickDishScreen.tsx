@@ -46,8 +46,7 @@ export function CustomPlanPickDishScreen({navigation, route}: Props) {
 
   // The public menu contract is sellable-only: the kitchen profile parser throws on a dish that is
   // not on sale, so nothing here has to filter those out.
-  const menuItems = profile.data && !profile.data.closed ? profile.data.menuItems : [];
-  const dishes = menuItems.filter(d => !blockedMenuItemIds.includes(d.id));
+  const dishes = (profile.data?.menuItems ?? []).filter(d => !blockedMenuItemIds.includes(d.id));
   const chosen = dishes.find(d => d.id === chosenId) ?? null;
   const title = mealSlotTitle(isoDayOfWeek, mealSlotCode, 'long');
 

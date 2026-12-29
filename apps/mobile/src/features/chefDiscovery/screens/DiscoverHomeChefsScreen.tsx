@@ -58,13 +58,11 @@ import {
   flattenNearbyKitchenPages,
   formatKitchenDistance,
   getKitchenInitials,
-  isKitchenLive,
-  KITCHEN_OFFLINE_LABEL,
   kitchenCardImageUrls,
   summarizeKitchenDishes,
   type KitchenDishSummary,
 } from '../chefDiscoveryPresentation';
-import {useKitchenListRefresh, useNearbyChefDiscoveryQuery} from '../query/nearbyChefDiscoveryQueries';
+import {useNearbyChefDiscoveryQuery} from '../query/nearbyChefDiscoveryQueries';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 const DISCOVERY_RADIUS_METERS = 5_000;
@@ -128,7 +126,7 @@ interface KitchenCardProps {
   onViewKitchen: (kitchen: NearbyKitchen) => void;
 }
 
-export function KitchenCard({
+function KitchenCard({
   kitchen,
   summary,
   favorite,
@@ -137,11 +135,7 @@ export function KitchenCard({
   onViewKitchen,
 }: KitchenCardProps) {
   const title = kitchen.kitchenName;
-  const live = isKitchenLive(kitchen);
-  const imageUrls = kitchenCardImageUrls(
-    kitchen.kitchenPhotoUrls,
-    summary?.imageUrls.length ? summary.imageUrls : kitchen.dishPhotoUrls ?? [],
-  );
+  const imageUrls = kitchenCardImageUrls(kitchen.kitchenPhotoUrls, summary?.imageUrls ?? []);
   const dishCount = `${kitchen.activeMenuItemCount} ${
     kitchen.activeMenuItemCount === 1 ? 'dish' : 'dishes'
   }`;
@@ -150,7 +144,7 @@ export function KitchenCard({
     <View style={styles.kitchenCard}>
       <Pressable
         accessibilityHint="Opens this kitchen's public profile and available dishes"
-        accessibilityLabel={live ? `View ${title} kitchen` : `View ${title} kitchen, not available right now`}
+        accessibilityLabel={`View ${title} kitchen`}
         accessibilityRole="button"
         onPress={() => onViewKitchen(kitchen)}
         style={({pressed}) => pressed && styles.kitchenCardPressed}>
@@ -162,7 +156,6 @@ export function KitchenCard({
                 fallback={<Text style={styles.avatarText}>{getKitchenInitials(kitchen)}</Text>}
               />
             </View>
-            {live ? <View style={styles.statusDot} /> : null}
           </View>
           <View style={styles.cardTitleCopy}>
             <Text numberOfLines={1} style={styles.kitchenTitle}>
@@ -186,9 +179,9 @@ export function KitchenCard({
 
         <View style={styles.cardFooter}>
           <Text numberOfLines={1} style={styles.menuCount}>
-            {live ? [summary?.preparationTimeLabel, dishCount].filter(Boolean).join('  ·  ') : KITCHEN_OFFLINE_LABEL}
+            {[summary?.preparationTimeLabel, dishCount].filter(Boolean).join('  ·  ')}
           </Text>
-          {live && summary ? (
+          {summary ? (
             <Text style={styles.startingPrice}>From {summary.startingPriceLabel}</Text>
           ) : null}
         </View>
@@ -212,8 +205,6 @@ export function DiscoverHomeChefsScreen() {
   const identityId = useAppSelector(state => state.auth.identity?.id ?? null);
   const selectedLocation = useAppSelector(state => state.customerShell.selectedLocation);
   const header = useCustomerHeaderState();
-  useKitchenListRefresh();
-  const [pullRefreshing, setPullRefreshing] = useState(false);
   const bottomNavScroll = useCustomerBottomNavScroll();
   const insets = useSafeAreaInsets();
   const [locationSelectorVisible, setLocationSelectorVisible] = useState(false);
@@ -284,11 +275,6 @@ export function DiscoverHomeChefsScreen() {
 
   const retryDiscovery = () => {
     discovery.refetch();
-  };
-  // Only a pull shows the spinner; the quiet refresh on coming back does not.
-  const pullToRefresh = () => {
-    setPullRefreshing(true);
-    discovery.refetch().finally(() => setPullRefreshing(false));
   };
 
   const loadNextPage = useCallback(() => {
@@ -535,8 +521,8 @@ export function DiscoverHomeChefsScreen() {
         refreshControl={
           <RefreshControl
             colors={[colors.flameRed]}
-            onRefresh={pullToRefresh}
-            refreshing={pullRefreshing}
+            onRefresh={retryDiscovery}
+            refreshing={discovery.isRefetching && !discovery.isFetchingNextPage}
             tintColor={colors.flameRed}
           />
         }
@@ -685,17 +671,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  statusDot: {
-    position: 'absolute',
-    right: 1,
-    bottom: 1,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: colors.white,
-    backgroundColor: colors.success,
   },
   avatarText: {
     color: colors.flameRed,

@@ -19,21 +19,23 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.60 - PAN card for new chefs, live order map, 29 Dec 2026
+
+- **The closed-kitchens part of 1.36.59 is taken out again.** Home, Kitchens, search, filters, the kitchen page, custom plans and group orders are as in 1.36.58: Home shows dishes, and closed kitchens stay hidden. This version does not need the server part for closed kitchens. The removed code is in commit `fda473c0c`.
+- The live order map of 1.36.59 stays (kitchen pin, Craves bike, customer's house). Its server part is live since 28 Dec 2026 (pull request 861).
+- The chef application asks for the PAN card first, then a second government ID: Aadhaar, or another ID with its name (Driving Licence, Voter ID, Passport). A bank statement is no longer offered.
+- The form follows the server's list of required documents. With the older server, and for a chef who registered before the rule, it still asks for one proof.
+- An "Upload your ..." message at the bottom of the form now goes away as soon as that file is uploaded.
+- Server, website and admin side: branch `feat/chef-pan-required`. Release this app before the server: versions without the PAN card slot cannot submit a new application once the server rule is live.
+
 ### Version 1.36.59 - Live order map, Home with kitchens only, 29 Dec 2026
 
-- **Release the server part for closed kitchens (`catalog` and `order`) before this version goes to Play.** With the older server a closed kitchen stays hidden and a paused one looks open, as in 1.36.58.
+- **Never released; replaced by 1.36.60.** Release the server part for closed kitchens (`catalog` and `order`) before this version goes to Play. With the older server a closed kitchen stays hidden and a paused one looks open, as in 1.36.58.
 - Tracking map: the kitchen (the chef's face, the kitchen's name under it), the rider on the red Craves bike (the brand name on its box, readable in both directions) and the customer's house (their name under it). The map is taller, light grey with white roads.
 - The kitchen pin stands 100 m from the kitchen, always at the same spot; the server places it. Until the rider is a few hundred metres away, the bike waits beside the pin. The server part is live since 28 Dec 2026 (pull request 861).
 - Home is one list, "Kitchens near you", without dishes; dishes show on the kitchen page. "Top kitchens", "Picked for you" and "Popular near you" are gone. Home sorts and filters apply to kitchens.
 - A kitchen that takes no orders now sits below the open ones, on Home and in Kitchens, with "Not available right now". Its page shows the menu without Add.
 - Kitchen lists refresh when the customer comes back to the screen or the app, at most every two minutes.
-
-### Next version - PAN card and a second government ID for new chefs, 28 Dec 2026 (not released)
-
-- The chef application asks for the PAN card first, then a second government ID: Aadhaar, or another ID with its name (Driving Licence, Voter ID, Passport). A bank statement is no longer offered.
-- The form follows the server's list of required documents. With the older server, and for a chef who registered before the rule, it still asks for one proof.
-- An "Upload your ..." message at the bottom of the form now goes away as soon as that file is uploaded.
-- Server, website and admin side: branch `feat/chef-pan-required`. Release this app before the server: versions without the PAN card slot cannot submit a new application once the server rule is live.
 
 ### Version 1.36.58 - Finish the advanced features, 23 Dec 2026
 

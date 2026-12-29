@@ -28,8 +28,6 @@ import {
   filterLoadedNearbyKitchens,
   flattenNearbyKitchenPages,
   formatKitchenDistance,
-  isKitchenLive,
-  KITCHEN_OFFLINE_LABEL,
 } from '../../chefDiscovery/chefDiscoveryPresentation';
 import {useNearbyChefDiscoveryQuery} from '../../chefDiscovery/query/nearbyChefDiscoveryQueries';
 import type {NearbyDish} from '../../home/api/homeFeedApi';
@@ -290,7 +288,6 @@ export function CustomerHomeSearchScreen() {
                     </Text>
                     <Text numberOfLines={1} style={styles.resultSubtitle}>
                       Kitchen · {formatKitchenDistance(item.kitchen.distanceMeters)}
-                      {isKitchenLive(item.kitchen) ? '' : ` · ${KITCHEN_OFFLINE_LABEL}`}
                     </Text>
                   </View>
                   <Icon name="chevron-right" size={iconSize.sm} color={colors.textSecondary} surface={false} />

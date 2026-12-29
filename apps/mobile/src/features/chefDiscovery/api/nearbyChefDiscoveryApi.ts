@@ -28,9 +28,6 @@ const nearbyKitchenSchema = z.object({
   activeMenuItemCount: z.number().int().min(0),
   chefPhotoUrl: z.string().nullable().optional(),
   kitchenPhotoUrls: z.array(z.string()).nullish(),
-  /** False = closed, paused or outside its hours. An older server does not send it. */
-  availableNow: z.boolean().optional(),
-  dishPhotoUrls: z.array(z.string()).nullish(),
 });
 
 const nearbyKitchenPageSchema = z.object({
@@ -209,7 +206,7 @@ export const nearbyChefDiscoveryApi = {
     const normalized = normalizeNearbyKitchenPageRequest(request);
     try {
       const response = await httpClient.get<unknown>(NEARBY_CHEF_DISCOVERY_PATH, {
-        params: {...normalized, includeOffline: true},
+        params: normalized,
         signal,
         dedupeKey: [
           'nearby-chef-discovery',

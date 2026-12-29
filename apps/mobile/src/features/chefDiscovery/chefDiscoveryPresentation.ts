@@ -65,61 +65,7 @@ export function flattenNearbyKitchenPages(
       byId.set(kitchen.id, kitchen);
     }
   }
-  return liveKitchensFirst([...byId.values()]);
-}
-
-/** The words for a kitchen that takes no orders now, the same on every screen. */
-export const KITCHEN_OFFLINE_LABEL = 'Not available right now';
-
-/** An older server does not say; its list holds only open kitchens. */
-export function isKitchenLive(kitchen: Pick<NearbyKitchen, 'availableNow'>): boolean {
-  return kitchen.availableNow !== false;
-}
-
-// The server sorts each page this way; pages read at different times can still disagree.
-function liveKitchensFirst(kitchens: NearbyKitchen[]): NearbyKitchen[] {
-  return [...kitchens.filter(isKitchenLive), ...kitchens.filter(kitchen => !isKitchenLive(kitchen))];
-}
-
-export interface HomeKitchenCardModel {
-  kitchenId: string;
-  kitchenName: string;
-  biography: string;
-  chefPhotoUrl: string | null;
-  imageUrl: string | null;
-  live: boolean;
-  preparationTimeLabel: string | null;
-  startingPriceLabel: string | null;
-}
-
-/** Home's one kitchen list: live kitchens first, then the offline ones. `dishes` are the nearby dishes that match the filters. */
-export function buildHomeKitchenCards(
-  kitchens: readonly NearbyKitchen[],
-  dishes: readonly NearbyDish[],
-  {orderByDishes = false, onlyWithDishes = false}: {orderByDishes?: boolean; onlyWithDishes?: boolean} = {},
-): HomeKitchenCardModel[] {
-  const summaries = summarizeKitchenDishes(dishes);
-  // The summaries keep the order in which each kitchen first appears in the dish list.
-  const dishRank = new Map([...summaries.keys()].map((kitchenId, index) => [kitchenId, index]));
-  const rank = (kitchen: NearbyKitchen) => dishRank.get(kitchen.id) ?? dishRank.size;
-  const wanted = kitchens.filter(kitchen => !onlyWithDishes || summaries.has(kitchen.id));
-  const ordered = orderByDishes ? wanted.sort((left, right) => rank(left) - rank(right)) : wanted;
-
-  return liveKitchensFirst(ordered).map(kitchen => {
-    const live = isKitchenLive(kitchen);
-    const summary = summaries.get(kitchen.id);
-    return {
-      kitchenId: kitchen.id,
-      kitchenName: kitchen.kitchenName.trim() || kitchen.displayName?.trim() || kitchen.kitchenName,
-      biography: kitchen.description?.trim() || 'Home-cooked meals prepared with care.',
-      chefPhotoUrl: kitchen.chefPhotoUrl ?? null,
-      imageUrl:
-        kitchenCardImageUrls(kitchen.kitchenPhotoUrls, [...(summary?.imageUrls ?? []), ...(kitchen.dishPhotoUrls ?? [])])[0] ?? null,
-      live,
-      preparationTimeLabel: live ? summary?.preparationTimeLabel ?? null : null,
-      startingPriceLabel: live && summary ? `Starts from ${summary.startingPriceLabel}` : null,
-    };
-  });
+  return [...byId.values()];
 }
 
 export function filterLoadedNearbyKitchens(

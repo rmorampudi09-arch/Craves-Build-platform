@@ -69,28 +69,28 @@ const SORT_ROWS: readonly SortRowDefinition[] = [
   {
     key: 'price-low',
     label: 'Price: Low to High',
-    description: 'Kitchens with the cheapest meals first.',
+    description: 'Cheapest meals first.',
     value: 'PRICE_LOW_TO_HIGH',
     supportedOnHome: true,
   },
   {
     key: 'price-high',
     label: 'Price: High to Low',
-    description: 'Kitchens with the priciest meals first.',
+    description: 'Priciest meals first.',
     value: 'PRICE_HIGH_TO_LOW',
     supportedOnHome: true,
   },
   {
     key: 'prep-time',
     label: 'Preparation Time',
-    description: 'Kitchens with the quickest meals first.',
+    description: 'Show meals with shorter preparation time first.',
     value: 'PREPARATION_TIME_ASC',
     supportedOnHome: true,
   },
   {
     key: 'name',
     label: 'Name A–Z',
-    description: 'Kitchens in alphabetical order.',
+    description: 'Sort nearby meals alphabetically by item name.',
     value: 'NAME_ASC',
     supportedOnHome: true,
   },
@@ -293,7 +293,7 @@ export function CustomerFilterSortScreen() {
     })),
   ];
 
-  const originLabel = origin === 'HOME' ? 'nearby kitchens' : 'home chefs';
+  const originLabel = origin === 'HOME' ? 'nearby meals' : 'home chefs';
 
   return (
     <ScreenShell

@@ -103,8 +103,6 @@ export interface CustomerKitchenProfile {
   kitchenName: string;
   displayName: string | null;
   biography: string | null;
-  /** The chef closed the kitchen: its menu can be read, nothing can be ordered. */
-  closed: boolean;
   location: {
     areaName: string | null;
     city: string | null;
@@ -178,9 +176,9 @@ export function isCustomerKitchenId(value: string): boolean {
   return kitchenIdSchema.safeParse(value.trim()).success;
 }
 
-function requirePublicKitchen(value: unknown): PublicKitchenProfile {
+function requireActiveKitchen(value: unknown): PublicKitchenProfile {
   const kitchen = publicKitchenProfileSchema.parse(value);
-  if (kitchen.status !== 'ACTIVE' && kitchen.status !== 'INACTIVE') {
+  if (kitchen.status !== 'ACTIVE') {
     throw new Error('This kitchen is no longer available.');
   }
   return kitchen;
@@ -260,7 +258,7 @@ export function mapCustomerKitchenProfile(
   kitchenValue: unknown,
   menuItemsValue: unknown,
 ): CustomerKitchenProfile {
-  const kitchen = requirePublicKitchen(kitchenValue);
+  const kitchen = requireActiveKitchen(kitchenValue);
   const menuItems = mapMenuItems(kitchen.id, menuItemsValue);
 
   return {
@@ -268,7 +266,6 @@ export function mapCustomerKitchenProfile(
     kitchenName: kitchen.kitchenName,
     displayName: kitchen.displayName,
     biography: kitchen.description,
-    closed: kitchen.status === 'INACTIVE',
     location: {
       areaName: kitchen.areaName,
       city: kitchen.city,
@@ -326,12 +323,11 @@ export const kitchenProfileApi = {
     const kitchenValue = await httpClient.get<unknown>(
       `${PUBLIC_KITCHEN_PROFILE_PATH}/${encodedId}`,
       {
-        params: {includeOffline: true},
         signal,
         dedupeKey: `customer-kitchen-profile:${normalizedId}`,
       },
     );
-    const kitchen = requirePublicKitchen(kitchenValue);
+    const kitchen = requireActiveKitchen(kitchenValue);
 
     if (kitchen.id !== normalizedId) {
       throw new Error('Catalog kitchen identity does not match the request.');
@@ -340,7 +336,6 @@ export const kitchenProfileApi = {
     const menuItemsValue = await httpClient.get<unknown>(
       `${PUBLIC_KITCHEN_PROFILE_PATH}/${encodedId}/menu-items`,
       {
-        params: {includeOffline: true},
         signal,
         dedupeKey: `customer-kitchen-profile-menu:${normalizedId}`,
       },

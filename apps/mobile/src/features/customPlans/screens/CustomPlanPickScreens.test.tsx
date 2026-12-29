@@ -79,12 +79,11 @@ function givenChefs(opts: {meals?: object[]; chefs?: object[]; address?: object 
 function givenDishes(
   data: object[] = [dish('m-1', 'Veg Thali', 140), dish('m-2', 'Biryani', 150), dish('m-blocked', 'Blocked', 99)],
   replacedQuantity = 1,
-  closed = false,
 ) {
   jest.mocked(queries.usePlanRequestQuery).mockReturnValue(requestData(replacedQuantity) as never);
   jest.mocked(draftModule.useCustomPlanDraft).mockReturnValue({meals: [], putMeal} as never);
   jest.mocked(profileQueries.useCustomerKitchenProfileQuery).mockReturnValue({
-    data: {closed, menuItems: data},
+    data: {menuItems: data},
     isLoading: false,
     isError: false,
   } as never);
@@ -364,11 +363,4 @@ describe('CustomPlanPickDishScreen', () => {
     const root = dishScreen();
     expect(texts(root)).toContain('This kitchen has no dish for this meal right now.');
   });
-});
-
-it('offers no dish from a kitchen its chef has closed', () => {
-  givenDishes(undefined, 1, true);
-  const shown = dishScreen().findAllByType(Text).map(node => [node.props.children].flat().join(''));
-  expect(shown).toContain('This kitchen has no dish for this meal right now.');
-  expect(shown).not.toContain('Biryani');
 });

@@ -26,6 +26,7 @@ export function KitchenImageCarousel({
   kitchenName,
   active,
   onPress,
+  startDelayMs = 0,
   pager = 'center',
 }: {
   imageUrls: readonly string[];
@@ -34,6 +35,8 @@ export function KitchenImageCarousel({
   kitchenName: string;
   active: boolean;
   onPress: () => void;
+  /** Offsets this card's timer so a row of cards does not change all at once. */
+  startDelayMs?: number;
   /** 'glass-right': the kitchen page's dots, bottom-right in a glass capsule. */
   pager?: 'center' | 'glass-right';
 }) {
@@ -67,6 +70,7 @@ export function KitchenImageCarousel({
   useEffect(() => {
     if (!active || !appActive || reduceMotion || slides.length < 2)
       return undefined;
+    let interval: ReturnType<typeof setInterval> | undefined;
     const advance = () => {
       const from = activeIndexRef.current;
       const next = (from + 1) % slides.length;
@@ -82,13 +86,16 @@ export function KitchenImageCarousel({
         if (finished && next === 0) position.setValue(0);
       });
     };
-    const interval = setInterval(advance, KITCHEN_PHOTO_ADVANCE_MS);
+    const delay = setTimeout(() => {
+      interval = setInterval(advance, KITCHEN_PHOTO_ADVANCE_MS);
+    }, startDelayMs);
     return () => {
-      clearInterval(interval);
+      clearTimeout(delay);
+      if (interval) clearInterval(interval);
       position.stopAnimation();
       position.setValue(activeIndexRef.current);
     };
-  }, [active, appActive, position, reduceMotion, slides.length]);
+  }, [active, appActive, position, reduceMotion, slides.length, startDelayMs]);
 
   const layers = slides.length > 1 ? [...slides, slides[0]] : slides;
   // At most four dots: enough to show there are more photos without a row of specks.

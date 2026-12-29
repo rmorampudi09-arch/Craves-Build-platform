@@ -2,6 +2,9 @@ import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import {Modal, Text, View} from 'react-native';
 import {HomeFoodTypeMenu, foodTypePillLabel} from './HomeFoodTypeMenu';
+import {buildTopKitchenCards} from './HomePromoAndKitchens';
+import type {NearbyKitchen} from '../../chefDiscovery/api/nearbyChefDiscoveryApi';
+import type {NearbyDish} from '../api/homeFeedApi';
 
 jest.mock('../../../design/reducedMotion', () => ({
   useReducedMotionPreference: () => false,
@@ -103,5 +106,24 @@ describe('home food type menu', () => {
     ]);
     act(() => row('Include non-veg').props.onPress());
     expect(onChange).toHaveBeenCalledWith([]);
+  });
+});
+
+describe('top kitchens with a food type', () => {
+  const kitchen = (id: string) => ({id, kitchenName: `Kitchen ${id}`}) as unknown as NearbyKitchen;
+  const dish = (kitchenId: string, foodType: NearbyDish['foodType'], price: number) =>
+    ({kitchenId, foodType, price, currency: 'INR', primaryImageUrl: `${kitchenId}-${foodType}.jpg`}) as unknown as NearbyDish;
+  const kitchens = [kitchen('a'), kitchen('b')];
+  const dishes = [dish('a', 'VEG', 120), dish('a', 'NON_VEG', 90), dish('b', 'NON_VEG', 150)];
+
+  it('keeps every kitchen when no diet is chosen', () => {
+    expect(buildTopKitchenCards(kitchens, dishes).map(card => card.kitchenId)).toEqual(['a', 'b']);
+  });
+
+  it('drops kitchens without a matching dish and uses only matching photos and prices', () => {
+    const cards = buildTopKitchenCards(kitchens, dishes, ['VEG']);
+    expect(cards.map(card => card.kitchenId)).toEqual(['a']);
+    expect(cards[0]?.imageUrls).toEqual(['a-VEG.jpg']);
+    expect(cards[0]?.startingPriceLabel).toContain('120');
   });
 });

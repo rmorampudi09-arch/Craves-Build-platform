@@ -28,6 +28,7 @@ jest.mock('../../../app/store/hooks', () => ({
     select({
       auth: {identity: {id: 'u1'}},
       customerShell: {selectedLocation: null},
+      cart: {snapshot: null, mutations: {}},
       discoveryFilters: require('../../discoveryFilters/state/discoveryFilterSlice').discoveryFilterReducer(undefined, {type: 'init'}),
     }),
 }));
@@ -36,9 +37,10 @@ jest.mock('../../customerShell/hooks/useCustomerHeaderState', () => ({
   browsingLocationLabel: () => '',
   useCustomerHeaderState: () => ({}),
 }));
-jest.mock('../../favorites/query/homeFavoriteQueries', () => ({
-  useFavoriteKitchensQuery: () => ({items: []}),
-  useToggleFavoriteKitchen: () => ({}),
+jest.mock('../../favorites/query/customerFavoritesQueries', () => ({
+  useCustomerFavoritesQuery: () => ({}),
+  useToggleCustomerFavorite: () => ({}),
+  isFavoriteMenuItem: () => false,
 }));
 jest.mock('../../dishLabels/state/nearbyDishLabels', () => ({useNearbyDishLabels: () => ({pending: false})}));
 jest.mock('../../discoverySearch/hooks/useDiscoverySearchSession', () => ({
@@ -48,22 +50,26 @@ jest.mock('../query/homeFeedQueries', () => ({
   useHomeNearbyDishesQuery: () => ({data: undefined, error: null, isPending: false, locationRequired: true, refetch: jest.fn(), fetchNextPage: jest.fn()}),
 }));
 jest.mock('../../chefDiscovery/query/nearbyChefDiscoveryQueries', () => ({
-  useKitchenListRefresh: () => undefined,
-  useNearbyChefDiscoveryQuery: () => ({isSuccess: false, locationRequired: true, refetch: jest.fn()}),
+  useNearbyChefDiscoveryQuery: () => ({isSuccess: false, refetch: jest.fn()}),
 }));
 jest.mock('../api/launchAlertApi', () => ({launchAlertErrorText: () => '', useLaunchAlert: () => ({})}));
 jest.mock('../components/HomeCategoryRail', () => ({CATEGORY_RAIL_PINNED_LIFT: 0, HomeCategoryRail: () => null}));
-jest.mock('../components/PromoCarousel', () => mockStub());
-jest.mock('../components/HomeKitchenCard', () => mockStub());
+jest.mock('../components/HomePromoAndKitchens', () => ({TOP_KITCHENS_PAGE_SIZE: 10, HomePromoAndKitchens: () => null}));
 jest.mock('../components/CloudFill', () => ({CLOUD_FILL_MS: 400, CloudFill: () => null}));
 jest.mock('../components/HomeFoodTypeMenu', () => mockStub());
 jest.mock('../components/HomeComingSoonPage', () => mockStub());
 jest.mock('../query/homeBannerQueries', () => ({homeBannerQueryKey: []}));
+jest.mock('expo-blur', () => ({BlurTargetView: require('react-native').View}));
 jest.mock('react-native-svg', () => mockStub());
+jest.mock('../../cart/cartFlight', () => mockStub());
+jest.mock('../../cart/components/KitchenSwitchDialog', () => mockStub());
+jest.mock('../../chefShell/components/ui/VegMark', () => mockStub());
 jest.mock('../../customerEmptyStates/components/CustomerEmptyState', () => mockStub());
 jest.mock('../../customerEmptyStates/customerEmptyStateAdapters', () => ({customerEmptyStateAdapters: {}}));
 jest.mock('../../customerShell/components/CustomerHeader', () => mockStub());
 jest.mock('../../customerShell/components/CustomerLocationSelector', () => mockStub());
+jest.mock('../../favorites/components/CustomerFavoriteHeartButton', () => mockStub());
+jest.mock('../../../shared/components/LiquidGlassSurface', () => ({LiquidGlassSurface: require('react-native').View}));
 
 let tree: renderer.ReactTestRenderer;
 let pushed: jest.SpyInstance;

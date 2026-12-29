@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useRef} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {BlurTargetView} from 'expo-blur';
 import {
@@ -12,7 +12,6 @@ import {
 } from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
 import {LiquidGlassSurface} from '../../../shared/components/LiquidGlassSurface';
-import {launchCartFlight} from '../../cart/cartFlight';
 import type {CartLine} from '../../cart/domain/cartTypes';
 import {formatDishDetailPrice} from '../../dishDetail/dishDetailPurchase';
 import {CustomerFavoriteHeartButton} from '../../favorites/components/CustomerFavoriteHeartButton';
@@ -32,14 +31,10 @@ export interface CustomerKitchenMenuCardProps {
   onDecrease: (line: CartLine) => void;
   /** The kitchen's busy time, added to the dish's own time. */
   extraMinutes?: number;
-  /** The kitchen takes no orders now: the dish is only to look at. */
-  kitchenOffline?: boolean;
 }
 
 const PHOTO_SIZE = 116;
 const CART_CONTROL_HEIGHT = 40;
-/** An add tapped longer ago than this (a slow server, a kitchen-switch question) flies no photo. */
-const FLIGHT_WINDOW_MS = 8000;
 const CART_CONTROL_HIT_SLOP = {top: 4, bottom: 4, left: 4, right: 4};
 
 function foodTypeLabel(foodType: CustomerKitchenMenuItemSummary['foodType']): string {
@@ -75,28 +70,8 @@ export function CustomerKitchenMenuCard({
   onIncrease,
   onDecrease,
   extraMinutes = 0,
-  kitchenOffline = false,
 }: CustomerKitchenMenuCardProps) {
   const image = getCustomerKitchenMenuImage(item);
-  const imageUrl = image?.url ?? null;
-  const mediaRef = useRef<View | null>(null);
-  const quantity = cartLine?.quantity ?? 0;
-  const lastQuantity = useRef(quantity);
-  const flightAskedAt = useRef(0);
-
-  // The photo flies to the cart only once the add has really landed, and only for a tap made here.
-  useEffect(() => {
-    if (quantity > lastQuantity.current && Date.now() - flightAskedAt.current < FLIGHT_WINDOW_MS) {
-      flightAskedAt.current = 0;
-      mediaRef.current?.measureInWindow((x, y, width, height) => launchCartFlight({imageUrl, x, y, width, height}));
-    }
-    lastQuantity.current = quantity;
-  }, [quantity, imageUrl]);
-
-  const increase = () => {
-    flightAskedAt.current = Date.now();
-    onIncrease(item);
-  };
   const photoTarget = useRef<View | null>(null);
   const meta = [
     item.preparationTimeMinutes ? `${item.preparationTimeMinutes + extraMinutes} min` : null,
@@ -106,11 +81,10 @@ export function CustomerKitchenMenuCard({
     .join(' · ');
 
   return (
-    <View style={[styles.row, kitchenOffline && styles.rowOffline]}>
+    <View style={styles.row}>
       <Pressable
-        accessibilityLabel={kitchenOffline ? undefined : `Open ${item.itemName}`}
-        accessibilityRole={kitchenOffline ? undefined : 'button'}
-        disabled={kitchenOffline}
+        accessibilityLabel={`Open ${item.itemName}`}
+        accessibilityRole="button"
         onPress={() => onOpen(item.id)}
         style={({pressed}) => [styles.copy, pressed && styles.pressed]}>
         <FoodTypeMark foodType={item.foodType} />
@@ -132,10 +106,9 @@ export function CustomerKitchenMenuCard({
         ) : null}
       </Pressable>
 
-      <View ref={mediaRef} collapsable={false} style={styles.media}>
+      <View style={styles.media}>
         <Pressable
           accessible={false}
-          disabled={kitchenOffline}
           onPress={() => onOpen(item.id)}
           style={({pressed}) => [styles.photo, pressed && styles.pressed]}>
           {image ? (
@@ -169,7 +142,7 @@ export function CustomerKitchenMenuCard({
           />
         </LiquidGlassSurface>
 
-        {kitchenOffline ? null : cartLine ? (
+        {cartLine ? (
           <View style={[styles.cartControl, styles.stepper]}>
             <Pressable
               accessibilityLabel={`Decrease ${item.itemName} quantity`}
@@ -194,7 +167,7 @@ export function CustomerKitchenMenuCard({
               accessibilityState={{disabled: busy}}
               disabled={busy}
               hitSlop={CART_CONTROL_HIT_SLOP}
-              onPress={increase}
+              onPress={() => onIncrease(item)}
               style={({pressed}) => [
                 styles.stepperButton,
                 pressed && !busy && styles.pressedControl,
@@ -210,7 +183,7 @@ export function CustomerKitchenMenuCard({
             accessibilityState={{busy, disabled: busy}}
             disabled={busy}
             hitSlop={CART_CONTROL_HIT_SLOP}
-            onPress={increase}
+            onPress={() => onIncrease(item)}
             style={({pressed}) => [
               styles.cartControl,
               styles.addButton,
@@ -232,10 +205,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     // The cart control hangs half below the photo.
     paddingBottom: spacing.md + CART_CONTROL_HEIGHT / 2,
-  },
-  // No Add button hangs below the photo.
-  rowOffline: {
-    paddingBottom: spacing.md,
   },
   copy: {
     flex: 1,

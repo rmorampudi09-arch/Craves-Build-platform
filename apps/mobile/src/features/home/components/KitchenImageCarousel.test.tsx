@@ -38,7 +38,7 @@ describe('kitchen photo slideshow', () => {
     'https://example.invalid/two.jpg',
     'https://example.invalid/three.jpg',
   ];
-  const render = (imageUrls = photos) => {
+  const render = (imageUrls = photos, startDelayMs?: number) => {
     act(() => {
       tree = renderer.create(
         <KitchenImageCarousel
@@ -48,6 +48,7 @@ describe('kitchen photo slideshow', () => {
           kitchenName="Test kitchen"
           active
           onPress={() => undefined}
+          startDelayMs={startDelayMs}
         />,
       );
     });
@@ -85,6 +86,14 @@ describe('kitchen photo slideshow', () => {
       expect(config.duration).toBeGreaterThanOrEqual(600);
       expect(config.useNativeDriver).toBe(true);
     });
+  });
+
+  it('staggers its start so a row of cards does not change together', () => {
+    render(photos, 1_000);
+    tick();
+    expect(shows(1)).toBe(true);
+    tick(1_000);
+    expect(shows(2)).toBe(true);
   });
 
   it('keeps the kitchen card press on the photo', () => {

@@ -25,6 +25,11 @@ ENV NEXT_PUBLIC_FIREBASE_API_KEY=$NEXT_PUBLIC_FIREBASE_API_KEY \
     NEXT_PUBLIC_RAZORPAY_MODE=$NEXT_PUBLIC_RAZORPAY_MODE \
     NEXT_PUBLIC_CRAVES_ALLOW_CATALOG_FALLBACK=$NEXT_PUBLIC_CRAVES_ALLOW_CATALOG_FALLBACK \
     NEXT_PUBLIC_SYNCFUSION_LICENSE_KEY=$NEXT_PUBLIC_SYNCFUSION_LICENSE_KEY
+# A build without these compiles an empty value into the pages and nobody can sign in (7 Dec and 28 Dec 2026).
+# The API key and auth domain are secret references on the live app: read them with `az containerapp secret show`.
+RUN for name in NEXT_PUBLIC_FIREBASE_API_KEY NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN NEXT_PUBLIC_FIREBASE_PROJECT_ID NEXT_PUBLIC_FIREBASE_APP_ID; do \
+      [ -n "$(printenv "$name" | tr -d '[:space:]')" ] || { echo "STOP: build argument $name is empty. Pass --build-arg $name=..."; exit 1; }; \
+    done
 RUN npm run build && node scripts/verify-signin-runtime.mjs
 
 FROM node:24-alpine AS runner

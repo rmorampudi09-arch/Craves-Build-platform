@@ -13,7 +13,7 @@ edit('src/core/config/runtimeConfig.ts', [
 ]);
 edit('src/features/auth/firebase/firebaseAuth.ts', [
   ['    const credential = await signInWithCustomToken(getAuth(), customToken);\n    return getIdToken(credential.user, true);',
-   "    try {\n      await signInWithCustomToken(getAuth(), customToken);\n    } catch (error) {\n      console.error('CRAVES_DEBUG firebase refused the pretend token', String(error));\n    }\n    return 'pretend-id-token';"],
+   `    try {\n      if (${process.env.REAL_CALL === 'yes'}) await signInWithCustomToken(getAuth(), customToken);\n    } catch (error) {\n      console.error('CRAVES_DEBUG firebase refused the pretend token', String(error));\n    }\n    return 'pretend-id-token';`],
 ]);
 edit('src/features/auth/screens/RoleSelectionScreen.tsx', [
   ["import React from 'react';", "import React from 'react';\nimport { authService } from '../state/authService';"],

@@ -12,6 +12,7 @@ permissions:
 
 env:
   APP_RUN: '52360414899'
+  REAL_CALL: 'no'
 
 jobs:
   after-otp:
@@ -69,7 +70,7 @@ jobs:
             case $CASE in *location) xcrun simctl privacy "$UDID" grant location com.cravesapp;; esac
             touch "$RUNNER_TEMP/start-$CASE"
             xcrun simctl launch "$UDID" com.cravesapp
-            for i in $(seq 1 14); do sleep 3; xcrun simctl io "$UDID" screenshot "out/$CASE-$(printf %02d $i).png" 2>/dev/null; done
+            for i in $(seq 1 14); do sleep 3; xcrun simctl io "$UDID" screenshot --type=jpeg "out/$CASE-$(printf %02d $i).jpg" 2>/dev/null; done
             if xcrun simctl spawn "$UDID" launchctl list | grep com.cravesapp; then echo "$CASE: STILL OPEN"; else echo "$CASE: CLOSED"; fi | tee -a out/result.txt
             xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "CravesMobile"' > "out/$CASE-app.log" || true
             sleep 5
@@ -79,12 +80,11 @@ jobs:
             kill $SERVER
             grep -h CRAVES_DEBUG "out/$CASE-app.log" | cut -c1-1500 | head -20 || true
           done
+          for f in out/*.jpg; do sips -Z 900 "$f" >/dev/null; done
           ls -l out; cat out/result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: after-otp
-          path: |
-            out
-            ${{ runner.temp }}/main.map
+          path: out
           retention-days: 7

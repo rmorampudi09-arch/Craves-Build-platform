@@ -196,6 +196,14 @@ describe('P42 customer kitchen profile API contract', () => {
     expect(profile).not.toHaveProperty('longitude');
   });
 
+  it("shows the kitchen's FSSAI number only when it is the 14 digits Craves verified", () => {
+    expect(mapCustomerKitchenProfile(kitchen, []).fssaiNumber).toBeNull();
+    expect(
+      mapCustomerKitchenProfile({...kitchen, fssaiNumber: '12345678901234'}, []).fssaiNumber,
+    ).toBe('12345678901234');
+    expect(mapCustomerKitchenProfile({...kitchen, fssaiNumber: '1234'}, []).fssaiNumber).toBeNull();
+  });
+
   it('maps sellable menu summaries in backend order and keeps only usable HTTPS media', () => {
     const profile = mapCustomerKitchenProfile(kitchen, [
       secondMenuItem,

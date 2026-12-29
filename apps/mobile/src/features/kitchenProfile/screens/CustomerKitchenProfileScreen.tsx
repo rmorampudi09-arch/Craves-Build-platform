@@ -672,6 +672,9 @@ export function CustomerKitchenProfileScreen() {
                   ) : null}
                 </>
               ) : null}
+              {profile.fssaiNumber ? (
+                <Text style={styles.bodyText}>FSSAI No. {profile.fssaiNumber}</Text>
+              ) : null}
             </View>
 
             <View style={styles.content}>

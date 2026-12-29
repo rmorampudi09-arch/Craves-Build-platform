@@ -22,6 +22,8 @@ const publicKitchenProfileSchema = z.object({
   createdAt: z.string().min(1).nullable(),
   chefPhotoUrl: z.string().nullable().optional(),
   kitchenPhotoUrls: z.array(z.string()).nullish(),
+  // Absent from an older backend, and from a kitchen whose number Craves has not verified yet.
+  fssaiNumber: z.string().nullish(),
 });
 
 const publicMenuItemImageSchema = z.object({
@@ -112,6 +114,8 @@ export interface CustomerKitchenProfile {
   chefPhotoUrl: string | null;
   /** The chef's kitchen photos in slot order (https only); empty before the server sends them. */
   kitchenPhotoUrls: readonly string[];
+  /** The kitchen's FSSAI number as Craves verified it (14 digits), or null. */
+  fssaiNumber: string | null;
   menuItems: readonly CustomerKitchenMenuItemSummary[];
   verificationStatus: null;
   reviewSummary: {
@@ -276,6 +280,8 @@ export function mapCustomerKitchenProfile(
     kitchenPhotoUrls: (kitchen.kitchenPhotoUrls ?? [])
       .map(normalizeHttpsPublicUrl)
       .filter((url): url is string => url !== null),
+    fssaiNumber:
+      kitchen.fssaiNumber && /^[0-9]{14}$/.test(kitchen.fssaiNumber) ? kitchen.fssaiNumber : null,
     menuItems,
     verificationStatus: null,
     reviewSummary: {

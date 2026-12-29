@@ -19,6 +19,13 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 
 ## Version Checkpoints
 
+### Version 1.36.61 - Play and App Store release: iPhone build, FSSAI number, error screen, 30 Dec 2026
+
+- One version for both stores. Everything of 1.36.58 and 1.36.60 is in it; Google Play has 1.36.57.
+- iPhone: the changes of `feat/ios-app-store` (bundle id, icon, launch screen, permission texts, privacy file, Outfit font, upload workflow). `@react-native-firebase` 26.2.0, because 26.1.0 closed the iPhone app right after the OTP. The version changes on Android too.
+- From `main`, which the app branch did not have yet: the kitchen page shows the kitchen's verified FSSAI number (`baed3064f`); a screen that fails to draw shows "Something went wrong" with Try again, not a blank app (`cda9fab96`); a release build sends an error's name, type and cleaned attributes to Craves's own log, never a message or a stack (`6a96d9701`). The iPhone privacy file lists crash data for it.
+- Not taken from `main`: its "Delete account" row, because this app has its own Delete account page.
+
 ### Version 1.36.60 - PAN card for new chefs, live order map, 29 Dec 2026
 
 - **The closed-kitchens part of 1.36.59 is taken out again.** Home, Kitchens, search, filters, the kitchen page, custom plans and group orders are as in 1.36.58: Home shows dishes, and closed kitchens stay hidden. This version does not need the server part for closed kitchens. The removed code is in commit `fda473c0c`.

@@ -131,7 +131,8 @@ jobs:
         working-directory: apps/mobile/ios
         env:
           NODE_ENV: production
-          SIGNING: ${{ github.ref_type == 'tag' && 'YES' || 'NO' }}
+          # Never pass YES: it also forces signing on the library bundles, which CocoaPods leaves unsigned.
+          SIGNING: ${{ github.ref_type != 'tag' && 'CODE_SIGNING_ALLOWED=NO' || '' }}
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -143,7 +144,7 @@ jobs:
             -derivedDataPath build \
             MARKETING_VERSION="$IOS_VERSION" \
             CURRENT_PROJECT_VERSION="$IOS_BUILD" \
-            CODE_SIGNING_ALLOWED="$SIGNING" \
+            $SIGNING \
             | tee xcodebuild.log | grep -E 'error:|ARCHIVE (SUCCEEDED|FAILED)' || true
           grep -q 'ARCHIVE SUCCEEDED' xcodebuild.log
 

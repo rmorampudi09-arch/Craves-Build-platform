@@ -69,7 +69,7 @@ export async function chefOnboardingApi(
 const INCOMPLETE_MESSAGES: Record<ChefFormSection, string> = {
   personal: "Complete your basic details before submitting your application.",
   kitchen: "Complete your kitchen details and add both kitchen photos before submitting.",
-  documents: "Upload your identity document before submitting your application.",
+  documents: "Upload your identity documents before submitting your application.",
   bank: "Confirm your bank details before submitting your application.",
 };
 function verifiedState(raw: unknown): OnboardingState {

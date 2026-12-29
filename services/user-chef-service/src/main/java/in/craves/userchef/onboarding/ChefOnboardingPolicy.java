@@ -22,16 +22,25 @@ public final class ChefOnboardingPolicy {
     /** Sections a reviewer can ask the applicant to correct, in onboarding order. */
     public static final List<String> SECTIONS = List.of("personal","kitchen","documents","bank");
     public static Set<KycDocumentType> required(Details details) {
-        return details == null ? required(null, null) : required(details.proofKind(), details.proofHasBack());
+        return details == null ? required(null, null, false)
+            : required(details.proofKind(), details.proofHasBack(), Boolean.TRUE.equals(details.panExempt()));
     }
-    public static Set<KycDocumentType> required(ProofKind proof, Boolean hasBack) {
+    /** PAN card (TAX_ID_CARD) plus the selected second ID; a Chef registered before that rule needs only the selected proof. */
+    public static Set<KycDocumentType> required(ProofKind proof, Boolean hasBack, boolean panExempt) {
         var types = new LinkedHashSet<KycDocumentType>();
+        if (!panExempt) types.add(KycDocumentType.TAX_ID_CARD);
         types.add(KycDocumentType.SELECTED_PROOF_FRONT);
         if (proof == ProofKind.AADHAAR || proof == ProofKind.OTHER_GOVERNMENT_ID && !Boolean.FALSE.equals(hasBack))
             types.add(KycDocumentType.SELECTED_PROOF_BACK);
         types.add(KycDocumentType.KITCHEN_PHOTO_1);
         types.add(KycDocumentType.KITCHEN_PHOTO_2);
         return Set.copyOf(types);
+    }
+    /** The selected proof must be a government ID other than the PAN card, which is uploaded on its own. */
+    public static boolean proofAllowed(Details d) {
+        return Boolean.TRUE.equals(d.panExempt()) || d.proofKind() == ProofKind.AADHAAR ||
+            d.proofKind() == ProofKind.OTHER_GOVERNMENT_ID &&
+                (d.otherGovernmentId() == null || !d.otherGovernmentId().matches("(?i).*\\bpan\\b.*"));
     }
     public static boolean accepted(List<KycDocumentResponse> documents, KycDocumentType type) {
         return documents.stream().anyMatch(d -> d.documentType() == type &&
@@ -49,7 +58,7 @@ public final class ChefOnboardingPolicy {
         if (!accepted(docs, KycDocumentType.KITCHEN_PHOTO_1) ||
             !accepted(docs, KycDocumentType.KITCHEN_PHOTO_2)) return "kitchen-photos";
         // FSSAI is not asked at signup: the Chef adds it before a dish goes live (addFssaiAfterSubmit).
-        if (d.proofKind() == null || !required(d).stream().allMatch(t -> accepted(docs,t)))
+        if (d.proofKind() == null || !proofAllowed(d) || !required(d).stream().allMatch(t -> accepted(docs,t)))
             return "documents";
         return submitted ? "waiting" : "review";
     }

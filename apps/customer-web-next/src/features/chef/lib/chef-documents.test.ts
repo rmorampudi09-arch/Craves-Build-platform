@@ -45,6 +45,11 @@ const state = (
     application: { status: "PENDING", reviewedAt: null, rejectionReason: null, ...application },
   }) as unknown as OnboardingState;
 
+test("the PAN card is named and comes before the second ID", () => {
+  const documents = [document("1", "SELECTED_PROOF_FRONT", "APPROVED"), document("2", "TAX_ID_CARD", "UPLOADED")];
+  const rows = documentRows(state({ details: { ...EMPTY_ONBOARDING, proofKind: "AADHAAR", fssaiNumber: "" }, documents }));
+  assert.deepEqual(rows.map((row) => [row.kind, row.title]), [["id", "PAN card"], ["id", "Aadhaar card · front"]]);
+});
 test("one row per document, in the app's order, with its state in words", () => {
   const rows = documentRows(
     state({

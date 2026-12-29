@@ -30,7 +30,9 @@ async function draftUpTo(page: Page, backend: FakeBackend, step: "personal" | "k
   }
   d.fssaiNumber = ""; // not asked at signup
   d.proofKind = null;
-  backend.documents = backend.documents.filter((x) => !String(x.documentType).startsWith("SELECTED_PROOF"));
+  d.otherGovernmentId = "";
+  d.proofHasBack = null;
+  backend.documents = backend.documents.filter((x) => !["TAX_ID_CARD", "SELECTED_PROOF_FRONT", "SELECTED_PROOF_BACK"].includes(String(x.documentType)));
 }
 
 test.describe("Basic details", () => {
@@ -175,20 +177,23 @@ test.describe("Identity verification", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Identity verification" })).toBeVisible();
   });
 
-  test("Aadhaar needs both sides; PAN needs one", async ({ page }) => {
+  test("asks for the PAN card and a second ID; Aadhaar needs both sides, an ID without a back side one", async ({ page }) => {
+    await expect(page.locator('input[type=file][aria-label="PAN card"]')).toHaveCount(1);
+    await expect(page.getByRole("radio")).toHaveCount(2);
     await page.getByText("Aadhaar card", { exact: true }).click();
     await expect(page.locator('input[type=file][aria-label="Front side"]')).toHaveCount(1);
     await expect(page.locator('input[type=file][aria-label="Back side"]')).toHaveCount(1);
-    await page.getByText("PAN card", { exact: true }).click();
+    await page.getByText("Other government ID", { exact: true }).click();
+    await page.getByText("This document has no back side").click();
     await expect(page.locator('input[type=file][aria-label="Back side"]')).toHaveCount(0);
-    await expect(page.locator('input[type=file][aria-label="PAN card"]')).toHaveCount(1);
+    await expect(page.locator('input[type=file][aria-label="Other government ID"]')).toHaveCount(1);
   });
 
   test("once a proof file is uploaded, the other document types are locked", async ({ page }) => {
-    await page.getByText("PAN card", { exact: true }).click();
-    await page.locator('input[type=file][aria-label="PAN card"]').setInputFiles({ ...PNG, name: "pan.png" });
-    await expect(page.getByRole("button", { name: /Remove PAN card/i })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "Aadhaar card" })).toBeDisabled();
+    await page.getByText("Aadhaar card", { exact: true }).click();
+    await page.locator('input[type=file][aria-label="Front side"]').setInputFiles({ ...PNG, name: "aadhaar.png" });
+    await expect(page.getByRole("button", { name: /Remove front side/i })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Other government ID" })).toBeDisabled();
   });
 });
 

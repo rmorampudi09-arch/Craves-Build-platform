@@ -19,7 +19,9 @@ public final class ChefOnboardingDtos {
         String postalCode, BigDecimal latitude, BigDecimal longitude,
         ProofKind proofKind, String otherGovernmentId, String fssaiNumber, String language,
         /** Other government ID only: false means the document has no back side. Null keeps the back side required. */
-        Boolean proofHasBack
+        Boolean proofHasBack,
+        /** Set by the server only: true for a Chef who registered before the PAN card became compulsory. */
+        Boolean panExempt
     ) {}
     public record SaveRequest(Long expectedVersion, Details details) {}
     public record State(

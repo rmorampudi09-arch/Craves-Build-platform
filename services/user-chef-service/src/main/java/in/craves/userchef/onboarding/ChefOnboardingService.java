@@ -105,7 +105,10 @@ public class ChefOnboardingService {
             trim(input.addressLine2()),trim(input.landmark()),trim(input.city()),trim(input.state()),
             trim(input.postalCode()),coordinate(input.latitude()),coordinate(input.longitude()),input.proofKind(),trim(input.otherGovernmentId()),
             trim(input.fssaiNumber()),input.language(),
-            input.proofKind()==ProofKind.OTHER_GOVERNMENT_ID && Boolean.FALSE.equals(input.proofHasBack()) ? Boolean.FALSE : null);
+            input.proofKind()==ProofKind.OTHER_GOVERNMENT_ID && Boolean.FALSE.equals(input.proofHasBack()) ? Boolean.FALSE : null,
+            existing==null ? panExempt(application) : existing.details().panExempt());
+        if(details.proofKind()!=null && !ChefOnboardingPolicy.proofAllowed(details))
+            throw ApiException.badRequest("SECOND_ID_REQUIRED","Your PAN card is asked for separately. Here, choose Aadhaar or another government ID, such as Driving Licence, Voter ID or Passport.");
         var docs=application.id()==null ? List.<in.craves.userchef.web.ApiDtos.KycDocumentResponse>of()
             : applications.listMyApplicationEvidence(user);
         if(existing!=null && existing.details().proofKind()!=null && !Objects.equals(existing.details().proofKind(),details.proofKind()) &&
@@ -199,6 +202,9 @@ public class ChefOnboardingService {
             !Objects.equals(details.state(),application.state()) || !Objects.equals(details.postalCode(),application.postalCode()) ||
             !sameCoordinate(details.latitude(),application.latitude()) || !sameCoordinate(details.longitude(),application.longitude())))
             throw ApiException.conflict("ONBOARDING_DETAILS_NOT_CONFIRMED","Save your completed application before submitting.");
+        if(ChefOnboardingPolicy.required(details).contains(KycDocumentType.TAX_ID_CARD) &&
+            !ChefOnboardingPolicy.accepted(state.documents(),KycDocumentType.TAX_ID_CARD))
+            throw ApiException.conflict("PAN_CARD_REQUIRED","Add your PAN card before submitting. If you don't see a place for it, update the Craves app or continue your application on craves.in.");
         if(!"review".equals(ChefOnboardingPolicy.resume(draft.details(),state.documents(),false)))
             throw ApiException.conflict("ONBOARDING_INCOMPLETE","Complete the kitchen photos and selected proof before submitting.");
         if(!state.submitted()) {
@@ -377,7 +383,11 @@ public class ChefOnboardingService {
         if(application.id()==null) return null;
         return new Details(application.email(),application.firstName(),application.lastName(),null,null,null,
             application.addressLine1(),application.addressLine2(),application.landmark(),application.city(),
-            application.state(),application.postalCode(),application.latitude(),application.longitude(),null,null,null,"en",null);
+            application.state(),application.postalCode(),application.latitude(),application.longitude(),null,null,null,"en",null,panExempt(application));
+    }
+    /** A Chef approved before the updated onboarding is already registered. */
+    private static Boolean panExempt(in.craves.userchef.web.ApiDtos.ChefApplicationResponse application) {
+        return application.status()==ChefApplicationStatus.APPROVED ? Boolean.TRUE : null;
     }
 
     private void lock(CurrentUser user) {

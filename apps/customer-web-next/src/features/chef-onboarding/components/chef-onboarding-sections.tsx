@@ -35,7 +35,8 @@ import { reverseGeocodeCurrentLocation } from "@/features/addresses/api/reverseG
 import {
   type CallbackRequest,
   PROOF_LABELS,
-  PROOF_OPTIONS,
+  panRequired,
+  proofChoices,
   proofNeedsBack,
   type LearningContent,
   type OnboardingDetails,
@@ -127,6 +128,8 @@ const TEXT = messages({
     haveFssai: "I have an FSSAI number",
     // Identity
     docType: "Document type", identityDocument: "Identity document",
+    panHelp: "Every chef needs a PAN card. Upload one clear photo or PDF.", addPan: "Add PAN card",
+    secondId: "Second government ID", secondIdHelp: "Aadhaar, Driving Licence, Voter ID or Passport.", secondIdShort: "Second ID",
     removeFirst: "To choose a different document, remove the uploaded files first.", chooseOne: "Choose one valid document that shows your name.",
     idName: "Name of the ID", idNameExample: "For example, Voter ID, Driving Licence or Passport", noBack: "This document has no back side",
     frontAndBack: "Upload the front and the back.", oneFile: "Upload one clear photo or PDF.", front: "Front side", addFront: "Add front side",
@@ -193,6 +196,8 @@ const TEXT = messages({
     finishOthers: "మీకు FSSAI నంబర్ వచ్చాక ఇక్కడ జోడించండి. Craves దాన్ని ధృవీకరించాక మీ వంటకాలు కస్టమర్లకు కనిపిస్తాయి.",
     haveFssai: "నా దగ్గర FSSAI నంబర్ ఉంది",
     docType: "ఏ పత్రం", identityDocument: "గుర్తింపు పత్రం",
+    panHelp: "ప్రతి చెఫ్‌కు PAN కార్డు తప్పనిసరి. ఒక స్పష్టమైన ఫోటో లేదా PDF అప్‌లోడ్ చేయండి.", addPan: "PAN కార్డు జోడించండి",
+    secondId: "రెండవ ప్రభుత్వ గుర్తింపు కార్డు", secondIdHelp: "ఆధార్, డ్రైవింగ్ లైసెన్స్, ఓటర్ ID లేదా పాస్‌పోర్ట్.", secondIdShort: "రెండవ గుర్తింపు కార్డు",
     removeFirst: "వేరే పత్రం ఎంచుకోవాలంటే, ముందు అప్‌లోడ్ చేసిన ఫైళ్లు తొలగించండి.", chooseOne: "మీ పేరు ఉన్న ఒక సరైన పత్రం ఎంచుకోండి.",
     idName: "గుర్తింపు కార్డు పేరు", idNameExample: "ఉదాహరణకు, ఓటర్ ID, డ్రైవింగ్ లైసెన్స్ లేదా పాస్‌పోర్ట్", noBack: "ఈ పత్రానికి వెనక వైపు లేదు",
     frontAndBack: "ముందు వైపు, వెనక వైపు అప్‌లోడ్ చేయండి.", oneFile: "ఒక స్పష్టమైన ఫోటో లేదా PDF అప్‌లోడ్ చేయండి.", front: "ముందు వైపు", addFront: "ముందు వైపు జోడించండి",
@@ -258,6 +263,8 @@ const TEXT = messages({
     finishOthers: "ನಿಮ್ಮ FSSAI ಸಂಖ್ಯೆ ಸಿಕ್ಕ ನಂತರ ಇಲ್ಲಿ ಸೇರಿಸಿ. Craves ಅದನ್ನು ಪರಿಶೀಲಿಸಿದ ನಂತರ ನಿಮ್ಮ ತಿನಿಸುಗಳು ಗ್ರಾಹಕರಿಗೆ ಕಾಣುತ್ತವೆ.",
     haveFssai: "ನನ್ನ ಬಳಿ FSSAI ಸಂಖ್ಯೆ ಇದೆ",
     docType: "ಯಾವ ದಾಖಲೆ", identityDocument: "ಗುರುತಿನ ದಾಖಲೆ",
+    panHelp: "ಪ್ರತಿ ಶೆಫ್‌ಗೂ PAN ಕಾರ್ಡ್ ಕಡ್ಡಾಯ. ಒಂದು ಸ್ಪಷ್ಟ ಫೋಟೋ ಅಥವಾ PDF ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.", addPan: "PAN ಕಾರ್ಡ್ ಸೇರಿಸಿ",
+    secondId: "ಎರಡನೇ ಸರ್ಕಾರಿ ಗುರುತಿನ ಚೀಟಿ", secondIdHelp: "ಆಧಾರ್, ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್, ವೋಟರ್ ಐಡಿ ಅಥವಾ ಪಾಸ್‌ಪೋರ್ಟ್.", secondIdShort: "ಎರಡನೇ ಗುರುತಿನ ಚೀಟಿ",
     removeFirst: "ಬೇರೆ ದಾಖಲೆ ಆಯ್ಕೆಮಾಡಲು, ಮೊದಲು ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಫೈಲ್‌ಗಳನ್ನು ತೆಗೆದುಹಾಕಿ.", chooseOne: "ನಿಮ್ಮ ಹೆಸರು ಇರುವ ಒಂದು ಸರಿಯಾದ ದಾಖಲೆ ಆಯ್ಕೆಮಾಡಿ.",
     idName: "ಗುರುತಿನ ಚೀಟಿಯ ಹೆಸರು", idNameExample: "ಉದಾಹರಣೆಗೆ, ವೋಟರ್ ಐಡಿ, ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್ ಅಥವಾ ಪಾಸ್‌ಪೋರ್ಟ್", noBack: "ಈ ದಾಖಲೆಗೆ ಹಿಂಭಾಗ ಇಲ್ಲ",
     frontAndBack: "ಮುಂಭಾಗ ಮತ್ತು ಹಿಂಭಾಗ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.", oneFile: "ಒಂದು ಸ್ಪಷ್ಟ ಫೋಟೋ ಅಥವಾ PDF ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.", front: "ಮುಂಭಾಗ", addFront: "ಮುಂಭಾಗ ಸೇರಿಸಿ",
@@ -1315,6 +1322,7 @@ export function ChefIdentityDetails({ flow }: Props) {
   const text = useText(TEXT);
   const proofs = useText(PROOF_LABELS);
   const proof = flow.details.proofKind;
+  const pan = panRequired(flow.state);
   const locked = Boolean(
     flow.state?.documents.some((document) => document.documentType.startsWith("SELECTED_PROOF_")),
   );
@@ -1328,16 +1336,30 @@ export function ChefIdentityDetails({ flow }: Props) {
   );
   return (
     <div className="cob-stack">
+      {pan ? (
+        <Card
+          icon={<IdCard size={20} aria-hidden="true" />}
+          title={proofs.PAN}
+          subtitle={text.panHelp}
+          done={Boolean(flow.state && evidenceComplete(flow.state, "TAX_ID_CARD"))}
+        >
+          <div className="cob-photo-grid">
+            <Upload flow={flow} type="TAX_ID_CARD" label={proofs.PAN} emptyTitle={text.addPan} />
+            <p className="cob-formats">{text.fileFormats}</p>
+          </div>
+        </Card>
+      ) : null}
       <Card
         id="chef-proofKind"
         icon={<IdCard size={20} aria-hidden="true" />}
-        title={text.docType}
+        title={pan ? text.secondId : text.docType}
+        subtitle={pan ? text.secondIdHelp : undefined}
       >
         <div className="cob-fields">
           {/* Native radios: one Tab stop and arrow keys, drawn as chips. */}
           <fieldset className="cob-choices">
-            <legend className="sr-only">{text.identityDocument}</legend>
-            {PROOF_OPTIONS.map(([key]) => {
+            <legend className="sr-only">{pan ? text.secondId : text.identityDocument}</legend>
+            {proofChoices(flow.state).map(([key]) => {
               const selected = proof === key;
               const disabled = flow.busy || (locked && !selected);
               return (
@@ -1417,7 +1439,7 @@ export function ChefIdentityDetails({ flow }: Props) {
           </div>
         </Card>
       ) : null}
-      {proof ? <Note>{text.clearPhoto}</Note> : null}
+      {proof || pan ? <Note>{text.clearPhoto}</Note> : null}
     </div>
   );
 }
@@ -1591,8 +1613,9 @@ export function ChefReviewDetails({ flow }: Props) {
       >
         <Rows
           rows={[
+            ...((panRequired(saved) ? [[proofs.PAN, uploaded("TAX_ID_CARD") ? text.uploaded : ""]] : []) as [string, string][]),
             [
-              text.docType,
+              panRequired(saved) ? text.secondIdShort : text.docType,
               d.proofKind
                 ? d.proofKind === "OTHER_GOVERNMENT_ID" && d.otherGovernmentId
                   ? d.otherGovernmentId

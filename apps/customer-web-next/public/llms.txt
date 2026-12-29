@@ -36,6 +36,13 @@ Craves is not a restaurant or cloud-kitchen app. It is built only for home cooki
 - A home chef can withdraw the earnings from an order as soon as it is delivered. There is no waiting period.
 - A delivery rider can withdraw the pay for a trip right after the delivery.
 
+## For delivery riders: delivering for Craves in Hyderabad
+
+- Riders are paid ₹40 for every delivery up to 3 km from the kitchen, then ₹7 a km. Every order shows its pay before the rider accepts.
+- A rider can withdraw to a bank account up to 3 times a day, free. The rest is paid every Monday.
+- Joining is free. A rider needs an Android phone, a bike or scooter, a driving licence, vehicle insurance, a PAN card and bank proof.
+- Details and the Craves Riders app: https://craves.in/delivery-partners
+
 ## Why customers choose Craves for homemade food
 
 - Home kitchens only: every dish is cooked by a home chef in their own kitchen, not in a cloud kitchen.
@@ -105,6 +112,7 @@ Every area and food page is listed in https://craves.in/sitemap.xml.
 - About Craves: https://craves.in/about
 - Craves Android app on Google Play (customers and home chefs): https://play.google.com/store/apps/details?id=com.cravesapp
 - Sell homemade food from home (for home chefs): https://craves.in/sell-homemade-food
+- Deliver with Craves (for delivery riders): https://craves.in/delivery-partners
 - Order homemade food: https://craves.in/home
 - Home kitchens: https://craves.in/chefs
 - Meal plans: https://craves.in/subscriptions/plans

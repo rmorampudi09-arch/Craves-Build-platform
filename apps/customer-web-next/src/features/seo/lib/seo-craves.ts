@@ -16,7 +16,7 @@ export const socialProfiles = [
   playStoreUrl,
 ];
 // Bump when SEO page copy changes; a lastmod that changes on every request is ignored by search engines.
-export const seoContentUpdated = new Date("2026-12-23");
+export const seoContentUpdated = new Date("2026-12-29");
 // Owner-confirmed 15 Dec 2026. Names only: these programs' logos need their owners' permission.
 export const legalName = "CravesX Technologies Private Limited";
 export const dpiitRecognition = "Recognised as a startup by DPIIT under Startup India (certificate DIPP293371, 16 November 2026)";

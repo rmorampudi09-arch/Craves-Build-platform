@@ -15,6 +15,7 @@ const publicRoutes = [
   "",
   "/about",
   "/sell-homemade-food",
+  "/delivery-partners",
   "/chefs",
   "/subscriptions/plans",
   "/products-pricing",

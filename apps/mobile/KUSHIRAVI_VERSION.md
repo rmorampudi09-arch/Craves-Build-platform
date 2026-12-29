@@ -25,6 +25,7 @@ This branch contains the local KUSHIRAVI Android app build line. Version 1 remai
 - iPhone: the changes of `feat/ios-app-store` (bundle id, icon, launch screen, permission texts, privacy file, Outfit font, upload workflow). `@react-native-firebase` 26.2.0, because 26.1.0 closed the iPhone app right after the OTP. The version changes on Android too.
 - From `main`, which the app branch did not have yet: the kitchen page shows the kitchen's verified FSSAI number (`baed3064f`); a screen that fails to draw shows "Something went wrong" with Try again, not a blank app (`cda9fab96`); a release build sends an error's name, type and cleaned attributes to Craves's own log, never a message or a stack (`6a96d9701`). The iPhone privacy file lists crash data for it.
 - Not taken from `main`: its "Delete account" row, because this app has its own Delete account page.
+- Found in the regression and fixed: the white close, back, heart, share and list buttons vanished on a dish or kitchen photo with a pale edge, so they now carry a soft dark shadow (`photoGlassShadow`); About Craves and the chef profile still said 1.36.58.
 
 ### Version 1.36.60 - PAN card for new chefs, live order map, 29 Dec 2026
 

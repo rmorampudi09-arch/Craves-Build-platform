@@ -27,7 +27,7 @@ import {useKitchenOpenState} from '../state/useKitchenOpenState';
 import {CustomerChefFace} from '../../customerShell/components/CustomerChefFace';
 
 // shortcut: written here, not read from the app, so it must be bumped with versionName in android/app/build.gradle.
-export const CHEF_APP_VERSION = '1.36.58';
+export const CHEF_APP_VERSION = '1.36.61';
 
 
 type Dialog = 'switch' | 'logout' | null;

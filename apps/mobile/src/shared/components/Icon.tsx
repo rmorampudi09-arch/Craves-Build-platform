@@ -1,7 +1,7 @@
 import React, {createContext, useContext} from 'react';
 import {StyleSheet, View} from 'react-native';
 import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
-import {colors, iconSize} from '../../design/tokens';
+import {colors, iconSize, photoGlassShadow} from '../../design/tokens';
 
 export type IconName =
   | 'account'
@@ -81,6 +81,8 @@ interface Props {
   color?: string;
   /** Bottom/menu bars opt out; others get a size box, soft-red filled (glyph at 74%) only under IconTileContext. */
   surface?: boolean;
+  /** A bare white icon on photo glass: the soft shadow keeps it visible on a pale photo. */
+  onPhoto?: boolean;
 }
 
 /** True only on Home: icons keep their soft-red circle there; every other screen shows the bare glyph. */
@@ -164,6 +166,7 @@ export function Icon({
   size = iconSize.md,
   surface = true,
   color = surface ? colors.flameRed : colors.espressoBrown,
+  onPhoto = false,
 }: Props) {
   const tile = useContext(IconTileContext);
   // Only a tiled glyph shrinks to fit its circle; a bare icon draws at its full size.
@@ -175,6 +178,7 @@ export function Icon({
         color={color}
         name={GLYPHS[name] as never}
         size={glyphSize}
+        style={onPhoto ? photoGlassShadow : undefined}
       />
     );
   }

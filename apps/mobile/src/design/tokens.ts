@@ -95,6 +95,13 @@ export const radius = {
   pill: 999,
 } as const;
 
+/** Under a white icon on photo glass: without it the icon vanishes on a pale photo. */
+export const photoGlassShadow = {
+  textShadowColor: 'rgba(31,27,25,0.8)',
+  textShadowRadius: 6,
+  textShadowOffset: {width: 0, height: 1},
+} as const;
+
 /** Shared home optics; native iOS glass manages its own refraction and blur. */
 export const homeLiquidGlass = {
   blurIntensity: 22,

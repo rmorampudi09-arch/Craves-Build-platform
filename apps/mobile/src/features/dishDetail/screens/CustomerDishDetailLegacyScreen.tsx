@@ -34,6 +34,7 @@ import {
   colors,
   elevation,
   fontWeight,
+  photoGlassShadow,
   radius,
   spacing,
   touchTarget,
@@ -416,6 +417,7 @@ export function CustomerDishDetailScreen() {
   const spice = spiceLabel(dish.spiceLevel);
   const hasImages = dish.images.length > 0;
   const glassIconColor = hasImages ? colors.white : colors.espressoBrown;
+  const glassIconShadow = hasImages ? photoGlassShadow : undefined;
   const facts: DishFact[] = [];
   if (dish.preparationTimeMinutes) {
     facts.push({icon: 'clock-outline', value: `${dish.preparationTimeMinutes} min`, label: 'Prep time'});
@@ -590,7 +592,7 @@ export function CustomerDishDetailScreen() {
                 hitSlop={spacing.xs}
                 onPress={() => navigation.goBack()}
                 style={({pressed}) => [styles.glassPressable, pressed && styles.pressed]}>
-                <MaterialDesignIcons name="chevron-down" size={iconSize.md} color={glassIconColor} />
+                <MaterialDesignIcons name="chevron-down" size={iconSize.md} color={glassIconColor} style={glassIconShadow} />
               </Pressable>
             </LiquidGlassSurface>
 
@@ -615,6 +617,7 @@ export function CustomerDishDetailScreen() {
                     name={favorite ? 'heart' : 'heart-outline'}
                     size={iconSize.md}
                     color={favorite ? colors.flameRed : glassIconColor}
+                    style={favorite ? undefined : glassIconShadow}
                   />
                 </Pressable>
               </LiquidGlassSurface>
@@ -634,7 +637,7 @@ export function CustomerDishDetailScreen() {
                     pressed && !sharing && styles.pressed,
                     sharing && styles.disabled,
                   ]}>
-                  <MaterialDesignIcons name="share-variant-outline" size={iconSize.md} color={glassIconColor} />
+                  <MaterialDesignIcons name="share-variant-outline" size={iconSize.md} color={glassIconColor} style={glassIconShadow} />
                 </Pressable>
               </LiquidGlassSurface>
               {listsOn ? (
@@ -648,7 +651,7 @@ export function CustomerDishDetailScreen() {
                     hitSlop={spacing.xs}
                     onPress={() => setAddingToList(true)}
                     style={({pressed}) => [styles.glassPressable, pressed && styles.pressed]}>
-                    <MaterialDesignIcons name="playlist-plus" size={iconSize.md} color={glassIconColor} />
+                    <MaterialDesignIcons name="playlist-plus" size={iconSize.md} color={glassIconColor} style={glassIconShadow} />
                   </Pressable>
                 </LiquidGlassSurface>
               ) : null}

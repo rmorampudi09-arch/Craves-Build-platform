@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
-import {colors, radius, spacing, touchTarget, iconSize} from '../../../design/tokens';
+import {colors, radius, spacing, touchTarget, iconSize, photoGlassShadow} from '../../../design/tokens';
 
 interface Props {
   favorite: boolean;
@@ -57,6 +57,7 @@ export function CustomerFavoriteHeartButton({
         name={favorite ? 'heart' : 'heart-outline'}
         size={iconSize.md}
         color={favorite ? colors.flameRed : inactiveColor}
+        style={!favorite && inactiveColor === colors.white ? photoGlassShadow : undefined}
       />
     </Pressable>
   );

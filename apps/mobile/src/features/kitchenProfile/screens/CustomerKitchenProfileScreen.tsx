@@ -502,7 +502,7 @@ export function CustomerKitchenProfileScreen() {
       accessibilityRole="button"
       onPress={() => navigation.goBack()}
       style={({pressed}) => [headerControlStyle, pressed && styles.pressed]}>
-      <Icon name="arrow-left" surface={false} color={onPhoto ? colors.white : colors.espressoBrown} />
+      <Icon name="arrow-left" surface={false} color={onPhoto ? colors.white : colors.espressoBrown} onPhoto={onPhoto} />
     </Pressable>
   );
   const heartButton = (

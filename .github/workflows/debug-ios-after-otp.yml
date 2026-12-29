@@ -1,0 +1,90 @@
+name: Debug iOS after OTP
+
+# Temporary, on a debug branch only: reuses the finished simulator app of run APP_RUN, swaps in a JS bundle that
+# signs itself in against a pretend server, and collects the crash report.
+on:
+  push:
+    branches: [debug/ios-after-otp]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  APP_RUN: '52360414899'
+
+jobs:
+  after-otp:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Select Xcode and start the simulated iPhone
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          phones = [d for r, l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if 'iPhone' in d['name']]
+          best = [d for d in phones if 'Pro Max' in d['name']] or phones
+          print(best[-1]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$UDID"
+          xcrun simctl boot "$UDID"
+      - name: Make the self-signing-in JS bundle
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npm ci
+          cp .env.example .env
+          node ../../debug-ios/patch.mjs
+          npx react-native bundle --platform ios --dev false --minify false --entry-file index.js \
+            --bundle-output "$RUNNER_TEMP/main.jsbundle" --sourcemap-output "$RUNNER_TEMP/main.map"
+      - name: Swap it into the finished app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh run download "$APP_RUN" -R "$GITHUB_REPOSITORY" -n CravesMobile-ios-simulator -D app
+          cd app && ditto -x -k CravesMobile-simulator.zip .
+          cp ../main.jsbundle CravesMobile.app/main.jsbundle
+          codesign --force --sign - --preserve-metadata=entitlements,identifier CravesMobile.app
+      - name: Sign in as customer and as chef
+        run: |
+          mkdir -p out
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl location "$UDID" set 17.4,78.4
+          for CASE in CUSTOMER-ask CUSTOMER-location CHEF-location; do
+            ROLE=${CASE%-*}
+            python3 debug-ios/mock_server.py "$ROLE" > "out/$CASE-server.log" 2>&1 & SERVER=$!
+            xcrun simctl install "$UDID" "$RUNNER_TEMP/app/CravesMobile.app"
+            case $CASE in *location) xcrun simctl privacy "$UDID" grant location com.cravesapp;; esac
+            touch "$RUNNER_TEMP/start-$CASE"
+            xcrun simctl launch "$UDID" com.cravesapp
+            for i in $(seq 1 14); do sleep 3; xcrun simctl io "$UDID" screenshot "out/$CASE-$(printf %02d $i).png" 2>/dev/null; done
+            if xcrun simctl spawn "$UDID" launchctl list | grep com.cravesapp; then echo "$CASE: STILL OPEN"; else echo "$CASE: CLOSED"; fi | tee -a out/result.txt
+            xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "CravesMobile"' > "out/$CASE-app.log" || true
+            sleep 5
+            find ~/Library/Logs/DiagnosticReports -name 'CravesMobile*' -newer "$RUNNER_TEMP/start-$CASE" -exec cp {} out/ \;
+            xcrun simctl terminate "$UDID" com.cravesapp || true
+            xcrun simctl uninstall "$UDID" com.cravesapp
+            kill $SERVER
+            grep -h CRAVES_DEBUG "out/$CASE-app.log" | cut -c1-1500 | head -20 || true
+          done
+          ls -l out; cat out/result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: after-otp
+          path: |
+            out
+            ${{ runner.temp }}/main.map
+          retention-days: 7

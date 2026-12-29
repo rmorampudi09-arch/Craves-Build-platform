@@ -84,11 +84,21 @@ web)
     git -C "$D" fetch -q --depth 1 --filter=blob:none origin "$SHA"; git -C "$D" checkout -q FETCH_HEAD
     [ "$(git -C "$D" rev-parse HEAD)" = "$SHA" ] || { echo "STOP: checkout is not $SHA"; exit 1; }
     # The pages compile these in; they are read from the live app, never typed or printed.
+    # Two of them (Firebase API key and auth domain) are secret references: their value comes from the app's secrets.
+    # On 7 Dec 2026 a build without them went live and nobody could sign in (claude/web-signin-firebase-build-gap.md).
+    Q="properties.template.containers[0].env[?starts_with(name,'NEXT_PUBLIC_')"
     ARGS=()
-    while IFS=$'\t' read -r name value; do ARGS+=(--build-arg "$name=$value"); done < <(az containerapp show -g "$RG" -n web \
-      --query "properties.template.containers[0].env[?starts_with(name,'NEXT_PUBLIC_')].[name,value]" -o tsv)
+    while IFS= read -r kv; do case "$kv" in *=|*=None) ;; *) ARGS+=(--build-arg "$kv");; esac
+    done < <(az containerapp show -g "$RG" -n web --query "$Q && value!=null].join('=',[name,value])" -o tsv)
+    while read -r name ref; do
+      ARGS+=(--build-arg "$name=$(az containerapp secret show -g "$RG" -n web --secret-name "$ref" --query value -o tsv)")
+    done < <(az containerapp show -g "$RG" -n web --query "$Q && secretRef!=null].[name,secretRef]" -o tsv)
     [ ${#ARGS[@]} -ge 16 ] || { echo "STOP: expected at least 8 NEXT_PUBLIC_ settings on the live app, found $(( ${#ARGS[@]} / 2 ))"; exit 1; }
-    printf '%s\n' "${ARGS[@]}" | grep -q '^NEXT_PUBLIC_RAZORPAY_MODE=' || { echo "STOP: NEXT_PUBLIC_RAZORPAY_MODE is not set on the live app"; exit 1; }
+    for need in NEXT_PUBLIC_RAZORPAY_MODE NEXT_PUBLIC_FIREBASE_API_KEY NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN \
+                NEXT_PUBLIC_FIREBASE_PROJECT_ID NEXT_PUBLIC_FIREBASE_APP_ID; do
+      printf '%s\n' "${ARGS[@]}" | grep -Eq "^$need=." || { echo "STOP: $need has no value for the build"; exit 1; }
+    done
+    if printf '%s\n' "${ARGS[@]}" | grep -Eq '=(None)?$'; then echo "STOP: a NEXT_PUBLIC_ setting has no value"; exit 1; fi
     az acr build -r "$ACR" -t "$IMG:$TAG" "${ARGS[@]}" --no-logs "$D/apps/customer-web-next" --query "{run:runId,status:status}" -o tsv
     rm -rf "$D"
     grep -qx "$TAG" <<<"$(tags)" || { echo "STOP: the build did not produce $TAG"; exit 1; }

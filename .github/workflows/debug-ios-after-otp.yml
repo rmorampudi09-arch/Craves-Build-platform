@@ -11,8 +11,8 @@ permissions:
   actions: read
 
 env:
-  APP_RUN: '52360414899'
-  REAL_CALL: 'no'
+  APP_RUN: '52536522129'
+  REAL_CALL: 'yes'
 
 jobs:
   after-otp:
@@ -66,6 +66,7 @@ jobs:
           for CASE in CUSTOMER-ask CUSTOMER-location CHEF-location; do
             ROLE=${CASE%-*}
             python3 debug-ios/mock_server.py "$ROLE" > "out/$CASE-server.log" 2>&1 & SERVER=$!
+            xcrun simctl keychain "$UDID" reset
             xcrun simctl install "$UDID" "$RUNNER_TEMP/app/CravesMobile.app"
             case $CASE in *location) xcrun simctl privacy "$UDID" grant location com.cravesapp;; esac
             touch "$RUNNER_TEMP/start-$CASE"

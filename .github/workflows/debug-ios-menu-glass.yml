@@ -1,0 +1,97 @@
+name: Debug iOS menu glass
+
+# Temporary, on a debug branch only: reuses the finished simulator app of run APP_RUN, swaps in a JS bundle of this
+# branch that signs itself in against sample data, and photographs the App Store screens.
+on:
+  push:
+    branches: [debug/ios-menu-glass]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  APP_RUN: '52536522129'
+
+jobs:
+  pictures:
+    # GitHub is short of Macs: whichever kind is free first is enough.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+        device: [iphone, ipad-mini, ipad-13-wide]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Select Xcode and start the simulated iPhone
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          found = [d for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l]
+          want = {'iphone': ('iPhone',), 'ipad-mini': ('iPad mini',), 'ipad-13-wide': ('iPad Pro 13', 'iPad Pro (12.9', 'iPad Air 13')}['${{ matrix.device }}']
+          best = [d for d in found if any(w in d['name'] for w in want) and 'Duo' not in d['name']]
+          print(best[-1]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$UDID"
+          xcrun simctl boot "$UDID"
+      - name: Make the self-signing-in JS bundle
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npm ci
+          cp .env.example .env
+          node ../../debug-ios/patch.mjs
+          npx react-native bundle --platform ios --dev false --minify false --entry-file index.js \
+            --bundle-output "$RUNNER_TEMP/main.jsbundle" --assets-dest "$RUNNER_TEMP/bundle-assets"
+      - name: Swap it into the finished app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh run download "$APP_RUN" -R "$GITHUB_REPOSITORY" -n CravesMobile-ios-simulator -D app
+          cd app && ditto -x -k CravesMobile-simulator.zip .
+          cp ../main.jsbundle CravesMobile.app/main.jsbundle
+          cp -R ../bundle-assets/. CravesMobile.app/
+          plutil -replace UIDeviceFamily -json '[1,2]' CravesMobile.app/Info.plist
+          WIDE='["UIInterfaceOrientationLandscapeLeft"]'; TALL='["UIInterfaceOrientationPortrait"]'
+          plutil -replace UISupportedInterfaceOrientations~ipad -json "$([ '${{ matrix.device }}' = ipad-13-wide ] && echo "$WIDE" || echo "$TALL")" CravesMobile.app/Info.plist
+          codesign --force --sign - --preserve-metadata=entitlements,identifier CravesMobile.app
+      - name: Photograph the customer and chef screens
+        run: |
+          mkdir -p out
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl location "$UDID" set 17.4948,78.3996
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ''
+          for ROLE in CUSTOMER CHEF; do
+            ROLE=$ROLE IMG_HOST=127.0.0.1 node debug-ios/mock/server.js 4010 > "out/$ROLE-server.log" 2>&1 & SERVER=$!
+            xcrun simctl keychain "$UDID" reset
+            xcrun simctl install "$UDID" "$RUNNER_TEMP/app/CravesMobile.app"
+            xcrun simctl privacy "$UDID" grant location com.cravesapp
+            xcrun simctl launch "$UDID" com.cravesapp
+            python3 debug-ios/shoot.py $ROLE out || true
+            xcrun simctl spawn "$UDID" launchctl list | grep com.cravesapp || echo "$ROLE: CLOSED" | tee -a out/result.txt
+            xcrun simctl terminate "$UDID" com.cravesapp || true
+            xcrun simctl uninstall "$UDID" com.cravesapp
+            kill $SERVER
+            cp debug-ios/mock/requests.log "out/$ROLE-requests.log" || true
+          done
+          python3 -m pip -q install --break-system-packages pillow && python3 -c "import glob; from PIL import Image; [Image.open(f).convert('RGB').save(f[:-3]+'jpg', quality=80) for f in glob.glob('out/*.png')]" && rm out/*.png
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-glass-${{ matrix.device }}-${{ matrix.mac }}
+          path: out
+          retention-days: 7

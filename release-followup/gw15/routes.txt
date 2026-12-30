@@ -1,0 +1,23 @@
+@opr55 {
+	method POST
+	path_regexp opr55 (?i)^/api/v1/backoffice/chef\-onboarding/follow\-ups/(?P<id>[^/]+)/(?P<action>stop|resume)/?$
+}
+handle @opr55 {
+	route {
+		request_header -X-Craves-Correlation-ID
+		@sr55_0 not header_regexp Authorization (?i)^Bearer\s
+		header @sr55_0 Content-Type `application/json`
+		header @sr55_0 Cache-Control `private, no-store`
+		respond @sr55_0 `{"code":"AUTHENTICATION_REQUIRED","message":"A Bearer access token is required."}` 401
+		request_header -X-Craves-Shift-Credential
+		request_body {
+			max_size 65536
+		}
+		header >Cache-Control `no-store, no-cache, must-revalidate`
+		header >Pragma `no-cache`
+		header >X-Content-Type-Options `nosniff`
+		header >X-Frame-Options `DENY`
+		rewrite * /api/v1/backoffice/chef-onboarding/follow-ups/{re.opr55.id}/{re.opr55.action}?{query}
+		import toh user-chef
+	}
+}

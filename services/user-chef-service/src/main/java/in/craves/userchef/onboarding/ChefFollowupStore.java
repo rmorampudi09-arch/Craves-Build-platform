@@ -57,6 +57,20 @@ public class ChefFollowupStore {
         jdbc.update("UPDATE chef_followup_call SET provider_sid=? WHERE id=?", providerSid, id);
     }
 
+    /** When the oldest call still waiting for its result from Sarvam was placed (last three hours only), or null. */
+    Instant waitingSince() {
+        java.sql.Timestamp oldest = jdbc.queryForObject("SELECT min(placed_at) FROM chef_followup_call WHERE provider_sid IS NOT NULL "
+            + "AND outcome IS NULL AND placed_at>now()-interval '3 hours'", java.sql.Timestamp.class);
+        return oldest == null ? null : oldest.toInstant();
+    }
+
+    /** What Sarvam reports for a call it placed for us; the outcome is written once. */
+    void settle(String providerSid, boolean answered, String outcome, String feedback, String language) {
+        jdbc.update("UPDATE chef_followup_call SET answered_at=CASE WHEN ? THEN COALESCE(answered_at,now()) ELSE answered_at END,"
+            + "outcome=?,feedback=COALESCE(?,feedback),language=COALESCE(?,language) WHERE provider_sid=? AND outcome IS NULL "
+            + "AND placed_at>now()-interval '3 hours'", answered, outcome, feedback, language, providerSid);
+    }
+
     void notPlaced(UUID id) {
         jdbc.update("UPDATE chef_followup_call SET outcome=? WHERE id=?", NOT_PLACED, id);
     }

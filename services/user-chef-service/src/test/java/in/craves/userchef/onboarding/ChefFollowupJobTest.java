@@ -24,6 +24,7 @@ class ChefFollowupJobTest {
     private ChefOnboardingService onboarding;
     private ChefFollowupStore store;
     private ExotelCallClient exotel;
+    private SarvamCallClient sarvam;
     private UUID id;
 
     @BeforeEach
@@ -31,6 +32,7 @@ class ChefFollowupJobTest {
         onboarding = mock(ChefOnboardingService.class);
         store = mock(ChefFollowupStore.class);
         exotel = mock(ExotelCallClient.class);
+        sarvam = mock(SarvamCallClient.class);
         id = UUID.randomUUID();
         when(exotel.configured()).thenReturn(true);
         when(exotel.call(anyString(), anyInt())).thenReturn("sid-1");
@@ -39,7 +41,7 @@ class ChefFollowupJobTest {
     }
 
     private ChefFollowupJob job(boolean enabled, String since, String skip) {
-        return new ChefFollowupJob(onboarding, store, exotel, enabled, since, 10, 19, skip);
+        return new ChefFollowupJob(onboarding, store, exotel, sarvam, enabled, since, 10, 19, skip);
     }
 
     private ChefFollowupJob job() {
@@ -147,6 +149,37 @@ class ChefFollowupJobTest {
         verify(store).notPlaced(any());
         verify(store, never()).placed(any(), any());
         assertTrue(plan(applicant("+919848012345", Duration.ofHours(3)), call(Duration.ofMinutes(30), false, "NOT_PLACED")).at().isAfter(NOW));
+    }
+
+    @Test
+    void sarvamPlacesTheCallWhenItIsSetUpAndExotelIsNotUsed() {
+        when(sarvam.configured()).thenReturn(true);
+        when(exotel.configured()).thenReturn(false);
+        when(sarvam.call(anyString(), any(), anyString(), anyString())).thenReturn("attempt-1");
+        listed(applicant("+919848012345", Duration.ofHours(3)));
+        job().run(NOW);
+        verify(sarvam).call("9848012345", "Lakshmi", "the kitchen details (kitchen name, address, location)", "te");
+        verify(store).placed(any(), eq("attempt-1"));
+        verify(exotel, never()).call(anyString(), anyInt());
+    }
+
+    @Test
+    void sarvamResultsAreReadBackAtAnyHourAndOnlyFinishedCallsAreSettled() {
+        when(sarvam.configured()).thenReturn(true);
+        Instant night = Instant.parse("2026-12-30T15:00:00Z"); // 20:30 India time: no new calls, results still read
+        Instant placed = night.minus(Duration.ofMinutes(20));
+        when(store.waitingSince()).thenReturn(placed);
+        when(sarvam.results(placed.minusSeconds(60), night)).thenReturn(List.of(
+            new SarvamCallClient.Result("a-talked", true, true, "needs help", "Email code never came", "hi"),
+            new SarvamCallClient.Result("a-no-answer", false, true, null, null, null),
+            new SarvamCallClient.Result("a-still-on", true, false, null, null, null),
+            new SarvamCallClient.Result("a-odd", true, true, "PROMISED_TO_PAY", "x", null)));
+        job().run(night);
+        verify(store).settle("a-talked", true, "NEEDS_HELP", "Email code never came", "hi");
+        verify(store).settle("a-odd", true, null, "x", null);
+        verify(store, never()).settle(eq("a-no-answer"), anyBoolean(), any(), any(), any());
+        verify(store, never()).settle(eq("a-still-on"), anyBoolean(), any(), any(), any());
+        verify(sarvam, never()).call(anyString(), any(), anyString(), anyString());
     }
 
     @Test

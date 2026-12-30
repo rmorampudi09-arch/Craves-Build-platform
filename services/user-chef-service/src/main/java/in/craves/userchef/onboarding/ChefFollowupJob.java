@@ -45,12 +45,13 @@ public class ChefFollowupJob {
     private final ChefOnboardingService onboarding;
     private final ChefFollowupStore store;
     private final ExotelCallClient exotel;
+    private final SarvamCallClient sarvam;
     private final boolean enabled;
     private final Instant since;
     private final LocalTime from, until;
     private final Set<String> skip;
 
-    public ChefFollowupJob(ChefOnboardingService onboarding, ChefFollowupStore store, ExotelCallClient exotel,
+    public ChefFollowupJob(ChefOnboardingService onboarding, ChefFollowupStore store, ExotelCallClient exotel, SarvamCallClient sarvam,
                            @Value("${craves.chef-followup-calls.enabled:false}") boolean enabled,
                            @Value("${craves.chef-followup-calls.since:}") String since,
                            @Value("${craves.chef-followup-calls.from-hour:10}") int fromHour,
@@ -59,6 +60,7 @@ public class ChefFollowupJob {
         this.onboarding = onboarding;
         this.store = store;
         this.exotel = exotel;
+        this.sarvam = sarvam;
         this.enabled = enabled;
         Instant parsed = null;
         try { if (since != null && !since.isBlank()) parsed = Instant.parse(since.trim()); } catch (RuntimeException ignored) { }
@@ -69,9 +71,9 @@ public class ChefFollowupJob {
         this.skip = skipPhones == null ? Set.of() : MOBILE.matcher(skipPhones).results().map(m -> m.group(1)).collect(Collectors.toSet());
     }
 
-    /** Calls go out only when switched on, Exotel is set up, and a start date says who is recent enough to ring. */
+    /** Calls go out only when switched on, Sarvam or Exotel is set up, and a start date says who is recent enough to ring. */
     public boolean active() {
-        return enabled && since != null && exotel.configured() && from.isBefore(until);
+        return enabled && since != null && (sarvam.configured() || exotel.configured()) && from.isBefore(until);
     }
 
     public String window() {
@@ -89,6 +91,7 @@ public class ChefFollowupJob {
     }
 
     void run(Instant now) {
+        sync(now);
         if (!active() || !inWindow(now) || store.placedSince(now.minus(LINE_BUSY))) return;
         Map<UUID, List<Call>> calls = store.calls().stream().collect(Collectors.groupingBy(Call::identityId));
         Set<UUID> stopped = store.stopped();
@@ -108,7 +111,9 @@ public class ChefFollowupJob {
         String step = "MORE_INFORMATION_REQUIRED".equals(a.reviewStatus()) ? "changes-requested" : a.step();
         store.placing(id, a.identityId(), phone, a.firstName(), step, language(draft));
         try {
-            store.placed(id, exotel.call(phone, MAX_CALL_SECONDS));
+            // Sarvam's agent when it is set up (its own number, its own lines); else the Exotel line and our own agent.
+            store.placed(id, sarvam.configured() ? sarvam.call(phone, a.firstName(), STEP_WORDS.getOrDefault(step, "partway through the form"), language(draft))
+                : exotel.call(phone, MAX_CALL_SECONDS));
             log.info("Chef follow-up call placed call={} step={}", id, a.step());
         } catch (RuntimeException error) {
             // Kept as a row, so the line rests 12 minutes and this person is not tried again today.
@@ -116,6 +121,31 @@ public class ChefFollowupJob {
             log.warn("Chef follow-up call not placed call={}: {}", id, error.getClass().getSimpleName());
         }
     }
+
+    /** Reads back from Sarvam how the calls it placed for us went. Runs at any hour: a call placed at 18:55 ends after 19:00. */
+    private void sync(Instant now) {
+        if (!sarvam.configured()) return;
+        Instant waiting = store.waitingSince();
+        if (waiting == null) return;
+        for (SarvamCallClient.Result result : sarvam.results(waiting.minusSeconds(60), now)) {
+            if (!result.over()) continue;
+            String outcome = result.outcome() == null ? null : result.outcome().toUpperCase(java.util.Locale.ROOT).replace(' ', '_');
+            boolean known = outcome != null && ChefFollowupStore.OUTCOMES.contains(outcome);
+            // Answered without a usable outcome stays open: Sarvam fills the agent's variables a little after the call ends.
+            if (result.answered() || known) store.settle(result.attemptId(), result.answered(), known ? outcome : null, result.feedback(), result.language());
+        }
+    }
+
+    /** Where the person stopped, in words the Sarvam agent can say (the gateway's own agent has the same list in prompt.py). */
+    static final Map<String, String> STEP_WORDS = Map.of(
+        "signed-in", "they signed in with their mobile number but did not start filling the form",
+        "personal", "the first screen: basic details and the email code",
+        "kitchen", "the kitchen details (kitchen name, address, location)",
+        "kitchen-photos", "the two kitchen photos",
+        "fssai", "the FSSAI licence step",
+        "documents", "the ID proof upload",
+        "review", "everything is filled in; only the final Submit is left",
+        "changes-requested", "they submitted, Craves asked for changes, and they have not updated the application yet");
 
     /** The rules, in one place; the admin page shows the same answer the job acts on. */
     public Plan plan(DraftApplicant a, List<Call> calls, boolean stopped, Instant now) {

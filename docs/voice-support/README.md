@@ -106,6 +106,16 @@ call; 3 per number per day, 200 a day in total), `end_call`.
   Foundry portal → the resource → metrics for token usage; Exotel dashboard for call records; admin Support inbox for
   tickets (subject starts with `Call:`; the first message says it was opened from a phone call and gives the number).
 
+## Follow-up calls to chefs who stopped midway (30 Dec 2026)
+
+The same agent also rings people who started the chef application and did not submit it, asks what happened, helps them finish and notes their feedback. Admin centre: Kitchens > Follow-up calls (`/admin/chef-follow-ups`).
+
+- **Who places the call:** `ChefFollowupJob` in user-chef-service, every 5 minutes, through Exotel's "connect a number to a call flow" API (`ExotelCallClient`). The flow is the existing Voicebot flow, so the call reaches this gateway like an incoming one.
+- **How the gateway knows:** at the start of every call it sends both ends of the call to `/internal/v1/support/voice/context`; if user-chef rang one of them in the last 10 minutes and that call is not answered yet, the answer carries `followUp` (also when the person missed the call and rings straight back). The agent then uses `follow_up.md`, opens in the language chosen for the call, and saves the result with `record_follow_up` (`POST /internal/v1/support/voice/follow-up`).
+- **Rules (`ChefFollowupJob.plan`):** 10:00 to 19:00 India time; not within an hour of the person's last activity; one call a day and three in all per person; no answer = next morning; after a talk = two days later; never again after not interested / only looking / wrong number / do not call, or after an admin presses Stop calls. One call at a time (the Exotel plan has one line): an incoming caller gets busy while a follow-up call is on.
+- **Settings on `user-chef`:** `CRAVES_CHEF_FOLLOWUP_CALLS_ENABLED=true`, `CRAVES_CHEF_FOLLOWUP_CALLS_SINCE=<ISO time>` (only people active on or after it are rung; nobody is rung without it), `CRAVES_EXOTEL_ACCOUNT_SID`, `CRAVES_EXOTEL_API_KEY`, `CRAVES_EXOTEL_API_TOKEN` (secrets), `CRAVES_EXOTEL_CALLER_ID` (the ExoPhone, e.g. `04045903153`), `CRAVES_EXOTEL_APP_ID` (the flow's number in App Bazaar), optional `CRAVES_EXOTEL_API_HOST`, `CRAVES_CHEF_FOLLOWUP_CALLS_SKIP_PHONES` (any text holding numbers never to ring; bind the OTP test list here). Kill switch: set `CRAVES_CHEF_FOLLOWUP_CALLS_ENABLED=false`.
+- **Not known until the first real call:** whether Exotel reports the chef's number as `from` or `to` on a call it placed (both are handled), and how an answering machine sounds to the agent.
+
 ## Known limits
 
 - One ticket per call; the ticket text is the model's English summary of what the caller said (unverified, like the chat).

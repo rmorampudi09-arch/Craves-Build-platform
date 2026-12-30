@@ -40,6 +40,13 @@ test("unknown routes, extra segments and traversal cannot reach other APIs", () 
   );
   assert.equal(onboardingRoute("GET", ["applications", "drafts"], false), null);
   assert.equal(onboardingRoute("POST", ["applications", "drafts"], true), null);
+  assert.equal(onboardingRoute("GET", ["applications", "follow-ups"], true), "/backoffice/chef-onboarding/applications/follow-ups");
+  assert.equal(onboardingRoute("POST", ["follow-ups", id, "stop"], true), `/backoffice/chef-onboarding/follow-ups/${id}/stop`);
+  assert.equal(onboardingRoute("POST", ["follow-ups", id, "resume"], true), `/backoffice/chef-onboarding/follow-ups/${id}/resume`);
+  for (const [method, path] of [["POST", ["follow-ups", id, "call"]], ["GET", ["follow-ups", id, "stop"]], ["POST", ["follow-ups", "drafts", "stop"]]] as const)
+    assert.equal(onboardingRoute(method, [...path], true), null);
+  assert.equal(onboardingRoute("GET", ["applications", "follow-ups"], false), null);
+  assert.equal(onboardingRoute("POST", ["follow-ups", id, "stop"], false), null);
 });
 test("saved FSSAI resume state survives parsing and malformed state cannot appear complete", () => {
   const application = { id: null, status: "NOT_SUBMITTED", documents: [] };

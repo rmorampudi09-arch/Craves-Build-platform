@@ -126,10 +126,14 @@ class FakeVoiceLive:
                                  "output_token_details": {"audio_tokens": 15}}}}))
 
 
-def fake_backend(calls: list) -> Backend:
+def fake_backend(calls: list, follow_up: dict | None = None) -> Backend:
     async def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         assert request.headers["X-Craves-Internal-Secret"] == "shared-secret"
+        if request.url.path.endswith("/context") and follow_up:
+            return httpx.Response(200, json={"caller": None, "orders": [], "followUp": follow_up})
+        if request.url.path.endswith("/follow-up"):
+            return httpx.Response(200, json={"saved": True})
         if request.url.path.endswith("/context"):
             return httpx.Response(200, json={"caller": {"firstName": "Lakshmi", "role": "CUSTOMER"},
                                              "orders": [{"kitchenName": "Amma's Kitchen", "status": "PREPARING"}]})
@@ -162,9 +166,9 @@ class GatewayUnderTest:
         return f"ws://{cred}127.0.0.1:{self.port}/exotel/voice?sample-rate=16000"
 
 
-def start_event(sample_rate: str = "16000", account: str = "craves1") -> str:
+def start_event(sample_rate: str = "16000", account: str = "craves1", caller: str = PHONE, to: str = "04012345678") -> str:
     return json.dumps({"event": "start", "sequence_number": "1", "stream_sid": "stream1", "start": {
-        "stream_sid": "stream1", "call_sid": "call1", "account_sid": account, "from": PHONE, "to": "04012345678",
+        "stream_sid": "stream1", "call_sid": "call1", "account_sid": account, "from": caller, "to": to,
         "custom_parameters": {}, "media_format": {"encoding": "audio/x-raw", "sample_rate": sample_rate, "bit_rate": "16"}}})
 
 
@@ -264,6 +268,7 @@ async def test_a_whole_call_from_greeting_to_hangup(caplog):
     assert body == {"phone": PHONE, "subject": "Refund not received", "details": "Order from Amma's Kitchen, refund pending",
                     "callerName": "Lakshmi", "language": "Telugu"}
     assert backend_calls[0].url.params["phone"] == PHONE
+    assert backend_calls[0].url.params["to"] == "04012345678"
 
     # One timing line per caller turn (numbers only, never what was said), plus the greeting and the totals.
     lines = [r.getMessage() for r in caplog.records]
@@ -275,6 +280,55 @@ async def test_a_whole_call_from_greeting_to_hangup(caplog):
     assert any(re.search(r"greeting first_audio_ms=\d+$", line) for line in lines)
     assert any(re.search(r"started caller=known role=CUSTOMER orders=\d+ from_digits=11 lookup_ms=\d+$", line) for line in lines)
     assert any("turns=3 barge_ins=" in line for line in lines)
+
+
+@pytest.mark.asyncio
+async def test_a_follow_up_call_we_placed_opens_in_telugu_and_saves_what_the_person_said(caplog):
+    caplog.set_level(logging.INFO, logger="voice")
+    scenes = [
+        ("audio", b"\x01\x02" * 1600),             # "Craves nunchi call chestunnam..."
+        ("tool", "open_support_ticket", json.dumps({"subject": "Email code not received", "details": "Chef applicant did not get the email code"})),
+        ("audio", b"\x03\x04" * 1600),
+        ("tool", "record_follow_up", json.dumps({"outcome": "NEEDS_HELP", "feedback": "Email code never arrived; wants a call back."})),
+        ("tool", "record_follow_up", json.dumps({"outcome": "NOT_INTERESTED", "feedback": "second try"})),
+        ("tool", "end_call", "{}"),
+        ("audio", b"\x07\x08" * 1600),
+    ]
+    follow_up = {"callId": "5b1c0f0e-1111-4222-8333-444455556666", "firstName": "Lakshmi", "step": "personal",
+                 "language": "te", "chefIsTo": True}
+    backend_calls: list[httpx.Request] = []
+    async with FakeVoiceLive(scenes) as voice_live, GatewayUnderTest(voice_live.endpoint, fake_backend(backend_calls, follow_up)) as gateway:
+        async with connect(gateway.url()) as exotel:
+            await exotel.send(json.dumps({"event": "connected"}))
+            # Exotel may report a call we placed with our own number as "from": the backend says the chef is "to".
+            await exotel.send(start_event(caller="04045903153", to=PHONE))
+            await collect(exotel, lambda m: any(x["event"] == "mark" for x in m))
+            await exotel.send(media(b"TALK"))
+            await collect(exotel, lambda m: any(x["event"] == "mark" and x["mark"]["name"] == "audio:resp_3" for x in m))
+            await exotel.send(media(b"TALK"))
+            await collect(exotel, lambda m: any(x["event"] == "mark" and x["mark"]["name"] == "audio:resp_7" for x in m))
+            await exotel.send(json.dumps({"event": "mark", "sequence_number": "9", "stream_sid": "stream1", "mark": {"name": "audio:resp_7"}}))
+            with pytest.raises(Exception):
+                await asyncio.wait_for(exotel.recv(), 5)
+
+    sent = voice_live.received
+    session = next(m for m in sent if m["type"] == "session.update")["session"]
+    assert session["voice"]["name"] == "te-IN-ShrutiNeural", "the call opens in the language chosen for it"
+    assert [t["name"] for t in session["tools"]] == ["set_language", "open_support_ticket", "end_call", "record_follow_up"]
+    assert "This is a call YOU placed" in session["instructions"]
+    assert "the first screen: basic details and the email code" in session["instructions"]
+    greeting = next(m for m in sent if m["type"] == "conversation.item.create" and m["item"]["type"] == "message")
+    text = greeting["item"]["content"][0]["text"]
+    assert "a call that YOU placed" in text and "In Telugu" in text and "Lakshmi" in text and "automated assistant" in text
+
+    assert dict(backend_calls[0].url.params) == {"phone": "04045903153", "to": PHONE}
+    ticket = json.loads(next(r for r in backend_calls if r.url.path.endswith("/tickets")).content)
+    assert ticket["phone"] == PHONE, "the ticket carries the chef's number, not ours"
+    saved = [json.loads(r.content) for r in backend_calls if r.url.path.endswith("/follow-up")]
+    assert saved == [{"callId": follow_up["callId"], "outcome": "NEEDS_HELP",
+                      "feedback": "Email code never arrived; wants a call back.", "language": "te"}], "saved exactly once"
+    lines = [r.getMessage() for r in caplog.records]
+    assert any("follow_up=personal" in line for line in lines) and any("follow_up_saved=True" in line for line in lines)
 
 
 @pytest.mark.asyncio

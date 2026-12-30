@@ -73,6 +73,22 @@ craves:
     # Support mailbox told about each chef sign-up step (Waitlist@craves.in in production); empty = off.
     email: ${CRAVES_CHEF_SIGNUP_ALERT_EMAIL:}
     fixed-delay-ms: ${CRAVES_CHEF_SIGNUP_ALERTS_FIXED_DELAY_MS:300000}
+  chef-followup-calls:
+    # The voice assistant rings people who stopped before submitting the chef application. Off unless enabled, a start
+    # date is set (only people active on or after it are rung) and the Exotel settings are all present.
+    enabled: ${CRAVES_CHEF_FOLLOWUP_CALLS_ENABLED:false}
+    since: ${CRAVES_CHEF_FOLLOWUP_CALLS_SINCE:}
+    from-hour: ${CRAVES_CHEF_FOLLOWUP_CALLS_FROM_HOUR:10}
+    until-hour: ${CRAVES_CHEF_FOLLOWUP_CALLS_UNTIL_HOUR:19}
+    skip-phones: ${CRAVES_CHEF_FOLLOWUP_CALLS_SKIP_PHONES:}
+    fixed-delay-ms: ${CRAVES_CHEF_FOLLOWUP_CALLS_FIXED_DELAY_MS:300000}
+    exotel:
+      host: ${CRAVES_EXOTEL_API_HOST:api.exotel.com}
+      account-sid: ${CRAVES_EXOTEL_ACCOUNT_SID:}
+      api-key: ${CRAVES_EXOTEL_API_KEY:}
+      api-token: ${CRAVES_EXOTEL_API_TOKEN:}
+      caller-id: ${CRAVES_EXOTEL_CALLER_ID:}
+      app-id: ${CRAVES_EXOTEL_APP_ID:}
 
 # Handbook 099: every log line carries the request's X-Correlation-ID (MDC key correlationId, set by CorrelationIdConfiguration).
 logging:

@@ -433,6 +433,42 @@ class ChefOnboardingDatabaseTest {
             """);
         assertTrue(new ChefSignupAlertStore(jdbc).find(user.identityId()).orElseThrow().muted());
     }
+    @Test void followUpCallIsAnsweredOnceRecordedOnceListedForAdminsAndBlankedOnErasure() {
+        save(null,null);
+        var store=new ChefFollowupStore(jdbc);
+        var exotel=mock(ExotelCallClient.class);when(exotel.configured()).thenReturn(true);
+        var job=new ChefFollowupJob(service,store,exotel,true,"2026-01-01T00:00:00Z",10,19,"");
+        var pages=new ChefFollowupController(service,store,job);
+        assertEquals("ONBOARDING_ADMIN_REQUIRED",assertThrows(ApiException.class,()->pages.list(user)).getCode());
+        var mine=pages.list(admin).people().stream().filter(p->p.applicant().identityId().equals(user.identityId())).findFirst().orElseThrow();
+        assertTrue(mine.calls().isEmpty());assertNotNull(mine.nextCallAt());
+        UUID call=UUID.randomUUID();
+        store.placing(call,user.identityId(),"9000000000","Asha","kitchen","te");store.placed(call,"sid-1");
+        assertTrue(store.placedSince(java.time.Instant.now().minusSeconds(60)));
+        assertTrue(store.answer(List.of("9111111111")).isEmpty());
+        assertEquals(call,store.answer(List.of("04045903153","+919000000000")).orElseThrow().id());
+        assertTrue(store.answer(List.of("09000000000")).isEmpty(),"a call is answered once");
+        assertTrue(store.record(call,"NEEDS_HELP","Email code did not come","hi"));
+        assertFalse(store.record(call,"NOT_INTERESTED",null,null),"the result is written once");
+        mine=pages.list(admin).people().stream().filter(p->p.applicant().identityId().equals(user.identityId())).findFirst().orElseThrow();
+        assertEquals(1,mine.calls().size());assertTrue(mine.calls().getFirst().answered());
+        assertEquals("NEEDS_HELP",mine.calls().getFirst().outcome());assertEquals("hi",mine.calls().getFirst().language());
+        pages.change(admin,user.identityId(),"stop");
+        mine=pages.list(admin).people().stream().filter(p->p.applicant().identityId().equals(user.identityId())).findFirst().orElseThrow();
+        assertTrue(mine.stopped());assertNull(mine.nextCallAt());
+        pages.change(admin,user.identityId(),"resume");
+        assertFalse(store.stopped().contains(user.identityId()));
+        assertEquals("FOLLOW_UP_ACTION_UNKNOWN",assertThrows(ApiException.class,()->pages.change(admin,user.identityId(),"call")).getCode());
+        // Someone we rang who is no longer in the not-submitted list still shows, from the call rows alone.
+        UUID gone=UUID.randomUUID();store.placing(UUID.randomUUID(),gone,"9222222222","Ravi","review","te");
+        assertTrue(pages.list(admin).finished().stream().anyMatch(p->p.identityId().equals(gone) && "Ravi".equals(p.name())));
+        pages.change(admin,user.identityId(),"stop");
+        var erasure=new in.craves.userchef.service.AccountErasureService(jdbc);
+        run(()->erasure.erase(user.identityId(),in.craves.userchef.service.AccountErasureService.Scope.CHEF,UUID.randomUUID()));
+        assertEquals("Deleted",jdbc.queryForObject("SELECT phone FROM chef_followup_call WHERE id=?",String.class,call));
+        assertNull(jdbc.queryForObject("SELECT feedback FROM chef_followup_call WHERE id=?",String.class,call));
+        assertFalse(store.stopped().contains(user.identityId()));
+    }
     @Test void visitOnlyApplicantIsSignedIn() {
         service.mine(user);
         DraftApplicant a=applicant(true);

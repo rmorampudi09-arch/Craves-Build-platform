@@ -16,11 +16,14 @@ class Backend:
         self.client = client or httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0))
         self.headers = {"X-Craves-Internal-Secret": internal_secret, "Accept": "application/json"}
 
-    async def context(self, phone: str) -> dict[str, Any] | None:
-        """{"caller": {...} | None, "orders": [...]}; None when the backend cannot answer (the call still goes on)."""
+    async def context(self, phone: str, to: str = "") -> dict[str, Any] | None:
+        """{"caller": {...} | None, "orders": [...], "followUp": {...}?}; None when the backend cannot answer (the call
+        still goes on). `to` (the other end of the call) is sent only when the call starts: with it the backend also says
+        whether this is a follow-up call Craves placed, and marks that call answered."""
         try:
             response = await self.client.get(
-                f"{self.base_url}/internal/v1/support/voice/context", params={"phone": phone}, headers=self.headers
+                f"{self.base_url}/internal/v1/support/voice/context",
+                params={"phone": phone, "to": to} if to else {"phone": phone}, headers=self.headers
             )
             response.raise_for_status()
             return response.json()
@@ -54,6 +57,18 @@ class Backend:
             return {"caseNumber": response.json()["caseNumber"]}
         except (ValueError, KeyError, TypeError):
             return {"error": "Tickets cannot be opened right now. Ask the caller to email support@craves.in."}
+
+    async def record_follow_up(self, call_id: str, outcome: str, feedback: str, language: str) -> bool:
+        """Saves what the person said on a follow-up call; False when it could not be saved."""
+        body = {"callId": call_id, "outcome": outcome, "feedback": feedback[:1000], "language": language}
+        try:
+            response = await self.client.post(
+                f"{self.base_url}/internal/v1/support/voice/follow-up", json=body, headers=self.headers
+            )
+            return response.status_code < 300 and bool(response.json().get("saved"))
+        except (httpx.HTTPError, ValueError, AttributeError) as error:
+            log.warning("follow-up result not saved: %s", type(error).__name__)
+            return False
 
     async def aclose(self) -> None:
         await self.client.aclose()

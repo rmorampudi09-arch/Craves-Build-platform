@@ -92,6 +92,9 @@ public class AccountErasureService {
             DELETED, DELETED, identityId, DELETED, DELETED));
         counts.put("chef_onboarding_visit", jdbc.update(
             "UPDATE chef_onboarding_visit SET phone_number = ? WHERE identity_id = ? AND phone_number <> ?", DELETED, identityId, DELETED));
+        jdbc.update("DELETE FROM chef_followup_stop WHERE identity_id = ?", identityId);
+        counts.put("chef_followup_call", jdbc.update(
+            "UPDATE chef_followup_call SET phone = ?, name = NULL, feedback = NULL WHERE identity_id = ? AND phone <> ?", DELETED, identityId, DELETED));
         // REOPENED_AFTER_ERASURE snapshots are the kept KYC record of an erased application: never rewritten.
         for (String table : new String[] {"chef_onboarding_document_history", "chef_onboarding_action_audit"}) {
             counts.put(table, jdbc.update(

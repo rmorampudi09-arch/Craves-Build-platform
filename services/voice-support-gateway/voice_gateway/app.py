@@ -25,7 +25,7 @@ from websockets.exceptions import ConnectionClosed
 from .audio import Chunker
 from .backend import Backend
 from .config import LANGUAGES, Settings
-from .prompt import TOOLS, build_instructions, greeting_prompt, language_name
+from .prompt import FOLLOW_UP_OUTCOMES, build_instructions, greeting_prompt, language_name, tools_for
 
 log = logging.getLogger("voice")
 
@@ -42,6 +42,9 @@ class CallSession:
         self.call_id = call_id
         self.stream_sid = ""
         self.phone = ""
+        self.to = ""
+        self.follow_up: dict[str, Any] | None = None  # set when this is a call Craves placed to a chef applicant
+        self.follow_up_recorded = False
         self.language = "en"
         self.chunker = Chunker()
         self.voice_live: Any = None
@@ -86,12 +89,20 @@ class CallSession:
         if start is None:
             return
         lookup_started = time.monotonic()
-        self.context = await self.backend.context(self.phone)
+        self.context = await self.backend.context(self.phone, self.to)
         self.lookups_down = self.context is None
         caller = (self.context or {}).get("caller")
+        self.follow_up = (self.context or {}).get("followUp") or None
+        if self.follow_up:
+            if self.follow_up.get("chefIsTo"):
+                self.phone = self.to  # on a call we placed, the chef may be the "to" end; tickets must carry their number
+            if self.follow_up.get("language") in LANGUAGES:
+                self.language = self.follow_up["language"]
         log.info("call=%s started caller=%s role=%s orders=%d from_digits=%d lookup_ms=%d", self.call_id,
                  "known" if caller else "unknown", (caller or {}).get("role", "-"), len((self.context or {}).get("orders") or []),
                  sum(c.isdigit() for c in self.phone), _ms(lookup_started))
+        if self.follow_up:
+            log.info("call=%s follow_up=%s language=%s", self.call_id, self.follow_up.get("step", "-"), self.language)
         uri = (re.sub(r"^http", "ws", self.settings.voice_live_endpoint)  # https -> wss (plain ws only in tests)
                + f"/voice-live/realtime?api-version={self.settings.voice_live_api_version}&model={self.settings.voice_live_model}")
         try:
@@ -120,6 +131,8 @@ class CallSession:
                      self.call_id, seconds, self.usage["responses"], self.usage["input_tokens"], self.usage["output_tokens"],
                      self.usage["audio_input_tokens"], self.usage["audio_output_tokens"], ",".join(self.tool_names) or "-",
                      self.ticket_opened, self.turn, self.barge_ins, self.audio_in_bytes // 32000)
+            if self.follow_up:
+                log.info("call=%s follow_up_saved=%s", self.call_id, self.follow_up_recorded)
             await self._close_exotel()
 
     async def _await_start(self) -> dict[str, Any] | None:
@@ -131,6 +144,7 @@ class CallSession:
                 start = message.get("start") or {}
                 self.stream_sid = str(message.get("stream_sid") or start.get("stream_sid") or "")
                 self.phone = str(start.get("from") or "")
+                self.to = str(start.get("to") or "")
                 sample_rate = str((start.get("media_format") or {}).get("sample_rate") or "")
                 account = str(start.get("account_sid") or "")
                 if self.settings.exotel_account_sid and account != self.settings.exotel_account_sid:
@@ -320,6 +334,19 @@ class CallSession:
                     self.ticket_opened = True
                     result["note"] = ("Tell the caller the team will get back to them on this number. Only if they ask "
                                       "for a reference, read the last six characters slowly.")
+        elif name == "record_follow_up":
+            outcome = str(args.get("outcome") or "")
+            if not self.follow_up:
+                result = {"error": "This is not a follow-up call."}
+            elif self.follow_up_recorded:
+                result = {"error": "Already saved for this call. Do not save again."}
+            elif outcome not in FOLLOW_UP_OUTCOMES:
+                result = {"error": "outcome must be one of " + ", ".join(FOLLOW_UP_OUTCOMES)}
+            else:
+                self.follow_up_recorded = await self.backend.record_follow_up(
+                    str(self.follow_up.get("callId") or ""), outcome, str(args.get("feedback") or ""), self.language)
+                # The person is told nothing about saving either way; a failed save must not hold the goodbye.
+                result = {"ok": True, "note": "Now say a short goodbye and call end_call."}
         elif name == "end_call":
             self.ending = True
             result = {"ok": True, "note": "Say a short goodbye now; the line closes after it."}
@@ -352,7 +379,7 @@ class CallSession:
             "turn_detection": {"type": self.settings.voice_live_turn_detection, "threshold": 0.6,
                                "prefix_padding_ms": 300, "silence_duration_ms": 500, "speech_duration_ms": 300,
                                "create_response": True, "interrupt_response": True},
-            "tools": TOOLS,
+            "tools": tools_for(self.context),
             "tool_choice": "auto",
             "temperature": 0.7,
             "max_response_output_tokens": 500,

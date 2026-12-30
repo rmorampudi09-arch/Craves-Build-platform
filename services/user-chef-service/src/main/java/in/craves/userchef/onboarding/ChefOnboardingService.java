@@ -294,6 +294,11 @@ public class ChefOnboardingService {
         return listed(includeSubmitted).stream().map(AdminDraft::applicant).toList();
     }
 
+    /** Everyone who started and has not submitted, with what they saved: the follow-up calls' working list (no access check, like applicants). */
+    public List<AdminDraft> notSubmitted() {
+        return listed(false);
+    }
+
     /** Everyone whose application is not approved yet, with what they saved: the FSSAI desk's working list (it checks the caller). */
     public List<AdminDraft> notApproved() {
         return listed(true);

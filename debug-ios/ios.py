@@ -7,7 +7,10 @@ def say(*a):
 def sh(*a, t=40):
     try: return subprocess.run(a, capture_output=True, text=True, timeout=t)
     except subprocess.TimeoutExpired: return subprocess.CompletedProcess(a, 1, '', 'timeout')
-def axe(*a): return sh('axe', *[str(x) for x in a], '--udid', U)
+def axe(*a):
+    t = time.time(); r = sh('axe', *[str(x) for x in a], '--udid', U, t=20)
+    if r.returncode or time.time() - t > 12: say(f"  AXE FAILED {a[0]} after {round(time.time() - t)} s: {(r.stderr or r.stdout)[-160:].strip()}")
+    return r
 def nodes():
     for _ in range(3):
         r = axe('describe-ui')
@@ -26,9 +29,10 @@ def size(ns=None):
     return (a[0]['w'], a[0]['h']) if a else (402, 874)
 def words(ns): return ' | '.join(dict.fromkeys((n['l'] or n['v'])[:46] for n in ns if (n['l'] or n['v']).strip() and n['t'] != 'Application'))
 def find(p, last=False, ns=None):
-    W, H = size(ns); rx = re.compile(p, re.I)
-    m = [n for n in (ns or nodes()) if (rx.search(n['l']) or rx.search(n['v'])) and n['w'] > 0 and n['h'] > 0 and n['t'] != 'Application' and 0 <= n['x'] + n['w'] / 2 <= W and 0 <= n['y'] + n['h'] / 2 <= H]
-    m.sort(key=lambda n: n['w'] * n['h'])  # the smallest match is the control itself, not the card around it
+    ns = ns or nodes(); W, H = size(ns); rx = re.compile(p, re.I)
+    m = [n for n in ns if (rx.search(n['l']) or rx.search(n['v'])) and n['w'] > 0 and n['h'] > 0 and n['t'] != 'Application' and 0 <= n['x'] + n['w'] / 2 <= W and 0 <= n['y'] + n['h'] / 2 <= H]
+    # a control before the words that name it, then the smallest: not the card around it
+    m.sort(key=lambda n: (n['t'] not in ('TextField', 'TextArea', 'Button', 'CheckBox', 'RadioButton', 'Switch', 'SecureTextField'), n['w'] * n['h']))
     return (m[-1] if last else m[0]) if m else None
 def xy(x, y, wait=1.2): axe('tap', '-x', round(x), '-y', round(y)); time.sleep(wait)
 def tap(p, last=False, wait=1.4, tries=6, need=True):
@@ -54,7 +58,7 @@ def down(): swipe(.72, .3)
 def up(): swipe(.32, .75)
 def scroll_to(p, pages=7):
     for _ in range(pages):
-        n = find(p); H = size()[1]
+        ns = nodes(); n = find(p, ns=ns); H = size(ns)[1]
         if n and 90 < n['y'] + n['h'] / 2 < H - 120: return True
         down()
     return bool(find(p))

@@ -110,7 +110,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0, backgroundColor: colors.espresso, opacity: 0.42},
-  dialog: {gap: spacing.xs, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.white},
+  // Same cap as the other centred dialogs; only a tablet is wide enough to reach it.
+  dialog: {width: '100%', maxWidth: 400, alignSelf: 'center', gap: spacing.xs, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.white},
   title: {color: colors.textPrimary, fontSize: typography.heading, fontWeight: fontWeight.bold},
   message: {color: colors.textSecondary, fontSize: typography.body},
   actions: {flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm},

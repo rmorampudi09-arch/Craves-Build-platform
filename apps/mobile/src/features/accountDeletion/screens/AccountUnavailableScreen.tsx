@@ -1,9 +1,10 @@
 import React, {useRef} from 'react';
-import {Linking, StyleSheet} from 'react-native';
+import {StyleSheet} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {useAppDispatch} from '../../../app/store/hooks';
 import {colors} from '../../../design/tokens';
 import {TerminalState} from '../../../shared/components/LifecycleStates';
+import {callPhone} from '../../../shared/calls/callPhone';
 import {authService} from '../../auth/state/authService';
 import {authActions} from '../../auth/state/authSlice';
 import {CRAVES_SUPPORT_PHONE} from '../../customerSupport/domain/supportContact';
@@ -35,7 +36,7 @@ export function AccountUnavailableScreen({signedIn}: {signedIn: boolean}) {
       description={copy.body}
       // shortcut: the server's support number is only readable while signed in; fetch it once a public support endpoint exists.
       actionLabel={copy.support}
-      onAction={() => Linking.openURL(`tel:${CRAVES_SUPPORT_PHONE}`).catch(() => undefined)}
+      onAction={() => callPhone(CRAVES_SUPPORT_PHONE)}
       secondaryActionLabel={signedIn ? copy.signOut : copy.back}
       onSecondaryAction={signedIn ? signOut : () => navigation.goBack()}
       style={styles.page}

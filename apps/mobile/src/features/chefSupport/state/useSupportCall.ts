@@ -1,6 +1,6 @@
-import {Linking} from 'react-native';
 import {useChefOnboardingState} from '../../chefProfile/state/useChefOnboardingState';
 import {useChefToast} from '../../chefShell/components/ui';
+import {callPhone} from '../../../shared/calls/callPhone';
 
 /**
  * The Call button of Help & support. Calling works whether or not the support tickets route is published, so it has its
@@ -14,7 +14,7 @@ export function useSupportCall(failedMessage: string, enabled = true) {
   const call = async () => {
     const number = phone || (await contact.refetch()).data?.supportPhone.trim();
     if (number) {
-      Linking.openURL(`tel:${number}`).catch(() => undefined);
+      await callPhone(number);
     } else {
       toast.show(failedMessage);
     }

@@ -11,6 +11,7 @@ import {
   touchTarget,
   typography,
 } from '../../../design/tokens';
+import {callPhone} from '../../../shared/calls/callPhone';
 import {Icon} from '../../../shared/components/Icon';
 import type {ChatBubble} from '../state/useSupportChat';
 
@@ -46,7 +47,8 @@ export function richText(text: string): React.ReactNode[] {
         <Text
           accessibilityRole="link"
           onPress={() => {
-            Linking.openURL(target).catch(() => undefined);
+            if (target.startsWith('tel:')) callPhone(target.slice(4));
+            else Linking.openURL(target).catch(() => undefined);
           }}
           style={styles.link}>
           {label}

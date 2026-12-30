@@ -1,6 +1,7 @@
 import React from 'react';
 import {Linking, Pressable, StyleSheet, Text, View} from 'react-native';
 import {colors, fontWeight, radius, spacing, typography, iconSize} from '../../../design/tokens';
+import {callPhone} from '../../../shared/calls/callPhone';
 import {Button} from '../../../shared/components/Button';
 import {Icon, type IconName} from '../../../shared/components/Icon';
 import type {ChefApplicationSummary, ChefEvidence} from '../api/chefOnboardingApi';
@@ -155,7 +156,7 @@ export function ChefStatusView({
         <Card subtitle="We can explain the decision and what you can do next." title="Talk to Craves support">
           <View style={styles.gap}>
             {supportPhone ? (
-              <Button label={`Call ${formatPhone(supportPhone)}`} leftIcon="phone" onPress={() => Linking.openURL(`tel:${supportPhone}`)} variant="outline" />
+              <Button label={`Call ${formatPhone(supportPhone)}`} leftIcon="phone" onPress={() => callPhone(supportPhone)} variant="outline" />
             ) : null}
             {supportEmail ? (
               <Button

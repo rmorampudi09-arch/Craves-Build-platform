@@ -14,6 +14,7 @@ jest.mock('../../../app/store/hooks', () => ({
     select({customerShell: {selectedLocation: null}}),
 }));
 jest.mock('../../../design/reducedMotion', () => ({useReducedMotionPreference: () => false}));
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 59, bottom: 34, left: 0, right: 0})}));
 jest.mock('../../../shared/components/ScreenShell', () => ({ScreenShell: 'ScreenShell'}));
 jest.mock('../query/customerAddressQueries', () => ({
   useCreateCustomerAddressMutation: () => ({mutateAsync: mockCreate, isPending: false}),
@@ -92,6 +93,16 @@ describe('Ola address editor flow', () => {
     expect(searchLocations.mock.calls[0].slice(0, 2)).toEqual(['Madhapur', null]);
     await pressByLabel('Madhapur, Hyderabad, Telangana, India');
   };
+
+  it('keeps clear of the clock and the home bar inside the pop-up', async () => {
+    await act(async () => {
+      tree = renderer.create(<CustomerAddressEditorModal addresses={[]} mode="add" onClose={jest.fn()} />);
+    });
+    expect(tree.root.findByProps({testID: 'customer-address-editor'}).props).toMatchObject({
+      edges: [],
+      style: {paddingTop: 59, paddingBottom: 34},
+    });
+  });
 
   it('goes from search to pin to details and saves with the pin and an entered flat', async () => {
     reverseGeocode.mockResolvedValue(resolved);

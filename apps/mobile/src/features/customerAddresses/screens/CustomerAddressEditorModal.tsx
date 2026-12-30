@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert, Linking, Modal} from 'react-native';
 import * as Location from 'expo-location';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAppSelector} from '../../../app/store/hooks';
 import {toAppApiError} from '../../../core/http/apiError';
 import {resolveReducedMotionAnimation} from '../../../design/motion';
@@ -120,6 +121,7 @@ export function CustomerAddressEditorModal({
   const createMutation = useCreateCustomerAddressMutation();
   const updateMutation = useUpdateCustomerAddressMutation();
   const reducedMotion = useReducedMotionPreference();
+  const insets = useSafeAreaInsets();
   const saving = createMutation.isPending || updateMutation.isPending;
   const step = steps[steps.length - 1];
 
@@ -391,7 +393,11 @@ export function CustomerAddressEditorModal({
       presentationStyle="fullScreen"
       statusBarTranslucent
       visible>
-      <ScreenShell edges={['top', 'bottom']} testID="customer-address-editor">
+      {/* On iPhone a safe-area view inside a pop-up measures 0 and the page opens under the clock. */}
+      <ScreenShell
+        edges={[]}
+        style={{paddingTop: insets.top, paddingBottom: insets.bottom}}
+        testID="customer-address-editor">
         {step === 'search' ? (
           <AddressSearchStep
             limitedSeconds={search.limitedSeconds}

@@ -5,6 +5,7 @@
 #   bash followup.sh settings <caller-id> <app-id> <account-sid>
 #                                        the settings that are not secret, the test-number list bound from auth; calls stay OFF
 #   bash followup.sh secrets             asks for the Exotel API key and token (typed by a person, not shown, not stored in history)
+#   bash followup.sh sarvam              the Sarvam follow-up agent's settings, then asks for the Sarvam API key (typed by a person, hidden)
 #   bash followup.sh on <since ISO time> switch calls on for people active on or after that time
 #   bash followup.sh off                 switch calls off
 set -euo pipefail
@@ -21,8 +22,8 @@ ready() { # waits until the app's newest revision is the one serving
   done
   az containerapp replica list -g "$RG" -n "$1" --query "[].[properties.runningState,properties.containers[0].restartCount]" -o tsv
 }
-names() { az containerapp show -g "$RG" -n "$APP" --query "properties.template.containers[0].env[?contains(name,'FOLLOWUP') || contains(name,'EXOTEL')].[name, secretRef || value]" -o tsv \
-  | awk '{ v=$2; if ($1 ~ /KEY|TOKEN|SKIP/) v="(secret " $2 ")"; print "  " $1 " = " v }'; }
+names() { az containerapp show -g "$RG" -n "$APP" --query "properties.template.containers[0].env[?contains(name,'FOLLOWUP') || contains(name,'EXOTEL') || contains(name,'SARVAM')].[name, secretRef || value]" -o tsv \
+  | awk '{ v=$2; if ($1 ~ /API_KEY|TOKEN|SKIP/) v="(secret " $2 ")"; print "  " $1 " = " v }'; }
 case "${1:-}" in
 status)
   for a in gw user-chef voice admin; do echo "$a: $(image $a | sed 's#.*azurecr.io/##')"; done
@@ -62,11 +63,23 @@ secrets)
   az containerapp secret set -g "$RG" -n "$APP" --secrets "exotel-api-key=$K" "exotel-api-token=$T" -o none; unset K T
   az containerapp update -g "$RG" -n "$APP" --set-env-vars CRAVES_EXOTEL_API_KEY=secretref:exotel-api-key CRAVES_EXOTEL_API_TOKEN=secretref:exotel-api-token -o none
   ready "$APP"; names ;;
+sarvam)
+  # Agent "Craves Chef Follow-up" v3, Vobiz connection, chef line 80642 64507 (read from the Sarvam dashboard, 30 Dec 2026).
+  read -rsp "Sarvam API key: " K; echo; [ -n "$K" ] || { echo "the key is needed"; exit 2; }
+  az containerapp secret set -g "$RG" -n "$APP" --secrets "sarvam-api-key=$K" -o none; unset K
+  az containerapp update -g "$RG" -n "$APP" --set-env-vars CRAVES_SARVAM_API_KEY=secretref:sarvam-api-key \
+    CRAVES_SARVAM_ORG_ID=01a20fda-8567-71ed-96c4-11cff4b4ee3e CRAVES_SARVAM_WORKSPACE_ID=01a20fda-856f-77dc-911c-8af494369384 \
+    CRAVES_SARVAM_FOLLOWUP_APP_ID=Craves-Chef-9f9c208e-5fca CRAVES_SARVAM_FOLLOWUP_APP_VERSION=3 \
+    CRAVES_SARVAM_CONNECTION_ID=9f02667b-53-95ee2866-74b7 CRAVES_SARVAM_AGENT_NUMBER=+918064264507 -o none
+  ready "$APP"; names ;;
 on)
   SINCE=${2:?the start time, e.g. 2026-12-30T00:00:00Z}; date -u -d "$SINCE" >/dev/null || { echo "not a time"; exit 2; }
-  for need in CRAVES_EXOTEL_API_KEY CRAVES_EXOTEL_API_TOKEN CRAVES_EXOTEL_CALLER_ID CRAVES_EXOTEL_APP_ID CRAVES_EXOTEL_ACCOUNT_SID; do
-    names | grep -q " $need = " || { echo "STOP: $need is not set"; exit 1; }
-  done
+  # Either the Sarvam agent (preferred by the app when complete) or the Exotel line must be fully set.
+  if names | grep -q " CRAVES_SARVAM_API_KEY = "; then echo "calls will go through the Sarvam agent"; else
+    for need in CRAVES_EXOTEL_API_KEY CRAVES_EXOTEL_API_TOKEN CRAVES_EXOTEL_CALLER_ID CRAVES_EXOTEL_APP_ID CRAVES_EXOTEL_ACCOUNT_SID; do
+      names | grep -q " $need = " || { echo "STOP: neither the Sarvam key nor $need is set"; exit 1; }
+    done; echo "calls will go through the Exotel line"
+  fi
   az containerapp update -g "$RG" -n "$APP" --set-env-vars CRAVES_CHEF_FOLLOWUP_CALLS_ENABLED=true CRAVES_CHEF_FOLLOWUP_CALLS_SINCE="$SINCE" -o none
   ready "$APP"; names ;;
 off)

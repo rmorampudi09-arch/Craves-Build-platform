@@ -437,7 +437,7 @@ class ChefOnboardingDatabaseTest {
         save(null,null);
         var store=new ChefFollowupStore(jdbc);
         var exotel=mock(ExotelCallClient.class);when(exotel.configured()).thenReturn(true);
-        var job=new ChefFollowupJob(service,store,exotel,true,"2026-01-01T00:00:00Z",10,19,"");
+        var job=new ChefFollowupJob(service,store,exotel,mock(SarvamCallClient.class),true,"2026-01-01T00:00:00Z",10,19,"");
         var pages=new ChefFollowupController(service,store,job);
         assertEquals("ONBOARDING_ADMIN_REQUIRED",assertThrows(ApiException.class,()->pages.list(user)).getCode());
         var mine=pages.list(admin).people().stream().filter(p->p.applicant().identityId().equals(user.identityId())).findFirst().orElseThrow();
@@ -459,6 +459,13 @@ class ChefOnboardingDatabaseTest {
         pages.change(admin,user.identityId(),"resume");
         assertFalse(store.stopped().contains(user.identityId()));
         assertEquals("FOLLOW_UP_ACTION_UNKNOWN",assertThrows(ApiException.class,()->pages.change(admin,user.identityId(),"call")).getCode());
+        // A call Sarvam placed: its result is read back by attempt id, answered first, the outcome once, never overwritten.
+        UUID viaSarvam=UUID.randomUUID();store.placing(viaSarvam,UUID.randomUUID(),"9333333333","Meena","kitchen","te");store.placed(viaSarvam,"attempt-9");
+        assertNotNull(store.waitingSince());
+        store.settle("attempt-9",true,null,null,null);
+        store.settle("attempt-9",true,"WILL_COMPLETE","Was busy","hi");
+        store.settle("attempt-9",true,"NOT_INTERESTED","later","te");
+        assertEquals("WILL_COMPLETE|Was busy|hi|true",jdbc.queryForObject("SELECT outcome||'|'||feedback||'|'||language||'|'||(answered_at IS NOT NULL) FROM chef_followup_call WHERE id=?",String.class,viaSarvam));
         // Someone we rang who is no longer in the not-submitted list still shows, from the call rows alone.
         UUID gone=UUID.randomUUID();store.placing(UUID.randomUUID(),gone,"9222222222","Ravi","review","te");
         assertTrue(pages.list(admin).finished().stream().anyMatch(p->p.identityId().equals(gone) && "Ravi".equals(p.name())));

@@ -82,6 +82,16 @@ craves:
     until-hour: ${CRAVES_CHEF_FOLLOWUP_CALLS_UNTIL_HOUR:19}
     skip-phones: ${CRAVES_CHEF_FOLLOWUP_CALLS_SKIP_PHONES:}
     fixed-delay-ms: ${CRAVES_CHEF_FOLLOWUP_CALLS_FIXED_DELAY_MS:300000}
+    # A Sarvam voice agent places and holds the call when all of these are set; otherwise the Exotel line below is used.
+    sarvam:
+      host: ${CRAVES_SARVAM_API_HOST:apps.sarvam.ai}
+      api-key: ${CRAVES_SARVAM_API_KEY:}
+      org-id: ${CRAVES_SARVAM_ORG_ID:}
+      workspace-id: ${CRAVES_SARVAM_WORKSPACE_ID:}
+      app-id: ${CRAVES_SARVAM_FOLLOWUP_APP_ID:}
+      app-version: ${CRAVES_SARVAM_FOLLOWUP_APP_VERSION:0}
+      connection-id: ${CRAVES_SARVAM_CONNECTION_ID:}
+      agent-number: ${CRAVES_SARVAM_AGENT_NUMBER:}
     exotel:
       host: ${CRAVES_EXOTEL_API_HOST:api.exotel.com}
       account-sid: ${CRAVES_EXOTEL_ACCOUNT_SID:}

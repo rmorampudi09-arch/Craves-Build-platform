@@ -1,5 +1,5 @@
 import React, {createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren, type RefObject} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 import {BottomTabBar, type BottomTabBarButtonProps, type BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {PlatformPressable} from '@react-navigation/elements';
 import {BlurTargetView} from 'expo-blur';
@@ -19,7 +19,7 @@ export function LiquidTabButton({glow = false, ...props}: BottomTabBarButtonProp
         void customerHaptics.selection();
         props.onPress?.(event);
       }}
-      style={[props.style, styles.button, glow && selected && styles.selectedGlow]}
+      style={[props.style, styles.button, glow && selected && Platform.OS !== 'ios' && styles.selectedGlow]}
     />
   );
 }
@@ -80,7 +80,7 @@ export function renderLiquidBottomTabBar(props: BottomTabBarProps) {
 const styles = StyleSheet.create({
   scene: {flex: 1},
   button: {justifyContent: 'center', paddingVertical: 8},
-  // Lifts the active tab's red; the halo itself is drawn by its icon and label.
+  // Lifts the active tab's red; the halo itself is drawn by its icon and label. Not on iOS, which draws this filter as a white box over the glass.
   selectedGlow: {filter: [{brightness: 1.12}]},
   slot: {paddingHorizontal: spacing.md, paddingTop: spacing.xs},
   shadow: {

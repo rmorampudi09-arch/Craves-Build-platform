@@ -1,0 +1,57 @@
+name: Debug iOS regression
+
+# Temporary, on a debug branch only: finds out which tool can tap the simulated iPhone.
+on:
+  push:
+    branches: [debug/ios-regression]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  APP_RUN: '52536522129'
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 25
+    steps:
+      - name: Try the tap tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E 'iOS|iPhone|iPad' | head -60
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          print([d['udid'] for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone') and 'Duo' not in d['name']][-1])")
+          xcrun simctl boot "$UDID"
+          (brew install cameroncooke/axe/axe > brew.log 2>&1; tail -3 brew.log)
+          gh run download "$APP_RUN" -R "$GITHUB_REPOSITORY" -n CravesMobile-ios-simulator -D app
+          (cd app && ditto -x -k CravesMobile-simulator.zip .)
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" app/CravesMobile.app
+          xcrun simctl launch "$UDID" com.cravesapp; sleep 20
+          mkdir out
+          xcrun simctl io "$UDID" screenshot out/1.png
+          axe --version; axe --help > out/axe-help.txt 2>&1; axe tap --help >> out/axe-help.txt 2>&1; axe swipe --help >> out/axe-help.txt 2>&1; axe type --help >> out/axe-help.txt 2>&1
+          axe describe-ui --udid "$UDID" > out/axe.json; head -c 3000 out/axe.json
+          axe tap --label "Continue" --udid "$UDID"; sleep 4
+          xcrun simctl io "$UDID" screenshot out/2.png
+          axe describe-ui --udid "$UDID" > out/axe2.json
+          axe type "9000000000" --udid "$UDID"; sleep 2
+          xcrun simctl io "$UDID" screenshot out/3.png
+          sips -Z 900 out/*.png > /dev/null; ls -l out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.mac }}
+          path: out
+          retention-days: 3

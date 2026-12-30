@@ -1,6 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {useNavigation, type NavigationProp} from '@react-navigation/native';
+import {useNavigation, usePreventRemove, type NavigationProp} from '@react-navigation/native';
 import {useQueryClient} from '@tanstack/react-query';
 import type {ChefProductStackParamList} from '../../../app/navigation/types';
 import {toAppApiError} from '../../../core/http/apiError';
@@ -100,22 +100,15 @@ export function ChefEditProfileScreen() {
     !draft.originalProfile || !canEditChefKitchenProfile(draft.originalProfile) || (kitchen !== null && !canEditChefKitchenProfile(kitchen));
   const submitting = model.saveState === 'submitting';
   const [leaving, setLeaving] = React.useState<(() => void) | null>(null);
-  const leaveFreely = React.useRef(false);
+  const [saved, setSaved] = React.useState(false);
 
-  React.useEffect(
-    () =>
-      navigation.addListener('beforeRemove', event => {
-        if (leaveFreely.current || !draft.dirtyState) {
-          return;
-        }
-        event.preventDefault();
-        setLeaving(() => () => {
-          leaveFreely.current = true;
-          navigation.dispatch(event.data.action);
-        });
-      }),
-    [draft.dirtyState, navigation],
-  );
+  // Not a beforeRemove listener: the iPhone swipe back would leave without asking.
+  usePreventRemove(draft.dirtyState && !saved, ({data}) => setLeaving(() => () => navigation.dispatch(data.action)));
+  React.useEffect(() => {
+    if (saved) {
+      navigation.goBack();
+    }
+  }, [navigation, saved]);
 
   const change = <K extends keyof ChefEditProfileFormValues>(field: K, value: ChefEditProfileFormValues[K]) => {
     if (!values || readOnly || submitting) {
@@ -136,9 +129,8 @@ export function ChefEditProfileScreen() {
       return;
     }
     if (await model.save()) {
-      leaveFreely.current = true;
       toast.show('Kitchen details saved');
-      navigation.goBack();
+      setSaved(true);
     }
   };
 

@@ -178,7 +178,8 @@ export function Icon({
         color={color}
         name={GLYPHS[name] as never}
         size={glyphSize}
-        style={onPhoto ? photoGlassShadow : undefined}
+        // The glyph is empty until the icon font has loaded: keep its room, or what sits beside it is measured without it.
+        style={[{minWidth: glyphSize}, onPhoto && photoGlassShadow]}
       />
     );
   }

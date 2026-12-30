@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   Alert,
   Pressable,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import {
   useNavigation,
+  usePreventRemove,
   useRoute,
   type NavigationProp,
   type RouteProp,
@@ -163,39 +164,31 @@ export function CustomerFilterSortScreen() {
       ? termsOnDishes([...snapshot.byId.values(), appliedLabels], snapshot.vocabulary)
       : {cuisines: [], diets: []};
   });
-  const allowRemoveRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const isDirty = !areDiscoveryFiltersEqual(draft, applied);
 
   useEffect(() => {
     setDraft(cloneFilters(applied));
   }, [applied]);
 
-  useEffect(
-    () =>
-      navigation.addListener('beforeRemove', event => {
-        if (allowRemoveRef.current || !isDirty) {
-          return;
-        }
-
-        event.preventDefault();
-        Alert.alert(
-          'Discard filter changes?',
-          'Your applied filters will stay unchanged.',
-          [
-            {text: 'Keep editing', style: 'cancel'},
-            {
-              text: 'Discard',
-              style: 'destructive',
-              onPress: () => {
-                allowRemoveRef.current = true;
-                navigation.dispatch(event.data.action);
-              },
-            },
-          ],
-        );
-      }),
-    [isDirty, navigation],
-  );
+  // Not a beforeRemove listener: the iPhone swipe back would leave without asking.
+  usePreventRemove(isDirty && !leaving, ({data}) => {
+    Alert.alert(
+      'Discard filter changes?',
+      'Your applied filters will stay unchanged.',
+      [
+        {text: 'Keep editing', style: 'cancel'},
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => navigation.dispatch(data.action),
+        },
+      ],
+    );
+  });
+  useEffect(() => {
+    if (leaving) navigation.goBack();
+  }, [leaving, navigation]);
 
   const selectSort = (value: DiscoverySortOption) => {
     setDraft(current => ({...current, sort: value}));
@@ -274,8 +267,7 @@ export function CustomerFilterSortScreen() {
       );
     }
 
-    allowRemoveRef.current = true;
-    navigation.goBack();
+    setLeaving(true);
   };
 
   const dietRows = [

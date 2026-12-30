@@ -264,6 +264,10 @@ export function VideoAuthLayout({
             {children}
           </ScrollView>
         </Animated.View>
+        {/* iOS draws a see-through Done bar above the keyboard; without this the photo shows behind it. */}
+        {Platform.OS === 'ios' ? (
+          <View testID="auth-below-panel" pointerEvents="none" style={styles.belowPanel} />
+        ) : null}
       </View>
     </KeyboardAvoidingView>
   );
@@ -283,6 +287,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   keyboardGap: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#FEFEFF' },
+  belowPanel: { position: 'absolute', left: 0, right: 0, top: '100%', height: '100%', backgroundColor: '#FEFEFF' },
   scroll: { flex: 1 },
   content: {
     width: '100%',

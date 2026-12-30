@@ -23,13 +23,15 @@ jest.mock('@react-navigation/native', () => ({
     goBack: mockGoBack,
     navigate: mockNavigate,
     dispatch: mockDispatch,
-    addListener: (_name: string, callback: typeof mockBeforeRemove) => {
-      mockBeforeRemove = callback;
-      return () => {
-        mockBeforeRemove = undefined;
-      };
-    },
   }),
+  usePreventRemove: (on: boolean, stopped: (options: {data: {action: unknown}}) => void) => {
+    mockBeforeRemove = event => {
+      if (on) {
+        event.preventDefault();
+        stopped(event);
+      }
+    };
+  },
 }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: require('react-native').View,

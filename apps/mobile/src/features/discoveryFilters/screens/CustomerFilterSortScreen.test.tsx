@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text} from 'react-native';
+import {Alert, Text} from 'react-native';
 import renderer, {act, type ReactTestInstance} from 'react-test-renderer';
 import type {NearbyDishLabels} from '../../dishLabels/state/nearbyDishLabels';
 import type {TaxonomyVocabulary} from '../../dishLabels/api/taxonomyApi';
@@ -10,7 +10,8 @@ import {
 import {CustomerFilterSortScreen} from './CustomerFilterSortScreen';
 
 const mockDispatch = jest.fn();
-const mockNavigation = {goBack: jest.fn(), dispatch: jest.fn(), addListener: jest.fn(() => jest.fn())};
+const mockNavigation = {goBack: jest.fn(), dispatch: jest.fn()};
+let mockLeave: {on: boolean; stopped: (options: {data: {action: unknown}}) => void};
 let mockOrigin: DiscoveryFilterSurface = 'HOME';
 let mockTaxonomyOn = true;
 let mockSnapshot: NearbyDishLabels | null = null;
@@ -18,6 +19,9 @@ let mockApplied = createDefaultDiscoveryFilters();
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
+  usePreventRemove: (on: boolean, stopped: typeof mockLeave.stopped) => {
+    mockLeave = {on, stopped};
+  },
   useRoute: () => ({params: {origin: mockOrigin}}),
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -160,6 +164,24 @@ describe('CustomerFilterSortScreen label choices', () => {
 
     expect(lastApplied().cuisineIds).toEqual(['andhra']);
     expect(lastApplied().dietTags).toEqual([]);
+  });
+
+  it('asks before a changed filter is lost, and Apply leaves without asking', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockSnapshot = nearby({cuisines: ['andhra'], diets: ['jain']});
+    const {root} = render();
+    expect(mockLeave.on).toBe(false);
+
+    press(chip(root, 'Andhra'));
+    expect(mockLeave.on).toBe(true);
+    act(() => mockLeave.stopped({data: {action: {type: 'POP'}}}));
+    expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+    alert.mock.calls[0][2]!.find(choice => choice.text === 'Discard')!.onPress!();
+    expect(mockNavigation.dispatch).toHaveBeenCalledWith({type: 'POP'});
+
+    press(root.findByProps({testID: 'apply-discovery-filters'}));
+    expect(mockLeave.on).toBe(false);
+    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 
   it('customers can pick more than three cuisines', () => {

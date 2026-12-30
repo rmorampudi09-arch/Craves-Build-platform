@@ -12,7 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {useNavigation} from '@react-navigation/native';
+import {useNavigation, usePreventRemove} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NavigationProp} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -1095,16 +1095,10 @@ export function CustomerCartScreen() {
     return true;
   }, [cartSnapshot, checkoutReview, dispatch, paymentRecoveryActive, pickCoupon, reconcileInterruptedPayment, reviewCartModel, schedule.time, turnOfficeOff]);
 
-  // Hardware back and the header arrow return from Checkout to the cart instead of leaving.
-  useEffect(
-    () =>
-      navigation.addListener('beforeRemove', event => {
-        if (!onCheckoutPage) return;
-        event.preventDefault();
-        void leaveCheckout();
-      }),
-    [leaveCheckout, navigation, onCheckoutPage],
-  );
+  // Every way back (the iPhone swipe too, which a plain beforeRemove listener cannot stop) returns from Checkout to the cart.
+  usePreventRemove(onCheckoutPage, () => {
+    void leaveCheckout();
+  });
 
   const openKitchen = useCallback(
     (kitchenId: string) => navigation.navigate('CustomerKitchenProfile', {kitchenId}),

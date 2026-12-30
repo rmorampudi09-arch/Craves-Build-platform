@@ -64,8 +64,9 @@ jest.mock('../../../app/store/hooks', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({
   goBack: jest.fn(), navigate: jest.fn(), getParent: () => ({navigate: jest.fn()}),
-  addListener: (_event: string, listener: typeof mockBeforeRemove) => { mockBeforeRemove = listener; return () => undefined; },
-})}));
+}), usePreventRemove: (on: boolean, stopped: () => void) => {
+  mockBeforeRemove = event => { if (on) { event.preventDefault(); stopped(); } };
+}}));
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, bottom: 24, left: 0, right: 0})}));
 const mockKeep = jest.fn(async () => 'kept');
 jest.mock('../../accountDeletion/state/AccountDeletionProvider', () => ({

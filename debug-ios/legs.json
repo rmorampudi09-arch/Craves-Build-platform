@@ -1,6 +1,6 @@
 [
  {
-  "name": "trial-iphone",
+  "name": "taps-customer-iphone",
   "mac": "macos-26",
   "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
   "parts": [
@@ -11,17 +11,158 @@
     "run": "debug-ios/taps.py NONE"
    },
    {
+    "name": "taps-done",
+    "role": "NONE",
+    "qa": "",
+    "run": "debug-ios/taps.py DONE"
+   },
+   {
     "name": "taps-customer",
     "role": "CUSTOMER",
     "qa": "",
-    "run": "debug-ios/taps.py CUSTOMER location,cart"
+    "run": "debug-ios/taps.py CUSTOMER"
    }
   ],
   "text": "",
   "look": ""
  },
  {
-  "name": "trial-ipad",
+  "name": "taps-chef-iphone",
+  "mac": "macos-26",
+  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
+  "parts": [
+   {
+    "name": "taps-chef",
+    "role": "CHEF",
+    "qa": "",
+    "run": "debug-ios/taps.py CHEF"
+   },
+   {
+    "name": "taps-newchef",
+    "role": "CHEF",
+    "qa": "chefStatus=NOT_SUBMITTED&draft=1&pan=1",
+    "run": "debug-ios/taps.py NEWCHEF"
+   }
+  ],
+  "text": "",
+  "look": ""
+ },
+ {
+  "name": "walk-customer-iphone",
+  "mac": "macos-26",
+  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
+  "parts": [
+   {
+    "name": "walk-customer-normal",
+    "role": "CUSTOMER",
+    "data": "normal",
+    "run": "debug-ios/walk.py CUSTOMER 4"
+   }
+  ],
+  "text": "",
+  "look": ""
+ },
+ {
+  "name": "walk-chef-iphone",
+  "mac": "macos-26",
+  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
+  "parts": [
+   {
+    "name": "walk-chef-normal",
+    "role": "CHEF",
+    "data": "normal",
+    "run": "debug-ios/walk.py CHEF 4"
+   }
+  ],
+  "text": "",
+  "look": ""
+ },
+ {
+  "name": "taps-customer-ipad",
+  "mac": "macos-26",
+  "device": "iPad mini",
+  "parts": [
+   {
+    "name": "taps-none",
+    "role": "NONE",
+    "qa": "",
+    "run": "debug-ios/taps.py NONE"
+   },
+   {
+    "name": "taps-done",
+    "role": "NONE",
+    "qa": "",
+    "run": "debug-ios/taps.py DONE"
+   },
+   {
+    "name": "taps-customer",
+    "role": "CUSTOMER",
+    "qa": "",
+    "run": "debug-ios/taps.py CUSTOMER"
+   },
+   {
+    "name": "taps-side",
+    "role": "CUSTOMER",
+    "qa": "",
+    "run": "debug-ios/taps.py SIDE"
+   }
+  ],
+  "text": "",
+  "look": ""
+ },
+ {
+  "name": "taps-chef-ipad",
+  "mac": "macos-26",
+  "device": "iPad mini",
+  "parts": [
+   {
+    "name": "taps-chef",
+    "role": "CHEF",
+    "qa": "",
+    "run": "debug-ios/taps.py CHEF"
+   },
+   {
+    "name": "taps-newchef",
+    "role": "CHEF",
+    "qa": "chefStatus=NOT_SUBMITTED&draft=1&pan=1",
+    "run": "debug-ios/taps.py NEWCHEF"
+   }
+  ],
+  "text": "",
+  "look": ""
+ },
+ {
+  "name": "walk-customer-small-big-text",
+  "mac": "macos-26",
+  "device": "iPhone SE,iPhone 17e,iPhone 16e,iPhone 13 mini,iPhone 12 mini",
+  "parts": [
+   {
+    "name": "walk-customer-worst",
+    "role": "CUSTOMER",
+    "data": "worst",
+    "run": "debug-ios/walk.py CUSTOMER 3"
+   }
+  ],
+  "text": "extra-extra-extra-large",
+  "look": ""
+ },
+ {
+  "name": "walk-chef-small-big-text",
+  "mac": "macos-26",
+  "device": "iPhone SE,iPhone 17e,iPhone 16e,iPhone 13 mini,iPhone 12 mini",
+  "parts": [
+   {
+    "name": "walk-chef-worst",
+    "role": "CHEF",
+    "data": "worst",
+    "run": "debug-ios/walk.py CHEF 3"
+   }
+  ],
+  "text": "extra-extra-extra-large",
+  "look": ""
+ },
+ {
+  "name": "walk-ipad",
   "mac": "macos-26",
   "device": "iPad mini",
   "parts": [
@@ -29,16 +170,49 @@
     "name": "walk-customer-normal",
     "role": "CUSTOMER",
     "data": "normal",
-    "run": "debug-ios/walk.py CUSTOMER 2 home,filter,kitchen,cart"
+    "run": "debug-ios/walk.py CUSTOMER 2"
    },
    {
     "name": "walk-chef-normal",
     "role": "CHEF",
     "data": "normal",
-    "run": "debug-ios/walk.py CHEF 2 cdash,cord,cdish"
+    "run": "debug-ios/walk.py CHEF 2"
    }
   ],
   "text": "",
   "look": ""
+ },
+ {
+  "name": "dark-empty-error",
+  "mac": "macos-26",
+  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
+  "parts": [
+   {
+    "name": "walk-customer-empty",
+    "role": "CUSTOMER",
+    "data": "empty",
+    "run": "debug-ios/walk.py CUSTOMER 1"
+   },
+   {
+    "name": "walk-chef-empty",
+    "role": "CHEF",
+    "data": "empty",
+    "run": "debug-ios/walk.py CHEF 1"
+   },
+   {
+    "name": "walk-customer-error",
+    "role": "CUSTOMER",
+    "data": "error",
+    "run": "debug-ios/walk.py CUSTOMER 1"
+   },
+   {
+    "name": "walk-chef-error",
+    "role": "CHEF",
+    "data": "error",
+    "run": "debug-ios/walk.py CHEF 1"
+   }
+  ],
+  "text": "",
+  "look": "dark"
  }
 ]

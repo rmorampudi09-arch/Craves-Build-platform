@@ -3,7 +3,7 @@ import json, subprocess, sys, time, traceback
 from ios import *
 ids = json.loads(subprocess.run(['node', '-e', "const i=require('./debug-ios/mock/ids');console.log(JSON.stringify({o:[0,1,2,3,4,5,6,7,8,9,10].map(n=>i.order(n)),k:[0,1,2,3,4].map(n=>i.kitchen(n)),d:Array.from({length:41},(_,n)=>i.dish(n)),p:[0,1,2,3].map(n=>i.plan(n))}))"], capture_output=True, text=True, check=True).stdout)
 o, k, d, p = (ids[x] for x in 'okdp'); P, CP = 'Profile', ['ChefTabs', 'Profile']
-def step(name, wait=.8):
+def step(name, wait=1.4):
     time.sleep(wait); shot(name); ns = nodes(); say(f'  [{name}] {words(ns)[:900]}')
     for x in ns.get('faults', []): say('   FAULT', x)
     for x in ns.get('errors', []): say('   ERROR', x)
@@ -15,24 +15,26 @@ def pick_photo(name):
     step(name + '-photos', 4); fresh()
 def signin():
     step('in-welcome'); tap('customer'); step('in-role'); tap('^Continue|Continue as', need=False, tries=3); step('in-phone')
-    tap('Phone number'); step('in-phone-keyboard'); typ('9000000000'); step('in-phone-typed'); tap('^Send OTP'); step('in-otp', 3); typ('12345'); step('in-otp-typed')
+    tap('Phone number'); step('in-phone-keyboard'); typ('9000000000'); step('in-phone-typed'); tap('^Send OTP'); step('in-otp', 3); tap('Verification code'); typ('12345'); step('in-otp-typed')
     tap('Edit phone number'); step('in-otp-edit'); tap('Use email'); step('in-email'); tap('^Email address'); typ('qa@example.com'); step('in-email-keyboard'); tap('^Password'); typ('pass1234'); step('in-email-password')
     tap('Forgot', need=False); step('in-forgot'); tap('^Back|Go back', need=False); tap('Need help', need=False); step('in-help')
 def signin_done():
-    tap('customer'); tap('^Continue|Continue as', need=False, tries=3); tap('Phone number'); typ('9000000000'); tap('^Send OTP', wait=4); typ('123456'); time.sleep(3)
+    tap('customer'); tap('^Continue|Continue as', need=False, tries=3); tap('Phone number'); typ('9000000000'); tap('^Send OTP', wait=4); tap('Verification code'); typ('123456'); time.sleep(3)
     if find('^Verify'): tap('^Verify')
     step('in-done', 8)
 def location():
-    nav(['Home', 'CustomerHomeRoot']); tap('^Delivering to'); step('loc-sheet'); tap('Add (a )?new address|Add address|Search'); step('loc-search', 2); see('area, street|landmark', 'address page opens after the sheet closes')
-    tap('area, street|landmark'); typ('Madhapur'); step('loc-typed', 2.5); tap('Set location on the map', need=False); step('loc-map', 5); tap('Confirm location'); step('loc-details', 2)
-    n = find('house|flat'); tap('house|flat', need=False); typ('Flat 12'); step('loc-details-keyboard'); scroll_to('^Save'); tap('^Save'); step('loc-saved', 2); see('Done', 'saved message shows'); tap('^Done$'); step('loc-closed', 2); gone('^Save', 'address page closed'); tap('^Delivering to'); step('loc-reopen')
+    nav(['Home', 'CustomerHomeRoot']); tap('^Delivering to'); step('loc-sheet'); tap('Add (a )?new address|Add address|Search'); step('loc-search', 2); see("Can't find it", 'address page opens after the sheet closes', pop=True)
+    tap('area, street|landmark'); typ('Madhapur'); step('loc-typed', 2.5); tap('Set location on the map', need=False); step('loc-map', 5); W, H = size(); drag(W / 2, H * .5, W / 2 - 60, H * .4); step('loc-map-moved', 3); tap('Confirm location', tries=10); step('loc-details', 2)
+    n = find('house|flat'); tap('house|flat', need=False); typ('Flat 12'); step('loc-details-keyboard'); scroll_to('^Save'); tap('^Save'); step('loc-saved', 2); see('^Address saved', 'saved message shows'); tap('^Done$'); step('loc-closed', 2); gone('^Save', 'address page closed'); tap('^Delivering to'); step('loc-reopen')
 def food():
     nav(['Home', 'CustomerHomeRoot']); tap('^Food type'); step('food-type'); tap('Only veg'); step('food-type-picked'); tap('^Filters'); step('food-filter', 2); tap('Under|Rating|4\\+|Veg', need=False, tries=2); edge(); step('food-filter-swipe-back'); tap('Keep editing', need=False, tries=2); step('food-filter-kept'); tap('^Back|Close|Go back', need=False)
     nav(['Home', 'CustomerHomeSearch']); typ('biryani'); step('food-search', 2.5); typ_go(); step('food-search-go', 1.5)
 def cart():
-    nav(['Home', 'CustomerCart']); step('cart-1'); scroll_to('coupon'); step('cart-coupon-row'); tap('coupon'); step('cart-coupons', 2); tap('^Coupon code'); typ('CRAVES'); step('cart-coupons-keyboard'); typ_go(); time.sleep(1)
-    tap('^Details of'); step('cart-coupon-details'); tap('Close details|Close', need=False); tap('^Apply$', last=False, wait=.2); step('cart-coupon-applied', 1.6); see('APPLIED$|^Done$', '"Coupon applied" message shows'); tap('^Done$', need=False); step('cart-after-coupon')
-    scroll_to('Checkout|Place order|Pay'); tap('^(Go to )?Checkout|^Continue to', need=False); step('cart-checkout', 3); edge(); step('cart-swipe-back', 2); see('View Cart|Checkout|Clear cart', 'swipe back from Checkout goes to the cart'); tap('^Clear cart', need=False, tries=1); step('cart-swipe-back-tap'); tap('^Cancel|^Keep', need=False, tries=2); nav(['Home', 'CustomerCart']); tap('^(Go to )?Checkout|^Continue to', need=False); time.sleep(3); scroll_to('^Pay|Place order'); step('cart-pay'); tap('^Pay|^Place order', need=False); step('cart-razorpay', 8)
+    nav(['Home', 'CustomerCart']); step('cart-1'); scroll_to('CRAVES20 applied'); step('cart-coupon-row'); tap('applied\\. You save|coupons? works? on|See coupons'); step('cart-coupons', 2); see('Coupon code|Coupons', 'coupon list opens', pop=True)
+    tap('^Coupon code'); typ('CRAVES'); step('cart-coupons-keyboard'); typ_go(); time.sleep(1); tap('^Details of'); step('cart-coupon-details'); tap('^Close details$', need=False); time.sleep(1)
+    tap('^Apply', wait=.2); step('cart-coupon-applied', 2.5); see('^Done$', '"Coupon applied" message is asked for', pop=True); tap('^Done$', need=False); step('cart-after-coupon')
+    tap('^Proceed to Checkout'); step('cart-checkout', 3); see('To pay', 'checkout opens'); edge(); step('cart-swipe-back', 2); see('Proceed to Checkout', 'swipe back from Checkout goes to the cart'); gone('^To pay', 'checkout page left')
+    nav(['Home', 'CustomerCart']); tap('^Proceed to Checkout'); time.sleep(3); scroll_to('To pay'); step('cart-pay'); tap('^Pay|^Place order', need=False); step('cart-razorpay', 8)
 def dish():
     nav(['Home', 'CustomerKitchenProfile', {'kitchenId': k[2]}]); step('dish-kitchen'); nav(['Home', 'CustomerDishDetail', {'menuItemId': d[12]}]); step('dish-sheet'); tap('^Add'); step('dish-added', 1.5); see('Replace your cart|Keep cart|View Cart', 'cart question or cart button'); tap('^Replace$', need=False); step('dish-replaced', 2)
     nav(['Home', 'CustomerDishDetail', {'menuItemId': d[13]}]); scroll_to('list'); tap('Add to a list|Save to|list', need=False); step('dish-list'); tap('Report', need=False); step('dish-report')
@@ -50,6 +52,12 @@ def profile():
 def plans():
     S = 'CustomerSettingsSubscription'; nav([P, S, 'MealPlanReview', {'planId': p[1]}]); tap('^Change'); step('plan-date'); tap('^Close|Cancel', need=False); step('plan-date-closed')
     nav([P, S, 'CustomPlanBuilder']); tap('Add meal on Monday'); step('plan-add', 2); nav([P, S, 'MealPlanPayment', {'planId': p[1]}]); scroll_to('^Pay'); tap('^Pay', need=False); step('plan-razorpay', 8)
+def side():
+    """iPad held sideways: every kind of pop-up."""
+    turn('side'); nav(['Home', 'CustomerHomeRoot']); ns = step('side-home', 2); say('  size', ns.get('size'))
+    tap('^Delivering to'); step('side-location'); tap('Add (a )?new address'); step('side-address', 2.5); nav(['Home', 'CustomerHomeRoot']); fresh(); nav(['Home', 'CustomerHomeRoot']); tap('^Food type'); step('side-food-type'); tap('Only veg')
+    nav(['Home', 'CustomerCart']); step('side-cart'); scroll_to('CRAVES20 applied'); tap('applied\\. You save'); step('side-coupons', 2); tap('^Details of'); step('side-coupon-details'); fresh()
+    nav(['Home', 'CustomerDishDetail', {'menuItemId': d[12]}]); step('side-dish', 2); nav(['Orders', 'CustomerOrderDetail', {'orderId': o[7]}]); step('side-order'); nav([P, 'CustomerProfileRoot']); step('side-profile'); turn('up'); step('side-back-up', 2)
 def chef_orders():
     nav(['ChefTabs', 'Dashboard']); tap('^Kitchen status'); step('chf-status'); tap('^Close kitchen', need=False); step('chf-status-close'); tap('^Cancel|^Keep', need=False)
     nav(['ChefTabs', 'Orders', 'ChefOrdersNew']); tap('^Accept'); step('chf-accept', 2); tap('^Cancel|Not yet', need=False); tap('^Reject'); step('chf-reject'); tap('Something else|Other', need=False); tap('Note for the customer', need=False); typ('Sorry'); step('chf-reject-keyboard'); tap('^Keep order', need=False)
@@ -68,7 +76,7 @@ def onboarding():
     for _ in range(5): up()
     for label in ('Date of birth', 'Video language', 'Continue application|^Start', 'About you|Your details'): 
         if scroll_to(label, 3): tap(label, need=False); step('onb-' + label.split('|')[0].replace(' ', '-').lower(), 1.5); tap('^Cancel|^Close', need=False, tries=2)
-GROUPS = {'NONE': [signin], 'DONE': [signin_done], 'CUSTOMER': [location, food, dish, cart, orders, profile, plans], 'CHEF': [chef_orders, chef_menu, chef_more], 'NEWCHEF': [onboarding]}
+GROUPS = {'NONE': [signin], 'DONE': [signin_done], 'CUSTOMER': [location, food, dish, cart, orders, profile, plans], 'CHEF': [chef_orders, chef_menu, chef_more], 'NEWCHEF': [onboarding], 'SIDE': [side]}
 only = sys.argv[2].split(',') if len(sys.argv) > 2 and sys.argv[2] else None
 for job in GROUPS[sys.argv[1]]:
     if only and job.__name__ not in only: continue

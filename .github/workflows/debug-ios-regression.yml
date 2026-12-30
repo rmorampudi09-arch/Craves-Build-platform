@@ -75,7 +75,9 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices available | grep "$UDID"
           xcrun simctl boot "$UDID"
-          brew install cameroncooke/axe/axe > brew.log 2>&1 || tail -20 brew.log
+          brew install xcodegen > brew.log 2>&1 || tail -20 brew.log
+          (cd debug-ios/swipe && xcodegen generate -q && xcodebuild build-for-testing -project Swipe.xcodeproj -scheme Swipe -destination "id=$UDID" -derivedDataPath dd > build.log 2>&1) || tail -40 debug-ios/swipe/build.log
+          echo "SWIPE=$(ls "$PWD"/debug-ios/swipe/dd/Build/Products/*.xctestrun || true)" >> "$GITHUB_ENV"
           python3 -m pip -q install --break-system-packages pillow
       - name: Put the sample-data JS into the finished app
         env:

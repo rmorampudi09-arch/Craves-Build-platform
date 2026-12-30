@@ -1,4 +1,4 @@
-"""Drives the simulated iPhone/iPad with AXe: reads what is on screen, taps by label, types, scrolls, takes pictures."""
+"""Drives the simulated iPhone/iPad with the in-app robot (robot.js): reads what is on screen, taps by label, types, scrolls, takes pictures."""
 import json, os, re, subprocess, time, urllib.request
 U = os.environ['UDID']; OUT = os.environ.get('OUT', 'out'); os.makedirs(OUT, exist_ok=True)
 LOG = open(f'{OUT}/log.txt', 'a')
@@ -7,10 +7,11 @@ def say(*a):
 def sh(*a, t=40):
     try: return subprocess.run(a, capture_output=True, text=True, timeout=t)
     except subprocess.TimeoutExpired: return subprocess.CompletedProcess(a, 1, '', 'timeout')
-def axe(*a):
-    t = time.time(); r = sh('axe', *[str(x) for x in a], '--udid', U, t=20)
-    if r.returncode or time.time() - t > 12: say(f"  AXE FAILED {a[0]} after {round(time.time() - t)} s: {(r.stderr or r.stdout)[-160:].strip()}")
-    return r
+def finger(**want):
+    """Apple's own test tool, built once in the workflow."""
+    r = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', os.environ['SWIPE'], '-destination', f'id={U}'], env={**os.environ, **{'TEST_RUNNER_' + k: v for k, v in want.items()}}, capture_output=True, text=True, timeout=240)
+    if r.returncode: say('  FINGER FAILED:', ' '.join(l for l in (r.stdout + r.stderr).splitlines() if 'error' in l.lower())[-400:])
+    time.sleep(1); return r.returncode == 0
 def cmd(do, **a):
     try: return json.loads(post('/__cmd', {'do': do, **a}))
     except Exception as e: return {'ok': False, 'why': str(e)[:80]}
@@ -30,16 +31,18 @@ def tap(p, last=False, wait=1.4, tries=5, need=True):
         time.sleep(.6)
     if need: say(f"  NOT TAPPED ({r.get('why')}): {p} :: on screen: {words(nodes())[:500]}")
     return False
-def see(p, what='', tries=6):
+def see(p, what='', tries=6, pop=False):
     for _ in range(tries):
-        if find(p, nodes()): say(f'  ok: {what or p}'); return True
+        ns = nodes()
+        if find(p, ns) and (ns.get('modal') or not pop): say(f'  ok: {what or p}'); return True
         time.sleep(.6)
     say(f'  MISSING: {what or p} :: on screen: {words(nodes())[:500]}'); return False
 def gone(p, what=''): ok = not find(p, nodes()); say(f"  {'ok' if ok else 'STILL THERE'}: {what or p}"); return ok
 def typ(text, submit=False): r = cmd('type', match=FIELD[0], text=text, submit=submit); time.sleep(.8); return r.get('ok') or say(f"  NOT TYPED: {text} in {FIELD[0]}: {r.get('why')}")
-def xy(x, y, wait=1.2): axe('tap', '-x', round(x), '-y', round(y)); time.sleep(wait)
+def drag(*n): return finger(DRAG=','.join(str(x) for x in n))
+def turn(way): return finger(TURN=way)
 def edge():  # Apple's swipe-back from the left edge
-    W, H = size(); axe('swipe', '--start-x', 1, '--start-y', round(H / 2), '--end-x', round(W * .85), '--end-y', round(H / 2), '--duration', .35); time.sleep(2)
+    W, H = size(); drag(1, round(H / 2), round(W * .85), round(H / 2)); time.sleep(1)
 def page(n): r = cmd('scroll', y=n); time.sleep(.7); return r.get('ok')
 def down(): Y[0] += 520; page(Y[0])
 def up(): Y[0] = max(0, Y[0] - 520); page(Y[0])

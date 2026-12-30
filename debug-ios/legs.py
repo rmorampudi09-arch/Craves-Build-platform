@@ -8,7 +8,7 @@ C=[t('CHEF'),t('NEWCHEF','CHEF','chefStatus=NOT_SUBMITTED&draft=1&pan=1')]
 ALL=[
  leg('taps-customer-iphone','macos-26',I,S), leg('taps-chef-iphone','macos-26',I,C),
  leg('walk-customer-iphone','macos-26',I,[w('CUSTOMER',4)]), leg('walk-chef-iphone','macos-26',I,[w('CHEF',4)]),
- leg('taps-customer-ipad','macos-26',M,S), leg('taps-chef-ipad','macos-26',M,C),
+ leg('taps-customer-ipad','macos-26',M,[*S,t('SIDE','CUSTOMER')]), leg('taps-chef-ipad','macos-26',M,C),
  leg('walk-customer-small-big-text','macos-26',SM,[w('CUSTOMER',3,'worst')],'extra-extra-extra-large'), leg('walk-chef-small-big-text','macos-26',SM,[w('CHEF',3,'worst')],'extra-extra-extra-large'),
  leg('walk-ipad','macos-26',M,[w('CUSTOMER',2),w('CHEF',2)]),
  leg('dark-empty-error','macos-26',I,[w('CUSTOMER',1,'empty'),w('CHEF',1,'empty'),w('CUSTOMER',1,'error'),w('CHEF',1,'error')],'','dark'),

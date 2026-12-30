@@ -1,0 +1,8 @@
+name: Swipe
+options: {bundleIdPrefix: in.craves.qa, deploymentTarget: {iOS: '16.4'}}
+settings: {CODE_SIGNING_ALLOWED: 'NO', GENERATE_INFOPLIST_FILE: 'YES', SWIFT_VERSION: '5.0'}
+targets:
+  Host: {type: application, platform: iOS, sources: [Host.swift]}
+  SwipeTests: {type: bundle.ui-testing, platform: iOS, sources: [SwipeTests.swift], dependencies: [{target: Host}]}
+schemes:
+  Swipe: {build: {targets: {Host: all, SwipeTests: [test]}}, test: {targets: [SwipeTests]}}

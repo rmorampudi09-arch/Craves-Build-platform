@@ -70,7 +70,7 @@ jobs:
           import json, os, sys
           found = [d for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'Duo' not in d['name']]
           for w in os.environ['WANT'].split(','):
-              best = [d for d in found if d['name'].startswith(w)]
+              best = [d for d in found if d['name'] == w] or [d for d in found if d['name'].startswith(w)]
               if best: print(best[-1]['udid']); break")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices available | grep "$UDID"
@@ -97,7 +97,8 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ''
           [ -n '${{ matrix.leg.text }}' ] && xcrun simctl ui "$UDID" content_size '${{ matrix.leg.text }}'
           [ -n '${{ matrix.leg.look }}' ] && xcrun simctl ui "$UDID" appearance '${{ matrix.leg.look }}'
-          python3 debug-ios/leg.py '${{ toJSON(matrix.leg) }}' "$RUNNER_TEMP/app/CravesMobile.app" || true
+          if [ '${{ matrix.leg.probe }}' = 1 ]; then ROLE=NONE IMG_HOST=127.0.0.1 node debug-ios/mock/server.js 4010 > /dev/null & sleep 2; xcrun simctl install "$UDID" "$RUNNER_TEMP/app/CravesMobile.app"; xcrun simctl launch "$UDID" com.cravesapp; sleep 15; bash debug-ios/probe.sh 2>&1 | tee out/probe.txt; else
+          python3 debug-ios/leg.py '${{ toJSON(matrix.leg) }}' "$RUNNER_TEMP/app/CravesMobile.app" || true; fi
           xcrun simctl spawn "$UDID" log show --last 60m --style compact --predicate 'process == "CravesMobile" AND (eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "Unhandled" OR eventMessage CONTAINS "Fatal" OR eventMessage CONTAINS "Invariant" OR eventMessage CONTAINS[c] "exception" OR subsystem == "com.facebook.react.log")' 2>/dev/null | grep -v "^Timestamp" | cut -c1-400 | sort -u -k4 | tail -150 > out/device.log
           ls -R out | head -20
       - uses: actions/upload-artifact@v4

@@ -1,5 +1,5 @@
 import React from 'react';
-import {Linking, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {
   borderWidth,
   colors,
@@ -11,6 +11,7 @@ import {
   touchTarget,
   typography,
 } from '../../../design/tokens';
+import {callPhone} from '../../../shared/calls/callPhone';
 import {Icon} from '../../../shared/components/Icon';
 import type {ChefOperationalDeliveryPartner} from '../../chefShell/api/chefOperationalApi';
 import {dialablePhone} from '../domain/chefOrderDetailModel';
@@ -103,7 +104,7 @@ export function PartnerRow({partner}: {partner?: ChefOperationalDeliveryPartner}
           accessibilityLabel={`Call ${name}`}
           accessibilityRole="button"
           onPress={() => {
-            Linking.openURL(`tel:${phone}`).catch(() => undefined);
+            callPhone(phone);
           }}
           style={styles.partnerCall}>
           <Icon color={colors.textPrimary} name="phone" size={iconSize.md} surface={false} />

@@ -86,6 +86,7 @@ jobs:
           cd "$RUNNER_TEMP/app" && ditto -x -k CravesMobile-simulator.zip .
           cp "$GITHUB_WORKSPACE/js/main.jsbundle" CravesMobile.app/main.jsbundle
           cp -R "$GITHUB_WORKSPACE/js/assets/." CravesMobile.app/
+          plutil -replace UIUserInterfaceStyle -string Light CravesMobile.app/Info.plist
           plutil -replace UIDeviceFamily -json '[1,2]' CravesMobile.app/Info.plist
           plutil -replace UISupportedInterfaceOrientations~ipad -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' CravesMobile.app/Info.plist
           codesign --force --sign - --preserve-metadata=entitlements,identifier CravesMobile.app

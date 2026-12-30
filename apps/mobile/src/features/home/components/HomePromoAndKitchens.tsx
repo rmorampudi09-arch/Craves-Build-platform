@@ -69,6 +69,7 @@ const KITCHEN_PHOTO_STAGGER_MS = 800;
 const KITCHEN_SCRIM_HEIGHT = 96;
 
 import {PickedForYouRow} from '../../tasteData/tasteData';
+import {usePageWidth, wideLayout} from '../../../shared/components/WideLayout';
 
 type HomeNavigation = NativeStackNavigationProp<
   CustomerHomeStackParamList,
@@ -373,6 +374,7 @@ export function HomePromoAndKitchens({diets = []}: {diets?: readonly DiscoveryDi
   const tabNavigation =
     navigation.getParent<NavigationProp<CustomerTabParamList>>();
   const {width} = useWindowDimensions();
+  const pageWidth = usePageWidth();
   const bannerQuery = useHomeBannersQuery(focused);
   const banners = bannerQuery.isError ? [] : bannerQuery.data ?? [];
 
@@ -424,7 +426,7 @@ export function HomePromoAndKitchens({diets = []}: {diets?: readonly DiscoveryDi
     [favoriteKitchens.items],
   );
 
-  const bannerWidth = Math.max(280, width - spacing.md * 2);
+  const bannerWidth = Math.max(280, pageWidth - spacing.md * 2);
   // About 1.6 cards across, so the next kitchen peeks in.
   const kitchenCardWidth = Math.min(
     260,
@@ -450,7 +452,7 @@ export function HomePromoAndKitchens({diets = []}: {diets?: readonly DiscoveryDi
   return (
     <View>
       {banners.length > 0 ? (
-        <View style={styles.bannerRow}>
+        <View style={[styles.bannerRow, wideLayout.capped]}>
           <PromoCarousel
             key={banners.map(banner => banner.id).join(':')}
             banners={banners}

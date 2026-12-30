@@ -129,7 +129,6 @@ export function CustomerOrderCard({
 const styles = StyleSheet.create({
   card: {
     gap: spacing.sm,
-    marginHorizontal: spacing.md,
     marginBottom: 14,
     padding: spacing.md,
     borderRadius: radius.lg,

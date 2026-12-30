@@ -13,6 +13,18 @@ export const responsiveLayout = {
   authContentMaxWidth: 560,
 } as const;
 
+/** Pages never grow wider than this; wide screens centre them. */
+export const PAGE_MAX_WIDTH = 720;
+
+export function pageMargin(windowWidth: number): number {
+  return Math.max(0, Math.round((windowWidth - PAGE_MAX_WIDTH) / 2));
+}
+
+export function cardColumns(windowWidth: number): 1 | 2 | 3 {
+  if (windowWidth >= 1080) return 3;
+  return windowWidth >= 700 ? 2 : 1;
+}
+
 export type ResponsiveWidthClass = 'compact' | 'standard' | 'large';
 
 export function classifyResponsiveWidth(width: number): ResponsiveWidthClass {

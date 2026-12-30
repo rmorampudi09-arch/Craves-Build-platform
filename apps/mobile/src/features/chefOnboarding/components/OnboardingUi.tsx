@@ -3,6 +3,7 @@ import {Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors, fontWeight, radius, spacing, touchTarget, typography, iconSize} from '../../../design/tokens';
 import {Icon, type IconName} from '../../../shared/components/Icon';
+import {wideLayout} from '../../../shared/components/WideLayout';
 
 /** Small presentational pieces shared by every chef application screen (website: chef-onboarding-ui). */
 
@@ -246,7 +247,7 @@ export function Sheet({
   return (
     <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent transparent visible={open}>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.backdrop} />
-      <View style={[styles.sheet, {paddingBottom: insets.bottom + spacing.md}]}>
+      <View style={[styles.sheet, wideLayout.capped, {paddingBottom: insets.bottom + spacing.md}]}>
         <View style={styles.grabber} />
         <Text accessibilityRole="header" style={styles.sheetTitle}>{title}</Text>
         {description ? <Text style={styles.muted}>{description}</Text> : null}

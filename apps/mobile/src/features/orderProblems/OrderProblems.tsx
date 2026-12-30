@@ -21,6 +21,7 @@ import {
   windowText,
   type OrderProblem,
 } from './orderProblemsApi';
+import {usePageMargin} from '../../shared/components/WideLayout';
 
 function useProblems(role: 'CUSTOMER' | 'CHEF', orderId: string, wanted: boolean) {
   const on = useAdvancedFeature('trust');
@@ -125,6 +126,7 @@ function ReportProblemModal({
   onSent: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const pageMargin = usePageMargin();
   const [kind, setKind] = React.useState<string | null>(null);
   const [details, setDetails] = React.useState('');
   const [amount, setAmount] = React.useState('');
@@ -147,7 +149,7 @@ function ReportProblemModal({
   };
   return (
     <Modal animationType="slide" onRequestClose={close} visible={visible}>
-      <KeyboardSpace style={[styles.page, {paddingTop: insets.top}]}>
+      <KeyboardSpace style={[styles.page, {paddingTop: insets.top, paddingHorizontal: pageMargin}]}>
         <View style={styles.header}>
           <Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={close} style={styles.iconButton}>
             <Icon color={colors.textPrimary} name="arrow-left" size={iconSize.md} surface={false} />

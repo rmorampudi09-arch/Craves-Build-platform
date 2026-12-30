@@ -52,6 +52,7 @@ import {
   TerminalState,
 } from '../../../shared/components/LifecycleStates';
 import {ScreenShell} from '../../../shared/components/ScreenShell';
+import {CardCell, useCardColumns, usePageWidth, wideLayout} from '../../../shared/components/WideLayout';
 import {launchCartFlight} from '../../cart/cartFlight';
 import {VegMark} from '../../chefShell/components/ui/VegMark';
 import {askKitchenSwitch} from '../../cart/components/KitchenSwitchDialog';
@@ -141,7 +142,7 @@ type HomeFeedListItem =
   | {kind: 'categories'; key: 'categories'}
   | {kind: 'popular-header'; key: 'popular-header'}
   | {kind: 'empty'; key: 'empty'}
-  | {kind: 'dish'; key: string; dish: NearbyDish};
+  | {kind: 'dishes'; key: string; dishes: readonly NearbyDish[]};
 
 function HomeFeedSkeleton() {
   return (
@@ -384,6 +385,8 @@ export function CustomerHomeScreen() {
   const bottomNavScroll = useCustomerBottomNavScroll();
   const insets = useSafeAreaInsets();
   const {width, height, fontScale} = useWindowDimensions();
+  const pageWidth = usePageWidth();
+  const columns = useCardColumns();
   const compactLayout =
     classifyResponsiveWidth(width) === 'compact' ||
     fontScale >= responsiveLayout.enlargedFontScale;
@@ -581,16 +584,16 @@ export function CustomerHomeScreen() {
     if (visibleDishes.length === 0) {
       items.push({kind: 'empty', key: 'empty'});
     } else {
-      items.push(
-        ...visibleDishes.map(dish => ({
-          kind: 'dish' as const,
-          key: `dish:${dish.id}`,
-          dish,
-        })),
-      );
+      for (let start = 0; start < visibleDishes.length; start += columns) {
+        items.push({
+          kind: 'dishes',
+          key: `dish:${visibleDishes[start].id}`,
+          dishes: visibleDishes.slice(start, start + columns),
+        });
+      }
     }
     return items;
-  }, [feed.locationRequired, nothingLoaded, visibleDishes]);
+  }, [columns, feed.locationRequired, nothingLoaded, visibleDishes]);
   const activeDiscoveryFilterCount = getActiveDiscoveryFilterCount(appliedFilters);
   const cartLinesByMenuItemId = useMemo(() => {
     const lines = new Map<string, CartLine>();
@@ -944,7 +947,7 @@ export function CustomerHomeScreen() {
   })();
 
   // The red band fades to white by the bottom of the banner (search row + banner top gap + 2:1 banner).
-  const topFadeHeight = SEARCH_ROW_HEIGHT + spacing.sm + spacing.md + Math.max(280, width - spacing.md * 2) / 2;
+  const topFadeHeight = SEARCH_ROW_HEIGHT + spacing.sm + spacing.md + Math.max(280, pageWidth - spacing.md * 2) / 2;
   const headerContent = (
     <View
       onLayout={event => {
@@ -1240,26 +1243,34 @@ export function CustomerHomeScreen() {
               );
             }
 
-            const cartLine = cartLinesByMenuItemId.get(item.dish.id) ?? null;
             return (
-              <DishCard
-                dish={item.dish}
-                adding={cartMutations[`menu:${item.dish.id}`]?.status === 'PENDING'}
-                cartLine={cartLine}
-                changingQuantity={
-                  cartLine
-                    ? cartMutations[`line:${cartLine.lineId}`]?.status === 'PENDING'
-                    : false
-                }
-                favorite={isFavoriteMenuItem(favorites.data, item.dish.id)}
-                favoritePending={toggleFavorite.isPending}
-                favoriteDisabled={favorites.sessionRequired}
-                onFavoriteToggle={handleFavoriteToggle}
-                onAdd={handleAdd}
-                onDecrease={handleDecrease}
-                onIncrease={handleIncrease}
-                onOpen={openDishDetail}
-              />
+              <View style={columns > 1 && wideLayout.cardRow}>
+                {item.dishes.map(dish => {
+                  const cartLine = cartLinesByMenuItemId.get(dish.id) ?? null;
+                  return (
+                    <CardCell columns={columns} key={dish.id}>
+                      <DishCard
+                        dish={dish}
+                        adding={cartMutations[`menu:${dish.id}`]?.status === 'PENDING'}
+                        cartLine={cartLine}
+                        changingQuantity={
+                          cartLine
+                            ? cartMutations[`line:${cartLine.lineId}`]?.status === 'PENDING'
+                            : false
+                        }
+                        favorite={isFavoriteMenuItem(favorites.data, dish.id)}
+                        favoritePending={toggleFavorite.isPending}
+                        favoriteDisabled={favorites.sessionRequired}
+                        onFavoriteToggle={handleFavoriteToggle}
+                        onAdd={handleAdd}
+                        onDecrease={handleDecrease}
+                        onIncrease={handleIncrease}
+                        onOpen={openDishDetail}
+                      />
+                    </CardCell>
+                  );
+                })}
+              </View>
             );
           }}
           scrollEventThrottle={16}
@@ -1433,7 +1444,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   dishCard: {
-    marginHorizontal: spacing.md,
     marginBottom: spacing.lg,
   },
   dishOpenPressed: {

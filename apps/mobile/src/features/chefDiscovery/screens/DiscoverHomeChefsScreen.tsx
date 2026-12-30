@@ -63,6 +63,7 @@ import {
   type KitchenDishSummary,
 } from '../chefDiscoveryPresentation';
 import {useNearbyChefDiscoveryQuery} from '../query/nearbyChefDiscoveryQueries';
+import {CardCell, useCardColumns, wideLayout} from '../../../shared/components/WideLayout';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 const DISCOVERY_RADIUS_METERS = 5_000;
@@ -245,6 +246,7 @@ export function DiscoverHomeChefsScreen() {
     [dishDiscovery.data?.pages],
   );
 
+  const columns = useCardColumns();
   const favoriteKitchens = useFavoriteKitchensQuery();
   const toggleFavoriteKitchen = useToggleFavoriteKitchen();
   const favoriteKitchenIds = useMemo(
@@ -500,6 +502,10 @@ export function DiscoverHomeChefsScreen() {
         data={visibleKitchens}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
+        // A list cannot change its number of columns in place.
+        key={columns}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? wideLayout.cardRow : undefined}
         keyExtractor={item => item.id}
         ListEmptyComponent={emptyState}
         ListFooterComponent={
@@ -527,14 +533,16 @@ export function DiscoverHomeChefsScreen() {
           />
         }
         renderItem={({item}) => (
-          <KitchenCard
-            kitchen={item}
-            summary={dishSummaries.get(item.id)}
-            favorite={favoriteKitchenIds.has(item.id)}
-            favoritePending={toggleFavoriteKitchen.isPending}
-            onFavorite={handleFavorite}
-            onViewKitchen={openKitchenProfile}
-          />
+          <CardCell columns={columns}>
+            <KitchenCard
+              kitchen={item}
+              summary={dishSummaries.get(item.id)}
+              favorite={favoriteKitchenIds.has(item.id)}
+              favoritePending={toggleFavoriteKitchen.isPending}
+              onFavorite={handleFavorite}
+              onViewKitchen={openKitchenProfile}
+            />
+          </CardCell>
         )}
         scrollEventThrottle={bottomNavScroll.scrollEventThrottle}
         showsVerticalScrollIndicator={false}
@@ -638,7 +646,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   kitchenCard: {
-    marginHorizontal: spacing.md,
     marginBottom: spacing.sm,
     padding: spacing.sm,
     borderWidth: 1,

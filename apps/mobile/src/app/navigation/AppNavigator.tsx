@@ -66,6 +66,7 @@ import type {
   ChefApplicationStatus,
 } from '../../features/auth/domain/types';
 import type {AuthState} from '../../features/auth/state/authSlice';
+import {pageColumnLayout} from '../../shared/components/WideLayout';
 
 const AuthStack = createNativeStackNavigator<RootStackParamList>();
 const ResolutionStack = createNativeStackNavigator<RootStackParamList>();
@@ -166,7 +167,7 @@ function ChefAccountNavigator({
 
   // The step-by-step application decides between its form and status page; the older screens stay as its fallback.
   return (
-    <ChefStack.Navigator screenOptions={screenOptions} initialRouteName="ChefApplication">
+    <ChefStack.Navigator screenLayout={pageColumnLayout} screenOptions={screenOptions} initialRouteName="ChefApplication">
       <ChefStack.Screen name="ChefApplication" component={ChefOnboardingScreen} />
       <ChefStack.Screen name="ChefRegistration" component={ChefRegistrationScreen} />
       <ChefStack.Screen

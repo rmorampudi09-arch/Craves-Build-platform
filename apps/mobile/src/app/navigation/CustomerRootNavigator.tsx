@@ -83,6 +83,7 @@ import type {
   CustomerProfileStackParamList,
   CustomerTabParamList,
 } from './types';
+import {PageColumn} from '../../shared/components/WideLayout';
 
 const Tab = createBottomTabNavigator<CustomerTabParamList>();
 const HomeStack = createNativeStackNavigator<CustomerHomeStackParamList>();
@@ -229,6 +230,20 @@ const profileTabOptions = {
 
 /** The dish popup keeps the page behind drawn and still; the screen animates its own dim and sheet. */
 const DISH_SHEET_OPTIONS = {presentation: 'transparentModal', animation: 'none'} as const;
+
+/** Pages that use the whole window on a wide screen; every other page sits in the centred column. */
+const FULL_WIDTH_PAGES: ReadonlySet<string> = new Set([
+  'CustomerHomeRoot',
+  'CustomerChefsRoot',
+  'CustomerOrdersRoot',
+  'CustomerKitchenProfile',
+  'CustomerOrderTracking',
+  'CustomerDishDetail',
+]);
+
+function customerPageLayout({route, children}: {route: {name: string}; children: React.ReactElement}) {
+  return FULL_WIDTH_PAGES.has(route.name) ? children : <PageColumn>{children}</PageColumn>;
+}
 
 function useCustomerStackScreenOptions() {
   const reduceMotionEnabled = useReducedMotionPreference();
@@ -396,7 +411,7 @@ function CustomerHomeStackNavigator() {
   const rootListeners = useCustomerTabRootListeners();
   const stackScreenOptions = useCustomerStackScreenOptions();
   return (
-    <HomeStack.Navigator screenOptions={stackScreenOptions}>
+    <HomeStack.Navigator screenLayout={customerPageLayout} screenOptions={stackScreenOptions}>
       <HomeStack.Screen name="CustomerHomeRoot" component={CustomerHomeRouteScreen} listeners={rootListeners} />
       <HomeStack.Screen name="CustomerHomeSearch" component={CustomerHomeSearchScreen} />
       <HomeStack.Screen name="CustomerAskCraves" component={CustomerAskCravesScreen} />
@@ -419,7 +434,7 @@ function CustomerChefsStackNavigator() {
   const rootListeners = useCustomerTabRootListeners();
   const stackScreenOptions = useCustomerStackScreenOptions();
   return (
-    <ChefsStack.Navigator screenOptions={stackScreenOptions}>
+    <ChefsStack.Navigator screenLayout={customerPageLayout} screenOptions={stackScreenOptions}>
       <ChefsStack.Screen name="CustomerChefsRoot" component={DiscoverHomeChefsRouteScreen} listeners={rootListeners} />
       <ChefsStack.Screen name="CustomerNotifications" component={CustomerNotificationsRouteScreen} />
       <ChefsStack.Screen name="CustomerFilterSort" component={CustomerFilterSortScreen} />
@@ -439,7 +454,7 @@ function CustomerOrdersStackNavigator() {
   const rootListeners = useCustomerTabRootListeners();
   const stackScreenOptions = useCustomerStackScreenOptions();
   return (
-    <OrdersStack.Navigator screenOptions={stackScreenOptions}>
+    <OrdersStack.Navigator screenLayout={customerPageLayout} screenOptions={stackScreenOptions}>
       <OrdersStack.Screen name="CustomerOrdersRoot" component={CustomerOrdersRouteScreen} listeners={rootListeners} />
       <OrdersStack.Screen name="CustomerNotifications" component={CustomerNotificationsRouteScreen} />
       <OrdersStack.Screen name="CustomerDishDetail" component={CustomerDishDetailScreen} options={DISH_SHEET_OPTIONS} />
@@ -459,7 +474,7 @@ function CustomerProfileStackNavigator() {
   const rootListeners = useCustomerTabRootListeners();
   const stackScreenOptions = useCustomerStackScreenOptions();
   return (
-    <ProfileStack.Navigator screenOptions={stackScreenOptions}>
+    <ProfileStack.Navigator screenLayout={customerPageLayout} screenOptions={stackScreenOptions}>
       <ProfileStack.Screen name="CustomerProfileRoot" component={CustomerProfileRouteScreen} listeners={rootListeners} />
       <ProfileStack.Screen name="CustomerProfileEdit" component={CustomerProfileEditRouteScreen} />
       <ProfileStack.Screen name="CustomerTaste" component={CustomerTasteScreen} />

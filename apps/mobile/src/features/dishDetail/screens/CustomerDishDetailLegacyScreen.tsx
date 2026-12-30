@@ -83,6 +83,7 @@ import {ChoiceGroups, ChoiceMark, MealHoursNote} from '../../menuOptions/compone
 import {MEAL_NAMES, rememberText} from '../../menuOptions/domain/menuOptions';
 import {dishPicks} from '../../menuOptions/state/dishPicks';
 import {useDishChoices} from '../../menuOptions/state/useDishChoices';
+import {usePageWidth} from '../../../shared/components/WideLayout';
 
 type DishDetailRoute = RouteProp<
   CustomerDishDetailStackParamList,
@@ -126,7 +127,8 @@ export function CustomerDishDetailScreen() {
   const navigation = useNavigation<DishDetailNavigation>();
   const route = useRoute<DishDetailRoute>();
   const dispatch = useAppDispatch();
-  const {fontScale, width} = useWindowDimensions();
+  const {fontScale} = useWindowDimensions();
+  const width = usePageWidth();
   const detail = useCustomerDishDetailQuery(route.params.menuItemId);
   const favorites = useCustomerFavoritesQuery();
   const toggleFavorite = useToggleCustomerFavorite();

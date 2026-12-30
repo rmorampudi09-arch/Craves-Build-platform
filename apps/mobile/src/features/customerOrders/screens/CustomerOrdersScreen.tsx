@@ -48,6 +48,7 @@ import {
   type CustomerOrdersTabKey,
 } from '../presentation/customerOrdersPresentation';
 import {useCustomerOrdersQuery} from '../query/customerOrdersQueries';
+import {CardCell, useCardColumns, wideLayout} from '../../../shared/components/WideLayout';
 
 const initialOffsets: Record<CustomerOrdersTabKey, number> = {
   ALL: 0,
@@ -114,6 +115,7 @@ export function CustomerOrdersScreen() {
   const cartCheckBusy = useRef(false);
   const uncertainRef = useRef(false);
   const confirmation = useRef<((confirmed: boolean) => void) | null>(null);
+  const columns = useCardColumns();
   const listRef = useRef<FlatList<CustomerOrder>>(null);
   const offsetsRef = useRef<Record<CustomerOrdersTabKey, number>>({...initialOffsets});
 
@@ -505,16 +507,22 @@ export function CustomerOrdersScreen() {
       <FlatList
         ref={listRef}
         data={visibleOrders}
+        // A list cannot change its number of columns in place.
+        key={columns}
+        numColumns={columns}
+        columnWrapperStyle={columns > 1 ? wideLayout.cardRow : undefined}
         keyExtractor={order => order.id}
         renderItem={({item}) => (
-          <CustomerOrderCard
-            order={item}
-            onReorder={confirmReorder}
-            reorderPending={reorderingOrderId === item.id}
-            reorderDisabled={
-              Boolean(reorderingOrderId) || uncertainReorder || !active || ordersPaused
-            }
-          />
+          <CardCell columns={columns}>
+            <CustomerOrderCard
+              order={item}
+              onReorder={confirmReorder}
+              reorderPending={reorderingOrderId === item.id}
+              reorderDisabled={
+                Boolean(reorderingOrderId) || uncertainReorder || !active || ordersPaused
+              }
+            />
+          </CardCell>
         )}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={emptyState}

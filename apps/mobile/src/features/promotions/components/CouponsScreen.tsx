@@ -29,6 +29,7 @@ import {
   type CartCoupon,
   type CartCoupons,
 } from '../domain/couponModel';
+import {usePageMargin, wideLayout} from '../../../shared/components/WideLayout';
 
 interface Props {
   visible: boolean;
@@ -43,6 +44,7 @@ interface Props {
 /** "Apply coupon": type a code, or pick from what works, what needs more, and what can't be used. */
 export function CouponsScreen({visible, coupons, applied, onClose, onPick, onRemove, tryCode}: Props) {
   const insets = useSafeAreaInsets();
+  const pageMargin = usePageMargin();
   const [typed, setTyped] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -87,7 +89,7 @@ export function CouponsScreen({visible, coupons, applied, onClose, onPick, onRem
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
-      <View style={[styles.screen, {paddingTop: insets.top}]}>
+      <View style={[styles.screen, {paddingTop: insets.top, paddingHorizontal: pageMargin}]}>
         <View style={styles.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={close} style={styles.back}>
             <Icon name="arrow-left" size={iconSize.md} color={colors.espressoBrown} surface={false} />
@@ -258,7 +260,7 @@ function CouponDetailsSheet({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close details" style={styles.dim} onPress={onClose} />
-      <View style={[styles.sheet, {paddingBottom: insets.bottom + spacing.md}]}>
+      <View style={[styles.sheet, wideLayout.capped, {paddingBottom: insets.bottom + spacing.md}]}>
         <View style={styles.grab} />
         <View style={styles.cardTop}>
           <View style={styles.sheetHead}>

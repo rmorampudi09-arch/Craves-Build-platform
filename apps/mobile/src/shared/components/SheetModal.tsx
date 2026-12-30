@@ -4,6 +4,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors} from '../../design/tokens';
 import {useReducedMotionPreference} from '../../design/reducedMotion';
 import {KeyboardSpace} from './KeyboardSpace';
+import {wideLayout} from './WideLayout';
 
 export interface SheetModalProps {
   visible: boolean;
@@ -54,7 +55,7 @@ export function SheetModal({visible, onRequestClose, onScrimPress, scrimOpacity 
         <Pressable accessibilityLabel={scrimLabel} accessibilityRole="button" onPress={onScrimPress ?? onRequestClose} style={StyleSheet.absoluteFill} />
       </Animated.View>
       <KeyboardSpace pointerEvents="box-none" style={[styles.dock, {paddingTop: insets.top}]}>
-        <Animated.View style={{flexShrink: 1, transform: [{translateY: progress.interpolate({inputRange: [0, 1], outputRange: [height, 0]})}]}}>
+        <Animated.View style={[wideLayout.capped, {flexShrink: 1, transform: [{translateY: progress.interpolate({inputRange: [0, 1], outputRange: [height, 0]})}]}]}>
           {children}
         </Animated.View>
       </KeyboardSpace>

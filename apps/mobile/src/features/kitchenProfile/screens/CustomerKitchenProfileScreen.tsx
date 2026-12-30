@@ -102,6 +102,7 @@ import {
 } from '../query/kitchenProfileQueries';
 import {menuCategoryLabel} from '../../../shared/catalog/menuCategories';
 import {useDeletionStripVisible} from '../../accountDeletion/state/useDeletionStripVisible';
+import {usePageMargin} from '../../../shared/components/WideLayout';
 
 type KitchenProfileRoute = RouteProp<
   CustomerDishDetailStackParamList,
@@ -186,7 +187,9 @@ export function CustomerKitchenProfileScreen() {
     useState<PublicKitchenReviewSummary | null>(null);
   const [reviewPreview, setReviewPreview] = useState<PublicKitchenReview[]>([]);
   const [reviewLoadError, setReviewLoadError] = useState<string | null>(null);
-  const {width: windowWidth} = useWindowDimensions();
+  const {width: windowWidth, height: windowHeight} = useWindowDimensions();
+  // The photo stays edge to edge; the text and the menu sit in the page column.
+  const gutter = {paddingHorizontal: usePageMargin() + spacing.md};
   const insets = useSafeAreaInsets();
   const screenFocused = useIsFocused();
   const stripVisible = useDeletionStripVisible();
@@ -197,7 +200,7 @@ export function CustomerKitchenProfileScreen() {
   const headerHeight = insets.top + spacing.xxs + touchTarget.minimum + spacing.xs;
   // Without photos the avatar starts just under the header buttons.
   const photoHeight = hasPhotos
-    ? Math.round(windowWidth * PHOTO_ASPECT)
+    ? Math.round(Math.min(windowWidth * PHOTO_ASPECT, windowHeight * 0.45))
     : headerHeight + AVATAR_SIZE / 2;
   /** The header turns white and shows the kitchen name once the avatar has scrolled under it. */
   const headerTitleOffset = photoHeight + AVATAR_SIZE / 2 - headerHeight;
@@ -580,7 +583,7 @@ export function CustomerKitchenProfileScreen() {
                 </>
               ) : null}
             </View>
-            <View style={styles.identity}>
+            <View style={[styles.identity, gutter]}>
               <View style={styles.avatar}>
                 <CustomerChefFace
                   url={profile.chefPhotoUrl}
@@ -677,7 +680,7 @@ export function CustomerKitchenProfileScreen() {
               ) : null}
             </View>
 
-            <View style={styles.content}>
+            <View style={[styles.content, gutter]}>
               {queryError ? (
                 offline ? (
                   <OfflineNotice
@@ -779,7 +782,7 @@ export function CustomerKitchenProfileScreen() {
                 <View pointerEvents="none" style={{height: headerHeight}} />
                 <ScrollView
                   ref={tabsScrollRef}
-                  contentContainerStyle={styles.tabsContent}
+                  contentContainerStyle={[styles.tabsContent, gutter]}
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   style={styles.tabsBar}>
@@ -811,7 +814,7 @@ export function CustomerKitchenProfileScreen() {
             onLayout={event => {
               menuTopRef.current = event.nativeEvent.layout.y;
             }}
-            style={styles.menu}>
+            style={[styles.menu, gutter]}>
             {sections.length > 0 ? (
               sections.map((section, sectionIndex) => (
                 <View

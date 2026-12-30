@@ -52,6 +52,7 @@ import type {
   ChefProfileStackParamList,
   ChefTabParamList,
 } from './types';
+import {pageColumnLayout} from '../../shared/components/WideLayout';
 
 const Tab = createBottomTabNavigator<ChefTabParamList>();
 const Stack = createNativeStackNavigator<ChefProductStackParamList>();
@@ -184,7 +185,7 @@ function ChefProductNavigator() {
   const stackScreenOptions = useChefStackScreenOptions();
   return (
     <ChefOperationalProvider>
-      <Stack.Navigator initialRouteName="ChefTabs" screenOptions={stackScreenOptions}>
+      <Stack.Navigator initialRouteName="ChefTabs" screenLayout={pageColumnLayout} screenOptions={stackScreenOptions}>
         <Stack.Screen name="ChefTabs" component={ChefTabsNavigator} />
         <Stack.Screen name="ChefOrderDetail" component={ChefOrderDetailScreen} />
         <Stack.Screen

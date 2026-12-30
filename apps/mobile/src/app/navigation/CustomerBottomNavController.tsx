@@ -62,6 +62,7 @@ import {
 } from './customerBottomNavScroll';
 import {resolveRouteChromePolicy} from './navigationPolicy';
 import type {RegisteredRouteName} from './types';
+import {wideLayout} from '../../shared/components/WideLayout';
 
 interface CustomerBottomNavVisibilityContextValue {
   readonly animationProgress: Animated.Value;
@@ -302,7 +303,7 @@ function CustomerBottomTabBarContent(props: BottomTabBarProps) {
           <LiveOrderBubble order={liveOrder} onOpen={setLiveOrderOrigin} />
         ) : null}
 
-        <View style={styles.shellShadow}>
+        <View style={[styles.shellShadow, wideLayout.capped]}>
           <LiquidGlassSurface
             appearance="home"
             blurTarget={blurTargets[activeTabRoute.key]}

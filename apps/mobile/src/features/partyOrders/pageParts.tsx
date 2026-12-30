@@ -8,6 +8,7 @@ import {Button} from '../../shared/components/Button';
 import {IconButton} from '../../shared/components/IconButton';
 import {KeyboardSpace} from '../../shared/components/KeyboardSpace';
 import {LoadingIndicator} from '../../shared/components/LoadingIndicator';
+import {usePageMargin} from '../../shared/components/WideLayout';
 
 const FAILED = "That didn't work. Check your connection and try again.";
 
@@ -54,9 +55,10 @@ export function useAction(reasons?: Record<string, string>) {
 /** A page over the app. Keep one of these while its content changes, or the page slides in again. */
 export function FullPage({title, closes, onBack, children}: {title: string; closes: boolean; onBack: () => void; children: React.ReactNode}) {
   const insets = useSafeAreaInsets();
+  const pageMargin = usePageMargin();
   return (
     <Modal animationType="slide" onRequestClose={onBack} visible>
-      <KeyboardSpace style={[styles.root, {paddingTop: insets.top}]}>
+      <KeyboardSpace style={[styles.root, {paddingTop: insets.top, paddingHorizontal: pageMargin}]}>
         <View style={styles.header}>
           <IconButton accessibilityLabel={closes ? 'Close' : 'Back'} icon={closes ? 'close' : 'arrow-left'} leaves onPress={onBack} />
           <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>{title}</Text>

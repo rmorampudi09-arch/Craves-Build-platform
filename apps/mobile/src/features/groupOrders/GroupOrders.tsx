@@ -33,6 +33,7 @@ import {
   type GroupOrder,
   type GroupOrderSummary,
 } from './groupOrdersApi';
+import {usePageMargin} from '../../shared/components/WideLayout';
 
 /** True when the server offers group orders; the entry points show only then. */
 export const useGroupOrdersOn = () => useAdvancedFeature('group-orders');
@@ -55,6 +56,7 @@ export interface GroupOrdersModalProps {
  */
 export function GroupOrdersModal({visible, onClose, startKitchen, onCheckedOut}: GroupOrdersModalProps) {
   const insets = useSafeAreaInsets();
+  const pageMargin = usePageMargin();
   const [group, setGroup] = React.useState<GroupOrder | null>(null);
   const [mine, setMine] = React.useState<GroupOrderSummary[]>([]);
   const [picking, setPicking] = React.useState(false);
@@ -140,7 +142,7 @@ export function GroupOrdersModal({visible, onClose, startKitchen, onCheckedOut}:
   const title = picking ? 'Add dishes' : group ? group.title : 'Group orders';
   return (
     <Modal animationType="slide" onRequestClose={back} visible={visible}>
-      <View style={[styles.root, {paddingTop: insets.top}]}>
+      <View style={[styles.root, {paddingTop: insets.top, paddingHorizontal: pageMargin}]}>
         <View style={styles.header}>
           <Pressable accessibilityLabel={group ? 'Back' : 'Close'} accessibilityRole="button" onPress={back} style={styles.iconButton}>
             <Icon color={colors.espressoBrown} name={group ? 'arrow-left' : 'close'} size={iconSize.md} surface={false} />

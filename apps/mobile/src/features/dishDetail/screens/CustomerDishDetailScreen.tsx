@@ -15,6 +15,7 @@ import {colors, radius, spacing} from '../../../design/tokens';
 import {useReducedMotionPreference} from '../../../design/reducedMotion';
 import {isDishSheetDismissal} from '../dishDetailNavigation';
 import {CustomerDishDetailScreen as CustomerDishDetailLegacyScreen} from './CustomerDishDetailLegacyScreen';
+import {wideLayout} from '../../../shared/components/WideLayout';
 
 const OPEN_EASING = Easing.bezier(0.2, 0.9, 0.1, 1);
 
@@ -111,7 +112,7 @@ export function CustomerDishDetailScreen() {
       </Animated.View>
       <Animated.View
         {...panResponder.panHandlers}
-        style={[styles.sheet, {transform: [{translateY: offset}]}]}>
+        style={[styles.sheet, wideLayout.capped, {transform: [{translateY: offset}]}]}>
         <CustomerDishDetailLegacyScreen />
         {/* Drawn last so it sits on the photo and on the slim header. */}
         <View pointerEvents="none" style={styles.handle} />
@@ -131,7 +132,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(20,14,12,0.40)',
   },
   sheet: {
-    width: '100%',
     // 650 of 844 on the design phone.
     height: '77%',
     overflow: 'hidden',

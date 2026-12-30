@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import type {CustomerMealPlanStackParamList} from '../../../app/navigation/types';
@@ -59,6 +58,7 @@ import {
   useMealPlanCheckout,
   useSelectedDeliveryAddress,
 } from '../state/MealPlanCheckoutContext';
+import {usePageWidth} from '../../../shared/components/WideLayout';
 
 type Props = NativeStackScreenProps<CustomerMealPlanStackParamList, 'MealPlanDetail'>;
 type ScheduleItem = PublicPlanSchedule['items'][number];
@@ -146,7 +146,7 @@ export function MealPlanDetailScreen({navigation, route}: Props) {
   const schedule = usePlanScheduleQuery(planId);
   const policy = usePlanPolicyQuery(planId);
   const {startDate, setStartDate} = useMealPlanCheckout();
-  const {width} = useWindowDimensions();
+  const photoWidth = usePageWidth() - spacing.md * 2;
 
   if (!plan) {
     return (
@@ -186,7 +186,7 @@ export function MealPlanDetailScreen({navigation, route}: Props) {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <MealPlanPhoto
           uri={imageUrl}
-          size={{width: width - spacing.md * 2, height: 188}}
+          size={{width: photoWidth, height: Math.max(188, photoWidth * 0.4)}}
           radius={radius.lg}
         />
         <View>

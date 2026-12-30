@@ -1,5 +1,5 @@
 // Debug only, never merged: signs the app in by itself against the sample-data server and opens screens on request.
-import {readFileSync, writeFileSync} from 'node:fs';
+import {copyFileSync, readFileSync, writeFileSync} from 'node:fs';
 const edit = (file, pairs) => {
   let text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   for (const [from, to] of pairs) {
@@ -35,3 +35,5 @@ for (const file of ['src/features/cart/api/cartApi.ts', 'src/features/cart/api/c
 edit('src/features/dishDetail/api/dishDetailApi.ts', [["return parsed.protocol === 'https:' ? normalized : null;", "return parsed.protocol.startsWith('http') ? normalized : null;"]]);
 edit('src/features/kitchenProfile/api/kitchenProfileApi.ts', [["return parsed.protocol === 'https:' ? normalized : null;", "return parsed.protocol.startsWith('http') ? normalized : null;"]]);
 edit('src/shared/catalog/customerCatalogPresentationApi.ts', [["return new URL(normalized).protocol === 'https:' ? normalized : null;", "return new URL(normalized).protocol.startsWith('http') ? normalized : null;"]]);
+edit('index.js', [["import 'react-native-gesture-handler';", "import './robot';\nimport 'react-native-gesture-handler';"]]);
+copyFileSync(new URL('./robot.js', import.meta.url), 'robot.js');

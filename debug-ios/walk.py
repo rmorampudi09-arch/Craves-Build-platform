@@ -21,19 +21,18 @@ CHEF = [
  *[(f'co{n}', ['ChefOrderDetail', {'orderId': o[n]}]) for n in (1, 2, 3, 4, 5, 6, 8)],
 ]
 def settle():
-    prev = None; ns = []
+    prev = None; ns = {}
     for _ in range(6):
-        ns = nodes(); cur = [(n['l'], round(n['y'])) for n in ns]
-        if cur == prev and len(cur) > 3: break
+        ns = nodes(); cur = ns.get('words')
+        if cur and cur == prev: break
         prev = cur; time.sleep(.5)
     return ns
 for name, path in (CUSTOMER if role == 'CUSTOMER' else CHEF):
     if only and name not in only: continue
-    nav(path); ns = settle(); say(f'## {name}: {words(ns)[:1500]}'); alive(name)
-    last = None
-    for page in range(1, pages + 1):
-        cur = [(n['l'], round(n['y'])) for n in ns]
-        if cur == last: break
-        shot(f'{name}-{page}'); last = cur
-        for a in audit(ns): say('   AUDIT', a)
-        if page < pages: down(); ns = settle(); say(f'   p{page + 1}: {words(ns)[:900]}') if cur != [(n['l'], round(n['y'])) for n in ns] else None
+    nav(path); ns = settle(); say(f'## {name}: {words(ns)[:1500]}'); alive(name); last = None
+    for n in range(1, pages + 1):
+        if ns.get('words') == last: break
+        shot(f'{name}-{n}'); last = ns.get('words')
+        for x in ns.get('faults', []): say('   FAULT', x)
+        for x in ns.get('errors', []): say('   ERROR', x)
+        if n < pages: down(); ns = settle(); say(f'   p{n + 1}: {words(ns)[:900]}') if ns.get('words') != last else None

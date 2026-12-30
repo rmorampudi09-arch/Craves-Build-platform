@@ -3,15 +3,16 @@ import json, subprocess, sys, time, traceback
 from ios import *
 ids = json.loads(subprocess.run(['node', '-e', "const i=require('./debug-ios/mock/ids');console.log(JSON.stringify({o:[0,1,2,3,4,5,6,7,8,9,10].map(n=>i.order(n)),k:[0,1,2,3,4].map(n=>i.kitchen(n)),d:Array.from({length:41},(_,n)=>i.dish(n)),p:[0,1,2,3].map(n=>i.plan(n))}))"], capture_output=True, text=True, check=True).stdout)
 o, k, d, p = (ids[x] for x in 'okdp'); P, CP = 'Profile', ['ChefTabs', 'Profile']
-def step(name, wait=.8): time.sleep(wait); shot(name); ns = nodes(); say(f'  [{name}] {words(ns)[:900]}'); alive(name); return ns
+def step(name, wait=.8):
+    time.sleep(wait); shot(name); ns = nodes(); say(f'  [{name}] {words(ns)[:900]}')
+    for x in ns.get('faults', []): say('   FAULT', x)
+    for x in ns.get('errors', []): say('   ERROR', x)
+    alive(name); return ns
+def typ_go(): cmd('type', match=FIELD[0], submit=True, focus=False); time.sleep(.5)
+def fresh(): sh('xcrun', 'simctl', 'terminate', U, 'com.cravesapp'); time.sleep(1); launch(); time.sleep(14)
 def pick_photo(name):
-    """Apple's own photo window: not always readable, so by place."""
-    time.sleep(3); step(name + '-photos'); W, H = size()
-    if find('^Choose$|^Cancel$|^Photos$|^Collections$|^Recents$') is None: say('  photo window not readable or not open')
-    xy(W * .17, H * .42, 3); step(name + '-crop')
-    if not tap('^Choose$', need=False, tries=2): tap('^Add$|^Done$', need=False, tries=2)
-    time.sleep(3); step(name + '-after')
-
+    """Apple's photo window is outside the app: the picture shows whether it opened; then start again."""
+    step(name + '-photos', 4); fresh()
 def signin():
     step('in-welcome'); tap('customer'); step('in-role'); tap('^Continue|Continue as', need=False, tries=3); step('in-phone')
     tap('Phone number'); step('in-phone-keyboard'); typ('9000000000'); step('in-phone-typed'); tap('^Send OTP'); step('in-otp', 3); typ('12345'); step('in-otp-typed')
@@ -27,9 +28,9 @@ def location():
     n = find('house|flat'); tap('house|flat', need=False); typ('Flat 12'); step('loc-details-keyboard'); scroll_to('^Save'); tap('^Save'); step('loc-saved', 2); see('Done', 'saved message shows'); tap('^Done$'); step('loc-closed', 2); gone('^Save', 'address page closed'); tap('^Delivering to'); step('loc-reopen')
 def food():
     nav(['Home', 'CustomerHomeRoot']); tap('^Food type'); step('food-type'); tap('Vegetarian'); step('food-type-picked'); tap('^Filters'); step('food-filter', 2); tap('Under|Rating|4\\+|Veg', need=False, tries=2); edge(); step('food-filter-swipe-back'); tap('Keep editing', need=False, tries=2); step('food-filter-kept'); tap('^Back|Close|Go back', need=False)
-    nav(['Home', 'CustomerHomeSearch']); typ('biryani'); step('food-search', 2.5); axe('key', 40); step('food-search-go', 1.5)
+    nav(['Home', 'CustomerHomeSearch']); typ('biryani'); step('food-search', 2.5); typ_go(); step('food-search-go', 1.5)
 def cart():
-    nav(['Home', 'CustomerCart']); step('cart-1'); scroll_to('coupon'); step('cart-coupon-row'); tap('coupon'); step('cart-coupons', 2); tap('^Coupon code'); typ('CRAVES'); step('cart-coupons-keyboard'); axe('key', 40); time.sleep(1)
+    nav(['Home', 'CustomerCart']); step('cart-1'); scroll_to('coupon'); step('cart-coupon-row'); tap('coupon'); step('cart-coupons', 2); tap('^Coupon code'); typ('CRAVES'); step('cart-coupons-keyboard'); typ_go(); time.sleep(1)
     tap('^Details of'); step('cart-coupon-details'); tap('Close details|Close', need=False); tap('^Apply$', last=False, wait=.2); step('cart-coupon-applied', 1.6); see('APPLIED$|^Done$', '"Coupon applied" message shows'); tap('^Done$', need=False); step('cart-after-coupon')
     scroll_to('Checkout|Place order|Pay'); tap('^(Go to )?Checkout|^Continue to', need=False); step('cart-checkout', 3); edge(); step('cart-swipe-back', 2); see('View Cart|Checkout|Clear cart', 'swipe back from Checkout goes to the cart'); tap('^Clear cart', need=False, tries=1); step('cart-swipe-back-tap'); tap('^Cancel|^Keep', need=False, tries=2); nav(['Home', 'CustomerCart']); tap('^(Go to )?Checkout|^Continue to', need=False); time.sleep(3); scroll_to('^Pay|Place order'); step('cart-pay'); tap('^Pay|^Place order', need=False); step('cart-razorpay', 8)
 def dish():
@@ -37,13 +38,13 @@ def dish():
     nav(['Home', 'CustomerDishDetail', {'menuItemId': d[13]}]); scroll_to('list'); tap('Add to a list|Save to|list', need=False); step('dish-list'); tap('Report', need=False); step('dish-report')
 def orders():
     nav(['Orders', 'CustomerOrderDetail', {'orderId': o[1]}]); scroll_to('Cancel order|Cancel'); tap('^Cancel( this)? order', need=False); step('ord-cancel'); tap('^Keep|^No|^Back', need=False)
-    nav(['Orders', 'CustomerOrderDetail', {'orderId': o[7]}]); scroll_to('Download receipt'); tap('Download receipt'); step('ord-receipt', 4); W, H = size(); tap('^Close$', need=False, tries=2); xy(W / 2, 60)
+    nav(['Orders', 'CustomerOrderDetail', {'orderId': o[7]}]); scroll_to('Download receipt'); tap('Download receipt'); step('ord-receipt', 4); fresh()
     nav(['Orders', 'CustomerOrderDetail', {'orderId': o[7]}]); scroll_to('problem|wrong'); tap('Report a problem|problem|wrong'); step('ord-problem', 2); tap('What happened'); typ('The curry was cold'); step('ord-problem-keyboard')
     if scroll_to('photo'): tap('photo'); pick_photo('ord-problem')
 def profile():
     nav([P, 'CustomerProfileRoot']); tap('^Group orders'); step('pro-group', 2); tap('Join code|Code from'); typ('ABCD'); step('pro-group-keyboard'); tap('^Close$', need=False); step('pro-group-closed')
     nav([P, 'CustomerProfileRoot']); tap('^Party'); step('pro-party', 2); tap('^Close|^Back', need=False); tap('^Team meals'); step('pro-team', 2); tap('^Close|^Back', need=False)
-    nav([P, 'CustomerShareInvitation']); tap('Share|More', last=False); step('pro-share', 3); W, H = size(); tap('^Close$', need=False, tries=2); xy(W / 2, 60); step('pro-share-closed')
+    nav([P, 'CustomerShareInvitation']); tap('Share|More', last=False); step('pro-share', 3); fresh()
     nav([P, 'CustomerProfileEdit']); tap('Last name'); step('pro-edit-keyboard'); typ('x'); tap('^Back|Go back'); step('pro-discard'); tap('Discard', need=False); nav([P, 'CustomerSettingsDeleteAccount']); step('pro-delete'); scroll_to('Delete|Continue'); tap('^Delete|^Continue', last=True, need=False); step('pro-delete-next', 2)
     nav([P, 'CustomerSettings']); scroll_to('Log out'); tap('^Log out'); step('pro-logout'); tap('^Cancel|^Stay', need=False)
 def plans():
@@ -76,4 +77,4 @@ for job in GROUPS[sys.argv[1]]:
     except Exception: say('  SCRIPT ERROR', traceback.format_exc()[-600:])
     say(f'  ({round(time.time() - t)} s)'); launch() if not alive(job.__name__) else None
     if job is not GROUPS[sys.argv[1]][-1]:  # each journey starts from a fresh app, so a stuck pop-up cannot spoil the next one
-        sh('xcrun', 'simctl', 'terminate', U, 'com.cravesapp'); time.sleep(1); launch(); time.sleep(14)
+        fresh()

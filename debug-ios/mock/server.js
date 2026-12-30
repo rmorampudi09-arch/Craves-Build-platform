@@ -22,6 +22,9 @@ const server=http.createServer((req,res)=>{
     let body={};try{body=JSON.parse(Buffer.concat(chunks).toString()||'{}');}catch{}
     if(u.pathname==='/__qa'){for(const[k,v]of u.searchParams)k==='scenario'?ctx.scenario=v:ctx[k]=v;if(u.searchParams.has('reset'))ctx.state={};routes=load();return send(200,{scenario:ctx.scenario,routes:routes.length});}
     if(u.pathname==='/debug/role')return send(200,{role:process.env.ROLE||'CUSTOMER'});
+    // The driver posts a command and waits for the app's answer.
+    if(u.pathname==='/__cmd'){if(req.method==='POST'){ctx.cmdId=(ctx.cmdId||0)+1;ctx.cmd={...body,id:ctx.cmdId};ctx.did=null;const id=ctx.cmdId;for(let i=0;i<120;i++){if(ctx.did&&ctx.did.id===id)return send(200,ctx.did);await new Promise(f=>setTimeout(f,50));}ctx.cmd=null;return send(200,{ok:false,why:'app does not answer'});}const c=ctx.cmd||{};ctx.cmd=null;return send(200,c);}
+    if(u.pathname==='/__did'){ctx.did=body;return send(200,{});}
     if(u.pathname==='/__nav'){if(req.method==='POST'){ctx.nav=body;return send(200,body);}const n=ctx.nav||{};ctx.nav=null;return send(200,n);}
     const r=routes.find(([m,p])=>m===req.method&&compile(p).test(u.pathname));
     let status=200,out;

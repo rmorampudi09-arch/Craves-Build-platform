@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         mac: [macos-15, macos-26]
-        device: [iphone, ipad-mini, ipad-13-wide]
+        device: [iphone, ipad-mini, ipad-13, ipad-13-wide]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     steps:
@@ -39,7 +39,7 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           found = [d for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l]
-          want = {'iphone': ('iPhone',), 'ipad-mini': ('iPad mini',), 'ipad-13-wide': ('iPad Pro 13', 'iPad Pro (12.9', 'iPad Air 13')}['${{ matrix.device }}']
+          want = {'iphone': ('iPhone',), 'ipad-mini': ('iPad mini',), 'ipad-13': ('iPad Pro 13', 'iPad Pro (12.9', 'iPad Air 13'), 'ipad-13-wide': ('iPad Pro 13', 'iPad Pro (12.9', 'iPad Air 13')}['${{ matrix.device }}']
           best = [d for d in found if any(w in d['name'] for w in want) and 'Duo' not in d['name']]
           print(best[-1]['udid'])")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
@@ -65,8 +65,7 @@ jobs:
           cp ../main.jsbundle CravesMobile.app/main.jsbundle
           cp -R ../bundle-assets/. CravesMobile.app/
           plutil -replace UIDeviceFamily -json '[1,2]' CravesMobile.app/Info.plist
-          WIDE='["UIInterfaceOrientationLandscapeLeft"]'; TALL='["UIInterfaceOrientationPortrait"]'
-          plutil -replace UISupportedInterfaceOrientations~ipad -json "$([ '${{ matrix.device }}' = ipad-13-wide ] && echo "$WIDE" || echo "$TALL")" CravesMobile.app/Info.plist
+          plutil -replace UISupportedInterfaceOrientations~ipad -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' CravesMobile.app/Info.plist
           codesign --force --sign - --preserve-metadata=entitlements,identifier CravesMobile.app
       - name: Photograph the customer and chef screens
         run: |
@@ -74,6 +73,11 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl location "$UDID" set 17.4948,78.3996
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ''
+          if [ '${{ matrix.device }}' = ipad-13-wide ]; then
+            open -a Simulator && sleep 25
+            osascript -e 'tell application "Simulator" to activate' -e 'delay 2' -e 'tell application "System Events" to key code 123 using command down' || echo 'could not rotate' | tee -a out/result.txt
+            sleep 4
+          fi
           for ROLE in CUSTOMER CHEF; do
             ROLE=$ROLE IMG_HOST=127.0.0.1 node debug-ios/mock/server.js 4010 > "out/$ROLE-server.log" 2>&1 & SERVER=$!
             xcrun simctl keychain "$UDID" reset

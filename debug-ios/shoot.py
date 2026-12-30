@@ -5,13 +5,13 @@ ids = json.loads(subprocess.run(['node', '-e', "const i=require('./debug-ios/moc
 S = 'CustomerSettingsSubscription'
 P, M = 'Profile', 'MealPlans'
 SCREENS = {
-    'CUSTOMER': [('home', ['Home', 'CustomerHomeRoot']), ('kitchens', ['Chefs', 'CustomerChefsRoot']), ('orders', ['Orders', 'CustomerOrdersRoot']), ('profile', [P, 'CustomerProfileRoot']),
+    'CUSTOMER': [('home', ['Home', 'CustomerHomeRoot']), ('home-scrolled', 1000), ('kitchens', ['Chefs', 'CustomerChefsRoot']), ('orders', ['Orders', 'CustomerOrdersRoot']), ('profile', [P, 'CustomerProfileRoot']),
                  ('search', ['Home', 'CustomerHomeSearch']), ('ask', ['Home', 'CustomerAskCraves']), ('notifications', ['Home', 'CustomerNotifications']),
                  ('order', ['Orders', 'CustomerOrderDetail', {'orderId': ids['o'][1]}]), ('tracking', ['Orders', 'CustomerOrderTracking', {'orderId': ids['o'][1]}]),
                  ('plans', [P, S, M]), ('plan', [P, S, 'MealPlanDetail', {'planId': ids['p'][1]}]), ('plan-builder', [P, S, 'CustomPlanBuilder']),
                  ('profile-edit', [P, 'CustomerProfileEdit']), ('taste', [P, 'CustomerTaste']), ('addresses', [P, 'CustomerAddresses']), ('favorites', [P, 'CustomerFavorites']),
                  ('settings', [P, 'CustomerSettings']), ('support-chat', [P, 'CustomerSupportChat']), ('referral', [P, 'CustomerSettingsReferral']), ('payments', [P, 'CustomerPaymentMethods']),
-                 ('kitchen', ['Home', 'CustomerKitchenProfile', {'kitchenId': ids['k'][1]}]), ('cart', ['Home', 'CustomerCart']),
+                 ('kitchen', ['Home', 'CustomerKitchenProfile', {'kitchenId': ids['k'][1]}]), ('kitchen-scrolled', 900), ('cart', ['Home', 'CustomerCart']),
                  ('dish', ['Home', 'CustomerDishDetail', {'menuItemId': ids['d'][2]}])],
     'CHEF': [('chef-home', ['ChefTabs', 'Dashboard']), ('chef-orders', ['ChefTabs', 'Orders']), ('chef-menu', ['ChefTabs', 'Menu']), ('chef-earnings', ['ChefTabs', 'Earnings']),
              ('chef-profile', ['ChefTabs', P, 'ChefProfileHome']), ('chef-schedule', ['ChefTabs', P, 'ChefKitchenSchedule']), ('chef-edit-profile', ['ChefTabs', P, 'ChefEditProfile']),
@@ -20,6 +20,8 @@ SCREENS = {
 def shot(name):
     subprocess.run(['xcrun', 'simctl', 'io', os.environ['UDID'], 'screenshot', f'{out}/{name}.png'], check=True, capture_output=True)
 def nav(path):
+    if isinstance(path, int):
+        return urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:4010/__nav', json.dumps({'scroll': path}).encode(), {'content-type': 'application/json'})).read()
     names = [x for x in path if isinstance(x, str)]
     node = next((x for x in path if isinstance(x, dict)), None)
     for i, x in enumerate(reversed(names)):

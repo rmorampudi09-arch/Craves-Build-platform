@@ -27,7 +27,7 @@ def location():
     tap('area, street|landmark'); typ('Madhapur'); step('loc-typed', 2.5); tap('Set location on the map', need=False); step('loc-map', 5); tap('Confirm location'); step('loc-details', 2)
     n = find('house|flat'); tap('house|flat', need=False); typ('Flat 12'); step('loc-details-keyboard'); scroll_to('^Save'); tap('^Save'); step('loc-saved', 2); see('Done', 'saved message shows'); tap('^Done$'); step('loc-closed', 2); gone('^Save', 'address page closed'); tap('^Delivering to'); step('loc-reopen')
 def food():
-    nav(['Home', 'CustomerHomeRoot']); tap('^Food type'); step('food-type'); tap('Vegetarian'); step('food-type-picked'); tap('^Filters'); step('food-filter', 2); tap('Under|Rating|4\\+|Veg', need=False, tries=2); edge(); step('food-filter-swipe-back'); tap('Keep editing', need=False, tries=2); step('food-filter-kept'); tap('^Back|Close|Go back', need=False)
+    nav(['Home', 'CustomerHomeRoot']); tap('^Food type'); step('food-type'); tap('Only veg'); step('food-type-picked'); tap('^Filters'); step('food-filter', 2); tap('Under|Rating|4\\+|Veg', need=False, tries=2); edge(); step('food-filter-swipe-back'); tap('Keep editing', need=False, tries=2); step('food-filter-kept'); tap('^Back|Close|Go back', need=False)
     nav(['Home', 'CustomerHomeSearch']); typ('biryani'); step('food-search', 2.5); typ_go(); step('food-search-go', 1.5)
 def cart():
     nav(['Home', 'CustomerCart']); step('cart-1'); scroll_to('coupon'); step('cart-coupon-row'); tap('coupon'); step('cart-coupons', 2); tap('^Coupon code'); typ('CRAVES'); step('cart-coupons-keyboard'); typ_go(); time.sleep(1)
@@ -66,7 +66,7 @@ def onboarding():
     step('onb-1'); W, H = size()
     for n in range(2, 6): down(); step(f'onb-{n}')
     for _ in range(5): up()
-    for label in ('Date of birth', 'Video language', 'Start|Continue', 'About you|Your details'): 
+    for label in ('Date of birth', 'Video language', 'Continue application|^Start', 'About you|Your details'): 
         if scroll_to(label, 3): tap(label, need=False); step('onb-' + label.split('|')[0].replace(' ', '-').lower(), 1.5); tap('^Cancel|^Close', need=False, tries=2)
 GROUPS = {'NONE': [signin], 'DONE': [signin_done], 'CUSTOMER': [location, food, dish, cart, orders, profile, plans], 'CHEF': [chef_orders, chef_menu, chef_more], 'NEWCHEF': [onboarding]}
 only = sys.argv[2].split(',') if len(sys.argv) > 2 and sys.argv[2] else None

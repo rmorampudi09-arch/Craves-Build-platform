@@ -1,1 +1,44 @@
-[{"name":"probe-26","mac":"macos-26","device":"iPhone 17 Pro","probe":1,"text":"","look":""},{"name":"probe-15","mac":"macos-15","device":"iPhone 16 Pro","probe":1,"text":"","look":""}]
+[
+ {
+  "name": "trial-iphone",
+  "mac": "macos-26",
+  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
+  "parts": [
+   {
+    "name": "taps-none",
+    "role": "NONE",
+    "qa": "",
+    "run": "debug-ios/taps.py NONE"
+   },
+   {
+    "name": "taps-customer",
+    "role": "CUSTOMER",
+    "qa": "",
+    "run": "debug-ios/taps.py CUSTOMER location,cart"
+   }
+  ],
+  "text": "",
+  "look": ""
+ },
+ {
+  "name": "trial-ipad",
+  "mac": "macos-26",
+  "device": "iPad mini",
+  "parts": [
+   {
+    "name": "walk-customer-normal",
+    "role": "CUSTOMER",
+    "data": "normal",
+    "run": "debug-ios/walk.py CUSTOMER 2 home,filter,kitchen,cart"
+   },
+   {
+    "name": "walk-chef-normal",
+    "role": "CHEF",
+    "data": "normal",
+    "run": "debug-ios/walk.py CHEF 2 cdash,cord,cdish"
+   }
+  ],
+  "text": "",
+  "look": ""
+ }
+]

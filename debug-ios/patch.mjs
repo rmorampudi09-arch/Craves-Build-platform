@@ -19,10 +19,10 @@ edit('src/features/auth/firebase/firebaseAuth.ts', [
 edit('src/features/auth/screens/RoleSelectionScreen.tsx', [
   ["import React from 'react';", "import React from 'react';\nimport { authService } from '../state/authService';"],
   ['  const continueToSignIn = () => {',
-   `  React.useEffect(() => {\n    const timer = setTimeout(async () => {\n      const { role: next } = await (await fetch('${LOCAL}/debug/role')).json();\n      selectRole(next);\n      await authService.beginPhone(next, '+919000000000');\n      authTransitionMemory.setPendingPhone('+919000000000');\n      navigation.navigate('OtpVerification', { role: next });\n    }, 4000);\n    return () => clearTimeout(timer);\n    // eslint-disable-next-line react-hooks/exhaustive-deps\n  }, []);\n\n  const continueToSignIn = () => {`],
+   `  React.useEffect(() => {\n    const timer = setTimeout(async () => {\n      const { role: next } = await (await fetch('${LOCAL}/debug/role')).json();\n      if (next === 'NONE') { (globalThis as any).__byHand = true; return; }\n      selectRole(next);\n      await authService.beginPhone(next, '+919000000000');\n      authTransitionMemory.setPendingPhone('+919000000000');\n      navigation.navigate('OtpVerification', { role: next });\n    }, 4000);\n    return () => clearTimeout(timer);\n    // eslint-disable-next-line react-hooks/exhaustive-deps\n  }, []);\n\n  const continueToSignIn = () => {`],
 ]);
 edit('src/features/auth/screens/OtpVerificationScreen.tsx', [
-  ['  finishRef.current = finish;\n', "  finishRef.current = finish;\n  useEffect(() => {\n    const timer = setTimeout(() => {\n      setCode('123456');\n      finishRef.current('123456');\n    }, 3000);\n    return () => clearTimeout(timer);\n  }, []);\n"],
+  ['  finishRef.current = finish;\n', "  finishRef.current = finish;\n  useEffect(() => {\n    if (role === undefined || (globalThis as any).__byHand) return undefined;\n    const timer = setTimeout(() => {\n      setCode('123456');\n      finishRef.current('123456');\n    }, 3000);\n    return () => clearTimeout(timer);\n  }, []);\n"],
 ]);
 edit('src/app/navigation/AppNavigator.tsx', [
   ['function dispatchInboundDestination(', `setInterval(() => {\n  fetch('${LOCAL}/__nav').then(r => r.json()).then((j: any) => {\n    if (j?.scroll) (globalThis as any).__scroll?.(j.scroll);\n    if (j?.name && navigationRef.isReady()) navigationRef.dispatch(CommonActions.navigate({name: j.name, params: j.params}));\n  }).catch(() => undefined);\n}, 700);\n\nfunction dispatchInboundDestination(`],

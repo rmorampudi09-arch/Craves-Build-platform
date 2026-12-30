@@ -1,6 +1,7 @@
 name: Debug iOS regression
 
-# Temporary, on a debug branch only: finds out which tool can tap the simulated iPhone.
+# Temporary, on a debug branch only: reuses the finished simulator app of run APP_RUN, swaps in a JS bundle of this
+# branch that talks to sample data, then opens every screen and taps through the app. LEGS picks what runs.
 on:
   push:
     branches: [debug/ios-regression]
@@ -13,45 +14,95 @@ env:
   APP_RUN: '52536522129'
 
 jobs:
-  probe:
+  bundle:
+    runs-on: ubuntu-latest
+    outputs:
+      legs: ${{ steps.legs.outputs.legs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - id: legs
+        run: echo "legs=$(python3 -c "import json;print(json.dumps(json.load(open('debug-ios/legs.json'))))")" >> "$GITHUB_OUTPUT"
+      - name: Make the sample-data JS bundle
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          cp .env.example .env
+          node ../../debug-ios/patch.mjs
+          mkdir -p ../../js/assets
+          npx react-native bundle --platform ios --dev false --minify false --entry-file index.js \
+            --bundle-output ../../js/main.jsbundle --assets-dest ../../js/assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: js
+          path: js
+          retention-days: 3
+
+  test:
+    needs: bundle
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-26]
-    runs-on: ${{ matrix.mac }}
-    timeout-minutes: 25
+        leg: ${{ fromJSON(needs.bundle.outputs.legs) }}
+    name: ${{ matrix.leg.name }}
+    runs-on: ${{ matrix.leg.mac }}
+    timeout-minutes: 75
     steps:
-      - name: Try the tap tools
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: js
+          path: js
+      - name: Start the simulated device and install the tap tool
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+          UDID=$(xcrun simctl list devices available -j | WANT='${{ matrix.leg.device }}' python3 -c "
+          import json, os, sys
+          found = [d for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'Duo' not in d['name']]
+          for w in os.environ['WANT'].split(','):
+              best = [d for d in found if d['name'].startswith(w)]
+              if best: print(best[-1]['udid']); break")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          brew install cameroncooke/axe/axe > brew.log 2>&1 || tail -20 brew.log
+          python3 -m pip -q install --break-system-packages pillow
+      - name: Put the sample-data JS into the finished app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -x
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
-          xcodebuild -version
-          xcrun simctl list devices available | grep -E 'iOS|iPhone|iPad' | head -60
-          UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json, sys
-          print([d['udid'] for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone') and 'Duo' not in d['name']][-1])")
-          xcrun simctl boot "$UDID"
-          (brew install cameroncooke/axe/axe > brew.log 2>&1; tail -3 brew.log)
-          gh run download "$APP_RUN" -R "$GITHUB_REPOSITORY" -n CravesMobile-ios-simulator -D app
-          (cd app && ditto -x -k CravesMobile-simulator.zip .)
+          set -euo pipefail
+          gh run download "$APP_RUN" -R "$GITHUB_REPOSITORY" -n CravesMobile-ios-simulator -D "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app" && ditto -x -k CravesMobile-simulator.zip .
+          cp "$GITHUB_WORKSPACE/js/main.jsbundle" CravesMobile.app/main.jsbundle
+          cp -R "$GITHUB_WORKSPACE/js/assets/." CravesMobile.app/
+          plutil -replace UIDeviceFamily -json '[1,2]' CravesMobile.app/Info.plist
+          plutil -replace UISupportedInterfaceOrientations~ipad -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' CravesMobile.app/Info.plist
+          codesign --force --sign - --preserve-metadata=entitlements,identifier CravesMobile.app
+      - name: Test
+        run: |
+          mkdir -p out
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" app/CravesMobile.app
-          xcrun simctl launch "$UDID" com.cravesapp; sleep 20
-          mkdir out
-          xcrun simctl io "$UDID" screenshot out/1.png
-          axe --version; axe --help > out/axe-help.txt 2>&1; axe tap --help >> out/axe-help.txt 2>&1; axe swipe --help >> out/axe-help.txt 2>&1; axe type --help >> out/axe-help.txt 2>&1
-          axe describe-ui --udid "$UDID" > out/axe.json; head -c 3000 out/axe.json
-          axe tap --label "Continue" --udid "$UDID"; sleep 4
-          xcrun simctl io "$UDID" screenshot out/2.png
-          axe describe-ui --udid "$UDID" > out/axe2.json
-          axe type "9000000000" --udid "$UDID"; sleep 2
-          xcrun simctl io "$UDID" screenshot out/3.png
-          sips -Z 900 out/*.png > /dev/null; ls -l out
+          xcrun simctl location "$UDID" set 17.4948,78.3996
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3 --operatorName ''
+          [ -n '${{ matrix.leg.text }}' ] && xcrun simctl ui "$UDID" content_size '${{ matrix.leg.text }}'
+          [ -n '${{ matrix.leg.look }}' ] && xcrun simctl ui "$UDID" appearance '${{ matrix.leg.look }}'
+          python3 debug-ios/leg.py '${{ toJSON(matrix.leg) }}' "$RUNNER_TEMP/app/CravesMobile.app" || true
+          xcrun simctl spawn "$UDID" log show --last 60m --style compact --predicate 'process == "CravesMobile" AND (eventMessage CONTAINS "Attempt to present" OR eventMessage CONTAINS "Unhandled" OR eventMessage CONTAINS "Fatal" OR eventMessage CONTAINS "Invariant" OR eventMessage CONTAINS[c] "exception" OR subsystem == "com.facebook.react.log")' 2>/dev/null | grep -v "^Timestamp" | cut -c1-400 | sort -u -k4 | tail -150 > out/device.log
+          ls -R out | head -20
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe-${{ matrix.mac }}
+          name: reg-${{ matrix.leg.name }}
           path: out
-          retention-days: 3
+          retention-days: 7

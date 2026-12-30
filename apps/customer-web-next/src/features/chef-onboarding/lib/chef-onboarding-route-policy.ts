@@ -21,6 +21,8 @@ export function onboardingRoute(method: string, path: string[], admin: boolean):
   } else {
     if(path.length===3 && path[0]==="applications" && UUID.test(path[1]!) && path[2]==="review" && method==="POST") return "/backoffice/chef-onboarding/"+joined;
     if (joined === "applications/drafts" && method === "GET") return "/backoffice/chef-onboarding/applications/drafts";
+    if (joined === "applications/follow-ups" && method === "GET") return "/backoffice/chef-onboarding/applications/follow-ups";
+    if (path.length === 3 && path[0] === "follow-ups" && UUID.test(path[1]!) && ["stop", "resume"].includes(path[2]!) && method === "POST") return "/backoffice/chef-onboarding/" + joined;
     if (
       (joined === "help" && method === "GET") ||
       (joined === "content" && ["GET", "POST"].includes(method))

@@ -27,12 +27,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class InternalVoiceSupportControllerTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final VoiceSupportService voice = mock(VoiceSupportService.class);
+    private final in.craves.userchef.onboarding.ChefFollowupStore followups = mock(in.craves.userchef.onboarding.ChefFollowupStore.class);
     private final MockMvc mvc;
 
     InternalVoiceSupportControllerTest() {
         AuthInternalClientProperties properties = new AuthInternalClientProperties();
         properties.setServiceSecret("unit-secret");
-        mvc = MockMvcBuilders.standaloneSetup(new InternalVoiceSupportController(voice, new InternalRequestAuthorizer(properties)))
+        mvc = MockMvcBuilders.standaloneSetup(new InternalVoiceSupportController(voice, new InternalRequestAuthorizer(properties), followups))
             .setControllerAdvice(new AppErrorHandler())
             .build();
     }
@@ -52,6 +53,49 @@ class InternalVoiceSupportControllerTest {
             .andExpect(jsonPath("$.caller.role").value("CUSTOMER"))
             .andExpect(jsonPath("$.caller.identityId").doesNotExist())
             .andExpect(jsonPath("$.orders[0].kitchenName").value("Amma's Kitchen"));
+    }
+
+    @Test
+    void aCallWePlacedIsRecognisedFromEitherEndAndAnInboundLookupNeverMarksOne() throws Exception {
+        UUID callId = UUID.randomUUID();
+        var call = new in.craves.userchef.onboarding.ChefFollowupStore.Call(callId, UUID.randomUUID(), "9876543210", "Lakshmi",
+            "kitchen", "te", java.time.Instant.now(), null, null, null);
+        when(followups.answer(java.util.List.of("04045903153", "09876543210"))).thenReturn(java.util.Optional.of(call));
+        when(voice.context("09876543210")).thenReturn(new CallerContext(null, objectMapper.createArrayNode()));
+
+        mvc.perform(get("/internal/v1/support/voice/context").param("phone", "04045903153").param("to", "09876543210")
+                .header("X-Craves-Internal-Secret", "unit-secret"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.followUp.callId").value(callId.toString()))
+            .andExpect(jsonPath("$.followUp.step").value("kitchen"))
+            .andExpect(jsonPath("$.followUp.language").value("te"))
+            .andExpect(jsonPath("$.followUp.chefIsTo").value(true));
+
+        when(voice.context("9000000000")).thenReturn(new CallerContext(null, objectMapper.createArrayNode()));
+        mvc.perform(get("/internal/v1/support/voice/context").param("phone", "9000000000")
+                .header("X-Craves-Internal-Secret", "unit-secret"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.followUp").doesNotExist());
+        verify(followups, org.mockito.Mockito.times(1)).answer(any());
+    }
+
+    @Test
+    void followUpResultIsSavedOnceWithAKnownOutcomeOnly() throws Exception {
+        UUID callId = UUID.randomUUID();
+        when(followups.record(callId, "NEEDS_HELP", "Email code did not come", "te")).thenReturn(true);
+        mvc.perform(post("/internal/v1/support/voice/follow-up").header("X-Craves-Internal-Secret", "unit-secret")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"callId\":\"" + callId + "\",\"outcome\":\"NEEDS_HELP\",\"feedback\":\" Email code did not come \",\"language\":\"te\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.saved").value(true));
+        mvc.perform(post("/internal/v1/support/voice/follow-up").header("X-Craves-Internal-Secret", "unit-secret")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"callId\":\"" + callId + "\",\"outcome\":\"NOT_PLACED\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/internal/v1/support/voice/follow-up").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"callId\":\"" + callId + "\",\"outcome\":\"NEEDS_HELP\"}"))
+            .andExpect(status().is4xxClientError());
+        verify(followups, org.mockito.Mockito.times(1)).record(any(), any(), any(), any());
     }
 
     @Test

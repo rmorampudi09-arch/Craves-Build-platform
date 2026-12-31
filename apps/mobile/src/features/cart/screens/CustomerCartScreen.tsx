@@ -371,7 +371,7 @@ function OrderSummary({
     <View style={[styles.card, styles.orderCard]}>
       <View style={styles.orderHead}>
         <Text style={styles.cardTitle}>Your order</Text>
-        <Pressable accessibilityLabel="Edit your order" accessibilityRole="button" onPress={onEdit}>
+        <Pressable accessibilityLabel="Edit your order" accessibilityRole="button" hitSlop={spacing.md} onPress={onEdit}>
           <Text style={styles.changeText}>Edit</Text>
         </Pressable>
       </View>

@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import {httpClient} from '../http/httpClient';
+import {photoAccessGranted} from './photoAccess';
 import {shrinkPhoto} from './shrinkPhoto';
 
 /**
@@ -8,8 +9,7 @@ import {shrinkPhoto} from './shrinkPhoto';
  * The answer is only ever a suggestion: the person checks it before anything is saved.
  */
 export async function readPhoto(kind: 'MENU' | 'CHEF_DOCUMENT'): Promise<unknown | null> {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
+  if (!(await photoAccessGranted())) {
     return null;
   }
   const result = await ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 0.9});

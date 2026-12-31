@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {useNavigation} from '@react-navigation/native';
+import {useNavigation, usePreventRemove} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useCustomerBottomNavScroll} from '../../../app/navigation/CustomerBottomNavController';
 import type {CustomerProfileStackParamList} from '../../../app/navigation/types';
@@ -158,16 +158,13 @@ export function CustomerProfileEditScreen() {
     }
   }, [form, profile]);
 
-  const handleBack = useCallback(() => {
-    if (!form || !shouldConfirmCustomerProfileDiscard(form)) {
-      navigation.goBack();
-      return;
-    }
+  // Every way out comes through here: the arrow, the iPhone swipe back and the Android Back button.
+  usePreventRemove(form !== null && shouldConfirmCustomerProfileDiscard(form), ({data}) => {
     Alert.alert('Discard changes?', 'Your unsaved profile changes will be lost.', [
       {text: 'Keep editing', style: 'cancel'},
-      {text: 'Discard', style: 'destructive', onPress: () => navigation.goBack()},
+      {text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(data.action)},
     ]);
-  }, [form, navigation]);
+  });
 
   const handleChange = useCallback(
     (field: CustomerProfileEditableField, value: string) => {
@@ -263,7 +260,7 @@ export function CustomerProfileEditScreen() {
           accessibilityLabel="Back to profile"
           accessibilityRole="button"
           hitSlop={spacing.sm}
-          onPress={handleBack}
+          onPress={() => navigation.goBack()}
           style={({pressed}) => [styles.backButton, pressed && styles.pressed]}>
           <Icon name="arrow-left" color={colors.espressoBrown} size={iconSize.md} />
         </Pressable>

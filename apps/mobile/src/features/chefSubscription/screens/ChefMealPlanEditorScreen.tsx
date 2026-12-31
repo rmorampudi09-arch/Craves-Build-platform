@@ -7,6 +7,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useQueryClient} from '@tanstack/react-query';
 import type {ChefProductStackParamList} from '../../../app/navigation/types';
 import {AppApiError} from '../../../core/http/apiError';
+import {photoAccessGranted} from '../../../core/media/photoAccess';
 import {shrinkPhoto} from '../../../core/media/shrinkPhoto';
 import {
   borderWidth,
@@ -300,8 +301,7 @@ function MealPlanEditor({
     if (busy || !editable) return;
     setPhotoError(null);
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
+      if (!(await photoAccessGranted())) {
         Alert.alert(
           'Photo access needed',
           'Allow photo access for Craves in your phone settings to choose a photo for this plan.',

@@ -57,6 +57,8 @@ export function Button({
 }: ButtonProps) {
   const reduceMotion = useReducedMotionPreference();
   const blocked = disabled || loading;
+  // The pale icon tile is for light buttons: on red it hides the white icon.
+  const tile = iconSurface && variant !== 'primary';
   const foreground =
     variant === 'primary' ? colors.white : colors.flameRedAccessible;
 
@@ -89,7 +91,7 @@ export function Button({
       ) : (
         <View style={styles.row}>
           {leftIcon ? (
-            <Icon name={leftIcon} size={iconSize.sm} color={foreground} surface={iconSurface} />
+            <Icon name={leftIcon} size={iconSize.sm} color={foreground} surface={tile} />
           ) : null}
           <Text
             allowFontScaling={textDefaults.allowFontScaling}
@@ -101,7 +103,7 @@ export function Button({
               name={rightIcon === 'chevron' ? 'chevron-right' : rightIcon}
               size={iconSize.sm}
               color={foreground}
-              surface={iconSurface}
+              surface={tile}
             />
           ) : null}
         </View>

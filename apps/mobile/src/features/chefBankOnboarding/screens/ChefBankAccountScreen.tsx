@@ -1,5 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
+import {usePreventRemove} from '@react-navigation/native';
 import {borderWidth, colors, fontWeight, iconSize, spacing, textDefaults, typography} from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
 import {LoadingIndicator} from '../../../shared/components/LoadingIndicator';
@@ -119,8 +120,15 @@ export function ChefBankAccountScreen() {
 
   // Leaving the form with something typed asks first; the arrow and the phone's Back both come through here.
   const leave = () => (changing ? setChanging(false) : goBack());
-  const exit = () => (formShown && form.dirty ? setConfirmingDiscard(true) : leave());
+  const unsaved = formShown && form.dirty;
+  const exit = () => (unsaved ? setConfirmingDiscard(true) : leave());
   useHardwareBack(exit);
+  // The iPhone swipe back does not come through exit.
+  const [leaving, setLeaving] = React.useState(false);
+  usePreventRemove(unsaved && !leaving, () => setConfirmingDiscard(true));
+  React.useEffect(() => {
+    if (leaving) goBack();
+  }, [goBack, leaving]);
 
   return (
     <ChefScreen
@@ -186,7 +194,8 @@ export function ChefBankAccountScreen() {
         onConfirm={() => {
           setConfirmingDiscard(false);
           form.reset();
-          leave();
+          if (changing) setChanging(false);
+          else setLeaving(true);
         }}
         title="Discard changes?"
         tone="danger"

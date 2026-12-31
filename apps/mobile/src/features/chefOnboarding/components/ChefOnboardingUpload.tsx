@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, Image, Linking, Pressable, StyleSheet, Text, View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import {photoAccessGranted} from '../../../core/media/photoAccess';
 import {colors, fontWeight, radius, spacing, typography, iconSize} from '../../../design/tokens';
 import {Icon} from '../../../shared/components/Icon';
 import {chefOnboardingApi, type ChefEvidence, type UploadFile} from '../api/chefOnboardingApi';
@@ -41,11 +42,9 @@ export function useSavedPreview(evidence: ChefEvidence | undefined, enabled = tr
  * if chefs ask to upload PDFs from the phone.
  */
 export async function pickPhoto(source: 'camera' | 'library'): Promise<UploadFile | null> {
-  const permission =
-    source === 'camera'
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
+  const granted =
+    source === 'camera' ? (await ImagePicker.requestCameraPermissionsAsync()).granted : await photoAccessGranted();
+  if (!granted) {
     Alert.alert(
       source === 'camera' ? 'Camera access needed' : 'Photo access needed',
       source === 'camera'

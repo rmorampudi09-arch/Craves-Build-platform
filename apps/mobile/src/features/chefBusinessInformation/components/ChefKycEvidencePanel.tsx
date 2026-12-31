@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {toAppApiError} from '../../../core/http/apiError';
+import {photoAccessGranted} from '../../../core/media/photoAccess';
 import {
   borderWidth,
   colors,
@@ -170,9 +171,7 @@ export function ChefKycEvidencePanel({
       setMessage(null);
 
       try {
-        const permission =
-          await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) {
+        if (!(await photoAccessGranted())) {
           Alert.alert(
             'Photo access required',
             'Allow photo-library access to select your Chef verification document.',

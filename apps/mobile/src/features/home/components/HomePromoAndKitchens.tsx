@@ -120,6 +120,8 @@ export function PromoCarousel({
 
   useEffect(() => {
     if (!active || width <= 0 || banners.length < 2) return undefined;
+    // A new width (the iPad was turned) moves every slide: go back to the edge of the shown one.
+    offset.setValue(activeIndexRef.current * width);
     const interval = setInterval(() => {
       if (
         isDraggingRef.current ||

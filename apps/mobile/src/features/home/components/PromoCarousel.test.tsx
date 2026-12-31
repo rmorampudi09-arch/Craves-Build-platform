@@ -77,6 +77,26 @@ describe('home banner carousel', () => {
     );
   });
 
+  it('stays on the shown banner when the iPad is turned', () => {
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+    render();
+    act(() => jest.advanceTimersByTime(PROMO_AUTO_ADVANCE_MS + 1_000));
+    act(() =>
+      tree.update(
+        <PromoCarousel
+          banners={banners}
+          active
+          width={500}
+          onPress={() => undefined}
+        />,
+      ),
+    );
+    expect(scrollToOffset).toHaveBeenLastCalledWith({
+      offset: 500,
+      animated: false,
+    });
+  });
+
   it('jumps back to the real first banner when a swipe lands on the copy', () => {
     const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
     const timing = jest.spyOn(Animated, 'timing');

@@ -9,6 +9,7 @@ for part in leg['parts']:
     if part.get('qa'): subprocess.run(['curl', '-s', 'http://127.0.0.1:4010/__qa?' + part['qa']])
     sim('terminate', U, 'com.cravesapp'); sim('uninstall', U, 'com.cravesapp'); sim('keychain', U, 'reset'); sim('install', U, app)
     for what in ('location', 'photos', 'camera'): sim('privacy', U, 'grant', what, 'com.cravesapp')
+    for d in ('com.apple.keyboard.preferences', 'com.apple.Preferences'): sim('spawn', U, 'defaults', 'write', d, 'DidShowContinuousPathIntroduction', '-bool', 'true')
     sim('launch', U, 'com.cravesapp'); time.sleep(9 if part['role'] == 'NONE' else 30)
     print('=====', part['name'], flush=True)
     subprocess.run([sys.executable, *part['run'].split(' ')], env={**env, 'PYTHONPATH': 'debug-ios'})

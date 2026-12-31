@@ -7,6 +7,7 @@ final class SwipeTests: XCTestCase {
     app.activate()
     let env = ProcessInfo.processInfo.environment
     if let turn = env["TURN"], !turn.isEmpty { XCUIDevice.shared.orientation = turn == "side" ? .landscapeLeft : .portrait; sleep(2); return }
+    if let tap = env["TAP"], !tap.isEmpty { let p = tap.split(separator: ",").map { Double($0)! }; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p[0], dy: p[1])).tap(); sleep(1); return }
     let n = env["DRAG"]!.split(separator: ",").map { Double($0)! }
     let at = { (x: Double, y: Double) in app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
     at(n[0], n[1]).press(forDuration: 0.05, thenDragTo: at(n[2], n[3]), withVelocity: .fast, thenHoldForDuration: 0)

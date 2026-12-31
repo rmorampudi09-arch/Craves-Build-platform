@@ -40,6 +40,15 @@ def see(p, what='', tries=6, pop=False):
 def gone(p, what=''): ok = not find(p, nodes()); say(f"  {'ok' if ok else 'STILL THERE'}: {what or p}"); return ok
 def typ(text, submit=False): r = cmd('type', match=FIELD[0], text=text, submit=submit); time.sleep(.8); return r.get('ok') or say(f"  NOT TYPED: {text} in {FIELD[0]}: {r.get('why')}")
 def drag(*n): return finger(DRAG=','.join(str(x) for x in n))
+def touch(x, y): return finger(TAP=f'{round(x)},{round(y)}')
+def touch_field(p):
+    """A real finger on a field, so Apple's keyboard comes up."""
+    FIELD[0] = p; r = (cmd('type', match=p, focus=False).get('at') or {})
+    return touch(r['x'] + r['w'] / 2, r['y'] + r['h'] / 2) if r else say(f'  NO FIELD: {p}')
+def ready():
+    for _ in range(3):
+        if not find('Verify your number|Sign-in could not|Continue as'): return
+        say('  not signed in yet, starting again'); sh('xcrun', 'simctl', 'terminate', U, 'com.cravesapp'); launch(); time.sleep(35)
 def turn(way): return finger(TURN=way)
 def edge():  # Apple's swipe-back from the left edge
     W, H = size(); drag(1, round(H / 2), round(W * .85), round(H / 2)); time.sleep(1)
@@ -60,8 +69,8 @@ def launch(): sh('xcrun', 'simctl', 'launch', U, 'com.cravesapp')
 def post(path, body=None):
     q = urllib.request.Request('http://127.0.0.1:4010' + path, json.dumps(body).encode() if body is not None else None, {'content-type': 'application/json'})
     return urllib.request.urlopen(q, timeout=10).read()
-def nav(path, wait=2.2):
+def nav(path, wait=2.2, pop=False):
     Y[0] = 0; FIELD[0] = ''
     names = [x for x in path if isinstance(x, str)]; node = next((x for x in path if isinstance(x, dict)), None)
     for i, x in enumerate(reversed(names)): node = {'name' if i == len(names) - 1 else 'screen': x, 'params': node}
-    for _ in range(2): post('/__nav', node); time.sleep(wait)
+    for _ in range(2): post('/__nav', {**node, 'pop': pop}); time.sleep(wait)

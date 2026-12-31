@@ -100,7 +100,7 @@ const actions = {
         if (r.x < -1 && r.x + r.w < width && r.x > -40 || (r.x + r.w > width + 1 && r.x < width * .4 && r.w <= width * 1.3)) faults.add(`past the edge: '${l}' x=${Math.round(r.x)} w=${Math.round(r.w)}`);
       }
       const role = p.accessibilityRole || p.role; const slop = typeof p.hitSlop === 'number' ? p.hitSlop * 2 : p.hitSlop ? (p.hitSlop.top || 0) + (p.hitSlop.bottom || 0) : 0;
-      if (/button|switch|checkbox|radio|link|tab/.test(role || '')) { if (r.h + slop < 28) faults.add(`small: '${l}' ${Math.round(r.w)}x${Math.round(r.h)} touch ${Math.round(r.h + slop)}`); if (!l) faults.add(`no name: button at ${Math.round(r.x)},${Math.round(r.y)}`); }
+      if (/^(button|switch|checkbox|radio|link|tab|imagebutton)$/.test(role || '')) { if (r.h + slop < 28) faults.add(`small: '${l}' ${Math.round(r.w)}x${Math.round(r.h)} touch ${Math.round(r.h + slop)}`); if (!l) faults.add(`no name: button at ${Math.round(r.x)},${Math.round(r.y)}`); }
     }
     return {ok: true, modal, words: [...new Set(words)], faults: [...faults], alerts: alerts.map(a => ({title: a.title, message: a.message, buttons: a.buttons.map(b => b.text)})), errors: errors.splice(0), size: {width, height, fontScale}};
   },

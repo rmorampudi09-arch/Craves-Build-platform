@@ -215,7 +215,7 @@ module.exports = ctx => {
     phoneNumber: '+919876543210', email: 'qa@example.com', addressLine1: worst() ? fill('Plot 45, Sri Lakshmi Narasimha Nilayam, Road No 12, ', 240) : 'Flat 302, Lotus Residency',
     addressLine2: worst() ? fill('Near the community hall and water tank, ', 240) : 'Ayyappa Society, Madhapur', landmark: worst() ? fill('Beside the temple arch ', 160) : 'Near the park', areaName: worst() ? `${LONG} Colony` : 'Madhapur',
     city: 'Hyderabad', state: 'Telangana', postalCode: '500081', latitude: 17.4483, longitude: 78.3915, status: empty() ? 'DRAFT' : 'ACTIVE', createdAt: iso(-60 * 24 * 90), updatedAt: iso(-600),
-    chefPhotoUrl: empty() || ctx.avatar === 'none' ? null : face('chef-avatar-01'), kitchenPhotoUrl: empty() ? null : kitchenPhoto(1), kitchenPhotoUrls: empty() ? [] : [kitchenPhoto(1), kitchenPhoto(2)],
+    chefPhotoUrl: ctx.avatar === 'none' ? null : face('chef-avatar-01'), kitchenPhotoUrl: empty() ? null : kitchenPhoto(1), kitchenPhotoUrls: empty() ? [] : [kitchenPhoto(1), kitchenPhoto(2)],
     cuisines: empty() ? [] : worst() ? ['Andhra', 'Hyderabadi', 'Rayalaseema', 'North Indian', 'South Indian', 'Indo-Chinese', 'Street food', 'Maharashtrian', `${LONG}`] : ['Andhra', 'Hyderabadi'],
     serviceAreas: empty() ? [] : worst() ? [...AREAS, ...AREAS.map(a => `${a} Extension Phase Two`)] : ['Madhapur', 'Kondapur'],
     socialLinks: {instagram: empty() ? null : worst() ? `https://instagram.com/${LONG.repeat(3)}` : 'https://instagram.com/asha.kitchen', facebook: null, youtube: null, website: null},

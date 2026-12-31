@@ -48,36 +48,6 @@
   "look": ""
  },
  {
-  "name": "walk-customer-iphone",
-  "mac": "macos-26",
-  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
-  "parts": [
-   {
-    "name": "walk-customer-normal",
-    "role": "CUSTOMER",
-    "data": "normal",
-    "run": "debug-ios/walk.py CUSTOMER 4"
-   }
-  ],
-  "text": "",
-  "look": ""
- },
- {
-  "name": "walk-chef-iphone",
-  "mac": "macos-26",
-  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
-  "parts": [
-   {
-    "name": "walk-chef-normal",
-    "role": "CHEF",
-    "data": "normal",
-    "run": "debug-ios/walk.py CHEF 4"
-   }
-  ],
-  "text": "",
-  "look": ""
- },
- {
   "name": "taps-customer-ipad",
   "mac": "macos-26",
   "device": "iPad mini",
@@ -132,6 +102,21 @@
   "look": ""
  },
  {
+  "name": "walk-customer-iphone",
+  "mac": "macos-26",
+  "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
+  "parts": [
+   {
+    "name": "walk-customer-normal",
+    "role": "CUSTOMER",
+    "data": "normal",
+    "run": "debug-ios/walk.py CUSTOMER 4"
+   }
+  ],
+  "text": "",
+  "look": ""
+ },
+ {
   "name": "walk-customer-small-big-text",
   "mac": "macos-26",
   "device": "iPhone SE,iPhone 17e,iPhone 16e,iPhone 13 mini,iPhone 12 mini",
@@ -147,22 +132,7 @@
   "look": ""
  },
  {
-  "name": "walk-chef-small-big-text",
-  "mac": "macos-26",
-  "device": "iPhone SE,iPhone 17e,iPhone 16e,iPhone 13 mini,iPhone 12 mini",
-  "parts": [
-   {
-    "name": "walk-chef-worst",
-    "role": "CHEF",
-    "data": "worst",
-    "run": "debug-ios/walk.py CHEF 3"
-   }
-  ],
-  "text": "extra-extra-extra-large",
-  "look": ""
- },
- {
-  "name": "walk-ipad",
+  "name": "walk-customer-ipad",
   "mac": "macos-26",
   "device": "iPad mini",
   "parts": [
@@ -171,19 +141,13 @@
     "role": "CUSTOMER",
     "data": "normal",
     "run": "debug-ios/walk.py CUSTOMER 2"
-   },
-   {
-    "name": "walk-chef-normal",
-    "role": "CHEF",
-    "data": "normal",
-    "run": "debug-ios/walk.py CHEF 2"
    }
   ],
   "text": "",
   "look": ""
  },
  {
-  "name": "dark-empty-error",
+  "name": "empty-error",
   "mac": "macos-26",
   "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
   "parts": [
@@ -204,12 +168,6 @@
     "role": "CUSTOMER",
     "data": "error",
     "run": "debug-ios/walk.py CUSTOMER 1"
-   },
-   {
-    "name": "walk-chef-error",
-    "role": "CHEF",
-    "data": "error",
-    "run": "debug-ios/walk.py CHEF 1"
    }
   ],
   "text": "",

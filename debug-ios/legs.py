@@ -13,5 +13,6 @@ ALL=[
  leg('walk-ipad','macos-26',M,[w('CUSTOMER',2),w('CHEF',2)]),
  leg('dark-empty-error','macos-26',I,[w('CUSTOMER',1,'empty'),w('CHEF',1,'empty'),w('CUSTOMER',1,'error'),w('CHEF',1,'error')],'','dark'),
 ]
+AGAIN=[leg('taps-customer-iphone','macos-26',I,S), leg('taps-chef-iphone','macos-26',I,C), leg('taps-customer-ipad','macos-26',M,[*S,t('SIDE','CUSTOMER')]), leg('taps-chef-ipad','macos-26',M,C), leg('walk-customer-iphone','macos-26',I,[w('CUSTOMER',4)]), leg('walk-customer-small-big-text','macos-26',SM,[w('CUSTOMER',3,'worst')],'extra-extra-extra-large'), leg('walk-customer-ipad','macos-26',M,[w('CUSTOMER',2)]), leg('empty-error','macos-26',I,[w('CUSTOMER',1,'empty'),w('CHEF',1,'empty'),w('CUSTOMER',1,'error')],'','dark')]
 TRIAL=[leg('trial-iphone','macos-26',I,[t('NONE'),t('CUSTOMER',names='location,cart')]), leg('trial-ipad','macos-26',M,[w('CUSTOMER',2,names='home,filter,kitchen,cart'),w('CHEF',2,names='cdash,cord,cdish')])]
-json.dump(TRIAL if 'trial' in sys.argv else ALL,open('debug-ios/legs.json','w'),indent=1)
+json.dump(TRIAL if 'trial' in sys.argv else AGAIN if 'again' in sys.argv else ALL,open('debug-ios/legs.json','w'),indent=1)

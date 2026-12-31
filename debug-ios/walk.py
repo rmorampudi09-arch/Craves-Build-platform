@@ -27,9 +27,10 @@ def settle():
         if cur and cur == prev: break
         prev = cur; time.sleep(.5)
     return ns
+ready()
 for name, path in (CUSTOMER if role == 'CUSTOMER' else CHEF):
     if only and name not in only: continue
-    nav(path); ns = settle(); say(f'## {name}: {words(ns)[:1500]}'); alive(name); last = None
+    nav(path, pop=role == 'CUSTOMER'); ns = settle(); say(f'## {name}: {words(ns)[:1500]}'); alive(name); last = None
     for n in range(1, pages + 1):
         if ns.get('words') == last: break
         shot(f'{name}-{n}'); last = ns.get('words')

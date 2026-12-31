@@ -33,10 +33,12 @@ describe("public account deletion explainer", () => {
     expect(screen.getByRole("link", { name: "Read the delivery partner privacy notice" }).getAttribute("href")).toBe("/delivery-partners/privacy/en");
   });
 
-  it("is linked from the privacy page, which names both payment providers", () => {
+  it("is linked from the privacy page, which says who is sent what", () => {
     const { container } = render(createElement(PrivacyPage));
     expect(screen.getByRole("link", { name: "Read more about account deletion" }).getAttribute("href")).toBe("/account-deletion");
-    expect(container.textContent).toContain("Razorpay (website checkout and meal-plan payment) and Cashfree (the Craves app)");
-    expect(container.textContent).toContain("Effective 5 November 2026.");
+    expect(container.textContent).toContain("Customers pay through Razorpay, in the app and on the website.");
+    expect(container.textContent).toContain("Chefs are paid through Cashfree");
+    for (const party of ["Firebase", "MSG91", "Razorpay", "Cashfree", "Ola Maps", "Borzo", "Pidge", "Microsoft Azure", "Anthropic"]) expect(container.textContent, party).toContain(party);
+    expect(container.textContent).toContain("Effective 1 January 2027.");
   });
 });

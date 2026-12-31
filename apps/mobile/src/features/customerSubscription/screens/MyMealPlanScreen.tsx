@@ -416,14 +416,14 @@ const styles = StyleSheet.create({
   grow: {flex: 1, minWidth: 0},
   row: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md},
   titleRow: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs},
-  inline: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+  inline: {flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   title: {
     color: colors.textPrimary,
     fontSize: typography.button,
     fontWeight: fontWeight.bold,
   },
   secondary: {color: colors.textSecondary, fontSize: typography.small},
-  strong: {color: colors.textPrimary, fontSize: typography.small, fontWeight: fontWeight.bold},
+  strong: {flexShrink: 1, color: colors.textPrimary, fontSize: typography.small, fontWeight: fontWeight.bold},
   price: {
     marginTop: spacing.xxs,
     color: colors.textPrimary,

@@ -86,8 +86,36 @@ def onboarding():
     for _ in range(5): up()
     for label in ('Date of birth', 'Video language', 'Continue application|^Start', 'About you|Your details'): 
         if scroll_to(label, 3): tap(label, need=False); step('onb-' + label.split('|')[0].replace(' ', '-').lower(), 1.5); tap('^Cancel|^Close', need=False, tries=2)
-GROUPS = {'NONE': [signin], 'DONE': [signin_done], 'CUSTOMER': [home, location, food, dish, cart, orders, profile, plans], 'CHEF': [chef_orders, chef_menu, chef_more], 'NEWCHEF': [onboarding], 'SIDE': [side]}
-if sys.argv[1] not in ('NONE', 'DONE'): ready()
+def probe():
+    """Which finger drag goes back, and whether Apple's number keyboard loses digits."""
+    for way in ('1,fast,0.05', '1,slow,0.05', '3,slow,0.1', '0,default,0.01', '8,default,0.1'):
+        x, speed, press = way.split(','); nav(['Home', 'CustomerHomeRoot']); nav(['Home', 'CustomerFilterSort']); W, H = size()
+        there = find('Refine'); finger(DRAG=f'{x},{round(H / 2)},{round(W * .85)},{round(H / 2)}', SPEED=speed, PRESS=press); time.sleep(1.5)
+        say(f"  swipe {way}: page was open {there}, now {'STILL OPEN' if find('Refine') else 'went back'}")
+    nav([P, 'CustomerProfileEdit']); touch_field('First name'); keys('9876543210'); step('probe-name-digits')
+def probe_phone():
+    nav(['Home', 'CustomerHomeRoot']); tap('^Delivering to'); tap('Add (a )?new address|Add address|Search'); time.sleep(2); tap('Set location on the map', need=False); time.sleep(5); W, H = size(); drag(W * .5, H * .5, W * .5 - 90, H * .5 - 70); time.sleep(4); tap('Confirm location', tries=10); time.sleep(2)
+    touch_field('house|flat'); keys('Flat 12'); scroll_to('Phone number'); touch_field('Phone number'); keys('9876543210'); step('probe-phone-typed')
+    for _ in range(12): keys('DEL')
+    step('probe-phone-empty')
+    for c in '9876543210': keys(c)
+    step('probe-phone-one-by-one')
+    scroll_to('Recipient name'); touch_field('Recipient name'); keys('Asha Rao'); scroll_to('^Save'); tap('^Save'); step('probe-saved', 2); see('^Address saved', 'saved message shows'); tap('^Done$'); step('probe-closed', 2)
+def probe_signin():
+    tap('customer'); tap('^Continue|Continue as', need=False, tries=3); time.sleep(2); touch_field('Phone number'); keys('9000000000'); step('probe-signin-typed')
+def probe_cart():
+    nav(['Home', 'CustomerCart']); scroll_to('CRAVES20 applied'); tap('applied\\. You save|coupons? works? on|See coupons'); time.sleep(2); tap('^Apply$', last=True, wait=.2); step('probe-coupon', 2.5); tap('^Done$', need=False); step('probe-after-coupon')
+    tap('^Proceed to Checkout'); step('probe-checkout', 3); see('To pay', 'checkout opens'); W, H = size(); drag(1, round(H / 2), round(W * .85), round(H / 2)); step('probe-checkout-swiped', 2); see('Proceed to Checkout', 'swipe back from Checkout goes to the cart')
+    nav(['Home', 'CustomerCart']); tap('^Proceed to Checkout'); time.sleep(3); step('probe-pay-page'); scroll_to('To pay'); tap('^Pay|^Place order'); step('probe-razorpay', 8)
+def probe_chef():
+    nav(['ChefAddMenuItem']); tap('^Add a photo'); tap('^Choose from gallery'); time.sleep(5); W, H = size(); step('probe-photos'); touch(W / 6, H * .42); step('probe-photo-picked', 3)
+    touch(W - 45, H - 71); step('probe-photo-cropped', 3); see('Change photo', 'picked photo shows on the dish'); fresh()
+    for name, path, field, words in (('bank', [*CP, 'ChefBankAccount'], '^IFSC', 'SBIN'), ('kitchen', [*CP, 'ChefEditProfile'], '^Kitchen name', 'Asha Kitchen')):
+        for way in ('1,fast,0.05', '1,slow,0.05', '3,slow,0.1'):
+            nav(path); tap('Change bank account', need=False, tries=1); tap(field); typ(words); x, speed, press = way.split(','); W, H = size()
+            finger(DRAG=f'{x},{round(H / 2)},{round(W * .85)},{round(H / 2)}', SPEED=speed, PRESS=press); step(f'probe-{name}-{x}-{speed}', 1.5); say(f"  {name} swipe {way}: {'ASKS' if find('Discard|Leave') else 'does not ask'}"); fresh()
+GROUPS = {'PROBE': [probe, probe_phone, probe_cart], 'PROBESIGNIN': [probe_signin], 'PROBECHEF': [probe_chef], 'NONE': [signin], 'DONE': [signin_done], 'CUSTOMER': [home, location, food, dish, cart, orders, profile, plans], 'CHEF': [chef_orders, chef_menu, chef_more], 'NEWCHEF': [onboarding], 'SIDE': [side]}
+if sys.argv[1] not in ('NONE', 'DONE', 'PROBESIGNIN'): ready()
 only = sys.argv[2].split(',') if len(sys.argv) > 2 and sys.argv[2] else None
 for job in GROUPS[sys.argv[1]]:
     if only and job.__name__ not in only: continue

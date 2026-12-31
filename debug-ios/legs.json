@@ -1,89 +1,38 @@
 [
  {
-  "name": "taps-customer-iphone",
+  "name": "probe-customer",
   "mac": "macos-26",
   "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
   "parts": [
    {
-    "name": "taps-none",
+    "name": "taps-probesignin",
     "role": "NONE",
     "qa": "",
-    "run": "debug-ios/taps.py NONE"
+    "run": "debug-ios/taps.py PROBESIGNIN"
    },
    {
-    "name": "taps-done",
-    "role": "NONE",
-    "qa": "",
-    "run": "debug-ios/taps.py DONE"
-   },
-   {
-    "name": "taps-customer",
+    "name": "taps-probe",
     "role": "CUSTOMER",
     "qa": "",
-    "run": "debug-ios/taps.py CUSTOMER"
+    "run": "debug-ios/taps.py PROBE"
    }
   ],
   "text": "",
   "look": ""
  },
  {
-  "name": "taps-customer-ipad",
-  "mac": "macos-26",
-  "device": "iPad mini",
-  "parts": [
-   {
-    "name": "taps-customer",
-    "role": "CUSTOMER",
-    "qa": "",
-    "run": "debug-ios/taps.py CUSTOMER"
-   }
-  ],
-  "text": "",
-  "look": ""
- },
- {
-  "name": "taps-chef-iphone",
+  "name": "probe-chef",
   "mac": "macos-26",
   "device": "iPhone 17 Pro,iPhone 17,iPhone 16 Pro,iPhone",
   "parts": [
    {
-    "name": "taps-chef",
+    "name": "taps-probechef",
     "role": "CHEF",
     "qa": "",
-    "run": "debug-ios/taps.py CHEF"
+    "run": "debug-ios/taps.py PROBECHEF"
    }
   ],
   "text": "",
-  "look": ""
- },
- {
-  "name": "taps-chef-ipad",
-  "mac": "macos-26",
-  "device": "iPad mini",
-  "parts": [
-   {
-    "name": "taps-chef",
-    "role": "CHEF",
-    "qa": "",
-    "run": "debug-ios/taps.py CHEF"
-   }
-  ],
-  "text": "",
-  "look": ""
- },
- {
-  "name": "walk-small-big-text",
-  "mac": "macos-26",
-  "device": "iPhone SE,iPhone 17e,iPhone 16e,iPhone 13 mini,iPhone 12 mini",
-  "parts": [
-   {
-    "name": "walk-customer-worst",
-    "role": "CUSTOMER",
-    "data": "worst",
-    "run": "debug-ios/walk.py CUSTOMER 4 home,kitchen,chefs,mpd,mprev,mppay,mymp"
-   }
-  ],
-  "text": "extra-extra-extra-large",
   "look": ""
  }
 ]

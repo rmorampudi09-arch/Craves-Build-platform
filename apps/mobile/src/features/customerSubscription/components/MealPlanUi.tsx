@@ -515,13 +515,14 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   infoLabel: {
-    flexShrink: 0,
+    flexShrink: 1,
     maxWidth: '50%',
     color: colors.textSecondary,
     fontSize: typography.body,
   },
   infoValue: {
     flex: 1,
+    minWidth: '35%',
     color: colors.textPrimary,
     fontSize: typography.body,
     fontWeight: fontWeight.medium,

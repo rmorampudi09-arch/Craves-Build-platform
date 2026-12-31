@@ -1,5 +1,6 @@
-import React, {useEffect, useState} from 'react';
-import {Image, Modal, Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useRef, useState} from 'react';
+import {Animated, Image, Modal, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {FullWindowOverlay} from 'react-native-screens';
 import {colors, fontWeight, radius, spacing, typography, iconSize} from '../../../design/tokens';
 import {Button} from '../../../shared/components/Button';
 import {Icon} from '../../../shared/components/Icon';
@@ -37,6 +38,29 @@ function DishRow({name, detail, imageUrl}: {name: string; detail: string; imageU
   );
 }
 
+/**
+ * iPhone refuses a Modal from the navigator while the dish page (or any page opened from it) is up,
+ * because those pages are pop-ups themselves. There the question sits on the window, above every page.
+ */
+function AboveEveryPage({onRequestClose, children}: React.PropsWithChildren<{onRequestClose: () => void}>) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(opacity, {toValue: 1, duration: 200, useNativeDriver: true}).start();
+  }, [opacity]);
+  if (Platform.OS === 'ios') {
+    return (
+      <FullWindowOverlay>
+        <Animated.View style={[styles.window, {opacity}]}>{children}</Animated.View>
+      </FullWindowOverlay>
+    );
+  }
+  return (
+    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onRequestClose} visible>
+      {children}
+    </Modal>
+  );
+}
+
 function KitchenSwitchDialog({
   request,
   onKeep,
@@ -49,7 +73,7 @@ function KitchenSwitchDialog({
   const cartKitchen = request.cartLines[0]?.kitchenName ?? 'another kitchen';
   const hidden = request.cartLines.length - SHOWN_CART_LINES;
   return (
-    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onKeep} visible>
+    <AboveEveryPage onRequestClose={onKeep}>
       <Pressable accessibilityLabel="Keep current cart" onPress={onKeep} style={styles.backdrop}>
         {/* Swallow taps inside the card so only the backdrop dismisses. */}
         <Pressable accessibilityRole="alert" onPress={() => undefined} style={styles.card}>
@@ -95,7 +119,7 @@ function KitchenSwitchDialog({
           </View>
         </Pressable>
       </Pressable>
-    </Modal>
+    </AboveEveryPage>
   );
 }
 
@@ -129,6 +153,7 @@ export function KitchenSwitchHost() {
 }
 
 const styles = StyleSheet.create({
+  window: {flex: 1},
   backdrop: {
     flex: 1,
     alignItems: 'center',

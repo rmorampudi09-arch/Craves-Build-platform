@@ -390,7 +390,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeight.bold,
   },
   kitchenRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: 2},
-  secondary: {color: colors.textSecondary, fontSize: typography.small},
+  secondary: {flexShrink: 1, color: colors.textSecondary, fontSize: typography.small},
   addressRow: {flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm},
   addressTile: {
     width: touchTarget.minimum,

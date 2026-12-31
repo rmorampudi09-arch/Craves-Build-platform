@@ -1,7 +1,8 @@
 import React from 'react';
-import {Text} from 'react-native';
+import {Modal, Text} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {Button} from '../../../shared/components/Button';
+import {FullWindowOverlay} from 'react-native-screens';
 import type {CartLine} from '../domain/cartTypes';
 import {askKitchenSwitch, KitchenSwitchHost} from './KitchenSwitchDialog';
 jest.mock('../../../design/reducedMotion', () => ({useReducedMotionPreference: () => false}));
@@ -32,6 +33,11 @@ describe('KitchenSwitchHost', () => {
     await open(jest.fn());
     expect(texts()).toEqual(expect.arrayContaining(['Chicken Pulavu rice', 'Masala dosa', '+ 1 more dish', 'Paneer biryani']));
     expect(texts()).not.toContain('Chicken curry');
+  });
+  it('sits on the window on iPhone, so it also shows above the dish page', async () => {
+    await open(jest.fn());
+    expect(tree.root.findAllByType(FullWindowOverlay)).toHaveLength(1);
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
   });
   it('replaces only when the customer picks Replace', async () => {
     const onReplace = jest.fn();

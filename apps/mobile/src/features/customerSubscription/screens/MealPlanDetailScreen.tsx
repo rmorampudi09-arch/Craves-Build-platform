@@ -292,6 +292,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxs,
   },
   kitchen: {
+    flexShrink: 1,
     color: colors.textPrimary,
     fontSize: typography.small,
     fontWeight: fontWeight.semibold,

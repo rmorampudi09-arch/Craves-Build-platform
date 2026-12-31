@@ -1,5 +1,5 @@
 import React from 'react';
-import { Animated, Text } from 'react-native';
+import { Animated, StyleSheet, Text } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { FloatingCartButton } from './FloatingCartButton';
 jest.mock('../../../design/reducedMotion', () => ({
@@ -51,6 +51,21 @@ describe('FloatingCartButton', () => {
     );
     expect(texts()).toContain('1');
     expect(texts().some(text => text.includes('View cart'))).toBe(false);
+  });
+
+  it('is never drawn see-through on iPhone, or its glass stays invisible', () => {
+    act(() => {
+      tree = renderer.create(render(0, '₹0.00'));
+    });
+    act(() => tree.update(render(1, '₹50.00')));
+    act(() => {
+      jest.advanceTimersByTime(150);
+    });
+    const fading = tree.root
+      .findAllByType(Animated.View)
+      .map(node => StyleSheet.flatten(node.props.style).opacity)
+      .filter(opacity => opacity !== undefined && opacity !== 1);
+    expect(fading).toEqual([]);
   });
 
   it('shows the new total beside the button after an add, even the first one, then folds it away after 3 seconds', () => {

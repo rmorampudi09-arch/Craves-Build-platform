@@ -3,6 +3,7 @@ import {
   Animated,
   Easing,
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -22,6 +23,8 @@ import { LiquidGlassSurface } from '../../../shared/components/LiquidGlassSurfac
 import { subscribeCartFlight, type CartFlight } from '../cartFlight';
 
 const BUTTON_SIZE = 60;
+// Apple's glass stays invisible once it has been drawn inside a see-through view, so on iPhone the button and chip only grow in.
+const IOS = Platform.OS === 'ios';
 const FLIGHT_SIZE = 72;
 const FLIGHT_MS = 520;
 const CHIP_MS = 3000;
@@ -251,7 +254,7 @@ export function FloatingCartButton({
             styles.dock,
             {
               bottom,
-              opacity: appear,
+              opacity: IOS ? 1 : appear,
               transform: [{ translateY: lift ?? 0 }, { scale: appear }],
             },
           ]}
@@ -259,8 +262,9 @@ export function FloatingCartButton({
           {chipShown ? (
             <Animated.View
               style={{
-                opacity: chip,
+                opacity: IOS ? 1 : chip,
                 transform: [
+                  { scale: IOS ? chip : 1 },
                   {
                     translateX: chip.interpolate({
                       inputRange: [0, 1],

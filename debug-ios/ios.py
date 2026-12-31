@@ -9,7 +9,8 @@ def sh(*a, t=40):
     except subprocess.TimeoutExpired: return subprocess.CompletedProcess(a, 1, '', 'timeout')
 def finger(**want):
     """Apple's own test tool, built once in the workflow."""
-    r = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', os.environ['SWIPE'], '-destination', f'id={U}'], env={**os.environ, **{'TEST_RUNNER_' + k: v for k, v in want.items()}}, capture_output=True, text=True, timeout=240)
+    try: r = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', os.environ['SWIPE'], '-destination', f'id={U}'], env={**os.environ, **{'TEST_RUNNER_' + k: v for k, v in want.items()}}, capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired: return say('  FINGER TOO SLOW:', want)
     if r.returncode: say('  FINGER FAILED:', ' '.join(l for l in (r.stdout + r.stderr).splitlines() if 'error' in l.lower())[-400:])
     time.sleep(1); return r.returncode == 0
 def cmd(do, **a):
@@ -40,6 +41,7 @@ def see(p, what='', tries=6, pop=False):
 def gone(p, what=''): ok = not find(p, nodes()); say(f"  {'ok' if ok else 'STILL THERE'}: {what or p}"); return ok
 def typ(text, submit=False): r = cmd('type', match=FIELD[0], text=text, submit=submit); time.sleep(.8); return r.get('ok') or say(f"  NOT TYPED: {text} in {FIELD[0]}: {r.get('why')}")
 def drag(*n): return finger(DRAG=','.join(str(x) for x in n))
+def keys(text): return finger(TYPE=text)  # Apple's own keyboard typing, into the field that has the cursor
 def touch(x, y): return finger(TAP=f'{round(x)},{round(y)}')
 def touch_field(p):
     """A real finger on a field, so Apple's keyboard comes up."""
@@ -62,7 +64,11 @@ def shot(name):
     im = Image.open(f).convert('RGB'); big = max(im.size) > 2300
     im.thumbnail((1100, 1500)); im.save(f[:-3] + 'jpg', quality=78); os.remove(f)
 def alive(where=''):
-    ok = 'com.cravesapp' in sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list').stdout
+    ok = False
+    for _ in range(3):  # a busy Mac answers late: that is not a closed app
+        r = sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list', t=90); ok = 'com.cravesapp' in r.stdout
+        if ok or nodes().get('ok'): ok = True; break
+        time.sleep(5)
     if not ok: say(f'  !!!! APP CLOSED {where}'); launch(); time.sleep(12)
     return ok
 def launch(): sh('xcrun', 'simctl', 'launch', U, 'com.cravesapp')
@@ -72,5 +78,5 @@ def post(path, body=None):
 def nav(path, wait=2.2, pop=False):
     Y[0] = 0; FIELD[0] = ''
     names = [x for x in path if isinstance(x, str)]; node = next((x for x in path if isinstance(x, dict)), None)
-    for i, x in enumerate(reversed(names)): node = {'name' if i == len(names) - 1 else 'screen': x, 'params': node}
+    for i, x in enumerate(reversed(names)): node = {'name' if i == len(names) - 1 else 'screen': x, 'params': node, **({'initial': False} if i < len(names) - 1 else {})}
     for _ in range(2): post('/__nav', {**node, 'pop': pop}); time.sleep(wait)

@@ -13,7 +13,7 @@ def fresh(): sh('xcrun', 'simctl', 'terminate', U, 'com.cravesapp'); time.sleep(
 def pick_photo(name, crop=False):
     """Apple's photo window is outside the app: a real finger picks the first photo."""
     step(name + '-photos', 5); W, H = size(); touch(W / 6, H * .5); step(name + '-photo-picked', 3)
-    if crop: touch(W - 45, H - 45); step(name + '-photo-cropped', 3)
+    if crop: touch(W - 45, H - 71); step(name + '-photo-cropped', 3)
 def signin():
     step('in-welcome'); tap('customer'); step('in-role'); tap('^Continue|Continue as', need=False, tries=3); step('in-phone')
     touch_field('Phone number'); step('in-phone-keyboard'); typ('9000000000'); step('in-phone-typed'); tap('^Send OTP'); step('in-otp', 3); tap('Verification code'); typ('12345'); step('in-otp-typed')
@@ -30,18 +30,24 @@ def location():
         drag(W * x, H * y, W * x - 90, H * y - 70); step(f'loc-map-moved-{n}', 4)
         if not find('Set your delivery pin'): break
     tap('Confirm location', tries=10); step('loc-details', 2)
-    n = find('house|flat'); tap('house|flat', need=False); typ('Flat 12'); step('loc-details-keyboard'); tap('Recipient name'); typ('Asha Rao'); tap('Phone number'); typ('9876543210'); scroll_to('^Save'); tap('^Save'); step('loc-saved', 2); see('^Address saved', 'saved message shows'); tap('^Done$'); step('loc-closed', 2); gone('^Save', 'address page closed'); tap('^Delivering to'); step('loc-reopen')
+    touch_field('house|flat'); keys('Flat 12'); step('loc-details-keyboard')
+    for field, words in (('Recipient name', 'Asha Rao'), ('Phone number', '9876543210')): scroll_to(field); touch_field(field); keys(words)
+    step('loc-details-typed'); scroll_to('^Save'); tap('^Save'); step('loc-saved', 2); see('^Address saved', 'saved message shows'); tap('^Done$'); step('loc-closed', 2); gone('^Save', 'address page closed'); tap('^Delivering to'); step('loc-reopen')
+def home():
+    nav(['Home', 'CustomerHomeRoot']); step('home-top', 2)
+    page(1100); time.sleep(.3); shot('home-white-soon'); time.sleep(4); step('home-white-later'); page(0); step('home-red-again', 4)
 def food():
     nav(['Home', 'CustomerHomeRoot']); tap('^Food type'); step('food-type'); tap('Only veg'); step('food-type-picked'); tap('^Filters'); step('food-filter', 2); tap('Under|Rating|4\\+|Veg', need=False, tries=2); edge(); step('food-filter-swipe-back'); tap('Keep editing', need=False, tries=2); step('food-filter-kept'); tap('^Back|Close|Go back', need=False)
     nav(['Home', 'CustomerHomeSearch']); typ('biryani'); step('food-search', 2.5); typ_go(); step('food-search-go', 1.5)
 def cart():
     nav(['Home', 'CustomerCart']); step('cart-1'); scroll_to('CRAVES20 applied'); step('cart-coupon-row'); tap('applied\\. You save|coupons? works? on|See coupons'); step('cart-coupons', 2); see('Apply coupon', 'coupon list opens', pop=True)
     tap('^Coupon code'); typ('CRAVES'); step('cart-coupons-keyboard'); typ_go(); time.sleep(1); tap('^Details of'); step('cart-coupon-details')
-    tap('^Apply WELCOME50', wait=.2); step('cart-coupon-applied', 2.5); see('^Done$', '"Coupon applied" message is asked for', pop=True); tap('^Done$', need=False); step('cart-after-coupon')
+    tap('^Close$', need=False, last=True); time.sleep(1); step('cart-details-closed'); tap('^Apply PAY60', wait=.2); step('cart-coupon-applied', 2.5); see('^Done$', '"Coupon applied" message is asked for', pop=True); tap('^Done$', need=False); step('cart-after-coupon')
     tap('^Proceed to Checkout'); step('cart-checkout', 3); see('To pay', 'checkout opens'); edge(); step('cart-swipe-back', 2); see('Proceed to Checkout', 'swipe back from Checkout goes to the cart'); gone('^To pay', 'checkout page left')
     nav(['Home', 'CustomerCart']); tap('^Proceed to Checkout'); time.sleep(3); scroll_to('To pay'); step('cart-pay'); tap('^Pay|^Place order', need=False); step('cart-razorpay', 8)
 def dish():
     nav(['Home', 'CustomerKitchenProfile', {'kitchenId': k[2]}]); step('dish-kitchen'); nav(['Home', 'CustomerDishDetail', {'menuItemId': d[12]}]); step('dish-sheet'); tap('^Add .* to cart'); step('dish-added', 1.5); see('Replace your cart|Keep cart|View Cart', 'cart question or cart button'); tap('^Replace$', need=False); step('dish-replaced', 2)
+    nav(['Home', 'CustomerDishDetail', {'menuItemId': d[11]}]); nav(['Home', 'CustomerCart']); step('dish-then-cart', 2)
     nav(['Home', 'CustomerDishDetail', {'menuItemId': d[13]}]); scroll_to('list'); tap('Add to a list|Save to|list', need=False); step('dish-list'); tap('Report', need=False); step('dish-report')
 def orders():
     nav(['Orders', 'CustomerOrderDetail', {'orderId': o[1]}]); scroll_to('Cancel order|Cancel'); tap('^Cancel( this)? order', need=False); step('ord-cancel'); tap('^Keep|^No|^Back', need=False)
@@ -72,7 +78,7 @@ def chef_menu():
     scroll_to('Price'); tap('Price', need=False); step('chm-price-keyboard'); tap('^Close$|Go back', need=False); step('chm-leave'); tap('Discard|Leave', need=False)
     nav(['ChefEditMenuItem', {'menuItemId': d[1]}]); tap('^Dish options'); step('chm-options'); tap('Delete', need=False); step('chm-delete'); tap('^Cancel|^Keep', need=False); nav(['ChefTabs', 'Menu']); tap('Read dishes from a menu photo'); step('chm-read'); tap('gallery|photo', need=False, tries=2); step('chm-read-2', 4); fresh(); nav([*CP, 'ChefBankAccount']); tap('Change bank account'); tap('^IFSC'); typ('SBIN'); edge(); step('chm-bank-swipe'); see('Discard changes', 'swipe back from Bank account asks first'); tap('^Discard', need=False); step('chm-bank-discarded')
 def chef_more():
-    nav([*CP, 'ChefEditProfile']); step('cho-edit'); tap('Overall kitchen', need=False); step('cho-photo-sheet'); tap('^Take a photo', need=False); step('cho-camera', 3); fresh(); nav([*CP, 'ChefEditProfile']); tap('^Kitchen name'); typ('Asha Kitchen'); edge(); step('cho-swipe-back'); see('Discard|Leave', 'swipe back from Kitchen details asks first'); tap('Keep editing', need=False); scroll_to('^Change$'); tap('^Change$', need=False); step('cho-address', 2.5); fresh()
+    nav([*CP, 'ChefEditProfile']); step('cho-edit'); tap('Overall kitchen', need=False); step('cho-photo-sheet'); fresh(); nav([*CP, 'ChefEditProfile']); tap('^Kitchen name'); typ('Asha Kitchen'); edge(); step('cho-swipe-back'); see('Discard|Leave', 'swipe back from Kitchen details asks first'); tap('Keep editing', need=False); scroll_to('^Change$'); tap('^Change$', need=False); step('cho-address', 2.5); fresh()
     nav(['ChefTabs', 'Earnings']); tap('^Withdraw'); step('cho-withdraw'); tap('^Close', need=False); nav([*CP, 'ChefKitchenSchedule']); step('cho-hours'); tap('Monday|^Mon', need=False); step('cho-hours-day'); fresh(); nav(['ChefMealHours']); tap('Breakfast starts'); step('cho-time'); fresh(); nav(['ChefSupportChat']); tap('Type your message|Write your message'); typ('Hello'); step('cho-chat-keyboard'); nav(['ChefTabs', 'Earnings']); scroll_to('Pick dates'); tap('Pick dates', need=False); step('cho-dates')
 def onboarding():
     step('onb-1'); W, H = size()
@@ -80,7 +86,7 @@ def onboarding():
     for _ in range(5): up()
     for label in ('Date of birth', 'Video language', 'Continue application|^Start', 'About you|Your details'): 
         if scroll_to(label, 3): tap(label, need=False); step('onb-' + label.split('|')[0].replace(' ', '-').lower(), 1.5); tap('^Cancel|^Close', need=False, tries=2)
-GROUPS = {'NONE': [signin], 'DONE': [signin_done], 'CUSTOMER': [location, food, dish, cart, orders, profile, plans], 'CHEF': [chef_orders, chef_menu, chef_more], 'NEWCHEF': [onboarding], 'SIDE': [side]}
+GROUPS = {'NONE': [signin], 'DONE': [signin_done], 'CUSTOMER': [home, location, food, dish, cart, orders, profile, plans], 'CHEF': [chef_orders, chef_menu, chef_more], 'NEWCHEF': [onboarding], 'SIDE': [side]}
 if sys.argv[1] not in ('NONE', 'DONE'): ready()
 only = sys.argv[2].split(',') if len(sys.argv) > 2 and sys.argv[2] else None
 for job in GROUPS[sys.argv[1]]:

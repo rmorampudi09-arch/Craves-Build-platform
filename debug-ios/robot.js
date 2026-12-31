@@ -41,7 +41,7 @@ function front() {
       const pages = []; const find = x => { if (typeof x.type === 'string' && /RNS.*Screen$/.test(x.type)) pages.push(x); else kids(x).forEach(find); };
       kids(f).forEach(find); if (pages.length) { walk(pages[pages.length - 1]); return; }
     }
-    if (/ModalHostView/.test(t) && f.memoizedProps?.visible !== false) modal = f;
+    if (/ModalHostView|FullWindowOverlay/.test(t) && f.memoizedProps?.visible !== false) modal = f;
     all.push(f); kids(f).forEach(walk);
   };
   roots.forEach(r => walk(r.current));

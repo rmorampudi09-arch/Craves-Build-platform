@@ -1,6 +1,7 @@
 import {Alert, Linking} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import {toAppApiError} from '../../../core/http/apiError';
+import {photoAccessGranted} from '../../../core/media/photoAccess';
 import {shrinkPhoto} from '../../../core/media/shrinkPhoto';
 import {CHEF_MENU_IMAGE_CONTENT_TYPES, chefMenuApi, type ChefMenuItemImage} from '../api/chefMenuApi';
 
@@ -16,10 +17,8 @@ export type DishPhotoSource = 'camera' | 'gallery';
 export async function pickDishPhoto(source: DishPhotoSource): Promise<{photo: DishPhoto} | {error: string} | null> {
   const camera = source === 'camera';
   try {
-    const permission = camera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
+    const granted = camera ? (await ImagePicker.requestCameraPermissionsAsync()).granted : await photoAccessGranted();
+    if (!granted) {
       Alert.alert(
         camera ? 'Camera access needed' : 'Photo access needed',
         camera

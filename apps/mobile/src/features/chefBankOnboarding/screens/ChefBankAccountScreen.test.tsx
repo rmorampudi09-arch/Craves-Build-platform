@@ -15,10 +15,14 @@ const mockApplicantRefetch = jest.fn(async () => undefined);
 let mockBank: Record<string, unknown>;
 let mockApplicant: Record<string, unknown>;
 let mockParams: {from?: 'earnings'} | undefined;
+let mockSwipeBack: () => void;
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate, goBack: mockGoBack}),
   useRoute: () => ({params: mockParams}),
+  usePreventRemove: (on: boolean, stopped: () => void) => {
+    mockSwipeBack = () => (on ? stopped() : mockGoBack());
+  },
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -363,6 +367,17 @@ describe('ChefBankAccountScreen', () => {
       mount();
       await type('IFSC', 'SBIN');
       await press('Go back');
+      expect(hasText('Discard changes?')).toBe(true);
+      expect(mockGoBack).not.toHaveBeenCalled();
+      await press('Discard');
+      expect(mockGoBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before the iPhone swipe back too', async () => {
+      mockBank = {...mockBank, bank: notSubmitted()};
+      mount();
+      await type('IFSC', 'SBIN');
+      act(() => mockSwipeBack());
       expect(hasText('Discard changes?')).toBe(true);
       expect(mockGoBack).not.toHaveBeenCalled();
       await press('Discard');

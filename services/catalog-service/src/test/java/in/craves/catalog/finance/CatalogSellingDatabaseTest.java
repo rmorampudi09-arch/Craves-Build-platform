@@ -60,6 +60,14 @@ class CatalogSellingDatabaseTest {
         assertEquals(List.of(kitchen),catalog.discoverKitchens(null,null,"Hyderabad",null,null).kitchens().stream().map(k->k.id()).toList());
         assertEquals(List.of(kitchen),catalog.discoverKitchens(latitude,longitude,"Hyderabad",null,null).kitchens().stream().map(k->k.id()).toList());
     }
+    @Test void searchFindsADishOrKitchenFromTheStartOfAWord() {
+        jdbc.update("UPDATE catalog_schema.menu_item SET item_name='Chicken curry' WHERE id=?",dish);
+        java.util.function.Function<String,List<UUID>> meals=q->nearby.discoverMenuItems(latitude,longitude,1000,new DiscoveryCriteria(q,null,null,null,null,null,null),null,0,10).menuItems().stream().map(m->m.id()).toList();
+        java.util.function.Function<String,List<UUID>> kitchens=q->nearby.discoverKitchens(latitude,longitude,1000,new DiscoveryCriteria(q,null,null,null,null,null,null),null,0,10).kitchens().stream().map(k->k.id()).toList();
+        for (String q:List.of("chi","CHICKEN","chicken cur","cur chi","allow")) assertEquals(List.of(dish),meals.apply(q),q);
+        for (String q:List.of("chi","allowed kit")) assertEquals(List.of(kitchen),kitchens.apply(q),q);
+        for (String q:List.of("hicken","chicken biryani","blocked","&|!'","chi:* | fixture")) { assertTrue(meals.apply(q).isEmpty(),q); assertTrue(kitchens.apply(q).isEmpty(),q); }
+    }
     @Test void allPublicSellingSurfacesRevokeWhilePrivateAndHistoricalReadsSurvive() {
         var named=new NamedParameterJdbcTemplate(jdbc);
         var batch=new PublicMenuBatchResolveService(named,finance);

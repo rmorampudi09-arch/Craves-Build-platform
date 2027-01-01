@@ -30,6 +30,15 @@ class NearbyDiscoveryServiceCriteriaValidationTest {
     }
 
     @Test
+    void searchWordsBecomePrefixesAndTypedSyntaxIsDropped() {
+        assertThat(NearbyDiscoveryService.prefixTsQuery("chi")).isEqualTo("'chi':*");
+        assertThat(NearbyDiscoveryService.prefixTsQuery("  Chicken   cur ")).isEqualTo("'Chicken':* & 'cur':*");
+        assertThat(NearbyDiscoveryService.prefixTsQuery("dal-rice & (50%) | !x:* 'a\\")).isEqualTo("'dal':* & 'rice':* & '50':* & 'x':* & 'a':*");
+        assertThat(NearbyDiscoveryService.prefixTsQuery("\u0C1A\u0C3F\u0C15\u0C46")).isEqualTo("'\u0C1A\u0C3F\u0C15\u0C46':*");
+        assertThat(NearbyDiscoveryService.prefixTsQuery("&|!'")).isEmpty();
+    }
+
+    @Test
     void springSelectsJdbcTemplateConstructor() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             CatalogDiscoveryProperties properties = new CatalogDiscoveryProperties();

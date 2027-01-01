@@ -16,10 +16,12 @@ import in.craves.catalog.web.DiscoveryDtos.PageMetadata;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -342,7 +344,7 @@ public class NearbyDiscoveryService {
                           COALESCE(kp.description, '') || ' ' ||
                           COALESCE(kp.area_name, '') || ' ' ||
                           COALESCE(kp.city, '')
-                      ) @@ plainto_tsquery('simple'::regconfig, :query)
+                      ) @@ to_tsquery('simple'::regconfig, :query)
                       OR EXISTS (
                           SELECT 1
                           FROM catalog_schema.menu_item mis
@@ -357,7 +359,7 @@ public class NearbyDiscoveryService {
                                 COALESCE(mis.item_name, '') || ' ' ||
                                 COALESCE(mis.description, '') || ' ' ||
                                 COALESCE(mis.category, '')
-                            ) @@ plainto_tsquery('simple'::regconfig, :query)
+                            ) @@ to_tsquery('simple'::regconfig, :query)
                       )
                   )
                 """);
@@ -386,7 +388,7 @@ public class NearbyDiscoveryService {
                           COALESCE(mi.item_name, '') || ' ' ||
                           COALESCE(mi.description, '') || ' ' ||
                           COALESCE(mi.category, '')
-                      ) @@ plainto_tsquery('simple'::regconfig, :query)
+                      ) @@ to_tsquery('simple'::regconfig, :query)
                       OR to_tsvector(
                           'simple'::regconfig,
                           COALESCE(kp.kitchen_name, '') || ' ' ||
@@ -394,7 +396,7 @@ public class NearbyDiscoveryService {
                           COALESCE(kp.description, '') || ' ' ||
                           COALESCE(kp.area_name, '') || ' ' ||
                           COALESCE(kp.city, '')
-                      ) @@ plainto_tsquery('simple'::regconfig, :query)
+                      ) @@ to_tsquery('simple'::regconfig, :query)
                   )
                 """);
         }
@@ -469,7 +471,7 @@ public class NearbyDiscoveryService {
             .addValue("size", size)
             .addValue("offset", offset(page, size));
         if (criteria.query() != null) {
-            parameters.addValue("query", criteria.query());
+            parameters.addValue("query", prefixTsQuery(criteria.query()));
         }
         if (criteria.category() != null) {
             parameters.addValue("category", criteria.category());
@@ -643,6 +645,17 @@ public class NearbyDiscoveryService {
             booleanOrNull(rs, "thermobox_required"),
             rs.getString("primary_image_url")
         );
+    }
+
+    /**
+     * Every typed word as a prefix ("chi" finds "chicken"), all words required. Only letters, marks and digits reach
+     * to_tsquery, so nothing the customer types is read as tsquery syntax; no words gives a query that matches nothing.
+     */
+    static String prefixTsQuery(String query) {
+        return Arrays.stream(query.split("[^\\p{L}\\p{M}\\p{N}]+"))
+            .filter(word -> !word.isEmpty())
+            .map(word -> "'" + word + "':*")
+            .collect(Collectors.joining(" & "));
     }
 
     private static PageMetadata pageMetadata(int page, int size, long totalElements) {

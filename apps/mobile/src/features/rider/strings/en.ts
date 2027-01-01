@@ -777,6 +777,8 @@ export const en = {
     checking: 'Uploaded, ops checks it by hand',
     renewBy: (day: string) => `Renew it and upload the new one before ${day} to keep going online.`,
     renewNow: 'It has expired. Upload the new one to go online again.',
+    renewByOptional: (day: string) => `Upload the new one before ${day}.`,
+    renewNowOptional: 'It has expired. Upload the new one.',
     upload: 'Upload a new photo',
     uploadInsurance: 'Upload new policy',
     uploadFailed: "Couldn't upload it. Check your internet and try again.",

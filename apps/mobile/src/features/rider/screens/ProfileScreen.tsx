@@ -13,6 +13,7 @@ import {RiderHeader} from '../components/RiderHeader';
 import {CardsSkeleton} from '../components/StateCard';
 import {StatusBadge} from '../components/StatusBadge';
 import {Body, Card, RiderScreen} from '../components/ui';
+import {isOptional} from '../domain/application';
 import {formatDay} from '../domain/format';
 import {problemOf, riderMessage} from '../domain/problem';
 import {useRiderShell, type RiderNav} from '../navigation';
@@ -122,8 +123,16 @@ export function ProfileScreen() {
         : doc.expiresOn
           ? (badge === 'EXPIRED' ? p.expired : p.expires)(dayWithYear(doc.expiresOn))
           : undefined;
+    // The RC holds nothing back (FleetRules.REQUIRED_DOCUMENTS), so its reminder must not say it stops going online.
+    const optional = isOptional(doc.type);
     const action =
-      badge === 'SOON' && doc.expiresOn ? p.renewBy(dayWithYear(doc.expiresOn)) : badge === 'EXPIRED' ? p.renewNow : badge === 'REJECTED' ? doc.reason : undefined;
+      badge === 'SOON' && doc.expiresOn
+        ? (optional ? p.renewByOptional : p.renewBy)(dayWithYear(doc.expiresOn))
+        : badge === 'EXPIRED'
+          ? (optional ? p.renewNowOptional : p.renewNow)
+          : badge === 'REJECTED'
+            ? doc.reason
+            : undefined;
     const canUpload = Boolean(doc.type) && (badge === 'SOON' || badge === 'EXPIRED' || badge === 'REJECTED');
     const problem = docProblem && docProblem.type === doc.type ? docProblem : null;
     return (
